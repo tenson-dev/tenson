@@ -10,6 +10,8 @@ import { zipSync } from "fflate";
 import { afterAll, beforeAll, expect, it } from "vitest";
 
 import { parseWorkerEnv } from "../../src/env";
+import { checkKnowledgeFts } from "../../src/modules/agent/knowledge/fts";
+import type { KnowledgeRuntimeConfig } from "../../src/modules/agent/knowledge/worker";
 import { agentTurn } from "../support/agent-turn";
 import { createAttachmentParticipantFactory } from "../support/file-upload";
 import {
@@ -141,14 +143,30 @@ async function model(name: string, type: string) {
   connectionId = result.connectionId;
   return result.id;
 }
+const knowledge: KnowledgeRuntimeConfig = {
+  documentParserMode: "fallback",
+  documentParser: {
+    supports: (mime) => mime === "application/pdf",
+    async parse({ file }) {
+      if (file.originalName === "unavailable.pdf") throw new Error("secret upstream response");
+      return {
+        blocks: [
+          { type: "paragraph", text: "OCR page", location: { unit: "page", start: 1, end: 1 } },
+        ],
+      };
+    },
+  },
+};
 beforeAll(async () => {
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
   h = await createApiTestHarness({
     seed: true,
+    knowledge,
     agent: { adapter, sampleRate: 0 },
     objectStorage: createInMemoryObjectStorageClient(),
     modelAllowedHosts: [`127.0.0.1:${(server.address() as AddressInfo).port}`],
-    rateLimit: { mutation: { windowMs: 60000, max: 150 } },
+    // All scenarios share the same admin, including uploads and participant setup.
+    rateLimit: { mutation: { windowMs: 60_000, max: 300 } },
   });
   admin = await h.signIn("admin", "Admin123!");
   fields.deptId = h.seeded!.rootDepartment.id;
@@ -160,6 +178,15 @@ afterAll(async () => {
   await h?.dispose();
   await server[Symbol.asyncDispose]();
 });
+it("refuses absent optional extensions on the stock pgvector database", async () => {
+  await checkKnowledgeFts(h.db, { engine: "regconfig", config: "simple" });
+  for (const engine of ["pg_bigm", "pgroonga"] as const) {
+    await expect(checkKnowledgeFts(h.db, { engine })).rejects.toThrow(
+      `KNOWLEDGE_FTS=${engine} requires PostgreSQL extension ${engine}`,
+    );
+  }
+});
+
 async function create() {
   const r = await admin.json(path, "POST", fields);
   expect(r.status).toBe(201);
@@ -168,7 +195,13 @@ async function create() {
 it("audits Knowledge Base changes and protects both bound models until deletion", async () => {
   const base = await create();
   expect(await (await admin.request(path)).json()).toContainEqual(
-    expect.objectContaining({ ...fields, status: "ready" }),
+    expect.objectContaining({
+      ...fields,
+      chunkStrategy: "structure",
+      parentMaxChars: 2000,
+      excerptMaxChars: 2000,
+      status: "ready",
+    }),
   );
   for (const [id, type, name] of [
     [fields.embeddingModelId, "embedding", "embed"],
@@ -296,6 +329,10 @@ it("indexes a batch of managed Files, meters the upstream and revokes chunks wit
     await (await admin.json(base + "/search", "POST", { query: "boundary", topK: 5 })).json(),
   ).toMatchObject({ hits: [{ content: "# Guide" }] });
   expect((await admin.request(preview)).status).toBe(404);
+  expect(
+    (await h.pool.query("SELECT id FROM agent_knowledge_sections WHERE document_id=$1", [doc.id]))
+      .rows,
+  ).toEqual([]);
   expect(await documents(base)).toContainEqual(
     expect.objectContaining({ status: "revoked", chunkCount: 0 }),
   );
@@ -483,11 +520,139 @@ it("extracts searchable text and positions from PDF, DOCX, XLSX and PPTX origina
   );
   expect(previews).toMatchObject([
     { items: [{ content: "Agenda", location: { unit: "slide", start: 1 } }] },
-    { items: [{ content: "Cost", location: { sheet: "Items", start: 1 } }] },
+    { items: [{ content: "| Cost |\n| --- |", location: { sheet: "Items", start: 1 } }] },
     { items: [{ content: "Terms", location: { unit: "paragraph" } }] },
-    { items: [{ content: "中文测试2", location: { unit: "page", start: 2 } }] },
+    {
+      items: [
+        { content: "OCR page", location: { unit: "page", start: 1 } },
+        { content: "中文测试2", location: { unit: "page", start: 2 } },
+      ],
+    },
   ]);
 });
+it("merges scanned pages or fails the entire Knowledge Document without publishing partial text", async () => {
+  const base = await create();
+  const scan = await upload(samplePdf(1, []), "scan.pdf", "application/pdf");
+  const mixed = await upload(samplePdf(2, [2]), "unavailable.pdf", "application/pdf");
+  expect((await admin.json(base + "/documents", "POST", { fileIds: [scan, mixed] })).status).toBe(
+    202,
+  );
+  await expect
+    .poll(async () => (await documents(base)).map((doc) => doc.status), { timeout: 12000 })
+    .toEqual(["failed", "ready"]);
+  const [failed, ready] = await documents(base);
+  expect(failed).toMatchObject({ error: "parser_unavailable", chunkCount: 0 });
+  expect(
+    await (await admin.request(base + "/documents/" + ready!.id + "/chunks")).json(),
+  ).toMatchObject({ items: [{ content: "OCR page" }] });
+  expect(
+    (
+      await h.pool.query("SELECT id FROM agent_knowledge_sections WHERE document_id=$1", [
+        failed!.id,
+      ])
+    ).rows,
+  ).toEqual([]);
+});
+
+it("reports local PDF failures as parse before delegating in always mode", async ({
+  onTestFinished,
+}) => {
+  knowledge.documentParserMode = "always";
+  onTestFinished(() => {
+    knowledge.documentParserMode = "fallback";
+  });
+  const base = await create();
+  const corrupt = await upload("%PDF-1.7\ninvalid\n%%EOF", "broken.pdf", "application/pdf");
+  const oversized = await upload(samplePdf(501, []), "long.pdf", "application/pdf");
+  expect(
+    (await admin.json(base + "/documents", "POST", { fileIds: [corrupt, oversized] })).status,
+  ).toBe(202);
+  await expect
+    .poll(
+      async () =>
+        (await documents(base)).map(({ status, error, chunkCount }) => ({
+          status,
+          error,
+          chunkCount,
+        })),
+      { timeout: 12000 },
+    )
+    .toEqual([
+      { status: "failed", error: "parse", chunkCount: 0 },
+      { status: "failed", error: "parse", chunkCount: 0 },
+    ]);
+});
+
+it("ranks CJK Knowledge Chunks, backfills distinct Knowledge Sections and preserves them across settings edits", async () => {
+  const base = await create();
+  const config = {
+    ...fields,
+    rerankModelId: null,
+    chunkSize: 32,
+    parentMaxChars: 400,
+    excerptMaxChars: 8000,
+    chunkStrategy: "structure",
+  };
+  expect((await admin.json(base, "PUT", config)).status).toBe(200);
+  const paragraph = "年度休假规则及申请流程。".repeat(7);
+  const target = "# 手册\n## 休假\n" + paragraph;
+  const fileId = await upload(target + "\n## 预算\n支出管理", "handbook.md", "text/markdown");
+  expect((await admin.json(base + "/documents", "POST", { fileIds: [fileId] })).status).toBe(202);
+  await indexed(base);
+  const [doc] = await documents(base);
+  const chunks = base + "/documents/" + doc!.id + "/chunks";
+  const preview = (await (await admin.request(chunks)).json()) as {
+    items: { sectionId: number; content: string; headingPath: string[] }[];
+  };
+  const part = preview.items[1]!;
+  expect(part).toMatchObject({
+    headingPath: ["手册", "休假"],
+    section: { content: "## 休假\n" + paragraph },
+  });
+  expect(part.content.length).toBeLessThanOrEqual(32);
+  expect(preview.items[2]?.sectionId).toBe(part.sectionId);
+  const search = async () =>
+    (await (
+      await admin.json(base + "/search", "POST", { query: "怎样申请年度休假呢", topK: 3 })
+    ).json()) as { hits: { sectionId: number }[] };
+  for (const query of ["test \u0301", "b\u0308c", "สวัสดี", "\u0301", "休假\u0301申请"]) {
+    const response = await admin.json(base + "/search", "POST", { query, topK: 1 });
+    expect(response.status, query).toBe(200);
+    expect(await response.json()).toMatchObject({
+      hits: [expect.objectContaining({ sectionId: expect.any(Number) })],
+    });
+  }
+  const result = await search();
+  expect(result.hits).toHaveLength(3);
+  expect(result.hits[0]).toMatchObject({
+    sectionId: part.sectionId,
+    headingPath: part.headingPath,
+    content: "## 休假\n" + paragraph,
+  });
+  expect(new Set(result.hits.map((hit) => hit.sectionId)).size).toBe(3);
+  expect(
+    (
+      await admin.json(base, "PUT", {
+        ...config,
+        chunkStrategy: "fixed",
+        chunkSize: 64,
+        chunkOverlap: 12,
+        parentMaxChars: 800,
+      })
+    ).status,
+  ).toBe(200);
+  expect(await search()).toEqual(result);
+  expect((await admin.json(base + "/rebuild", "POST")).status).toBe(202);
+  await indexed(base);
+  expect(
+    (await h.pool.query("SELECT id FROM agent_knowledge_sections WHERE document_id=$1", [doc!.id]))
+      .rows,
+  ).toEqual([]);
+  expect(await (await admin.request(chunks)).json()).toMatchObject({
+    items: expect.arrayContaining([expect.objectContaining({ sectionId: null, section: null })]),
+  });
+});
+
 it("prevents an in-flight rebuild from publishing batches after File withdrawal", async () => {
   const base = await create();
   const fileId = await upload("Withdraw during rebuild");

@@ -83,6 +83,8 @@ const base: ApiComponents["schemas"]["KnowledgeBase"] = {
   embeddingModelId: "a",
   rerankModelId: null,
   status: "ready",
+  chunkStrategy: "structure",
+  parentMaxChars: 1200,
   chunkSize: 512,
   chunkOverlap: 64,
   retrievalTopK: 5,
@@ -119,6 +121,8 @@ it("creates a role-restricted Knowledge Base with separate model choices", async
   await screen.findByText("Manual");
   fireEvent.click(screen.getByRole("button", { name: t.create }));
   const form = within(await screen.findByRole("dialog"));
+  expect(form.getByRole("radio", { name: t.strategies.structure, checked: true })).toBeDefined();
+  expect(form.getByText(t.chunkingHint)).toBeDefined();
   fireEvent.change(form.getByLabelText(/Knowledge base name/i), { target: { value: "Safety" } });
   fireEvent.click(form.getByRole("combobox", { name: /Department/ }));
   fireEvent.click(await screen.findByRole("option", { name: "HQ" }));
@@ -134,10 +138,96 @@ it("creates a role-restricted Knowledge Base with separate model choices", async
       embeddingModelId: "a",
       rerankModelId: null,
       allowedRoleIds: [2],
+      chunkStrategy: "structure",
+      parentMaxChars: 2000,
+      excerptMaxChars: 2000,
     }),
   );
   await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
 });
+it.each([400, 8000])(
+  "saves a Knowledge Section limit of %i and the maximum excerpt length",
+  async (limit) => {
+    let submitted: unknown;
+    server.use(
+      api.put("/api/agents/knowledge/{id}", async ({ request, response }) => {
+        submitted = await request.json();
+        return response(200).json({ id: base.id });
+      }),
+    );
+    renderConsole();
+    fireEvent.click(await screen.findByRole("button", { name: en.system.common.edit }));
+    const form = within(await screen.findByRole("dialog"));
+    for (const [label, value] of [
+      [t.parentMaxChars, limit],
+      [t.excerptMaxChars, 8000],
+    ] as const) {
+      const input = form.getByRole("textbox", { name: label });
+      expect(input.getAttribute("placeholder")).toBe("2000");
+      fireEvent.input(input, { target: { value: String(value) } });
+    }
+    fireEvent.click(form.getByRole("button", { name: en.system.common.save }));
+    await waitFor(() =>
+      expect(submitted).toMatchObject({
+        chunkStrategy: "structure",
+        parentMaxChars: limit,
+        excerptMaxChars: 8000,
+      }),
+    );
+  },
+);
+
+it("hides the Knowledge Section limit for fixed chunks and preserves existing limits", async () => {
+  let submitted: unknown;
+  server.use(
+    api.put("/api/agents/knowledge/{id}", async ({ request, response }) => {
+      submitted = await request.json();
+      return response(200).json({ id: base.id });
+    }),
+  );
+  renderConsole();
+  fireEvent.click(await screen.findByRole("button", { name: en.system.common.edit }));
+  const form = within(await screen.findByRole("dialog"));
+  fireEvent.input(form.getByRole("textbox", { name: t.parentMaxChars }), {
+    target: { value: "" },
+  });
+  fireEvent.click(form.getByRole("radio", { name: t.strategies.fixed }));
+  expect(form.queryByText(t.parentMaxChars)).toBeNull();
+  fireEvent.click(form.getByRole("button", { name: en.system.common.save }));
+  await waitFor(() =>
+    expect(submitted).toMatchObject({
+      chunkStrategy: "fixed",
+      parentMaxChars: 1200,
+      excerptMaxChars: 800,
+    }),
+  );
+});
+
+it("explains OCR and Document Parser failures on the affected Knowledge Documents", async () => {
+  const errors = ["ocr_required", "parser_unavailable"] as const;
+  server.use(
+    api.get(docs, ({ response }) =>
+      response(200).json(
+        errors.map((error, index) => ({
+          id: index + 1,
+          fileId: index + 1,
+          name: `scan-${index}.pdf`,
+          status: "failed" as const,
+          error,
+          chunkCount: 0,
+          embeddingFingerprint: null,
+        })),
+      ),
+    ),
+  );
+  renderConsole();
+  fireEvent.click(await screen.findByRole("button", { name: t.documents }));
+  for (const [index, error] of errors.entries()) {
+    const row = await screen.findByRole("row", { name: new RegExp(`scan-${index}`) });
+    expect(within(row).getByText(t.errors[error])).toBeDefined();
+  }
+});
+
 it("shows a failed document, retries it, pages through the chunks and confirms deletion", async () => {
   let rows: ApiComponents["schemas"]["KnowledgeDocument"][] = [
     {
@@ -163,6 +253,16 @@ it("shows a failed document, retries it, pages through the chunks and confirms d
         items: [
           {
             ordinal: next ? 11 : 1,
+            headingPath: [],
+            sectionId: next ? 42 : null,
+            section: next
+              ? {
+                  ordinal: 2,
+                  headingPath: [],
+                  content: "Second page",
+                  location: { unit: "page", start: 1, end: 1 },
+                }
+              : null,
             content: next ? "Second page" : "First page",
             location: { unit: "page", start: 1, end: 1 },
           },
@@ -180,8 +280,10 @@ it("shows a failed document, retries it, pages through the chunks and confirms d
   fireEvent.click(screen.getByRole("button", { name: t.retry }));
   fireEvent.click(await screen.findByRole("button", { name: t.preview }));
   await screen.findByText("First page");
+  expect(screen.queryByRole("button", { name: t.sectionContext })).toBeNull();
   fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: t.next }));
   await screen.findByText("Second page");
+  expect(screen.queryByRole("button", { name: t.sectionContext })).toBeNull();
   fireEvent.click(screen.getByRole("button", { name: t.close }));
   fireEvent.click(await screen.findByRole("button", { name: /row actions/i }));
   fireEvent.click(await screen.findByRole("menuitem", { name: en.system.common.delete }));
@@ -313,6 +415,14 @@ it("tests recall in the retrieval tab with scores, degraded state, and chunk jum
         items: [
           {
             ordinal: 2,
+            sectionId: 42,
+            headingPath: ["Benefits", "Time off"],
+            section: {
+              ordinal: 1,
+              content: "Annual leave and vacation allowance details",
+              headingPath: ["Benefits", "Time off"],
+              location: { unit: "page", start: 3, end: 5 },
+            },
             content: "Vacation allowance full text",
             location: { unit: "page", start: 4, end: 5 },
           },
@@ -330,6 +440,8 @@ it("tests recall in the retrieval tab with scores, degraded state, and chunk jum
             knowledgeBaseId: 5,
             documentId: 3,
             ordinal: 2,
+            sectionId: 42,
+            headingPath: ["Benefits", "Time off"],
             documentName: "guide.pdf",
             location: { unit: "page", start: 4, end: 5 },
             content: "Vacation allowance",
@@ -355,11 +467,20 @@ it("tests recall in the retrieval tab with scores, degraded state, and chunk jum
   expect(submitted).toEqual({ query: "Vacation", topK: 3, minScore: 0.6 });
   expect(panel.getByText(/guide.pdf/)).toBeDefined();
   expect(panel.getByText(/Page 4–5/)).toBeDefined();
+  expect(panel.getByText(/Benefits > Time off/)).toBeDefined();
   expect(panel.getByText(/0.0325/)).toBeDefined();
   expect(panel.getByText(/0.981/)).toBeDefined();
   fireEvent.click(panel.getByRole("button", { name: t.viewInDocument }));
   const preview = within(await screen.findByRole("dialog"));
   await preview.findByText("Vacation allowance full text");
+  expect(preview.getByText(/Benefits > Time off/)).toBeDefined();
+  const toggle = preview.getByRole("button", { name: t.sectionContext, expanded: false });
+  const context = "Annual leave and vacation allowance details";
+  expect(preview.queryByText(context)).toBeNull();
+  fireEvent.click(toggle);
+  expect(await preview.findByText(context)).toBeDefined();
+  fireEvent.click(toggle);
+  await waitFor(() => expect(preview.queryByText(context)).toBeNull());
   fireEvent.click(preview.getByRole("button", { name: t.close }));
   fireEvent.change(query, { target: { value: "offline" } });
   fireEvent.click(panel.getByRole("button", { name: t.runSearch }));

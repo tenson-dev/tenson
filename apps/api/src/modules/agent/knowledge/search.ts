@@ -2,7 +2,9 @@ import { schema } from "@tenson/db";
 import type { Usage } from "@tenson/metering";
 import {
   ERROR_CODES,
+  knowledgeHitKey,
   type AuthzSnapshot,
+  type KnowledgeHit,
   type knowledgeSearchSchema,
   type knowledgeResultSchema,
 } from "@tenson/shared";
@@ -21,13 +23,15 @@ import {
   currentKnowledgeActor,
   type KnowledgeIdentity,
 } from "./access";
-import { publishedDocument } from "./documents";
+import { publishedDocument, sectionOfChunk } from "./documents";
 import { knowledgeEmbedding } from "./embedding";
+import { lexicalQuery } from "./fts";
 
 const {
   agentKnowledgeBases: bases,
   agentKnowledgeDocuments: documents,
   agentKnowledgeChunks: chunks,
+  agentKnowledgeSections: sections,
   sysFiles: files,
   agentModels: models,
   agentModelConnections: connections,
@@ -36,7 +40,7 @@ type Search = z.output<typeof knowledgeSearchSchema>;
 type Result = z.output<typeof knowledgeResultSchema>;
 
 function candidates(
-  { db }: AgentServices,
+  { db, knowledgeFts }: AgentServices,
   actor: AuthzSnapshot,
   id: number,
   fingerprint: string,
@@ -44,7 +48,7 @@ function candidates(
   { query, minScore, topK }: Search,
   definitionId?: number,
 ) {
-  const terms = sql`plainto_tsquery('simple', ${query})`;
+  const lexical = lexicalQuery(query, knowledgeFts);
   const value = JSON.stringify(vector);
   const distance = sql`${chunks.embedding} <=> ${value}::vector`;
   // Match the partial HNSW expressions from the migration. The score cutoff
@@ -79,7 +83,7 @@ function candidates(
       .orderBy(order, chunks.documentId, chunks.ordinal)
       .limit(limit);
   const ranks = unionAll(
-    rank(desc(sql`ts_rank_cd(${chunks.search},${terms})`), sql`${chunks.search} @@ ${terms}`),
+    rank(desc(lexical.score), lexical.predicate),
     rank(nearest, sql`vector_dims(${chunks.embedding}) = ${sql.raw(String(dim))}`),
   ).as("ranks");
   const score = sql<number>`sum(${ranks.weight})`.mapWith(Number);
@@ -103,6 +107,9 @@ function candidates(
       ordinal: chunks.ordinal,
       location: chunks.location,
       content: chunks.content,
+      headingPath: chunks.headingPath,
+      sectionId: chunks.sectionId,
+      parent: { content: sections.content, location: sections.location },
       hybridScore: fused.hybridScore,
     })
     .from(fused)
@@ -116,7 +123,24 @@ function candidates(
     )
     .innerJoin(documents, eq(documents.id, chunks.documentId))
     .innerJoin(files, eq(files.id, documents.fileId))
+    .leftJoin(sections, sectionOfChunk)
     .orderBy(desc(fused.hybridScore), chunks.documentId, chunks.ordinal);
+}
+
+type Parent = Pick<KnowledgeHit, "content" | "location">;
+export function parentHits(hits: KnowledgeHit[], parents: Map<number, Parent>, topK: number) {
+  // Deduplicate only after the final ranking so the winning child's ordinal
+  // and scores remain attached to the returned section.
+  const seen = new Set<string>();
+  const selected: KnowledgeHit[] = [];
+  for (const hit of hits) {
+    const key = knowledgeHitKey(hit);
+    if (seen.has(key)) continue;
+    seen.add(key);
+    selected.push(hit.sectionId == null ? hit : { ...hit, ...parents.get(hit.sectionId) });
+    if (selected.length === topK) break;
+  }
+  return selected;
 }
 
 export async function searchKnowledge(
@@ -175,11 +199,15 @@ export async function searchKnowledge(
     input,
     identity.definitionId,
   );
-  const hits = rows.map(({ attempt: _attempt, ...hit }) => ({ ...hit, rerankScore: null }));
+  const parents = new Map<number, Parent>();
+  const hits = rows.map(({ attempt: _attempt, parent, ...hit }) => {
+    if (hit.sectionId !== null && parent) parents.set(hit.sectionId, parent);
+    return { ...hit, rerankScore: null };
+  });
   if (!base.rerankModelId || !rows.length)
     return {
       rerankStatus: base.rerankModelId ? "skipped" : "disabled",
-      hits: hits.slice(0, input.topK),
+      hits: parentHits(hits, parents, input.topK),
     };
   const [ranker] = await runtime.db
     .select({ name: models.name, connection: connections })
@@ -235,6 +263,7 @@ export async function searchKnowledge(
         knowledgeBinding(runtime.db, recipient, identity.definitionId),
         eq(bases.id, id),
         publishedDocument(recipient),
+        eq(bases.embeddingFingerprint, fingerprint),
         inArray(
           documents.attempt,
           rows.map((row) => row.attempt),
@@ -242,6 +271,10 @@ export async function searchKnowledge(
       ),
     );
   const allowed = new Set(live.map((row) => row.id));
-  result.hits = result.hits.filter((hit) => allowed.has(hit.documentId)).slice(0, input.topK);
+  result.hits = parentHits(
+    result.hits.filter((hit) => allowed.has(hit.documentId)),
+    parents,
+    input.topK,
+  );
   return result;
 }

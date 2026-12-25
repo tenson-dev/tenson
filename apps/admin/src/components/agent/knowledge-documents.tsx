@@ -1,5 +1,6 @@
 import {
   AlertCircleIcon,
+  ArrowDown01Icon,
   ArrowLeft02Icon,
   File02Icon,
   RefreshIcon,
@@ -21,9 +22,14 @@ import {
 } from "@tenson/ui/blocks/data-table";
 import { DictBadge } from "@tenson/ui/blocks/dict-badge";
 import { FileTypeIcon } from "@tenson/ui/blocks/file-type-icon";
-import { Alert, AlertDescription, AlertTitle } from "@tenson/ui/components/alert";
+import { Alert, AlertDescription } from "@tenson/ui/components/alert";
 import { Badge } from "@tenson/ui/components/badge";
 import { Button } from "@tenson/ui/components/button";
+import {
+  Collapsible,
+  CollapsibleContent,
+  CollapsibleTrigger,
+} from "@tenson/ui/components/collapsible";
 import {
   Sheet,
   SheetBody,
@@ -122,16 +128,14 @@ export function KnowledgeDocuments({
   const metadataItems: string[] = [];
   if (meta?.departmentName) metadataItems.push(meta.departmentName);
   if (meta?.embeddingModelName) metadataItems.push(meta.embeddingModelName);
-  if (meta?.rerankModelName) metadataItems.push(t("rerankSummary", { name: meta.rerankModelName }));
-  metadataItems.push(t("chunkSummary", { size: base.chunkSize, overlap: base.chunkOverlap }));
-  if (docs.data) {
-    metadataItems.push(
-      t("statsSummary", {
-        docs: formatNumber(docs.data.length),
-        chunks: formatNumber(totalChunks),
-      }),
-    );
-  }
+  metadataItems.push(
+    t("chunkSummary", {
+      strategy: t(`strategies.${base.chunkStrategy}`),
+      size: formatNumber(base.chunkSize),
+      overlap: formatNumber(base.chunkOverlap),
+    }),
+  );
+  if (docs.data) metadataItems.push(t("statsSummary", { chunks: formatNumber(totalChunks) }));
 
   const statusOptions = documentStatuses.map((value) => ({
     value,
@@ -310,10 +314,7 @@ export function KnowledgeDocuments({
             className="size-4 text-amber-600 dark:text-amber-400"
           />
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <div>
-              <AlertTitle>{t("needs_reindex")}</AlertTitle>
-              <AlertDescription>{t("rebuildBanner")}</AlertDescription>
-            </div>
+            <AlertDescription>{t("rebuildBanner")}</AlertDescription>
             <Can permission={indexPermissions}>
               <Button
                 size="sm"
@@ -576,7 +577,8 @@ function PreviewSheet({
             <p className="py-10 text-center text-sm text-muted-foreground">{t("noChunks")}</p>
           ) : (
             <div className="divide-y">
-              {result.data.items.map(({ ordinal, content, location: l }) => {
+              {result.data.items.map((item) => {
+                const { ordinal, content, section } = item;
                 const highlighted = initialOrdinal === ordinal;
                 return (
                   <article
@@ -587,8 +589,8 @@ function PreviewSheet({
                     )}
                   >
                     <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
-                      <h3 className="font-medium">
-                        <KnowledgeLocation ordinal={ordinal} location={l} />
+                      <h3 className="min-w-0 font-medium wrap-anywhere">
+                        <KnowledgeLocation {...item} />
                       </h3>
                       <span className="tabular-nums">
                         {t("charCount", { count: formatNumber(content.length) })}
@@ -597,6 +599,23 @@ function PreviewSheet({
                     <p className="text-sm leading-relaxed wrap-anywhere whitespace-pre-wrap">
                       {content}
                     </p>
+                    {section && section.content !== content && (
+                      <Collapsible>
+                        <CollapsibleTrigger className="group flex cursor-pointer items-center gap-1 text-xs font-medium text-muted-foreground hover:text-foreground">
+                          {t("sectionContext")}
+                          <HugeiconsIcon
+                            aria-hidden
+                            icon={ArrowDown01Icon}
+                            className="size-3.5 transition-transform group-aria-expanded:rotate-180"
+                          />
+                        </CollapsibleTrigger>
+                        <CollapsibleContent>
+                          <p className="mt-2 rounded-lg bg-muted/50 p-3 text-sm leading-relaxed wrap-anywhere whitespace-pre-wrap">
+                            {section.content}
+                          </p>
+                        </CollapsibleContent>
+                      </Collapsible>
+                    )}
                   </article>
                 );
               })}

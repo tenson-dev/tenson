@@ -293,15 +293,21 @@ export default {
     sectionBasic: "基本情報とアクセス範囲",
     sectionModels: "検索モデル",
     sectionChunking: "チャンク設定",
+    chunkingHint:
+      "変更は新規取り込み時と手動での索引再構築時に適用されます。既存のドキュメントは再構築せずに引き続き検索できます。",
+    chunkStrategy: "分割方法",
+    strategies: { structure: "構造別", fixed: "固定長" },
+    parentMaxChars: "ナレッジセクションの最大文字数",
+    parentMaxCharsHint: "一致したチャンクを含むセクションの長さを 400～8000 文字で指定します。",
     sectionRetrieval: "検索ポリシー",
     retrievalTopK: "検索あたりの取得件数（Top-K）",
     retrievalTopKHint:
-      "1～20 の範囲で、対話検索時にこのナレッジベースから返す最大チャンク数を指定します。",
+      "1～20 の範囲で、対話検索時にこのナレッジベースから返す最大件数を指定します。",
     minScoreHint: "任意（0～1）。このベクトル類似度未満のチャンクを除外します（空欄で無効）。",
     rerankMinScore: "再ランキング最低スコア",
     rerankMinScoreHint: "0～1 の範囲で、再ランキング後にこのスコア未満のノイズを除外します。",
     excerptMaxChars: "抜粋の最大文字数",
-    excerptMaxCharsHint: "100～4000 の範囲で、モデルに渡す 1 件あたりの抜粋文字数を制限します。",
+    excerptMaxCharsHint: "100～8000 の範囲で、モデルに渡す 1 件あたりの抜粋文字数を制限します。",
     name: "ナレッジベース名",
     namePlaceholder: "例：製品マニュアル、社内規定",
     descriptionPlaceholder: "対象ドキュメント、用途、更新頻度など（任意）",
@@ -354,11 +360,11 @@ export default {
     prev: "前へ",
     close: "プレビューを閉じる",
     settings: "設定",
-    rerankSummary: "再順位付け: {name}",
-    chunkSummary: "チャンク {size} / {overlap}",
-    statsSummary: "{docs} 件 · {chunks} チャンク",
+    sectionContext: "親ナレッジセクションの内容",
+    chunkSummary: "{strategy} · {size} 文字、重複 {overlap} 文字",
+    statsSummary: "{chunks} チャンク",
     rebuildBanner:
-      "検索モデルまたはチャンク設定が変更されました。取り込み・プレビュー・検索を再開するには索引を再構築してください。",
+      "埋め込みモデルの設定が変更されました。取り込み・プレビュー・検索を再開するには索引を再構築してください。",
     emptyDocumentsTitle: "ドキュメントはまだありません",
     emptyDocumentsDescription:
       "PDF・Markdown・Office・テキストファイルを取り込むと、検索可能な索引が自動作成されます。",
@@ -377,6 +383,10 @@ export default {
       parse: "文字を抽出できません。ファイルの内容とサイズを確認してください。",
       embedding: "埋め込みに失敗しました。モデルと利用枠を確認してください。",
       queue: "登録できませんでした。再試行してください。",
+      ocr_required:
+        "スキャンしたページには文字認識（OCR）が必要です。有効にして再試行してください。",
+      parser_unavailable:
+        "ドキュメントパーサーを利用できません。しばらくしてから再試行してください。",
     },
     unit: {
       page: "ページ",

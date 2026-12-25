@@ -83,6 +83,8 @@ export function knowledgeService(db: Database) {
           allowedRoleIds: bases.allowedRoleIds,
           embeddingModelId: bases.embeddingModelId,
           rerankModelId: bases.rerankModelId,
+          chunkStrategy: bases.chunkStrategy,
+          parentMaxChars: bases.parentMaxChars,
           chunkSize: bases.chunkSize,
           chunkOverlap: bases.chunkOverlap,
           retrievalTopK: bases.retrievalTopK,

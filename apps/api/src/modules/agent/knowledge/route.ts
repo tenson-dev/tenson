@@ -2,7 +2,9 @@ import { createRoute, z } from "@hono/zod-openapi";
 import { schema } from "@tenson/db";
 import {
   KNOWLEDGE_FILES,
-  knowledgeLocationSchema,
+  knowledgeChunkSchema,
+  knowledgeIndexFields,
+  knowledgeDocumentErrors,
   knowledgeSearchSchema,
   knowledgeResultSchema,
   FILE_SELECTION_PERMISSIONS,
@@ -45,7 +47,7 @@ const fields = z
     retrievalTopK: z.int().min(1).max(20).default(5),
     minScore: z.number().min(0).max(1).nullable().default(null),
     rerankMinScore: z.number().min(0).max(1).default(0.05),
-    excerptMaxChars: z.int().min(100).max(4000).default(800),
+    ...knowledgeIndexFields,
   })
   .strict();
 const body = requiredJsonBody(
@@ -119,17 +121,11 @@ const document = z
     name: z.string(),
     status: z.enum(["pending", "processing", "ready", "failed", "revoked"]),
     chunkCount: z.int(),
-    error: z.enum(["parse", "queue", "embedding"]).nullable(),
+    error: z.enum(knowledgeDocumentErrors).nullable(),
     embeddingFingerprint: z.string().nullable(),
   })
   .openapi("KnowledgeDocument");
-const chunk = z
-  .object({
-    ordinal: z.int(),
-    location: knowledgeLocationSchema,
-    content: z.string(),
-  })
-  .openapi("KnowledgeChunk");
+const chunk = z.object(knowledgeChunkSchema.shape).openapi("KnowledgeChunk");
 const accepted = jsonResponse("Indexing scheduled", z.object({ accepted: z.int() }));
 const docs = createRoute({
   method: "get",

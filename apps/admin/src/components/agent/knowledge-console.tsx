@@ -1,7 +1,12 @@
 import { useSelector } from "@tanstack/react-form";
 import { Link } from "@tanstack/react-router";
 import type { ApiComponents } from "@tenson/api-client";
-import { PERMISSIONS, validationMessage } from "@tenson/shared";
+import {
+  knowledgeChunkStrategies,
+  knowledgeIndexFields,
+  PERMISSIONS,
+  validationMessage,
+} from "@tenson/shared";
 import {
   createActionsColumn,
   DataTableContent,
@@ -31,6 +36,7 @@ import { KnowledgeDocuments } from "./knowledge-documents";
 type Base = ApiComponents["schemas"]["KnowledgeBase"];
 type Options = ApiComponents["schemas"]["KnowledgeOptions"];
 const empty: Base[] = [];
+const indexDefaults = z.object(knowledgeIndexFields).parse({});
 
 export function KnowledgeConsole({
   impersonated,
@@ -238,11 +244,16 @@ function KnowledgeSheet({
     retrievalTopK: 5,
     minScore: null,
     rerankMinScore: 0.05,
-    excerptMaxChars: 800,
+    ...indexDefaults,
   };
   const form = useAdminForm({
     defaultValues: defaults,
-    onSubmit: async ({ value: body }) => {
+    onSubmit: async ({ value }) => {
+      // 固定长度切片不使用章节上限，提交时保留原设置，避免写入已隐藏的未完成输入。
+      const body =
+        value.chunkStrategy === "fixed"
+          ? { ...value, parentMaxChars: defaults.parentMaxChars }
+          : value;
       const config = {
         fallbackError: t("failedAction"),
         successMessage: t("saved"),
@@ -257,6 +268,7 @@ function KnowledgeSheet({
     },
   });
   const chunkSize = useSelector(form.store, (state) => state.values.chunkSize);
+  const chunkStrategy = useSelector(form.store, (state) => state.values.chunkStrategy);
   const models = (type: string) =>
     options.models.filter((m) => m.type === type).map((m) => ({ value: m.id, label: m.name }));
   const embeddingModels = models("embedding");
@@ -384,7 +396,40 @@ function KnowledgeSheet({
         </div>
 
         <div className="space-y-4 border-t border-border/60 pt-5">
-          <h3 className="text-sm font-medium">{t("sectionChunking")}</h3>
+          <div className="space-y-1">
+            <h3 className="text-sm font-medium">{t("sectionChunking")}</h3>
+            <p className="text-xs text-muted-foreground">{t("chunkingHint")}</p>
+          </div>
+          <form.AppField name="chunkStrategy">
+            {(f) => (
+              <f.Segmented
+                fullWidth
+                label={t("chunkStrategy")}
+                items={knowledgeChunkStrategies.map((value) => ({
+                  value,
+                  label: t(`strategies.${value}`),
+                }))}
+              />
+            )}
+          </form.AppField>
+          {chunkStrategy === "structure" && (
+            <form.AppField
+              name="parentMaxChars"
+              validators={{ onChange: knowledgeIndexFields.parentMaxChars.unwrap() }}
+            >
+              {(f) => (
+                <f.Number
+                  label={t("parentMaxChars")}
+                  placeholder={String(indexDefaults.parentMaxChars)}
+                  description={t("parentMaxCharsHint")}
+                  required
+                  min={400}
+                  max={8000}
+                  step={1}
+                />
+              )}
+            </form.AppField>
+          )}
           <div className="grid items-start gap-4 sm:grid-cols-2">
             <form.AppField
               name="chunkSize"
@@ -459,18 +504,16 @@ function KnowledgeSheet({
             </form.AppField>
             <form.AppField
               name="excerptMaxChars"
-              validators={{
-                onChange: z.int().min(100).max(4000),
-              }}
+              validators={{ onChange: knowledgeIndexFields.excerptMaxChars.unwrap() }}
             >
               {(f) => (
                 <f.Number
                   label={t("excerptMaxChars")}
-                  placeholder="800"
+                  placeholder={String(indexDefaults.excerptMaxChars)}
                   description={t("excerptMaxCharsHint")}
                   required
                   min={100}
-                  max={4000}
+                  max={8000}
                   step={50}
                 />
               )}

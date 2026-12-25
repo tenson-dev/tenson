@@ -183,7 +183,7 @@ export function KnowledgeSearchPanel({
                         <h3 className="min-w-0 text-sm font-medium wrap-anywhere">
                           {hit.documentName}{" "}
                           <span className="font-normal text-muted-foreground">
-                            · <KnowledgeLocation location={hit.location} ordinal={hit.ordinal} />
+                            · <KnowledgeLocation {...hit} />
                           </span>
                         </h3>
                       </div>

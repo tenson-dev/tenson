@@ -171,6 +171,13 @@ describe("@tenson/db standalone production migration CLI", () => {
           { indexdef: expect.stringContaining("USING hnsw") },
         ]),
       );
+      expect(
+        (
+          await pool.query(
+            "SELECT is_generated, udt_name FROM information_schema.columns WHERE table_name='agent_knowledge_chunks' AND column_name='search'",
+          )
+        ).rows,
+      ).toEqual([{ is_generated: "NEVER", udt_name: "tsvector" }]);
       expect((await pool.query("SELECT vector_dims('[1,2,3]'::vector) AS dims")).rows).toEqual([
         { dims: 3 },
       ]);

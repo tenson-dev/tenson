@@ -17,13 +17,22 @@ import { createAgentMeter } from "../meter";
 import type { ModelAccess } from "../models/connection";
 import { activeModelTarget, modelTarget } from "../models/target";
 import { knowledgeReference } from "./access";
-import { sliceDocument } from "./chunks";
+import { chunkDocument } from "./chunks";
 import { knowledgeEmbedding } from "./embedding";
+import { searchVector, type KnowledgeFts } from "./fts";
+import {
+  DEFAULT_PARSER_TIMEOUT_MS,
+  DEFAULT_PARSER_CONCURRENCY,
+  parseDocument,
+  ParserFailure,
+  type DocumentParser,
+} from "./parsers";
 
 const {
   agentKnowledgeBases: bases,
   agentKnowledgeDocuments: documents,
   agentKnowledgeChunks: chunks,
+  agentKnowledgeSections: sections,
   agentModels: models,
   agentModelConnections: connections,
   sysFiles: files,
@@ -38,9 +47,18 @@ interface Dependencies {
   access: ModelAccess;
   metering: Parameters<typeof createAgentMeter>[0]["metering"];
   settings?: SettingsReader;
+  knowledge?: KnowledgeRuntimeConfig;
+}
+
+export interface KnowledgeRuntimeConfig {
+  fts?: KnowledgeFts;
+  documentParser?: DocumentParser;
+  documentParserMode?: "fallback" | "always";
+  documentParserTimeoutMs?: number;
+  documentParserConcurrency?: number;
 }
 export function createKnowledgeIndex(deps: Dependencies) {
-  const { db, redis, queueRegistry, access, storage } = deps;
+  const { db, redis, queueRegistry, access, storage, knowledge = {} } = deps;
   const meter = createAgentMeter(deps);
   const queueName = QUEUE_NAMES.KNOWLEDGE;
   const queue = createManagedQueueHandle<Task>(redis, queueName, {
@@ -67,7 +85,11 @@ export function createKnowledgeIndex(deps: Dependencies) {
       )
       .returning();
     if (!doc) return;
-    let error: "parse" | "embedding" = "parse";
+    let error: NonNullable<typeof doc.error> = "parse";
+    const sectionFilter = and(
+      eq(sections.knowledgeBaseId, doc.knowledgeBaseId),
+      eq(sections.documentId, id),
+    );
     try {
       const live = and(current, eq(bases.status, "ready"), eq(files.status, "ready"));
       const [row] = await db
@@ -88,8 +110,20 @@ export function createKnowledgeIndex(deps: Dependencies) {
         .where(live);
       if (!row) throw new Error("Source withdrawn");
       const { base, model, connection, file } = row;
+      const parsing = AbortSignal.timeout(
+        knowledge.documentParserTimeoutMs ?? DEFAULT_PARSER_TIMEOUT_MS,
+      );
+      const parsed = await parseDocument(
+        storage,
+        file,
+        parsing,
+        knowledge.documentParser,
+        knowledge.documentParserMode,
+        base.chunkStrategy,
+      );
+      const { pieces, sections: parents } = chunkDocument(parsed, base, parsing);
+      const sectionIds = new Map<number, number>();
       const signal = AbortSignal.timeout(300000);
-      const pieces = await sliceDocument(storage, file, base, signal);
       error = "embedding";
       const target = modelTarget({
         assignment: { modelId: model.id },
@@ -142,10 +176,35 @@ export function createKnowledgeIndex(deps: Dependencies) {
             .where(current)
             .returning({ id: documents.id });
           if (!active) throw new Error("Attempt superseded");
-          if (i === 0) await tx.delete(chunks).where(belongs);
+          if (i === 0) {
+            await tx.delete(chunks).where(belongs);
+            await tx.delete(sections).where(sectionFilter);
+          }
+          // A section can span embedding batches. Insert it with its first child
+          // under the same attempt guard, then reuse its identity for later batches.
+          const ordinals = new Set(
+            batch.flatMap(({ sectionOrdinal }) =>
+              sectionOrdinal && !sectionIds.has(sectionOrdinal) ? [sectionOrdinal] : [],
+            ),
+          );
+          if (ordinals.size) {
+            const inserted = await tx
+              .insert(sections)
+              .values(
+                [...ordinals].map((ordinal) => ({
+                  ...parents[ordinal - 1]!,
+                  knowledgeBaseId: base.id,
+                  documentId: id,
+                })),
+              )
+              .returning({ id: sections.id, ordinal: sections.ordinal });
+            for (const parent of inserted) sectionIds.set(parent.ordinal, parent.id);
+          }
           await tx.insert(chunks).values(
-            batch.map((piece, j) => ({
+            batch.map(({ sectionOrdinal, ...piece }, j) => ({
               ...piece,
+              sectionId: sectionOrdinal ? sectionIds.get(sectionOrdinal) : null,
+              search: searchVector(piece.content, knowledge.fts),
               knowledgeBaseId: base.id,
               documentId: id,
               embedding: vectors[j]!,
@@ -153,7 +212,8 @@ export function createKnowledgeIndex(deps: Dependencies) {
           );
         });
       }
-    } catch {
+    } catch (cause) {
+      if (cause instanceof ParserFailure) error = cause.code;
       // Never persist upstream error bodies, credentials or extracted text.
       await db.transaction(async (tx) => {
         const [failed] = await tx
@@ -167,10 +227,12 @@ export function createKnowledgeIndex(deps: Dependencies) {
           })
           .where(current)
           .returning({ id: documents.id });
-        if (failed)
+        if (failed) {
+          await tx.delete(sections).where(sectionFilter);
           await tx
             .delete(chunks)
             .where(and(eq(chunks.knowledgeBaseId, doc.knowledgeBaseId), eq(chunks.documentId, id)));
+        }
       });
     }
   }
@@ -201,6 +263,9 @@ export function createKnowledgeIndex(deps: Dependencies) {
         new Worker<Task>(queueName, (job) => processTask(job.data), {
           connection: createBullMQConnectionOptions(redis),
           prefix: BULLMQ_KEY_PREFIX,
+          concurrency: knowledge.documentParser
+            ? (knowledge.documentParserConcurrency ?? DEFAULT_PARSER_CONCURRENCY)
+            : 1,
         }),
         { queueName, logTag: "agent:knowledge" },
       );

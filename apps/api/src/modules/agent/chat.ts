@@ -56,6 +56,7 @@ export type AgentServices = Pick<
   | "fieldCryptoKeyRing"
   | "mailConfigured"
   | "modelAccess"
+  | "knowledgeFts"
   | "agentAutomations"
   | "approvals"
   | "agentAudit"

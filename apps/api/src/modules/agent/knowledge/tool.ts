@@ -1,12 +1,14 @@
 import { defineAgentTool, redactChatText, type StoreOptions } from "@tenson/agent/server";
 import { schema } from "@tenson/db";
 import {
+  knowledgeHitKey,
   knowledgeSearchSchema,
   knowledgeSourcesSchema,
   PERMISSIONS,
   type AuthzSnapshot,
 } from "@tenson/shared";
 import { and, eq, inArray } from "drizzle-orm";
+import type { z } from "zod";
 
 import type { AgentServices } from "../chat";
 import { knowledgeBinding, knowledgeScope, currentKnowledgeActor } from "./access";
@@ -86,17 +88,7 @@ export async function knowledgeTools(
         string,
         {
           rank: number;
-          source: {
-            knowledgeBaseId: number;
-            documentId: number;
-            documentName: string;
-            ordinal: number;
-            location: (typeof results)[number]["result"]["hits"][number]["location"];
-            hybridScore: number;
-            rerankScore: number | null;
-            rerankStatus: (typeof results)[number]["result"]["rerankStatus"];
-            excerpt: string;
-          };
+          source: z.output<typeof knowledgeSourcesSchema>["sources"][number];
         }
       >();
       for (const {
@@ -111,12 +103,16 @@ export async function knowledgeTools(
           ) {
             continue;
           }
-          const key = `${hit.documentId}:${hit.ordinal}`;
+          const key = knowledgeHitKey(hit);
           const candidate = {
             rank,
             source: {
               ...hit,
               documentName: redactChatText(hit.documentName),
+              headingPath: hit.headingPath.map(redactChatText),
+              location: hit.location.sheet
+                ? { ...hit.location, sheet: redactChatText(hit.location.sheet) }
+                : hit.location,
               rerankStatus,
               excerpt: redactChatText(Array.from(content).slice(0, base.excerptMaxChars).join("")),
             },

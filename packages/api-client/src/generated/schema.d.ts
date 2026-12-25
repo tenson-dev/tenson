@@ -11786,7 +11786,14 @@ export interface paths {
                         minScore?: number | null;
                         /** @default 0.05 */
                         rerankMinScore?: number;
-                        /** @default 800 */
+                        /**
+                         * @default structure
+                         * @enum {string}
+                         */
+                        chunkStrategy?: "structure" | "fixed";
+                        /** @default 2000 */
+                        parentMaxChars?: number;
+                        /** @default 2000 */
                         excerptMaxChars?: number;
                     };
                 };
@@ -11990,7 +11997,14 @@ export interface paths {
                         minScore?: number | null;
                         /** @default 0.05 */
                         rerankMinScore?: number;
-                        /** @default 800 */
+                        /**
+                         * @default structure
+                         * @enum {string}
+                         */
+                        chunkStrategy?: "structure" | "fixed";
+                        /** @default 2000 */
+                        parentMaxChars?: number;
+                        /** @default 2000 */
                         excerptMaxChars?: number;
                     };
                 };
@@ -22761,6 +22775,9 @@ export interface components {
                 knowledgeBaseId: number;
                 documentId: number;
                 documentName: string;
+                sectionId?: number | null;
+                /** @default [] */
+                headingPath: string[];
                 ordinal: number;
                 location: {
                     /** @enum {string} */
@@ -22806,7 +22823,14 @@ export interface components {
             minScore: number | null;
             /** @default 0.05 */
             rerankMinScore: number;
-            /** @default 800 */
+            /**
+             * @default structure
+             * @enum {string}
+             */
+            chunkStrategy: "structure" | "fixed";
+            /** @default 2000 */
+            parentMaxChars: number;
+            /** @default 2000 */
             excerptMaxChars: number;
             id: number;
             /** @enum {string} */
@@ -22835,7 +22859,7 @@ export interface components {
             status: "pending" | "processing" | "ready" | "failed" | "revoked";
             chunkCount: number;
             /** @enum {string|null} */
-            error: "parse" | "queue" | "embedding" | null;
+            error: "parse" | "embedding" | "queue" | "ocr_required" | "parser_unavailable" | null;
             embeddingFingerprint: string | null;
         };
         KnowledgeChunk: {
@@ -22848,6 +22872,20 @@ export interface components {
                 sheet?: string;
             };
             content: string;
+            headingPath: string[];
+            sectionId: number | null;
+            section?: {
+                ordinal: number;
+                location: {
+                    /** @enum {string} */
+                    unit: "page" | "paragraph" | "line" | "row" | "slide";
+                    start: number;
+                    end: number;
+                    sheet?: string;
+                };
+                content: string;
+                headingPath: string[];
+            } | null;
         };
         AgentDefinition: {
             name: string;
