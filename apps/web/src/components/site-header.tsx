@@ -1,18 +1,13 @@
 import { Link, useLocation } from "@tanstack/react-router";
-import {
-  Popover,
-  PopoverTrigger,
-  PopoverContent,
-  PopoverClose,
-} from "fumadocs-ui/components/ui/popover";
-import { useI18n } from "fumadocs-ui/contexts/i18n";
 import { useSearchContext } from "fumadocs-ui/contexts/search";
 import { useTheme } from "fumadocs-ui/provider/base";
 import { ArrowUpRight, Check, Languages, Menu, Moon, Search, Sun } from "lucide-react";
 import { useRef, useSyncExternalStore } from "react";
 import { flushSync } from "react-dom";
 
+import { i18n, prefix } from "@/i18n/config";
 import { useSite } from "@/i18n/site";
+import { ui } from "@/i18n/ui";
 import { withBasePath } from "@/lib/base-path";
 import { appName, apiReferenceUrl, adminUrl, repositoryUrl } from "@/lib/shared";
 
@@ -28,37 +23,70 @@ export function Brand() {
   );
 }
 
-function LocaleMenu() {
-  const { labels, locale } = useSite();
-  const { locales, onChange } = useI18n();
+function LocaleMenu({ path }: { path: string }) {
+  const { base, labels, locale } = useSite();
+  const route = path.slice(base.length).replace(/\/$/u, "");
   const title = labels["Choose a language(language switcher)"];
+  const menu = useRef<HTMLElement>(null);
+  // 原生弹层关闭时仍保留链接，让预渲染 HTML 与交互时使用同一组导航。
   return (
-    <Popover>
-      <PopoverTrigger className="ico locale-trigger" aria-label={title}>
+    <>
+      <button
+        type="button"
+        className="ico locale-trigger"
+        popoverTarget="locale-menu"
+        aria-label={title}
+      >
         <Languages aria-hidden />
-      </PopoverTrigger>
-      <PopoverContent className="locale-menu" sideOffset={10} align="end" aria-label={title}>
+      </button>
+      <section
+        id="locale-menu"
+        className="locale-menu"
+        ref={menu}
+        popover="auto"
+        aria-label={title}
+      >
         <p>
           <span aria-hidden>//</span>
           {title}
         </p>
-        {locales?.map((item) => (
-          <PopoverClose
-            key={item.locale}
-            lang={item.locale}
-            aria-label={item.name}
-            aria-current={locale === item.locale ? "true" : undefined}
-            onClick={() => {
-              if (locale !== item.locale) onChange?.(item.locale);
+        {i18n.languages.map((target, index) => (
+          <Link
+            key={target}
+            to={prefix(target) + route || "/"}
+            hrefLang={target}
+            lang={target}
+            aria-label={ui[target].displayName}
+            aria-current={locale === target ? "true" : undefined}
+            autoFocus={index === 0}
+            onBlur={({ relatedTarget }) => {
+              // 点击触发按钮时，浏览器会在焦点转移后切换弹层，提前关闭会让它重新打开。
+              if (!relatedTarget || relatedTarget.matches(".locale-trigger:active")) return;
+              if (!menu.current?.contains(relatedTarget)) menu.current?.hidePopover();
+            }}
+            onClick={(event) => {
+              if (
+                locale === target &&
+                !(event.ctrlKey || event.metaKey || event.shiftKey || event.altKey)
+              ) {
+                event.preventDefault();
+              }
+              menu.current?.hidePopover();
+            }}
+            onKeyDown={(event) => {
+              if (event.key === " ") {
+                event.preventDefault();
+                event.currentTarget.click();
+              }
             }}
           >
-            <code aria-hidden>{item.locale}</code>
-            <span>{item.name}</span>
-            {locale === item.locale && <Check aria-hidden />}
-          </PopoverClose>
+            <code aria-hidden>{target}</code>
+            <span>{ui[target].displayName}</span>
+            {locale === target && <Check aria-hidden />}
+          </Link>
         ))}
-      </PopoverContent>
-    </Popover>
+      </section>
+    </>
   );
 }
 
@@ -171,7 +199,7 @@ export function SiteHeader() {
             <kbd>{shortcutLabel}</kbd>
           </button>
           <i aria-hidden />
-          <LocaleMenu />
+          <LocaleMenu path={path} />
           <button
             type="button"
             className="ico theme-toggle"

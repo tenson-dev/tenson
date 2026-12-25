@@ -457,7 +457,7 @@ button {
   }
 }
 
-.locale-trigger[data-popup-open],
+.site-header:has(.locale-menu:popover-open) .locale-trigger,
 .site-header:has(#mobile-nav:popover-open) .hamburger {
   color: var(--vivid);
   background: var(--wash);
@@ -475,6 +475,15 @@ button {
     0 9px 30px -15px rgb(10 10 12 / 28%),
     0 2px 6px rgb(10 10 12 / 6%);
   color: var(--ink);
+}
+.locale-menu {
+  position-anchor: auto;
+  inset: calc(anchor(bottom) + 10px) anchor(right) auto auto;
+  margin: 0;
+  max-width: 98vw;
+  max-height: calc(100dvh - var(--head));
+  font-size: 14px;
+  line-height: calc(20 / 14);
 }
 .locale-menu p {
   display: flex;
@@ -494,12 +503,12 @@ button {
 #mobile-nav a {
   padding: 11px 10px;
 }
-.locale-menu button,
+.locale-menu a,
 #mobile-nav a,
 :is(#nd-sidebar, #nd-sidebar-mobile) a {
   border-radius: 2px 4px 4px 2px;
 }
-.locale-menu button {
+.locale-menu a {
   display: grid;
   align-items: center;
   width: 100%;
@@ -514,11 +523,11 @@ button {
   font: 450 11px var(--mono);
   color: var(--muted);
 }
-.locale-menu button:hover,
+.locale-menu a:hover,
 #mobile-nav a:hover {
   background: var(--pale);
 }
-.locale-menu button:focus-visible {
+.locale-menu a:focus-visible {
   outline-offset: -2px;
 }
 .locale-menu [aria-current],
@@ -537,7 +546,7 @@ button {
   stroke-width: 2.3;
 }
 @media (pointer: coarse) {
-  .locale-menu button {
+  .locale-menu a {
     min-height: 44px;
   }
 }
@@ -591,6 +600,7 @@ button {
   .bar nav a:not([aria-current]):is(:hover, :focus-visible)::after {
     scale: 1;
   }
+  .locale-menu,
   #mobile-nav,
   .stack-details,
   .stack-details::backdrop {
@@ -601,12 +611,14 @@ button {
       overlay 150ms allow-discrete;
     opacity: 0;
   }
+  .locale-menu,
   #mobile-nav {
     translate: 0 -6px;
   }
   .stack-details {
     translate: 0 8px;
   }
+  .locale-menu:popover-open,
   #mobile-nav:popover-open,
   .stack-details[open],
   .stack-details[open]::backdrop {
@@ -616,11 +628,13 @@ button {
     transition-timing-function: ease-out;
   }
   @starting-style {
+    .locale-menu:popover-open,
     #mobile-nav:popover-open,
     .stack-details[open],
     .stack-details[open]::backdrop {
       opacity: 0;
     }
+    .locale-menu:popover-open,
     #mobile-nav:popover-open {
       translate: 0 -6px;
     }

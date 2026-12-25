@@ -108,6 +108,31 @@ describe("apps/web localized docs, Markdown, search and navigation", () => {
     }
   });
 
+  it.each(i18n.languages)("links every equivalent Locale route in the %s header", (locale) => {
+    for (const route of ["", ...docUrls("zh-CN")]) {
+      const file = prefix(locale) + route + "/index.html";
+      const header = readOutput(file).match(/<header\b[^>]*>[\s\S]*?<\/header>/u)?.[0];
+      const links = header?.match(/<a\b[^>]* hreflang="[^"]+"[^>]*>/giu);
+      expect(links, file).toHaveLength(i18n.languages.length);
+      for (const target of i18n.languages) {
+        const href = withBasePath(prefix(target) + route || "/", configuredBasePath);
+        const link = links?.find((tag) => tag.match(/ hreflang="([^"]+)"/iu)?.[1] === target);
+        expect(link, file).toContain(` href="${href}"`);
+      }
+    }
+  });
+
+  it.each(i18n.languages)("prerenders all five docs groups on the %s homepage", (locale) => {
+    const html = readOutput(prefix(locale) + "/index.html");
+    const directory = html.match(/<[^>]+ id="dir-list"[^>]*>([\s\S]*?)<\/section>/u)?.[1];
+    const links = Array.from(
+      directory?.matchAll(/<a\b[^>]* href="([^"]+)"/gu) ?? [],
+      (match) => match[1],
+    );
+    expect(links).toEqual(docUrls(locale).map((url) => withBasePath(url, configuredBasePath)));
+    expect(directory?.match(/ hidden(?:="")?(?=[\s>])/gu)).toHaveLength(4);
+  });
+
   it.each(i18n.languages)(
     "prerenders the home page and full documentation tree in %s",
     (locale) => {

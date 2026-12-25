@@ -48,15 +48,19 @@ export function DocsDirectory({ tree }: { tree: Root }) {
         ))}
       </fieldset>
       <div id="dir-list" ref={panel}>
-        {groups[selected]?.pages.map((item) => (
-          <Link key={item.url} to={item.url}>
-            {item.icon}
-            <div>
-              <b>{item.name}</b>
-              <p>{item.description}</p>
-            </div>
-            <ArrowRight aria-hidden />
-          </Link>
+        {groups.map((group, index) => (
+          <div key={group.pages[0]?.url} hidden={selected !== index}>
+            {group.pages.map((item) => (
+              <Link key={item.url} to={item.url}>
+                {item.icon}
+                <div>
+                  <b>{item.name}</b>
+                  <p>{item.description}</p>
+                </div>
+                <ArrowRight aria-hidden />
+              </Link>
+            ))}
+          </div>
         ))}
       </div>
     </section>
