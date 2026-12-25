@@ -1,0 +1,32 @@
+import { schema{{#if enableDataScope}}, withDataScope{{/if}} } from "@tenson/db";
+import { {{upperSnakePlural}}_ATTACHMENT_FIELDS, hasPermissions, PERMISSIONS } from "@tenson/shared";
+import { sql } from "drizzle-orm";
+import type { AttachmentEntityRegistration } from "../attachments/references";
+import { {{camelSingular}}Translator } from "./messages";
+
+const records = schema.{{tableExport}};
+
+export const {{camelSingular}}Attachments = {
+  entityType: "{{snakeSingular}}",
+  detailPath: "{{routePath}}",
+  fields: {{upperSnakePlural}}_ATTACHMENT_FIELDS,
+  visibleRecords(db, actor) {
+    const canRead = hasPermissions(actor.permissions, actor.isSuperAdmin, PERMISSIONS.{{permissionConstBase}}_LIST);
+    return db.select({
+      entityId: sql<string>`${records.id}::text`.as("visible_record_id"),
+      recordNo: sql<string>`${records.id}::text`.as("visible_record_no"),
+    }).from(records).where(canRead ? {{#if enableDataScope}}withDataScope(records, actor){{else}}undefined{{/if}} : sql`false`).as("visible_records");
+  },
+  summary(recordNo, locale) {
+    const t = {{camelSingular}}Translator(locale);
+    return {
+      entityName: t("entityName"),
+      recordNo,
+      fieldNames: {
+        {{#each attachmentFields}}
+        {{this}}: t("attachments.{{this}}"),
+        {{/each}}
+      },
+    };
+  },
+} satisfies AttachmentEntityRegistration;

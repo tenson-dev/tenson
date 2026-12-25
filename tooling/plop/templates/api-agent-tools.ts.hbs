@@ -1,0 +1,63 @@
+import { defineAgentTool } from "@tenson/agent/server";
+import { PERMISSIONS{{#if withExport}}, exportCardSchema{{/if}} } from "@tenson/shared";
+{{#if withExport}}
+import { DEFAULT_REGIONAL_PREFERENCES } from "@tenson/shared/i18n";
+import { z } from "zod";
+{{/if}}
+import type { CustomAgentToolProvider } from "../agent/custom-tools";
+import { list{{pascalPlural}}QuerySchema, {{camelSingular}}IdParamSchema, list{{pascalPlural}}ResponseSchema, {{camelSingular}}{{#if hasAttachments}}Detail{{else}}Item{{/if}}Schema } from "./schema";
+import { create{{pascalSingular}}Service } from "./service";
+{{#if withExport}}
+import { {{camelPlural}}Export } from "./export";
+{{/if}}
+
+export const {{camelPlural}}AgentTools: CustomAgentToolProvider = (runtime) => {
+  const service = create{{pascalSingular}}Service(runtime.db);
+  const list = defineAgentTool({
+    name: "list{{pascalPlural}}",
+    description: "List {{camelPlural}} with the current User's permissions and Data Scope.",
+    permission: PERMISSIONS.{{permissionConstBase}}_LIST,
+    riskLevel: "read",
+    inputSchema: list{{pascalPlural}}QuerySchema,
+    outputSchema: list{{pascalPlural}}ResponseSchema,
+  }).server(async (raw, { context{{#unless (or enableDataScope hasTranslations)}}: _context{{/unless}} }) => {
+    const input = list{{pascalPlural}}QuerySchema.parse(raw);
+    return service.list({
+      ...input,
+      {{#each booleanFilters}}
+      {{name}}: input.{{name}} === undefined ? undefined : input.{{name}} === "true",
+      {{/each}}
+    }{{#if enableDataScope}}, context{{/if}}{{#if hasTranslations}}, context.preferences?.locale{{/if}});
+  });
+  const get = defineAgentTool({
+    name: "get{{pascalSingular}}",
+    description: "Read a {{camelSingular}} by ID.",
+    permission: PERMISSIONS.{{permissionConstBase}}_LIST,
+    riskLevel: "read",
+    inputSchema: {{camelSingular}}IdParamSchema,
+    outputSchema: {{camelSingular}}{{#if hasAttachments}}Detail{{else}}Item{{/if}}Schema,
+  }).server(async (raw, { context{{#unless (or enableDataScope hasAttachments)}}: _context{{/unless}} }) => service.getById({{camelSingular}}IdParamSchema.parse(raw).id{{#if (or enableDataScope hasAttachments)}}, context{{/if}}));
+  {{#if withExport}}
+  const exportRows = defineAgentTool({
+    name: "export{{pascalPlural}}",
+    description: "Start an Export Job for authorized {{camelPlural}}.",
+    permission: PERMISSIONS.{{permissionConstBase}}_EXPORT,
+    riskLevel: "read",
+    modes: ["chat"],
+    inputSchema: {{camelPlural}}Export.endpoint.requestSchema,
+    outputSchema: z.object({ accepted: z.boolean() }),
+    resultMetadataSchema: exportCardSchema,
+  }).server(async (raw, { context, setResultMetadata }) => {
+    const request = {{camelPlural}}Export.endpoint.requestSchema.parse(raw);
+    const result = await runtime.exportsModule.service.executeExport(
+      {{camelPlural}}Export.endpoint.bizType, request, context,
+      context.preferences ?? DEFAULT_REGIONAL_PREFERENCES, "async", context.agentRun,
+    );
+    if (result.mode !== "async") throw new Error("Expected Export Job");
+    setResultMetadata?.({ jobId: result.job.id, fileName: result.job.fileName, totalRows: result.job.totalRows });
+    return { accepted: true };
+  });
+  {{/if}}
+  // For write tools requiring approval, follow ../agent/user-status.ts.
+  return { tools: [list, get{{#if withExport}}, exportRows{{/if}}] };
+};

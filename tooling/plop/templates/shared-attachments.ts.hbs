@@ -1,0 +1,12 @@
+import type { AttachmentFieldRule } from "../files";
+
+export const {{upperSnakePlural}}_ATTACHMENT_FIELDS = {
+  {{#each attachmentFields}}
+  {{this}}: {
+    allowFileSelection: true,
+    maxFiles: 5,
+    maxSizeBytes: 10 * 1024 * 1024,
+    allowedExtensions: [".pdf", ".doc", ".docx", ".xlsx", ".xls", ".ppt", ".pptx", ".png", ".jpg", ".jpeg", ".webp", ".gif", ".txt", ".csv"],
+  },
+  {{/each}}
+} as const satisfies Record<string, AttachmentFieldRule>;

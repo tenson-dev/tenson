@@ -1,0 +1,184 @@
+import { schema{{#if enableDataScope}}, isDeptInDataScope{{/if}} } from "@tenson/db";
+import { PERMISSIONS } from "@tenson/shared";
+{{#if (or hasUniqueField hasDeptField hasDictField)}}
+import { {{#if hasDictField}}and, eq, {{/if}}inArray } from "drizzle-orm";
+{{/if}}
+import { DomainError } from "../../lib/errors";
+import { recordAuditDiff } from "../../middlewares/audit";
+import type { ImportDefinition, ImportColumn } from "../imports/service";
+import { {{camelSingular}}Translator } from "./messages";
+import { create{{pascalSingular}}BodySchema } from "./schema";
+
+const records = schema.{{tableExport}};
+type Key = {{{joinQuotedUnion fieldNames}}};
+type Insert = typeof records.$inferInsert;
+
+export const {{camelPlural}}ImportDefinition: ImportDefinition<Key, Insert> = {
+  module: "{{snakePlural}}",
+  tag: "{{pascalPlural}}",
+  path: "{{apiBasePath}}/import",
+  permission: PERMISSIONS.{{permissionConstBase}}_IMPORT,
+  // To enable skip or update, declare a business Match Key in matching.keys,
+  // mark the Match Key column unique, load authorized matches, and for update specify editable fields and the update Permission.
+  policies: ["error"],
+  columns(locale) {
+    const t = {{camelSingular}}Translator(locale);
+    const columns: ImportColumn<Key>[] = [
+      {{#each fields}}
+      {
+        key: "{{name}}", header: t("fields.{{name}}"), {{#if required}}required: true, {{/if}}width: 24,
+        {{#if (eq kind "dict")}}dictCode: "{{dictCode}}",{{/if}}
+      },
+      {{/each}}
+    ];
+    return columns;
+  },
+  reportName: (locale) => {{camelSingular}}Translator(locale)("report"),
+  async template({ locale }) {
+    const t = {{camelSingular}}Translator(locale);
+    return {
+      fileName: t("template"),
+      dataSheetName: t("entityName"),
+      guidance: {
+        {{#each fields}}
+        {{name}}: { description: t("{{#if required}}required{{else}}optional{{/if}}"), example: "{{#if (eq kind "dept")}}1{{else if (eq kind "number")}}1{{else if (eq kind "boolean")}}true{{else if (eq kind "datetime")}}2026-01-01T00:00:00Z{{else if (eq kind "enum")}}{{firstEnumValue}}{{else}}{{/if}}" },
+        {{/each}}
+      },
+      extraNotes: [],
+    };
+  },
+  async preload({ {{#if (or enableDataScope hasDeptField hasUniqueField)}}runtime, {{/if}}{{#if (or enableDataScope deptIdRequired hasCreatedBy)}}actor, {{/if}}locale{{#if hasDictField}}, dictionaries{{/if}} }, { rows }) {
+    const t = {{camelSingular}}Translator(locale);
+    {{#if enableDataScope}}
+    const canCreate = await isDeptInDataScope(runtime.db, actor, actor.deptId, { allowOwnDeptForSelf: true });
+    {{/if}}
+    {{#if hasDeptField}}
+    const departments = await runtime.db.select({ id: schema.sysDepartments.id, name: schema.sysDepartments.name }).from(schema.sysDepartments);
+    const byId = new Map(departments.map((department) => [String(department.id), department.id]));
+    const byName = Map.groupBy(departments, (department) => department.name);
+    function departmentId(value: string) {
+      const matches = byName.get(value);
+      return byId.get(value) ?? (matches?.length === 1 ? matches[0]?.id : undefined);
+    }
+    {{/if}}
+    function parseRow(cells: Record<string, string>) {
+      const raw = {
+        {{#each fields}}
+        {{name}}: !cells.{{name}}?.trim() ? undefined : {{#if (eq kind "dept")}}departmentId(cells.{{name}}.trim()) ?? cells.{{name}}{{else if (eq kind "number")}}Number(cells.{{name}}.trim()){{else if (eq kind "boolean")}}cells.{{name}}.trim() === "true" ? true : cells.{{name}}.trim() === "false" ? false : cells.{{name}}{{else if (eq kind "dict")}}(() => { const match = dictionaries.toValue("{{dictCode}}", cells.{{name}}); return match.ok ? match.value : null; })(){{else}}cells.{{name}}{{/if}},
+        {{/each}}
+      };
+      return create{{pascalSingular}}BodySchema.safeParse(raw);
+    }
+    // Parse canonical values before looking up unique keys, so different worksheet representations
+    // of the same number or Department are recognized as the same key.
+    const parsed = rows.map(({ rowNumber, cells }) => ({ rowNumber, result: parseRow(cells) }));
+    {{#each uniqueFields}}
+    const {{name}}Values = parsed.flatMap(({ result }) => result.success && result.data.{{name}} != null ? [{{#if (eq kind "datetime")}}new Date(result.data.{{name}}){{else}}result.data.{{name}}{{/if}}] : []);
+    const {{name}}Conflicts = new Set(({{name}}Values.length ? await runtime.db.select({ value: records.{{name}} }).from(records).where(inArray(records.{{name}}, {{name}}Values)) : []).map(({ value }) => String(value)));
+    const {{name}}Seen = new Map<string, number>();
+    {{/each}}
+    const byRow = new Map(parsed.map(({ rowNumber, result }) => [rowNumber, result]));
+    return ({ rowNumber{{#if hasDictField}}, cells{{/if}} }, report) => {
+      {{#if enableDataScope}}
+      if (!canCreate) report("{{firstField}}", t("invalidValue"));
+      {{else if deptIdRequired}}
+      if (actor.deptId === null) report("{{firstField}}", t("invalidValue"));
+      {{/if}}
+      {{#if hasDictField}}
+      const invalidDictFields = new Set<string>();
+      {{#each dictFields}}
+      if (cells.{{name}}?.trim() && !dictionaries.toValue("{{dictCode}}", cells.{{name}}).ok) {
+        invalidDictFields.add("{{name}}");
+        report("{{name}}", t("invalidValue"));
+      }
+      {{/each}}
+      {{/if}}
+      const result = byRow.get(rowNumber)!;
+      if (!result.success) {
+        for (const issue of result.error.issues) {
+          const field = String(issue.path[0]);
+          {{#if hasDictField}}
+          if (invalidDictFields.has(field)) continue;
+          {{/if}}
+          report(field, t("invalidValue"));
+        }
+        return;
+      }
+      const row = result.data;
+      {{#each uniqueFields}}
+      if (row.{{name}} != null) {
+        const value = String({{#if (eq kind "datetime")}}new Date(row.{{name}}){{else}}row.{{name}}{{/if}});
+        const first = {{name}}Seen.get(value);
+        if (first !== undefined) report("{{name}}", t("repeated", { row: first }));
+        else {{name}}Seen.set(value, rowNumber);
+        if ({{name}}Conflicts.has(value)) report("{{name}}", t("invalidValue"));
+      }
+      {{/each}}
+      return {
+        {{#each fields}}
+        {{name}}: {{#if (eq kind "datetime")}}{{#if required}}new Date(row.{{name}}){{else}}row.{{name}} ? new Date(row.{{name}}) : null{{/if}}{{else}}row.{{name}}{{/if}},
+        {{/each}}
+        {{#if (or enableDataScope deptIdRequired)}}
+        deptId: actor.deptId!,
+        {{/if}}
+        {{#if hasCreatedBy}}
+        createdBy: actor.userId,
+        {{/if}}
+      };
+    };
+  },
+  async commit({ runtime, {{#if enableDataScope}}actor, {{/if}}policy }, plan, result) {
+    await runtime.db.transaction(async (tx) => {
+      {{#if enableDataScope}}
+      const current = await plan.authorize(tx);
+      if (!(await isDeptInDataScope(tx, current, actor.deptId, { allowOwnDeptForSelf: true }))) throw DomainError.conflict("errors.importConflict");
+      {{else}}
+      await plan.authorize(tx);
+      {{/if}}
+      {{#if hasDeptField}}
+      // Batch-revalidate referenced Departments in the committing transaction.
+      const referencedDeptIds = Array.from(
+        new Set(
+          plan.creates.flatMap((row) =>
+            [{{#each departmentFields}}row.{{name}},{{/each}}].filter((id): id is number => typeof id === "number"),
+          ),
+        ),
+      );
+      if (referencedDeptIds.length > 0) {
+        const existingDepts = await tx
+          .select({ id: schema.sysDepartments.id })
+          .from(schema.sysDepartments)
+          .where(inArray(schema.sysDepartments.id, referencedDeptIds));
+        if (existingDepts.length !== referencedDeptIds.length) throw DomainError.conflict("errors.importConflict");
+      }
+      {{/if}}
+      {{#each dictFields}}
+      const {{name}}Values = Array.from(
+        new Set(plan.creates.map((row) => row.{{name}}).filter((value): value is string => typeof value === "string")),
+      );
+      if ({{name}}Values.length > 0) {
+        const activeItems = await tx
+          .select({ value: schema.sysDictData.value })
+          .from(schema.sysDictData)
+          .innerJoin(schema.sysDictTypes, eq(schema.sysDictTypes.id, schema.sysDictData.dictTypeId))
+          .where(
+            and(
+              eq(schema.sysDictTypes.code, "{{dictCode}}"),
+              eq(schema.sysDictTypes.status, "active"),
+              eq(schema.sysDictData.status, "active"),
+              inArray(schema.sysDictData.value, {{name}}Values),
+            ),
+          )
+          .for("share");
+        if (activeItems.length !== {{name}}Values.length) throw DomainError.conflict("errors.importConflict");
+      }
+      {{/each}}
+      for (let offset = 0; offset < plan.creates.length; offset += 200) {
+        const batch = plan.creates.slice(offset, offset + 200);
+        const inserted = await tx.insert(records).values(batch).onConflictDoNothing().returning({ id: records.id });
+        if (inserted.length !== batch.length) throw DomainError.conflict("errors.importConflict");
+      }
+    });
+    recordAuditDiff({ before: null, after: { module: "{{snakePlural}}", policy, status: "succeeded", ...result } });
+  },
+};

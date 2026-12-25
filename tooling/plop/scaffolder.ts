@@ -34,6 +34,13 @@ import {
   wireApiRouteRegistry,
   wirePermissionRegistryIndex,
   wireSchemaIndex,
+  wireExportIndex,
+  wireExcelModules,
+  wireExportMessages,
+  wireSharedSchema,
+  wireAttachmentRegistration,
+  wireTranslationRegistry,
+  wireAgentTools,
   type WiringContext,
 } from "./wiring";
 
@@ -52,6 +59,10 @@ export interface ModuleScaffoldInput {
   readonly sourceSchemaFile?: string;
   readonly sourceTableExport?: string;
   readonly fields?: string;
+  readonly attachments?: boolean | string;
+  readonly withExport?: boolean | string;
+  readonly withImport?: boolean | string;
+  readonly withAgentTools?: boolean | string;
   readonly fieldLabels?: string;
   readonly wireIntegrationPoints?: boolean | string;
   readonly runRouteGen?: boolean | string;
@@ -73,6 +84,19 @@ export interface ModuleContext extends WiringContext {
   readonly hasUpdatedAt: boolean;
   readonly fields: readonly EnrichedFieldDescriptor[];
   readonly fieldLabels: ReadonlyMap<string, LocalizedLabels>;
+  readonly departmentFields: readonly EnrichedFieldDescriptor[];
+  readonly dictFields: readonly EnrichedFieldDescriptor[];
+  readonly translatableFields: readonly EnrichedFieldDescriptor[];
+  readonly hasDeptField: boolean;
+  readonly hasDictField: boolean;
+  readonly hasDeptFilterField: boolean;
+  readonly hasDictFilterField: boolean;
+  readonly hasTranslations: boolean;
+  readonly hasAttachments: boolean;
+  readonly attachmentFields: readonly string[];
+  readonly withExport: boolean;
+  readonly withImport: boolean;
+  readonly withAgentTools: boolean;
   readonly enumFields: readonly EnrichedFieldDescriptor[];
   readonly searchableFields: readonly EnrichedFieldDescriptor[];
   readonly hasSearchableField: boolean;
@@ -312,12 +336,48 @@ export function buildModuleContext(input: ModuleScaffoldInput, repoRoot: string)
   }
 
   const labels = requireLabels([input.label, input.labelEn, input.labelJa], "Module");
-  const fieldLabels = readFieldLabels(input.fieldLabels, fields);
   const enumFields = fields.filter((f) => f.kind === "enum");
   const searchableFields = fields.filter((f) => f.searchable);
   const filterableFields = fields.filter(
-    (f) => f.filterable && (f.kind === "enum" || f.kind === "boolean"),
+    (f) =>
+      f.filterable &&
+      (f.kind === "enum" || f.kind === "boolean" || f.kind === "dept" || f.kind === "dict"),
   );
+  const departmentFields = fields.filter((f) => f.kind === "dept");
+  const dictFields = fields.filter((f) => f.kind === "dict");
+  const translatableFields = fields.filter((f) => f.translatable);
+  const attachmentFields = parseBooleanOption(input.attachments, false)
+    ? ["attachments"]
+    : typeof input.attachments === "string" &&
+        !["false", "0", "no", "n", ""].includes(input.attachments.trim().toLowerCase())
+      ? input.attachments.split(",").map((field) => toCamelCase(field.trim()))
+      : [];
+  const reserved = new Set([
+    "id",
+    "deptId",
+    "deptName",
+    "createdBy",
+    "createdByName",
+    "createdAt",
+    "updatedAt",
+    "translations",
+    "expected",
+    "restrictedFields",
+    ...fields.map((field) => field.name),
+    ...departmentFields.map((field) => field.departmentName),
+  ]);
+  for (const field of attachmentFields) {
+    if (!/^[a-zA-Z][a-zA-Z0-9]*$/.test(field) || reserved.has(field))
+      throw new Error(`Invalid or duplicate Attachment Field "${field}"`);
+    reserved.add(field);
+  }
+  const fieldLabels = readFieldLabels(input.fieldLabels, [
+    ...fields,
+    ...attachmentFields.map((name) => ({ name, label: name })),
+  ]);
+  const withExport = parseBooleanOption(input.withExport, false);
+  const withImport = parseBooleanOption(input.withImport, false);
+  const withAgentTools = parseBooleanOption(input.withAgentTools, false);
   const uniqueFields = fields.filter((f) => f.unique);
   const sortableBusinessFields = fields.filter((f) => f.sortable);
 
@@ -363,6 +423,19 @@ export function buildModuleContext(input: ModuleScaffoldInput, repoRoot: string)
     hasUpdatedAt,
     fields,
     enumFields,
+    departmentFields,
+    dictFields,
+    translatableFields,
+    hasDeptField: departmentFields.length > 0,
+    hasDictField: dictFields.length > 0,
+    hasDeptFilterField: filterableFields.some((f) => f.kind === "dept"),
+    hasDictFilterField: filterableFields.some((f) => f.kind === "dict"),
+    hasTranslations: translatableFields.length > 0,
+    hasAttachments: attachmentFields.length > 0,
+    attachmentFields,
+    withExport,
+    withImport,
+    withAgentTools,
     searchableFields,
     hasSearchableField: searchableFields.length > 0,
     hasMultipleSearchableFields: searchableFields.length > 1,
@@ -382,7 +455,7 @@ export function buildModuleContext(input: ModuleScaffoldInput, repoRoot: string)
     hasBooleanField: fields.some((f) => f.kind === "boolean"),
     hasRequiredBooleanField: fields.some((f) => f.kind === "boolean" && f.required),
     hasIntegerField: fields.some((f) => f.pgType === "integer"),
-    hasIntegerLikeField: fields.some((f) => f.isInteger),
+    hasIntegerLikeField: fields.some((f) => f.kind === "number" && f.isInteger),
     hasNumericField: fields.some((f) => f.pgType === "numeric"),
     hasRealField: fields.some((f) => f.pgType === "real"),
     hasDoublePrecisionField: fields.some((f) => f.pgType === "doublePrecision"),
@@ -403,6 +476,8 @@ export function buildModuleContext(input: ModuleScaffoldInput, repoRoot: string)
     })(),
     needsFormValidation:
       enableDataScope ||
+      departmentFields.some((f) => f.required) ||
+      dictFields.length > 0 ||
       fields.some(
         ({ kind, required }) =>
           kind === "string" ||
@@ -474,6 +549,38 @@ export function planModuleScaffold(
     },
   );
 
+  const apiDir = `apps/api/src/modules/${context.kebabPlural}`;
+  function add(template: string, output: string) {
+    files.push({
+      templateFile: resolve(templateDir, template + ".hbs"),
+      outputPath: resolve(targetRoot, output),
+    });
+  }
+  if (context.hasAttachments || context.withExport || context.withImport)
+    add("api-messages.ts", `${apiDir}/messages.ts`);
+  if (context.hasAttachments) {
+    add("shared-attachments.ts", `packages/shared/src/schemas/${context.kebabPlural}.ts`);
+    add("api-attachments.ts", `${apiDir}/attachments.ts`);
+  }
+  if (context.withExport) {
+    add("shared-export.ts", `packages/shared/src/exports/${context.kebabPlural}.ts`);
+    add("api-export.ts", `${apiDir}/export.ts`);
+  }
+  if (context.withImport) {
+    add("api-import.ts", `${apiDir}/import.ts`);
+    add(
+      "admin-import-dialog.tsx",
+      `apps/admin/src/components/${context.group}/${context.kebabSingular}-import-dialog.tsx`,
+    );
+  }
+  if (context.withAgentTools) {
+    add("api-agent-tools.ts", `${apiDir}/agent-tools.ts`);
+    add(
+      "api-agent-tools.test.ts",
+      `apps/api/tests/unit/modules/${context.kebabPlural}.agent-tools.test.ts`,
+    );
+  }
+
   for (const locale of SUPPORTED_LOCALES) {
     files.push({
       locale,
@@ -534,8 +641,57 @@ export function scaffoldModule(
   });
   const { context, files } = plan;
   const handlebars = getHandlebars();
+  const moduleMessages = (locale: Locale) => ({
+    ...buildModuleMessages(locale, context.labels, context.fieldLabels, context.fields),
+    ...(context.withExport
+      ? {
+          exportFailed: {
+            "zh-CN": "导出失败",
+            "en-US": "Export failed",
+            "ja-JP": "エクスポートに失敗しました",
+          }[locale],
+          selectRow: {
+            "zh-CN": "选择记录 {id}",
+            "en-US": "Select record {id}",
+            "ja-JP": "レコード {id} を選択",
+          }[locale],
+        }
+      : {}),
+    ...(context.withImport
+      ? {
+          import: { "zh-CN": "导入", "en-US": "Import", "ja-JP": "インポート" }[locale],
+          importHelp: {
+            "zh-CN": "使用模板批量新增记录。",
+            "en-US": "Use the template to create records in bulk.",
+            "ja-JP": "テンプレートを使ってレコードを一括追加します。",
+          }[locale],
+          importTemplate: {
+            "zh-CN": "导入模板.xlsx",
+            "en-US": "Import template.xlsx",
+            "ja-JP": "インポート用テンプレート.xlsx",
+          }[locale],
+        }
+      : {}),
+    ...(context.hasAttachments
+      ? {
+          attachments: Object.fromEntries(
+            context.attachmentFields.map((field) => [
+              field,
+              context.fieldLabels.get(field)![locale],
+            ]),
+          ),
+          viewAttachments: {
+            "zh-CN": "查看附件",
+            "en-US": "View attachments",
+            "ja-JP": "添付ファイルを表示",
+          }[locale],
+        }
+      : {}),
+  });
   const templateData = {
     ...context,
+    firstField: context.fields[0]?.name,
+    fieldNames: context.fields.map(({ name }) => name),
     // An empty first enum member must be submitted explicitly. A required
     // boolean still defaults to false.
     createDefaults: context.fields.filter(
@@ -544,6 +700,49 @@ export function scaffoldModule(
         (field.kind === "boolean" || (field.kind === "enum" && !!field.defaultValue)),
     ),
     booleanFilters: context.filterableFields.filter((field) => field.kind === "boolean"),
+    excelActions: [
+      ...(context.withExport ? [{ suffix: "EXPORT", code: "export", order: 40 }] : []),
+      ...(context.withImport ? [{ suffix: "IMPORT", code: "import", order: 50 }] : []),
+    ],
+    apiMessages: JSON.stringify(
+      Object.fromEntries(
+        SUPPORTED_LOCALES.map((locale) => [
+          locale,
+          {
+            ...moduleMessages(locale),
+            entityName: context.labels[locale],
+            ...{
+              "zh-CN": {
+                template: "导入模板",
+                report: "导入错误报告",
+                invalidValue: "填写的值无效。",
+                repeated: "与第 {row} 行重复。",
+                required: "必填",
+                optional: "选填",
+              },
+              "en-US": {
+                template: "Import template",
+                report: "Import errors",
+                invalidValue: "Invalid value.",
+                repeated: "Duplicate of row {row}.",
+                required: "Required",
+                optional: "Optional",
+              },
+              "ja-JP": {
+                template: "インポート用テンプレート",
+                report: "インポートエラー",
+                invalidValue: "無効な値です。",
+                repeated: "{row} 行目と重複しています。",
+                required: "必須",
+                optional: "任意",
+              },
+            }[locale],
+          },
+        ]),
+      ),
+      null,
+      2,
+    ),
   };
 
   const generated = files.map(({ locale, templateFile, outputPath }) => {
@@ -551,11 +750,7 @@ export function scaffoldModule(
     const data = locale
       ? {
           ...templateData,
-          messages: JSON.stringify(
-            buildModuleMessages(locale, context.labels, context.fieldLabels, context.fields),
-            null,
-            2,
-          ),
+          messages: JSON.stringify(moduleMessages(locale), null, 2),
         }
       : templateData;
     return { path: outputPath, content: template(data) };
@@ -587,7 +782,25 @@ export function scaffoldModule(
       ],
     ];
 
+    function wire(path: string, transform: (source: string, ctx: ModuleContext) => string) {
+      wiringSteps.push([resolve(targetRoot, path), (source) => transform(source, context)]);
+    }
+    if (context.withExport) wire("packages/shared/src/exports/index.ts", wireExportIndex);
+    if (context.withExport || context.withImport)
+      wire("apps/api/src/lib/excel-modules.ts", wireExcelModules);
+    if (context.hasAttachments) {
+      wire("packages/shared/src/schemas/index.ts", wireSharedSchema);
+      wire("apps/api/src/modules/attachments/references.ts", wireAttachmentRegistration);
+    }
+    if (context.hasTranslations)
+      wire("apps/api/src/modules/translations/registry.ts", wireTranslationRegistry);
+    if (context.withAgentTools) wire("apps/api/src/modules/agent/custom-tools.ts", wireAgentTools);
+
     for (const locale of SUPPORTED_LOCALES) {
+      if (context.withExport)
+        wire(`apps/admin/src/i18n/messages/${locale}/exports.ts`, (source) =>
+          wireExportMessages(source, context, locale),
+        );
       const adminMessagesDir = `apps/admin/src/i18n/messages/${locale}`;
       wiringSteps.push(
         [

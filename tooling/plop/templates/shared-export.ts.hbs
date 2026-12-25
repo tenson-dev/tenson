@@ -1,0 +1,17 @@
+import { defineExportModule, type ExportColumnMapping } from "./registry";
+
+export const {{upperSnakePlural}}_EXPORT_COLUMNS = {
+  {{#each fields}}
+  {{name}}: ["{{#if (eq kind "dept")}}{{departmentName}}{{else}}{{name}}{{/if}}"],
+  {{/each}}
+  {{#if hasDeptId}}
+  deptName: ["deptName"],
+  {{/if}}
+  {{#if hasCreatedAt}}
+  createdAt: ["createdAt"],
+  {{/if}}
+  {{#if hasUpdatedAt}}
+  updatedAt: ["updatedAt"],
+  {{/if}}
+} as const satisfies ExportColumnMapping;
+export const {{camelPlural}}ExportModule = defineExportModule({ bizType: "{{snakePlural}}", columns: {{upperSnakePlural}}_EXPORT_COLUMNS });

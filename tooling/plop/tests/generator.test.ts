@@ -14,14 +14,17 @@ import { resolve } from "node:path";
 import { SUPPORTED_LOCALES } from "@tenson/shared/i18n";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { parseFieldsDsl } from "../field-parser";
+import { parseCliArgs } from "../plopfile";
 import { planModuleScaffold, scaffoldModule } from "../scaffolder";
+import { parseDrizzleSchemaSource } from "../schema-parser";
 
 const REPO_ROOT = resolve(import.meta.dirname, "../../..");
 const BIN_PATH = resolve(import.meta.dirname, "../bin.mjs");
 
 const tempDirs: string[] = [];
 
-function createTempRepoFixture(): string {
+function createTempRepoFixture(includeFeatureRegistries = false): string {
   const root = mkdtempSync(resolve(tmpdir(), "tenson-plop-"));
   tempDirs.push(root);
 
@@ -31,12 +34,23 @@ function createTempRepoFixture(): string {
     "packages/db/src/schema/files.ts",
     "packages/db/src/schema/notices.ts",
     "packages/shared/src/permissions/index.ts",
+    ...(includeFeatureRegistries
+      ? [
+          "packages/shared/src/exports/index.ts",
+          "packages/shared/src/schemas/index.ts",
+          "apps/api/src/lib/excel-modules.ts",
+          "apps/api/src/modules/attachments/references.ts",
+          "apps/api/src/modules/translations/registry.ts",
+          "apps/api/src/modules/agent/custom-tools.ts",
+        ]
+      : []),
     "packages/shared/src/i18n/messages/zh-CN.ts",
     "packages/shared/src/i18n/messages/en-US.ts",
     "packages/shared/src/i18n/messages/ja-JP.ts",
     ...SUPPORTED_LOCALES.flatMap((locale) => [
       `apps/admin/src/i18n/messages/${locale}/index.ts`,
       `apps/admin/src/i18n/messages/${locale}/shell.ts`,
+      `apps/admin/src/i18n/messages/${locale}/exports.ts`,
     ]),
     "apps/api/src/app-routes.ts",
     "apps/admin/src/lib/menu.ts",
@@ -60,6 +74,127 @@ afterEach(() => {
 });
 
 describe("Module Scaffolder programmatic interface", () => {
+  it("parses business Department, Dictionary and Entity Translation fields", () => {
+    expect(
+      parseFieldsDsl(
+        "ownerDeptId:dept:required:filterable,priority:dict(sys_common_status),name:string:translatable,remark:text:translatable",
+      ),
+    ).toMatchObject([
+      { kind: "dept", pgType: "bigint", departmentName: "ownerDeptName", filterable: true },
+      { kind: "dict", dictCode: "sys_common_status", pgType: "text" },
+      { kind: "string", translatable: true },
+      { kind: "text", translatable: true },
+    ]);
+    expect(() => parseFieldsDsl("number:number:translatable")).toThrow("string or text");
+    expect(() => parseFieldsDsl("deptId:dept")).toThrow("managed automatically");
+    expect(
+      parseDrizzleSchemaSource(`export const records = pgTable("records", {
+      id: bigint("id", { mode: "number" }).primaryKey(),
+      deptId: bigint("dept_id", { mode: "number" }).references(() => sysDepartments.id),
+      ownerDeptId: bigint("owner_dept_id", { mode: "number" }).references(() => sysDepartments.id),
+    });`)[0]?.businessFields,
+    ).toMatchObject([{ name: "ownerDeptId", kind: "dept" }]);
+  });
+
+  it("accepts both CLI flag spellings and boolean or named Attachment Fields", () => {
+    expect(
+      parseCliArgs([
+        "--attachments",
+        "body,supplements",
+        "--with-export",
+        "--withImport=false",
+        "--withAgentTools",
+      ]),
+    ).toMatchObject({
+      attachments: "body,supplements",
+      withExport: "true",
+      withImport: "false",
+      withAgentTools: "true",
+    });
+    expect(
+      parseCliArgs([
+        "--attachments",
+        "--withExport",
+        "true",
+        "--with-import",
+        "true",
+        "--with-agent-tools=false",
+      ]),
+    ).toMatchObject({
+      attachments: "true",
+      withExport: "true",
+      withImport: "true",
+      withAgentTools: "false",
+    });
+  });
+
+  it("generates and wires all opt-in modules idempotently", () => {
+    const targetRoot = createTempRepoFixture(true);
+    const input = {
+      name: "testThings",
+      label: "测试",
+      labelEn: "Test",
+      labelJa: "テスト",
+      fields:
+        "name:string:translatable,remark:text:translatable,ownerDeptId:dept:filterable,priority:dict(sys_common_status)",
+      attachments: "body,supplements",
+      withExport: true,
+      withImport: true,
+      withAgentTools: true,
+      runRouteGen: false,
+    };
+    const first = scaffoldModule(input, { targetRoot });
+    expect(first.context.attachmentFields).toEqual(["body", "supplements"]);
+    expect(first.context.translatableFields.map(({ name }) => name)).toEqual(["name", "remark"]);
+    expect(first.generatedFiles).toEqual(
+      expect.arrayContaining([
+        resolve(targetRoot, "apps/api/src/modules/test-things/attachments.ts"),
+        resolve(targetRoot, "apps/api/src/modules/test-things/export.ts"),
+        resolve(targetRoot, "apps/api/src/modules/test-things/import.ts"),
+        resolve(targetRoot, "apps/api/src/modules/test-things/agent-tools.ts"),
+      ]),
+    );
+    const read = (path: string) => readFileSync(resolve(targetRoot, path), "utf8");
+    expect(read("packages/db/src/schema/test-things.ts")).toContain(
+      'references(() => sysDepartments.id, { onDelete: "set null" })',
+    );
+    expect(read("apps/api/src/modules/test-things/service.ts")).toContain(
+      "matchesEntityTranslation",
+    );
+    expect(read("apps/api/src/modules/test-things/service.ts")).toContain(
+      "effectiveEntityTranslation",
+    );
+    expect(read("apps/api/src/modules/test-things/service.ts")).toContain("syncAttachments");
+    expect(read("apps/api/src/modules/test-things/import.ts")).toContain("plan.authorize(tx)");
+    expect(read("apps/api/src/modules/test-things/export.ts")).toContain("service.list");
+    expect(read("apps/admin/src/components/biz/test-thing-form-dialog.tsx")).toContain(
+      "<field.Department",
+    );
+    expect(read("apps/admin/src/components/biz/test-thing-form-dialog.tsx")).toContain(
+      "<DictSelect",
+    );
+    expect(read("apps/admin/src/components/biz/test-thing-form-dialog.tsx")).toContain(
+      "changedTranslations",
+    );
+    expect(read("apps/admin/src/routes/_dashboard/biz/test-things.tsx")).toContain(
+      "<TableExportButton",
+    );
+    expect(read("apps/admin/src/routes/_dashboard/biz/test-things.tsx")).toContain(
+      "<DataTableDictionaryFilter",
+    );
+    expect(read("apps/api/src/modules/translations/registry.ts")).toMatch(
+      /test_thing: \["name",\s*"remark"\]/,
+    );
+    expect(read("apps/api/src/modules/agent/custom-tools.ts")).toContain("testThingsAgentTools");
+    expect(read("apps/api/src/modules/attachments/references.ts")).toContain(
+      "testThingAttachments",
+    );
+    const snapshots = first.wiredFiles.map((path) => [path, readFileSync(path, "utf8")] as const);
+    const second = scaffoldModule(input, { targetRoot });
+    expect(second.wiredFiles).toEqual([]);
+    for (const [path, contents] of snapshots) expect(readFileSync(path, "utf8")).toBe(contents);
+  });
+
   it("preserves enum values containing colons and applies field modifiers in order", () => {
     const { context } = planModuleScaffold(
       {

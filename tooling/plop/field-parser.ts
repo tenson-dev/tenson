@@ -1,6 +1,14 @@
 import { toCamelCase, toPascalCase, toSnakeCase, toUpperSnakeCase } from "./naming";
 
-export type FieldKind = "string" | "text" | "number" | "boolean" | "enum" | "datetime";
+export type FieldKind =
+  | "string"
+  | "text"
+  | "number"
+  | "boolean"
+  | "enum"
+  | "datetime"
+  | "dept"
+  | "dict";
 
 export type FieldPgType =
   | "text"
@@ -28,6 +36,9 @@ export interface FieldDescriptor {
   readonly searchable: boolean;
   readonly filterable: boolean;
   readonly sortable: boolean;
+  readonly translatable: boolean;
+  readonly dictCode?: string;
+  readonly departmentName: string;
 }
 
 export const DEFAULT_FIELDS_DSL =
@@ -46,7 +57,15 @@ export type FieldDescriptorInput = Pick<FieldDescriptor, "name" | "kind" | "pgTy
   Partial<
     Pick<
       FieldDescriptor,
-      "columnName" | "label" | "unique" | "enumValues" | "searchable" | "filterable" | "sortable"
+      | "columnName"
+      | "label"
+      | "unique"
+      | "enumValues"
+      | "searchable"
+      | "filterable"
+      | "sortable"
+      | "translatable"
+      | "dictCode"
     >
   >;
 
@@ -63,6 +82,9 @@ export function buildFieldDescriptor(input: FieldDescriptorInput): FieldDescript
     columnName: input.columnName ?? toSnakeCase(input.name),
     label: input.label ?? input.name,
     kind: input.kind,
+    translatable: input.translatable ?? false,
+    dictCode: input.dictCode,
+    departmentName: input.name.replace(/Id$/, "") + "Name",
     pgType: input.pgType,
     isInteger: input.pgType === "integer" || input.pgType === "bigint",
     required: input.required,
@@ -74,11 +96,18 @@ export function buildFieldDescriptor(input: FieldDescriptorInput): FieldDescript
         : input.kind === "enum" && input.required
           ? enumValues[0]
           : undefined,
-    searchable: input.searchable ?? (input.kind === "string" && input.pgType === "text"),
-    filterable: input.filterable ?? (input.kind === "enum" || input.kind === "boolean"),
+    searchable:
+      input.searchable ??
+      (input.translatable === true || (input.kind === "string" && input.pgType === "text")),
+    filterable:
+      input.filterable ??
+      (input.kind === "enum" || input.kind === "boolean" || input.kind === "dict"),
     sortable:
       input.sortable ??
-      (input.kind === "string" || input.kind === "number" || input.kind === "datetime"),
+      (input.translatable === true ||
+        input.kind === "string" ||
+        input.kind === "number" ||
+        input.kind === "datetime"),
   };
 }
 
@@ -102,7 +131,9 @@ function splitOutsideParentheses(input: string, separator: "," | ":"): string[] 
   return parts.filter(Boolean);
 }
 
-function parseTypeSpec(rawType: string): Pick<FieldDescriptor, "kind" | "pgType" | "enumValues"> {
+function parseTypeSpec(
+  rawType: string,
+): Pick<FieldDescriptor, "kind" | "pgType" | "enumValues" | "dictCode"> {
   const trimmed = rawType.trim();
   const lower = trimmed.toLowerCase();
 
@@ -134,6 +165,11 @@ function parseTypeSpec(rawType: string): Pick<FieldDescriptor, "kind" | "pgType"
     return { kind: "datetime", pgType: "timestamp", enumValues: [] };
   }
 
+  if (lower === "dept") return { kind: "dept", pgType: "bigint", enumValues: [] };
+  const dictMatch = /^dict\(([a-zA-Z][a-zA-Z0-9_]*)\)$/i.exec(trimmed);
+  if (dictMatch?.[1])
+    return { kind: "dict", pgType: "text", enumValues: [], dictCode: dictMatch[1] };
+
   const enumMatch = /^enum\(([^)]+)\)$/i.exec(trimmed);
   if (enumMatch?.[1]) {
     const values = enumMatch[1]
@@ -148,7 +184,7 @@ function parseTypeSpec(rawType: string): Pick<FieldDescriptor, "kind" | "pgType"
   }
 
   throw new Error(
-    `Unsupported field type "${rawType}". Expected one of: string, text, number, bigint, decimal, numeric, float, real, double, boolean, datetime, enum(a|b).`,
+    `Unsupported field type "${rawType}". Expected one of: string, text, number, bigint, decimal, numeric, float, real, double, boolean, datetime, dept, dict(code), enum(a|b).`,
   );
 }
 
@@ -190,6 +226,7 @@ export function parseFieldsDsl(dsl: string | undefined): FieldDescriptor[] {
     let filterable: boolean | undefined;
     let sortable: boolean | undefined;
     let label: string | undefined;
+    let translatable = false;
 
     for (const modifier of modifiers) {
       const lowerMod = modifier.toLowerCase();
@@ -205,6 +242,11 @@ export function parseFieldsDsl(dsl: string | undefined): FieldDescriptor[] {
         filterable = true;
       } else if (lowerMod === "sortable" || lowerMod === "sort") {
         sortable = true;
+      } else if (lowerMod === "translatable") {
+        if (fieldType.kind !== "string" && fieldType.kind !== "text") {
+          throw new Error(`Field "${name}" must be string or text to be translatable`);
+        }
+        translatable = true;
       } else if (lowerMod.startsWith("label=")) {
         const customLabel = modifier.slice("label=".length).trim();
         if (customLabel.length > 0) {
@@ -224,6 +266,7 @@ export function parseFieldsDsl(dsl: string | undefined): FieldDescriptor[] {
       searchable,
       filterable,
       sortable,
+      translatable,
     });
   });
 }

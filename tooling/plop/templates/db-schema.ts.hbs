@@ -24,7 +24,7 @@ import {
 } from "drizzle-orm/pg-core";
 
 import { sysUsers } from "./auth";
-{{#if enableDataScope}}
+{{#if (or enableDataScope hasDeptField)}}
 import { sysDepartments } from "./departments";
 {{/if}}
 
@@ -33,8 +33,10 @@ export const {{tableExport}} = pgTable(
   {
     id: bigint("id", { mode: "number" }).primaryKey().generatedAlwaysAsIdentity(),
     {{#each fields}}
-    {{#if (eq kind "enum")}}
-    {{name}}: text("{{columnName}}", { enum: [{{{joinQuoted enumValues}}}] }){{#if required}}.notNull(){{/if}}{{#if defaultValue}}.default("{{defaultValue}}"){{/if}},
+    {{#if (eq kind "dept")}}
+    {{name}}: bigint("{{columnName}}", { mode: "number" }){{#if required}}.notNull(){{/if}}.references(() => sysDepartments.id, { onDelete: "{{#if required}}restrict{{else}}set null{{/if}}" }){{#if unique}}.unique(){{/if}},
+    {{else if (eq kind "enum")}}
+    {{name}}: text("{{columnName}}", { enum: [{{{joinQuoted enumValues}}}] }){{#if required}}.notNull(){{/if}}{{#if defaultValue}}.default("{{defaultValue}}"){{/if}}{{#if unique}}.unique(){{/if}},
     {{else if (eq kind "boolean")}}
     {{name}}: boolean("{{columnName}}"){{#if required}}.notNull().default(false){{/if}}{{#if unique}}.unique(){{/if}},
     {{else if (eq pgType "integer")}}

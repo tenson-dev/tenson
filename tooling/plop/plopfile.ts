@@ -81,15 +81,39 @@ export function parseCliArgs(argv: readonly string[]): ScaffoldCliArgs {
     CLI_STRING_OPTIONS.map((key) => [key, { type: "string" as const }]),
   );
 
+  const featureOptions = {
+    "--attachments": "attachments",
+    "--with-export": "withExport",
+    "--withExport": "withExport",
+    "--with-import": "withImport",
+    "--withImport": "withImport",
+    "--with-agent-tools": "withAgentTools",
+    "--withAgentTools": "withAgentTools",
+  } as const;
+  const normalized: string[] = [];
+  for (let index = 0; index < argv.length; index++) {
+    const arg = argv[index]!;
+    const [flag, value] = arg.split("=", 2);
+    const key = featureOptions[flag as keyof typeof featureOptions];
+    if (!key) {
+      normalized.push(arg);
+      continue;
+    }
+    const next = argv[index + 1];
+    const separateValue = value === undefined && next !== undefined && !next.startsWith("--");
+    normalized.push(`--${key}=${value ?? (separateValue ? next : "true")}`);
+    if (separateValue) index++;
+  }
+  for (const key of Object.values(featureOptions)) options[key] = { type: "string" };
   const { values } = parseArgs({
-    args: [...argv],
+    args: normalized,
     options,
     strict: false,
     allowPositionals: true,
   });
 
   const parsed: Record<string, string | boolean> = {};
-  for (const key of CLI_STRING_OPTIONS) {
+  for (const key of [...CLI_STRING_OPTIONS, ...Object.values(featureOptions)]) {
     const value = values[key];
     if (typeof value === "string" || typeof value === "boolean") {
       parsed[key] = value;
@@ -273,6 +297,22 @@ export function registerModuleGenerator(
               return true;
             },
           },
+          {
+            type: "input",
+            name: "attachments",
+            message: "Attachment Fields (false, true, or comma-separated field names):",
+            default: "false",
+          },
+          ...[
+            ["withExport", "Generate Excel Export Definition?"],
+            ["withImport", "Generate Excel Import Definition?"],
+            ["withAgentTools", "Generate read-only Agent tools?"],
+          ].map(([name, message]) => ({
+            type: "confirm",
+            name: name!,
+            message: message!,
+            default: false,
+          })),
           {
             type: "confirm",
             name: "wireIntegrationPoints",

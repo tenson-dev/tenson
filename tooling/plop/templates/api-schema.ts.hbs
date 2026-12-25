@@ -1,9 +1,25 @@
 import { z } from "@hono/zod-openapi";
-{{#if (or hasStringField hasTextField idIsText)}}
+{{#if (or hasStringField hasTextField hasDictField idIsText hasAttachments)}}
 import { validationMessage } from "@tenson/shared";
 {{/if}}
 
+{{#if hasAttachments}}
+import { {{upperSnakePlural}}_ATTACHMENT_FIELDS } from "@tenson/shared";
+import { attachmentItemSchema, candidateQuerySchema } from "../attachments/schema";
+{{/if}}
 import { paginationQueryFields, sortOrderSchema } from "../../lib/list-query";
+
+{{#if hasTranslations}}
+const translatedFieldsSchema = z.strictObject({
+  {{#each translatableFields}}
+  {{name}}: z.string().trim().max({{#if (eq kind "text")}}2000{{else}}200{{/if}}).optional(),
+  {{/each}}
+});
+const translationsSchema = z.strictObject({
+  "en-US": translatedFieldsSchema.optional(),
+  "ja-JP": translatedFieldsSchema.optional(),
+});
+{{/if}}
 
 {{#each enumFields}}
 export const {{../camelSingular}}{{pascalName}}Values = [{{{joinQuoted enumValues}}}] as const;
@@ -17,7 +33,7 @@ export const {{camelSingular}}ItemSchema = z
     {{name}}: z.enum({{../camelSingular}}{{pascalName}}Values){{#unless required}}.nullable(){{/unless}},
     {{else if (eq kind "boolean")}}
     {{name}}: z.boolean(){{#unless required}}.nullable(){{/unless}},
-    {{else if (eq kind "number")}}
+    {{else if (or (eq kind "number") (eq kind "dept"))}}
     {{name}}: z.number(){{#if isInteger}}.int(){{/if}}{{#unless required}}.nullable(){{/unless}},
     {{else if (eq kind "datetime")}}
     {{name}}: z.iso.datetime(){{#unless required}}.nullable(){{/unless}},
@@ -25,6 +41,12 @@ export const {{camelSingular}}ItemSchema = z
     {{name}}: z.string(){{#unless required}}.nullable(){{/unless}},
     {{/if}}
     {{/each}}
+    {{#each departmentFields}}
+    {{departmentName}}: z.string().nullable(),
+    {{/each}}
+    {{#if hasTranslations}}
+    translations: translationsSchema.optional(),
+    {{/if}}
     {{#if hasDeptId}}
     deptId: z.number().int(){{#unless deptIdRequired}}.nullable(){{/unless}},
     deptName: z.string().nullable(),
@@ -42,6 +64,26 @@ export const {{camelSingular}}ItemSchema = z
   })
   .openapi("{{pascalSingular}}Item");
 
+{{#if hasAttachments}}
+const attachmentFieldSchema = z.strictObject({
+  {{#each attachmentFields}}
+  {{this}}: z.array(z.int().positive()).max({{../upperSnakePlural}}_ATTACHMENT_FIELDS.{{this}}.maxFiles).optional(),
+  {{/each}}
+});
+const attachmentFieldNameSchema = z.enum([{{{joinQuoted attachmentFields}}}]);
+export const {{camelSingular}}DetailSchema = {{camelSingular}}ItemSchema.extend({
+  {{#each attachmentFields}}
+  {{this}}: z.array(attachmentItemSchema),
+  {{/each}}
+  restrictedFields: z.array(attachmentFieldNameSchema).optional(),
+}).openapi("{{pascalSingular}}Detail");
+export type {{pascalSingular}}DetailDto = z.infer<typeof {{camelSingular}}DetailSchema>;
+export const {{camelSingular}}CandidateParamSchema = z.object({ field: attachmentFieldNameSchema });
+export const {{camelSingular}}CandidateQuerySchema = candidateQuerySchema.extend({
+  id: {{#if idIsText}}z.string(){{else}}z.coerce.number().int().positive(){{/if}}.optional(),
+});
+{{/if}}
+
 export const list{{pascalPlural}}QuerySchema = z.object({
   ...paginationQueryFields(),
   {{#if hasSearchableField}}
@@ -55,12 +97,19 @@ export const list{{pascalPlural}}QuerySchema = z.object({
   {{name}}: z.enum({{../camelSingular}}{{pascalName}}Values).optional(),
   {{else if (eq kind "boolean")}}
   {{name}}: z.enum(["true", "false"]).optional(),
+  {{else if (eq kind "dept")}}
+  {{name}}: z.coerce.number().int().positive().optional(),
+  {{else if (eq kind "dict")}}
+  {{name}}: z.string().optional(),
   {{/if}}
   {{/each}}
   sortBy: z.enum([{{{joinQuoted sortableFieldNames}}}]).default("{{defaultSortBy}}"),
   sortOrder: sortOrderSchema.default("desc"),
 });
 
+{{#if withExport}}
+export const {{camelPlural}}ExportFilters = list{{pascalPlural}}QuerySchema.omit({ page: true, pageSize: true });
+{{/if}}
 export const list{{pascalPlural}}ResponseSchema = z
   .object({
     items: z.array({{camelSingular}}ItemSchema),
@@ -72,6 +121,12 @@ export const list{{pascalPlural}}ResponseSchema = z
 
 // 创建时的默认值不能应用到 PATCH，省略字段表示保留原值。
 const {{camelSingular}}WriteSchema = z.object({
+    {{#if hasAttachments}}
+    ...attachmentFieldSchema.shape,
+    {{/if}}
+    {{#if hasTranslations}}
+    translations: translationsSchema.optional(),
+    {{/if}}
     {{#if enableDataScope}}
     deptId: z.number().int().positive().optional(),
     {{/if}}
@@ -80,7 +135,7 @@ const {{camelSingular}}WriteSchema = z.object({
     {{name}}: z.enum({{../camelSingular}}{{pascalName}}Values){{#unless required}}.nullable().optional(){{/unless}},
     {{else if (eq kind "boolean")}}
     {{name}}: z.boolean(){{#unless required}}.nullable().optional(){{/unless}},
-    {{else if (eq kind "number")}}
+    {{else if (or (eq kind "number") (eq kind "dept"))}}
     {{name}}: z.number(){{#if isInteger}}.int(){{/if}}{{#unless required}}.nullable().optional(){{/unless}},
     {{else if (eq kind "datetime")}}
     {{name}}: z.iso.datetime({ offset: true }){{#unless required}}.nullable().optional(){{/unless}},
@@ -104,11 +159,26 @@ export const create{{pascalSingular}}BodySchema = {{camelSingular}}WriteSchema
 
 export const update{{pascalSingular}}BodySchema = {{camelSingular}}WriteSchema
   .partial()
+  {{#if hasAttachments}}
+  .extend({ expected: attachmentFieldSchema.optional() })
+  .refine((input) => {
+    const submitted = Object.keys({{upperSnakePlural}}_ATTACHMENT_FIELDS).filter((field) => Object.hasOwn(input, field));
+    const expected = Object.keys(input.expected ?? {});
+    return submitted.length === expected.length && submitted.every((field) => expected.includes(field));
+  }, validationMessage("validation.attachmentExpectedFields"))
+  {{/if}}
   .openapi("Update{{pascalSingular}}Request");
 
 export const {{camelSingular}}IdParamSchema = z.object({
   id: {{#if idIsText}}z.string().trim().min(1, validationMessage("validation.scaffoldFieldRequired")){{else}}z.coerce.number().int().positive(){{/if}},
 });
+
+{{#if hasAttachments}}
+export const {{camelSingular}}AttachmentParamSchema = {{camelSingular}}IdParamSchema.extend({
+  field: attachmentFieldNameSchema,
+  fileId: z.coerce.number().int().positive(),
+});
+{{/if}}
 
 export const delete{{pascalSingular}}ResponseSchema = z
   .object({

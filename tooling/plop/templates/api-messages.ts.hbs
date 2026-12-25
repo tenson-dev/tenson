@@ -1,0 +1,8 @@
+import type { Locale } from "@tenson/shared/i18n";
+import { createTranslator } from "use-intl/core";
+
+const messages = {{{apiMessages}}};
+
+export function {{camelSingular}}Translator(locale: Locale) {
+  return createTranslator({ locale, messages: messages[locale] });
+}

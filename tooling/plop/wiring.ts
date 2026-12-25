@@ -4,12 +4,14 @@ import {
   Node,
   Project,
   SyntaxKind,
+  type ArrayLiteralExpression,
   type Expression,
   type ObjectLiteralExpression,
   type SourceFile,
 } from "ts-morph";
 
 import { buildModuleLabels, type LocalizedLabels } from "./localization";
+import { toSnakeCase } from "./naming";
 import type { ModuleNaming } from "./naming";
 
 export interface WiringContext extends Pick<
@@ -32,6 +34,11 @@ export interface WiringContext extends Pick<
   readonly tableExport: string;
   readonly rowTypeName: string;
   readonly newRowTypeName: string;
+  readonly withExport?: boolean;
+  readonly withImport?: boolean;
+  readonly hasAttachments?: boolean;
+  readonly hasTranslations?: boolean;
+  readonly translatableFields?: readonly { readonly name: string }[];
 }
 
 // All edits stay in memory until the scaffolder has validated the full plan.
@@ -256,6 +263,17 @@ export function wireSharedMessages(source: string, ctx: WiringContext, locale: L
   ] as const;
   for (const [key, value] of entries)
     addProperty(permissions, `[PERMISSIONS.${key}]`, JSON.stringify(value));
+  for (const [enabled, suffix, labels] of [
+    [ctx.withExport, "EXPORT", { "zh-CN": "导出", "en-US": "Export", "ja-JP": "エクスポート" }],
+    [ctx.withImport, "IMPORT", { "zh-CN": "导入", "en-US": "Import", "ja-JP": "インポート" }],
+  ] as const) {
+    if (enabled)
+      addProperty(
+        permissions,
+        `[PERMISSIONS.${ctx.permissionConstBase}_${suffix}]`,
+        JSON.stringify(`${labels[locale]} ${label}`),
+      );
+  }
   addProperty(audit, JSON.stringify(ctx.permissionPrefix + ":"), JSON.stringify(label));
   return file.getFullText();
 }
@@ -309,10 +327,134 @@ export function wireAdminQueryKeysFile(source: string, ctx: WiringContext) {
   addProperty(
     scopes,
     ctx.camelPlural,
-    JSON.stringify([
-      ["get", ctx.apiBasePath],
-      ["get", ctx.apiBasePath + "/{id}"],
-    ]),
+    `[["get", ${JSON.stringify(ctx.apiBasePath)}], ["get", ${JSON.stringify(ctx.apiBasePath + "/{id}")}]${ctx.hasAttachments ? ", ...files" : ""}]`,
+  );
+  function hasTuple(arr: ArrayLiteralExpression, method: string, path: string) {
+    return arr.getElements().some((element) => {
+      if (!Node.isArrayLiteralExpression(element)) return false;
+      const [first, second] = element.getElements();
+      return (
+        Node.isStringLiteral(first) &&
+        Node.isStringLiteral(second) &&
+        first.getLiteralValue() === method &&
+        second.getLiteralValue() === path
+      );
+    });
+  }
+  if (ctx.hasAttachments) {
+    const files = variable(file, "files").asKindOrThrow(SyntaxKind.ArrayLiteralExpression);
+    const candidatePath = ctx.apiBasePath + "/{field}/candidates";
+    if (!hasTuple(files, "get", candidatePath))
+      files.addElement(`["get", ${JSON.stringify(candidatePath)}]`);
+  }
+  if (ctx.hasTranslations) {
+    const localized = property(scopes, "locale")?.asKindOrThrow(SyntaxKind.ArrayLiteralExpression);
+    if (localized && !hasTuple(localized, "get", ctx.apiBasePath))
+      localized.addElement(`["get", ${JSON.stringify(ctx.apiBasePath)}]`);
+  }
+  return file.getFullText();
+}
+
+function registerArrayModule(
+  source: string,
+  registry: string,
+  moduleSpecifier: string,
+  name: string,
+) {
+  const file = parse(source);
+  if (!file.getImportDeclaration(moduleSpecifier))
+    file.addImportDeclaration({ moduleSpecifier, namedImports: [name] });
+  const items = variable(file, registry).asKindOrThrow(SyntaxKind.ArrayLiteralExpression);
+  if (!items.getElements().some((item) => item.getText() === name)) items.addElement(name);
+  return file.getFullText();
+}
+
+export function wireExportIndex(source: string, ctx: WiringContext) {
+  const specifier = `./${ctx.kebabPlural}`;
+  const module = `${ctx.camelPlural}ExportModule`;
+  const file = parse(registerArrayModule(source, "CORE_EXPORT_MODULES", specifier, module));
+  if (!file.getExportDeclaration(specifier))
+    file.addExportDeclaration({
+      moduleSpecifier: specifier,
+      namedExports: [`${toSnakeCase(ctx.camelPlural).toUpperCase()}_EXPORT_COLUMNS`],
+    });
+  return file.getFullText();
+}
+
+export function wireExcelModules(source: string, ctx: WiringContext) {
+  const file = parse(source);
+  const exportName = `${ctx.camelPlural}Export`;
+  const importName = `${ctx.camelPlural}ImportDefinition`;
+  const entries: Array<[string, string]> = [];
+  if (ctx.withExport) {
+    const moduleSpecifier = `../modules/${ctx.kebabPlural}/export`;
+    if (!file.getImportDeclaration(moduleSpecifier))
+      file.addImportDeclaration({ moduleSpecifier, namedImports: [exportName] });
+    entries.push(["export", exportName]);
+  }
+  if (ctx.withImport) {
+    const moduleSpecifier = `../modules/${ctx.kebabPlural}/import`;
+    if (!file.getImportDeclaration(moduleSpecifier))
+      file.addImportDeclaration({ moduleSpecifier, namedImports: [importName] });
+    entries.push(["import", `createImportRoutes(${importName})`]);
+  }
+  const modules = variable(file, "productionExcelModules").asKindOrThrow(
+    SyntaxKind.ArrayLiteralExpression,
+  );
+  const existing = modules.getElements().find((item) => {
+    if (!Node.isObjectLiteralExpression(item)) return false;
+    const text = item.getText();
+    return text.includes(exportName) || text.includes(importName);
+  });
+  if (existing && Node.isObjectLiteralExpression(existing)) {
+    for (const [key, initializer] of entries) addProperty(existing, key, initializer);
+  } else if (entries.length > 0) {
+    modules.addElement(`{ ${entries.map(([key, init]) => `${key}: ${init}`).join(", ")} }`);
+  }
+  return file.getFullText();
+}
+
+export function wireExportMessages(source: string, ctx: WiringContext, locale: Locale) {
+  const file = parse(source);
+  addProperty(
+    messagesObject(file),
+    toSnakeCase(ctx.camelPlural),
+    JSON.stringify(ctx.labels[locale]),
   );
   return file.getFullText();
+}
+
+export function wireAttachmentRegistration(source: string, ctx: WiringContext) {
+  return registerArrayModule(
+    source,
+    "entities",
+    `../${ctx.kebabPlural}/attachments`,
+    `${ctx.camelSingular}Attachments`,
+  );
+}
+
+export function wireSharedSchema(source: string, ctx: WiringContext) {
+  const file = parse(source);
+  const moduleSpecifier = `./${ctx.kebabPlural}`;
+  if (!file.getExportDeclaration(moduleSpecifier)) file.addExportDeclaration({ moduleSpecifier });
+  return file.getFullText();
+}
+
+export function wireTranslationRegistry(source: string, ctx: WiringContext) {
+  const file = parse(source);
+  addProperty(
+    variable(file, "TRANSLATABLE_FIELDS").asKindOrThrow(SyntaxKind.ObjectLiteralExpression),
+    toSnakeCase(ctx.camelSingular),
+    JSON.stringify(ctx.translatableFields?.map(({ name }) => name)),
+  );
+  return file.getFullText();
+}
+
+export function wireAgentTools(source: string, ctx: WiringContext) {
+  return registerArrayModule(
+    source,
+    "customToolProviders",
+    `../${ctx.kebabPlural}/agent-tools`,
+    `${ctx.camelPlural}AgentTools`,
+  );
 }

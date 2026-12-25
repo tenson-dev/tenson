@@ -1,0 +1,25 @@
+import { useTranslations } from "use-intl";
+import { apiFetchClient } from "../../lib/api";
+import { uploadWorkbook } from "../../lib/import-controller";
+import { INVALIDATE_SCOPES } from "../../lib/query-keys";
+import { ImportDialog } from "../import-dialog";
+
+const path = "{{apiBasePath}}/import";
+export function {{pascalSingular}}ImportDialog(props: { open: boolean; onOpenChange: (open: boolean) => void }) {
+  const t = useTranslations("{{camelPlural}}");
+  const common = useTranslations("system.imports");
+  return (
+    <ImportDialog
+      {...props}
+      templateUrl={`${path}/template`}
+      requestImport={(file) => uploadWorkbook({ path, file, conflictPolicy: "error" })}
+      requestJobStatus={(jobId) => apiFetchClient.GET("{{apiBasePath}}/import/jobs/{jobId}", { params: { path: { jobId } } })}
+      title={t("import")}
+      description={t("importHelp")}
+      templateHelp={common("templateHelp")}
+      templateFileName={t("importTemplate")}
+      invalidateKeys={INVALIDATE_SCOPES.{{camelPlural}} }
+      requestReport={(fileId) => apiFetchClient.GET("{{apiBasePath}}/import/error-reports/{fileId}/download-url", { params: { path: { fileId } } })}
+    />
+  );
+}

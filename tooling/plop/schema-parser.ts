@@ -305,6 +305,8 @@ function parseColumnDefinition(
     kind = "id";
   } else if (SYSTEM_COLUMN_NAMES.has(propertyName)) {
     kind = "system";
+  } else if (references?.tableExport === "sysDepartments" && references.columnName === "id") {
+    kind = "dept";
   } else if (enumValues.length > 0) {
     kind = "enum";
   } else if (pgKind === "boolean") {
