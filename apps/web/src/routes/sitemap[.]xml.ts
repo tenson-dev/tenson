@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 
-import { canonicalUrl, i18n, prefix } from "@/i18n/config";
+import { alternates, canonicalUrl, i18n, prefix } from "@/i18n/config";
 import { source } from "@/lib/source";
 
 function escapeXml(value: string): string {
@@ -13,25 +13,22 @@ function escapeXml(value: string): string {
 }
 
 function buildSitemapXml(): string {
-  const relativePaths = new Set<string>([""]);
-  for (const page of source.getPages(i18n.defaultLanguage)) {
-    const relative = page.url.slice(prefix(i18n.defaultLanguage).length);
-    relativePaths.add(relative);
-  }
+  const relativePaths = ["", ...source.getPages(i18n.defaultLanguage).map((page) => page.url)];
 
   const urls: string[] = [];
   for (const relativePath of relativePaths) {
-    const alternateLinks = [
-      ...i18n.languages.map(
-        (locale) =>
-          `    <xhtml:link rel="alternate" hreflang="${escapeXml(locale)}" href="${escapeXml(canonicalUrl(locale, relativePath))}" />`,
-      ),
-      `    <xhtml:link rel="alternate" hreflang="x-default" href="${escapeXml(canonicalUrl(i18n.defaultLanguage, relativePath))}" />`,
-    ].join("\n");
+    const alternateLinks = alternates(relativePath)
+      .map(
+        ({ hrefLang, href }) =>
+          `    <xhtml:link rel="alternate" hreflang="${escapeXml(hrefLang)}" href="${escapeXml(href)}" />`,
+      )
+      .join("\n");
 
     for (const locale of i18n.languages) {
+      const lastModified = source.getPageByUrl(prefix(locale) + relativePath)?.data.lastModified;
+      const lastmod = lastModified ? `\n    <lastmod>${lastModified}</lastmod>` : "";
       urls.push(
-        `  <url>\n    <loc>${escapeXml(canonicalUrl(locale, relativePath))}</loc>\n${alternateLinks}\n  </url>`,
+        `  <url>\n    <loc>${escapeXml(canonicalUrl(locale, relativePath))}</loc>${lastmod}\n${alternateLinks}\n  </url>`,
       );
     }
   }

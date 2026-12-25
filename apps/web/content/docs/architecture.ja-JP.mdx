@@ -1,8 +1,10 @@
 ---
 title: システム構成
-description: 実行時の構成、同一オリジンの経路、アプリケーション境界と主要な設計方針をまとめます。
+description: TanStack Start の管理画面、Hono API、Worker、静的ドキュメントサイトの役割と、同一オリジンでのアクセス制御を説明します。
 icon: Layers
 ---
+
+Tenson では管理画面、REST API、バックグラウンドジョブを個別に実行します。TanStack Start の管理画面は同一オリジン経由で Hono API を呼び出し、API がセッション、権限、データ範囲を確認します。独立した Worker が BullMQ のジョブを処理します。公式サイトとドキュメントは静的サイトとして個別に公開できます。
 
 ## 実行時の構成と同一オリジン
 

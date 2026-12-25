@@ -1,3 +1,6 @@
+import { readFile, writeFile } from "node:fs/promises";
+import { join } from "node:path";
+
 import tailwindcss from "@tailwindcss/vite";
 import { tanstackStart } from "@tanstack/react-start/plugin/vite";
 import react from "@vitejs/plugin-react";
@@ -5,6 +8,7 @@ import { fumadocsMdx } from "fumadocs-mdx/vite";
 import { nitro } from "nitro/vite";
 import { defineConfig, runnerImport } from "vite";
 
+import workspace from "../../package.json" with { type: "json" };
 import { i18n, normalizeBasePath, prefix, withBasePath } from "./src/i18n/config.ts";
 import type * as sourceModule from "./src/lib/source";
 
@@ -27,6 +31,7 @@ const nitroRoutes = [
       ),
     )
   ).flat(),
+  withBasePath("/robots.txt", basePath),
   withBasePath("/sitemap.xml", basePath),
 ];
 
@@ -37,6 +42,8 @@ const prerenderPaths = [
 ];
 
 export default defineConfig({
+  // 仅注入公开版本号，避免将根包的个人信息带入浏览器模块。
+  define: { __TENSON_VERSION__: JSON.stringify(workspace.version) },
   base: basePath ? `${basePath}/` : "/",
   environments: { ssr: { build: { target: "node24" } } },
   server: {
@@ -70,6 +77,17 @@ export default defineConfig({
     nitro({
       baseURL: basePath || "/",
       prerender: { routes: nitroRoutes },
+      hooks: {
+        async compiled({ options }) {
+          if (!basePath) return;
+          // Nitro 预渲染和最终构建都会触发此钩子，始终从源文件生成，避免叠加部署前缀。
+          const headers = await readFile(new URL("./public/_headers", import.meta.url), "utf8");
+          await writeFile(
+            join(options.output.publicDir, "_headers"),
+            headers.replace(/^\//gmu, () => `${basePath}/`),
+          );
+        },
+      },
     }),
   ],
   resolve: {

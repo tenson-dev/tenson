@@ -1,10 +1,10 @@
 ---
 title: Deployment and hosting
-description: Publish the static docs site, build the API and Admin images and plan migrations, shutdown and connection pooling.
+description: Self-host Tenson with Docker Compose and publish the static website and docs separately on Cloudflare Pages or Nginx.
 icon: Server
 ---
 
-The website and documentation (`apps/web`) build and deploy independently from the production Admin stack (`api`, `admin` and `caddy`).
+Tenson’s admin stack and documentation site deploy independently. In production, Docker Compose runs Admin, the API and the Worker. Caddy provides a single HTTPS entry point. The website and docs (`apps/web`) build independently and need only static hosting.
 
 ## Hosting the website and docs
 
@@ -32,17 +32,56 @@ pnpm --filter @tenson/web start
 
 Connect the repository to Cloudflare Pages and select `main` as the production branch. Build from the repository root with `NODE_VERSION=24`, run `pnpm --filter @tenson/web build` and publish `apps/web/.output/public`. Updates to `main` deploy independently of release tags.
 
-The site defaults to `https://tenson.dev`. No public demo URLs are required. `apps/web/public/_headers` sets the JSON content type for `/api/search` and security headers for all paths. Each page directory contains an `index.html` file. See `apps/web/serve.json` for local preview settings.
+The site defaults to `https://tenson.dev`. No public demo URLs are required. Each page directory contains an `index.html` file. See `apps/web/serve.json` for local preview settings.
+
+`apps/web/public/_headers` sets security headers site-wide. Search engines can index the HTML pages of the website and docs. The following resources return `X-Robots-Tag: noindex` to keep them out of search results.
+
+- `/api/search` serves JSON and `/__tsr/*` serves internal cache files.
+- In every Locale, `.md` files use `text/markdown; charset=utf-8`, while `llms.txt` and `llms-full.txt` use `text/plain; charset=utf-8`.
+
+**Optional Git history for sitemap dates**
+
+The build uses each document’s `lastModified` frontmatter value first, then the latest Git commit date for that MDX file. If Cloudflare Pages uses a shallow clone, documents without `lastModified` omit both `<lastmod>` in `/sitemap.xml` and `dateModified` in structured data.
+
+To retrieve commit dates in a shallow clone, use the following build command.
+
+```bash
+git fetch --unshallow && pnpm --filter @tenson/web build
+```
 
 ### 3. Self-hosting with Nginx
 
+Load `mime.types` in the Nginx `http` block and add the following configuration there. This example serves the site at the domain root.
+
 ```nginx
+map $uri $tenson_robots {
+    default "";
+    /api/search noindex;
+    ~^/__tsr/ noindex;
+    ~\.md$ noindex;
+    ~^/(en-US/|ja-JP/)?llms(-full)?\.txt$ noindex;
+}
+
 server {
     listen 80;
     server_name docs.example.com;
 
     root /var/www/tenson-web;
     index index.html;
+    charset utf-8;
+    charset_types application/json text/markdown text/plain;
+
+    add_header X-Robots-Tag $tenson_robots always;
+    add_header X-Content-Type-Options nosniff always;
+    add_header Referrer-Policy strict-origin-when-cross-origin always;
+    add_header X-Frame-Options DENY always;
+
+    location ~ \.(md|txt)$ {
+        types {
+            text/markdown md;
+            text/plain txt;
+        }
+    }
 
     location = /api/search {
         default_type application/json;
@@ -56,6 +95,8 @@ server {
 ```
 
 ## Production Admin stack
+
+Admin, the API and the production Caddy proxy all return `X-Robots-Tag: noindex, nofollow`. Setting `OPENAPI_PUBLIC=true` allows anonymous access to `/doc` and `/reference`. Both endpoints still prohibit indexing.
 
 ### 1. Multi-stage images
 

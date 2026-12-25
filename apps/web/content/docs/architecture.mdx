@@ -1,10 +1,10 @@
 ---
 title: 系统架构
-description: 系统整体拓扑、同源代理策略、核心边界约束与关键架构设计原则。
+description: 了解 TanStack Start 后台、Hono API、独立 Worker 与静态文档站的职责，以及同源请求和权限校验的流程。
 icon: Layers
 ---
 
-Tenson 通过清晰的应用边界、同源会话策略与静态类型契约，在安全隔离、构建解耦与可扩展性之间保持平衡。
+Tenson 将后台界面、业务 API 和异步任务分开运行。TanStack Start 后台通过同源路径调用 Hono API，由 API 校验会话、权限和数据范围。独立 Worker 通过 BullMQ 处理队列任务。官网与文档可单独静态部署。
 
 ## 运行时拓扑与同源策略
 

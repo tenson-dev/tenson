@@ -11,6 +11,7 @@ const SECURITY_HEADERS = {
   "strict-transport-security": "max-age=31536000",
   "x-content-type-options": "nosniff",
   "x-frame-options": "DENY",
+  "x-robots-tag": "noindex, nofollow",
   "content-security-policy": "frame-ancestors 'none'; base-uri 'self'; object-src 'none'",
   "referrer-policy": "strict-origin-when-cross-origin",
   "permissions-policy": "camera=(), microphone=(self), geolocation=()",

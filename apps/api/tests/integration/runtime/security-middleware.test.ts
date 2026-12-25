@@ -3,7 +3,13 @@ import { DATA_SCOPES, ERROR_CODES, PERMISSIONS } from "@tenson/shared";
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
-import { type ApiTestHarness, createApiTestHarness } from "../../support/harness";
+import { createAppWithRuntime } from "../../../src/app";
+import {
+  type ApiTestHarness,
+  createApiTestHarness,
+  TEST_BASE_URL,
+  TEST_SECRET,
+} from "../../support/harness";
 
 describe("Spec 05-04 — Security Headers, Redis Tiered Rate Limiting & Atomic Idempotency-Key", () => {
   let harness: ApiTestHarness;
@@ -23,6 +29,39 @@ describe("Spec 05-04 — Security Headers, Redis Tiered Rate Limiting & Atomic I
   afterAll(async () => {
     await harness?.dispose();
   });
+
+  it("disallows crawling every path in robots.txt", async () => {
+    const robots = await harness.app.request("/robots.txt");
+    expect(robots.status).toBe(200);
+    expect(robots.headers.get("content-type")).toContain("text/plain");
+    expect((await robots.text()).trim()).toBe("User-agent: *\nDisallow: /");
+  });
+
+  it.each([false, true])(
+    "blocks indexing of production API and documentation with OPENAPI_PUBLIC=%s",
+    async (openapiPublic) => {
+      const { app, close } = createAppWithRuntime({
+        pool: harness.pool,
+        redis: harness.redis,
+        authSecret: TEST_SECRET,
+        appUrl: TEST_BASE_URL,
+        production: true,
+        openapiPublic,
+      });
+      try {
+        const api = await app.request("/api/auth-config");
+        expect(api.status).toBe(200);
+        expect(api.headers.get("x-robots-tag")).toBe("noindex, nofollow");
+        for (const path of ["/doc", "/reference"]) {
+          const docs = await app.request(path);
+          expect(docs.status, path).toBe(openapiPublic ? 200 : 401);
+          expect(docs.headers.get("x-robots-tag"), path).toBe("noindex, nofollow");
+        }
+      } finally {
+        await close();
+      }
+    },
+  );
 
   it("emits strict security headers on API endpoints and Scalar-compatible CSP on /reference", async () => {
     const healthRes = await harness.app.request("/livez");

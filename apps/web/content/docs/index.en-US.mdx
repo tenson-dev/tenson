@@ -1,10 +1,10 @@
 ---
 title: Project overview
-description: Explore the admin console, AI agents, deployment and module development.
+description: Tenson is an MIT-licensed foundation for single-tenant admin tools and AI agents. Explore the stack, access controls, customization and deployment.
 icon: BookOpen
 ---
 
-**Tenson** is an open-source, self-hosted foundation for enterprise admin tools and AI agents. It includes departments, RBAC, five data scopes, audit logs, files and background jobs. Agents operate with the current user’s access. You can review tool writes through approvals and run history.
+**Tenson** is an open-source TypeScript foundation for building and self-hosting single-tenant enterprise admin tools and AI agents. It includes Department management, role-based access control (RBAC), five Data Scope options and Audit Logs. Agents can access business records only within the current User’s Permissions and Data Scope.
 
 ## Where to start
 
@@ -44,9 +44,27 @@ tenson/
 └── GLOSSARY.md
 ```
 
-## Deployment and customization
+## Frequently asked questions
 
-The current release serves a single tenant, with departments and roles governing access within that organization. Multi-tenancy is planned as a separate evolution. The core stays business-agnostic while downstream projects own their generated business modules—see [Downstream customization and upstream sync](/en-US/docs/downstream-customization).
+### What stack does Tenson use?
+
+Admin uses TanStack Start and React. Hono serves the REST API, Drizzle ORM connects to PostgreSQL, and BullMQ uses Redis to queue background jobs.
+
+### Can one deployment isolate multiple tenants?
+
+The current release supports a single tenant. Departments and Roles control access within one organization. Multi-tenant isolation is planned for a separate edition.
+
+### Does adding a tool give an agent more access than the User?
+
+No. RBAC determines which actions the User can perform. Data Scope determines which records they can read or change. Tools that require approval also ask the User to confirm the action. See [Agent Runs and approvals](/en-US/docs/agent-runs).
+
+### How do I add a business module?
+
+Run `pnpm gen:module` at the root of your downstream project. Keep business rules in the generated module so the core stays business-agnostic. See [downstream customization and upstream sync](/en-US/docs/downstream-customization).
+
+### How do I self-host Tenson?
+
+Run Admin, the API, the Worker and supporting services with Docker Compose. Caddy serves Admin and the API over HTTPS. You can host the static website and docs separately. See [deployment and hosting](/en-US/docs/deployment).
 
 ## Explore the docs
 

@@ -1,8 +1,10 @@
 ---
 title: Architecture
-description: Runtime layout, same-origin routing, application boundaries and core design principles.
+description: Learn how TanStack Start, the Hono API, the Worker and the static docs site fit together and where Tenson checks access.
 icon: Layers
 ---
+
+Tenson runs the admin interface, REST API and background jobs separately. The TanStack Start interface calls the Hono API through the same origin. The API checks the Session, Permissions and Data Scope. A separate Worker processes BullMQ jobs. The website and docs deploy independently as static files.
 
 ## Runtime and same-origin routing
 

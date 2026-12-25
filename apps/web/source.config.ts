@@ -1,5 +1,13 @@
+import path from "node:path";
+
 import { replaceSource } from "fumadocs-core/mdx-plugins/stringifier";
 import { defineConfig } from "fumadocs-mdx/config";
+
+import { createLastModifiedResolver } from "./src/lib/last-modified";
+
+const resolveLastModified = createLastModifiedResolver(
+  path.resolve(import.meta.dirname, "content/docs"),
+);
 
 type MarkdownNode = Parameters<typeof replaceSource>[1];
 
@@ -29,6 +37,16 @@ function remarkCardHeadings() {
 }
 
 export default defineConfig({
+  plugins: [
+    {
+      name: "docs-last-modified",
+      doc: {
+        frontmatter(data) {
+          data.lastModified = resolveLastModified(this.filePath, data.lastModified);
+        },
+      },
+    },
+  ],
   mdxOptions: {
     // Shiki 默认不保留语言类名，代码块顶栏需要读取围栏的真实语言。
     rehypeCodeOptions: { addLanguageClass: true },
