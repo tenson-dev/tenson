@@ -74,7 +74,7 @@ export function alternates(path: string) {
     {
       rel: "alternate",
       hrefLang: "x-default",
-      href: canonicalUrl(i18n.defaultLanguage, path),
+      href: canonicalUrl("en-US", path),
     },
   ];
 }

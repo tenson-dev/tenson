@@ -10,6 +10,7 @@ export const docs = defineDocs({
   docs: {
     async: true,
     schema: pageSchema.extend({
+      lastModified: z.union([z.iso.date(), z.iso.datetime({ offset: true })]).optional(),
       slug: z.string().optional(),
       status: docStatusSchema.optional(),
     }),

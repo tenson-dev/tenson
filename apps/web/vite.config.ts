@@ -27,6 +27,7 @@ const nitroRoutes = [
       ),
     )
   ).flat(),
+  withBasePath("/robots.txt", basePath),
   withBasePath("/sitemap.xml", basePath),
 ];
 
