@@ -15,5 +15,5 @@ export const agentFeedbackSchema = z
   })
   .refine((input) => input.messageId || input.runId, {
     path: ["messageId"],
-    message: validationMessage("validation.feedbackTarget"),
+    error: validationMessage("validation.feedbackTarget"),
   });

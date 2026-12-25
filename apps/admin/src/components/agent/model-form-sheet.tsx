@@ -82,7 +82,7 @@ const modelSchema = z
   })
   .refine(({ name, selected }) => !!name || selected.length > 0, {
     path: ["name"],
-    message: validationMessage("validation.agentModelNameRequired"),
+    error: validationMessage("validation.agentModelNameRequired"),
   });
 
 export function ModelFormSheet({

@@ -39,5 +39,5 @@ export const changePasswordSchema = z
   })
   .refine(({ currentPassword, newPassword }) => currentPassword !== newPassword, {
     path: ["newPassword"],
-    message: validationMessage("validation.passwordDifferent"),
+    error: validationMessage("validation.passwordDifferent"),
   });
