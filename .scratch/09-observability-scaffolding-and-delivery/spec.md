@@ -1,6 +1,6 @@
 # Spec 09: 可观测性、代码生成脚手架与生产交付体系
 
-**Status:** ready-for-agent
+**Status:** resolved
 **Depends on:** 06-realtime-sse-and-monitor, 07-async-jobs-and-scheduler, 08-object-storage-and-excel-io
 **Related ADRs:** ADR-0001, ADR-0002
 

@@ -1,38 +1,43 @@
 ---
 title: リアルタイム配信（SSE）
-description: Redis Pub/Sub でセッションの失効、お知らせの公開、エクスポート完了を複数のレプリカに配信します。
+description: Redis Pub/Sub によるレプリカ間の SSE 配信、クライアントの再接続、プロキシのバッファリング抑止、強制ログアウト時の画面制御を説明します。
 icon: Radio
 status: updated
 ---
 
-## レプリカ間の配信
+Tenson は Redis Pub/Sub とサーバー送信イベント（SSE）を使い、強制ログアウト、お知らせの公開と取り下げ、非同期エクスポートの完了を接続中のブラウザーに通知します。
+
+## レプリカ間の配信とバッファリングの抑止
 
 ```text
-API A → Redis PUBLISH
-       ├─ rt:events:broadcast
-       ├─ rt:events:user:{userId}
-       └─ rt:events:session:{sessionId}
-         ↓
-API B → RealtimeEventHub → SSE → RealtimeProvider
+API レプリカ A（ユーザーの無効化、セッション失効、お知らせの公開・取り下げ、エクスポート完了）
+  └── Redis PUBLISH ──► rt:events:broadcast
+                    ──► rt:events:user:{userId}
+                    ──► rt:events:session:{sessionId}
+                              │
+                              ▼（Redis 購読専用接続）
+API レプリカ B (RealtimeEventHub)
+  └── SSE (text/event-stream, X-Accel-Buffering: no, Caddy flush_interval -1)
+        └── ブラウザー（RealtimeProvider が @microsoft/fetch-event-source の接続を共有）
 ```
 
-`GET /api/events/stream` は `authMiddleware` と同一オリジンの HttpOnly セッション Cookie を使い、未認証なら 401 を返します。`RealtimeEventHub` は専用の購読接続とチャンネルの参照数を管理します。`enqueueWrite` が書き込み前後に `stream.aborted || stream.closed` を確認し、`cleanup()` で購読とハートビートタイマーを解放します。
-
-サーバーは `Content-Type: text/event-stream`、`Cache-Control: no-cache, no-transform`、`X-Accel-Buffering: no` を返します。Caddy はこの経路に `flush_interval -1` を指定し、定期的な `: keep-alive` コメントで接続を保ちます。
+- `GET /api/events/stream` は `authMiddleware` で同一オリジンの HttpOnly セッション Cookie を検証します。クエリにトークンを含める必要はありません。未認証のリクエストには `401` を返します。
+- `apps/api/src/modules/events/hub.ts` の `RealtimeEventHub` は必要に応じて Redis の購読専用接続を開き、チャンネルごとに参照数を管理します。各接続は全体配信用と自分のユーザー用、セッション用の 3 チャンネルを購読します。書き込み失敗が通知されない場合があるため、`enqueueWrite` は各 `await task()` の前後で `stream.aborted || stream.closed` を確認します。切断時は `cleanup()` で購読とハートビートタイマーを解放します。
+- サーバーは `Content-Type: text/event-stream`、`Cache-Control: no-cache, no-transform`、`X-Accel-Buffering: no` を返します。`docker/caddy/Caddyfile.prod` では `/api/events/stream*` に `flush_interval -1` を設定し、各フレームを即時転送します。定期的な `: keep-alive` コメントでプロキシのアイドルタイムアウトを防ぎます。
 
 ## イベントとクライアントの処理
 
-`packages/shared/src/realtime.ts` がイベント名と Zod スキーマを定義します。`RealtimeProvider` は `@microsoft/fetch-event-source` による中断可能な接続を共有します。
+`packages/shared/src/realtime.ts` がイベント名とペイロードの Zod スキーマを定義します。`RealtimeProvider` は `@microsoft/fetch-event-source` で 1 本の接続を共有し、HTTP ステータスの確認、ストリームの中断、切断後の再接続を行います。
 
-| イベント           | 対象                     | 処理                                                                                           |
-| ------------------ | ------------------------ | ---------------------------------------------------------------------------------------------- |
-| `connected`        | 接続元                   | `sessionId`、`userId`、サーバー時刻で接続を確認                                                |
-| `session.revoked`  | ユーザーまたはセッション | 失効、無効化、削除、関連する代理ログイン終了を通知                                             |
-| `notice.published` | 全員                     | 公開・再公開を通知し、受信トレイと通知ベルを更新します。同じお知らせの古い詳細画面は閉じます。 |
-| `notice.revoked`   | 全員                     | 取り下げた回の詳細画面を閉じ、本文のキャッシュを削除して受信トレイと通知ベルを更新します。     |
-| `export.completed` | ユーザー                 | `jobId`、`fileName` と `/api/exports/{id}/download` を表示                                     |
+| イベント           | 対象               | 処理                                                                                                                                                                           |
+| ------------------ | ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `connected`        | 接続元             | `sessionId`、`userId`、サーバー時刻で接続を確認                                                                                                                                |
+| `session.revoked`  | `user` / `session` | `sessions/service.ts` が単一または全セッションの失効、ユーザーの無効化・削除（コミット後）、操作者に紐づく代理ログインの終了を通知し、強制ログアウトのダイアログを表示します。 |
+| `notice.published` | `broadcast`        | 公開・再公開を通知し、受信トレイと通知ベルを更新します。同じお知らせの古い詳細画面は閉じます。                                                                                 |
+| `notice.revoked`   | `broadcast`        | 取り下げた回の詳細画面を閉じ、本文のキャッシュを削除して受信トレイと通知ベルを更新します。                                                                                     |
+| `export.completed` | `user`             | 完了通知に `jobId` と `fileName` を含め、アクセス制御された `/api/exports/{id}/download` からワンクリックでダウンロードできます。                                              |
 
-セッション失効時は `queryClient.cancelQueries()` で処理中のリクエストを中止し、監視は維持します。利用者は理由を確認してからログイン画面に戻れます。
+`session.revoked` を受信すると、`RealtimeProvider` は `queryClient.cancelQueries()` で処理中のリクエストを中止し、キャッシュの監視を維持します。これにより、バックグラウンドの `401` で `AuthzProvider` が先にリダイレクトしてダイアログが消えるのを防ぎます。強制ログアウトの理由を確認し、ログイン画面に戻る操作をするまでダイアログは閉じられません。
 
 ## 公開番号によるお知らせの同期
 

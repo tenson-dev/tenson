@@ -4,7 +4,7 @@
 
 **Blocked by:** 01: AI Agent Permission Module, Sidebar Gate, and Full-Page Agent Workspace
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 - [ ] `agent:skill:list` (MENU at `/agent/skills`) and actions `agent:skill:create`, `agent:skill:update`, and `agent:skill:delete` are registered under the `agent` permission module, and legacy `system:agent:manage-skills` is removed
 - [ ] Backend `/api/agents/skills` endpoints enforce granular `agent:skill:*` permissions, block **Impersonation**, reject reserved built-in skill slugs, enforce actor-scope permission checks (`assertPermissionsWithinActorScope`) on create and update, and record audited mutations without leaking full procedure bodies when omitted

@@ -43,7 +43,7 @@ E2E_FILE_CLEANUP=1 pnpm test:e2e e2e/standalone-file-reuse.spec.ts --workers=1
 
 - 在 1280 像素桌面实测带删除操作的三语表格，均为 990 像素宽，行操作完整可见。390 像素下页面无横向溢出，选择器外框宽 358 像素。英文搜索提示宽 89 像素，可用 102 像素。为纵向滚动条留出空间后，视图设置按钮右缘可点击。
 - 已核对文件来源和日期组合、快捷日期、上海与纽约自然日边界、视图恢复、跨页同名选择、数量上限、Escape 分层关闭及焦点归还。撤回上传权限仍可选择，保存前撤回下载权限或收窄数据范围会拒绝新增引用，原记录保持不变。
-- [简体中文](../../../apps/web/content/docs/storage-and-excel-io.mdx) · [English](../../../apps/web/content/docs/storage-and-excel-io.en-US.mdx) · [日本語](../../../apps/web/content/docs/storage-and-excel-io.ja-JP.mdx) 均说明按字段启用和禁用、候选查询、`readAttachments` 的 `actor`、`restrictedFields`、事务保存及两类文件的留存。
+- [简体中文](../../../apps/web/content/docs/files-and-attachments.mdx) · [English](../../../apps/web/content/docs/files-and-attachments.en-US.mdx) · [日本語](../../../apps/web/content/docs/files-and-attachments.ja-JP.mdx) 均说明按字段启用和禁用、候选查询、`readAttachments` 的 `actor`、`restrictedFields`、事务保存及两类文件的留存。
 
 ### 检查记录
 

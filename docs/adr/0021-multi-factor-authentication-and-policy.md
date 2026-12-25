@@ -6,7 +6,7 @@ Accepted
 
 ## Context
 
-The native Cookie **Session** architecture (ADR-0011, ADR-0019) provides Argon2id password hashing, login lockout, password lifecycle controls, and **Impersonation** governance, but lacked second-factor authentication for privileged back-office **Users**. Open-source enterprise deployments need:
+The native Cookie **Session** architecture (ADR-0011, [ADR-0031](0031-credential-lifecycle.md)) provides Argon2id password hashing, login lockout, password lifecycle controls, and **Impersonation** governance, but lacked second-factor authentication for privileged back-office **Users**. Open-source enterprise deployments need:
 
 - TOTP authenticator apps and phishing-resistant WebAuthn/Passkeys as **MFA Factors**.
 - Single-use **Recovery Codes** for account recovery without weakening storage guarantees.

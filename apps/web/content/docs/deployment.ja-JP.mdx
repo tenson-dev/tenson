@@ -28,9 +28,11 @@ pnpm --filter @tenson/web build
 pnpm --filter @tenson/web start
 ```
 
-### 2. Cloudflare Pages または Vercel
+### 2. Cloudflare Pages のネイティブ Git 連携で公開する
 
-ビルドコマンドに `pnpm --filter @tenson/web build`、公開ディレクトリに `apps/web/.output/public` を指定します。各ページのディレクトリに `index.html` があるため、拡張子を省略した URL を使えます。ローカルのプレビュー設定は `apps/web/serve.json` を参照してください。
+Cloudflare Pages にリポジトリを接続し、本番ブランチを `main` に設定します。リポジトリのルートで `NODE_VERSION=24` を指定し、ビルドコマンドを `pnpm --filter @tenson/web build`、出力ディレクトリを `apps/web/.output/public` に設定します。リリースタグを待たずに `main` の更新ごとに公開されます。
+
+サイトの既定のドメインは `https://tenson.dev` です。公開デモの URL は不要です。`apps/web/public/_headers` で `/api/search` のコンテンツタイプを JSON に指定し、全パスにセキュリティヘッダーを設定します。各ページのディレクトリには `index.html` があります。ローカルプレビューの設定は `apps/web/serve.json` を参照してください。
 
 ### 3. Nginx でのセルフホスティング
 
@@ -55,18 +57,20 @@ server {
 
 ## 本番の管理システム
 
-### マルチステージイメージ
+### 1. マルチステージイメージ
 
 どちらのビルドも `node:24-alpine` と `turbo prune --docker` を使います。
 
 - `docker/api.Dockerfile` は `@tenson/shared`、`@tenson/db`、`@tenson/metering`、`@tenson/agent`、`apps/api` をビルドします。組み込み SOP は `packages/agent/dist/skills/` に配置し、テスト用アダプターはイメージに含めません。API は Node.js の Argon2id と PostgreSQL によるセッション検証を使います。イメージには本番依存、ビルド成果物、ソースマップ、SQL マイグレーションを含めます。UID `1001` で実行し、`/readyz` を公開します。
 - `docker/admin.Dockerfile` は `apps/admin` と `@tenson/shared`、`@tenson/api-client`、`@tenson/ui`、Agent のクライアント用エントリーポイントから SSR とブラウザー用のファイルを生成します。イメージには Agent のサーバー用依存関係とブラウザー用 `.map` を含めません。一般ユーザーで `apps/admin/server.mjs` を起動し、`/healthz` と `SIGTERM` による正常終了をサポートします。
 
-ソースからデプロイする場合、Compose は既定で `ghcr.io/tenson-dev/tenson-api:0.0.1` と `ghcr.io/tenson-dev/tenson-admin:0.0.1` をビルドします。Worker と移行ジョブは API イメージを共用します。[GitHub Release](https://github.com/tenson-dev/tenson/releases) の公開済みイメージを使う場合は、`.env.production` の `API_IMAGE` と `ADMIN_IMAGE` に同じバージョンのタグを設定し、ビルドコマンドの代わりに `docker compose --env-file .env.production -f docker-compose.prod.yml pull api admin` を実行します。
+v0.1.0 では `tenson-api` と `tenson-admin` の 2 つのイメージを GHCR に公開します。コードサンドボックスをセルフホストする場合は、上級者向けの任意コンポーネント `services/sandbox-gateway` をソースから別途ビルドしてください。
 
-### リリース前のマイグレーション
+ソースからデプロイする場合、Compose は既定で `ghcr.io/tenson-dev/tenson-api:0.1.0` と `ghcr.io/tenson-dev/tenson-admin:0.1.0` をビルドします。Worker と移行ジョブは API イメージを共用します。[GitHub Release](https://github.com/tenson-dev/tenson/releases) の公開済みイメージを使う場合は、`.env.production` の `API_IMAGE` と `ADMIN_IMAGE` に同じバージョンのタグを設定し、ビルドコマンドの代わりに `docker compose --env-file .env.production -f docker-compose.prod.yml pull api admin` を実行します。
 
-開発用と本番用の Compose はどちらも `pgvector/pgvector:pg17` を使います。外部の PostgreSQL 17 では `ltree` と `vector` を用意し、移行ユーザーに拡張の作成権限を付与するか、管理者が対象のデータベースで有効にしてください。
+### 2. リリース前のマイグレーション
+
+本番の Compose は `pgvector/pgvector:1.0.0-pg17` に固定し、開発用の Compose は `pgvector/pgvector:pg17` を使います。外部の PostgreSQL 17 では `ltree` と `vector` を用意し、移行ユーザーに拡張の作成権限を付与するか、管理者が対象のデータベースで有効にしてください。
 
 <Callout type="warning">
   リリース前に一度だけ移行を実施します。ローリング更新中のロック競合を防ぐため、API や Worker
@@ -83,7 +87,7 @@ node --conditions=production --enable-source-maps packages/db/dist/migrate-cli.j
 
 既存の環境では、[アップグレードと移行](/ja-JP/docs/upgrade-and-migrations)を参照してバックアップとメンテナンスの時間を確保してください。
 
-## 本番の Compose と HTTPS
+### 3. 本番の Compose と HTTPS
 
 本番コマンドは `.env.production` と `docker-compose.prod.yml` を読み込みます。`.env.production.example` をコピーし、専用のシークレット、S3 の内部エンドポイント、管理画面の HTTPS ドメインを設定します。既定のプロジェクト `tenson-prod` は本番専用の PostgreSQL と Redis ボリュームを使います。既存の本番環境を更新するときは `COMPOSE_PROJECT_NAME` に現在のプロジェクト名を設定し、既存のデータボリュームを使って移行します。
 
@@ -95,6 +99,8 @@ node --conditions=production --enable-source-maps packages/db/dist/migrate-cli.j
 - `/livez` はプロセスの応答のみを確認します。`/readyz` は PostgreSQL、Redis、バケットへのアクセスとドレイン状態を確認します。両方のプローブにレート制限があり、依存先のエラーは状態と応答時間に絞って返されます。S3 認証情報には `HeadBucket` を実行できる権限が必要です。
 
 認証は Caddy の同一オリジンプロキシを経由します。`APP_URL` に外部の HTTPS アドレスを設定すると API が `__Host-sid` を発行します。追加のオリジンは `TRUSTED_ORIGINS` にカンマ区切りで指定し、`TRUSTED_PROXIES` にプロキシのネットワークを指定します。Turnstile は API コンテナに `CAPTCHA_PROVIDER=turnstile`、`TURNSTILE_SECRET_KEY`、`TURNSTILE_SITE_KEY` を設定します。管理画面は `GET /api/auth-config` でサイトキーを取得します。
+
+内部ネットワークでのセルフホスティングでは HTTP でも起動できます。本番の `APP_URL` が `http://` の場合、API は起動時にセッション Cookie の `__Host-` 接頭辞と `Secure` 属性が無効であることを警告ログに記録します。
 
 ALTCHA をセルフホストするには、`CAPTCHA_PROVIDER=altcha` と、32 文字以上の独立した高エントロピーの `ALTCHA_HMAC_KEY` を設定します。
 
@@ -126,7 +132,7 @@ pnpm prod:up
 docker compose --env-file .env.production -f docker-compose.prod.yml run --rm --no-deps api node --conditions=production apps/api/dist/scripts/recover-admin.js admin
 ```
 
-### 正常終了
+### 4. 正常終了
 
 API が `SIGTERM` または `SIGINT` を受け取ると、次の順で終了処理を行います。Compose の設定は `stop_grace_period: 35s` です。
 
@@ -138,7 +144,7 @@ API が `SIGTERM` または `SIGINT` を受け取ると、次の順で終了処�
 
 同じシグナルを受けた Admin は `/healthz` と新しいページ要求に 503 を返し、処理中の SSR は完了まで続行します。設定したドレイン待機時間の後にリスナーを閉じます。`SHUTDOWN_GRACE_PERIOD` は `SHUTDOWN_TIMEOUT_MS` より長く設定します。
 
-### PgBouncer と水平スケーリング
+### 5. PgBouncer と水平スケーリング
 
 API や Worker の複数レプリカで PostgreSQL 接続が不足する場合は PgBouncer を使用できます。Drizzle は `SET LOCAL` を使わずに SQL でデータ範囲を絞り込みます。部門ツリーの更新はトランザクション単位の `pg_advisory_xact_lock` を使うため、通常の通信はトランザクションプーリングに対応します。
 
@@ -203,7 +209,7 @@ CI と Security の対象は、マージ先が `main` または `develop` のプ
 ### セキュリティスキャンと自動リリースの前提条件
 
 - **セキュリティワークフロー（`.github/workflows/security.yml`）**：`pnpm audit --audit-level=high`、ダイジェスト固定のオープンソース Gitleaks CLI コンテナによるシークレット検出（PR では読み取り専用 `contents: read` で `base..head` 全コミット範囲を走査、定期・デフォルトブランチ実行では全履歴を走査、組織リポジトリでも有償 `GITLEAKS_LICENSE` 不要）、および CodeQL SAST を実行します。プルリクエストの CodeQL では読み取り専用の `security-events: read` を使用し、デフォルトブランチや定期実行でのみ `security-events: write` を要求します。CodeQL アラートの受信には、公開リポジトリまたはプライベートリポジトリでの GitHub Advanced Security / Code Security が必要です。
-- **リリースワークフロー（`.github/workflows/release.yml`）**：`vMAJOR.MINOR.PATCH[-PRERELEASE]`（SemVer 2.0.0 コア＋任意のプレリリース、OCI/GHCR タグ非互換の `+build` メタデータは除外）のタグプッシュ時に、検証・マルチアーキテクチャ GHCR ビルド・リモートタグの SHA 再検証を伴う GitHub Release 作成・静的ドキュメント配信をすべて同一コミット SHA に固定します。`v*.*.*` にタグ保護ルールセット（強制更新・削除禁止）を設定し、GitHub Pages は **Settings → Pages → Source: GitHub Actions** を有効化してください（公開リポジトリ、または GitHub Pro / Team / Enterprise プランのプライベートリポジトリで利用可能）。
+- `vMAJOR.MINOR.PATCH[-PRERELEASE]` タグをプッシュすると、`.github/workflows/release.yml` が同じコミット SHA でバージョン検証、マルチアーキテクチャビルド、GitHub Release の作成を行います。GHCR へのプッシュ前とリリース作成前にリモートタグを再確認します。`v*.*.*` の強制更新と削除を禁止してください。イメージタグに `+build` メタデータは使えません。
 
 ## ドキュメントサイト（`apps/web`）の本番ビルドと SEO 設定
 
@@ -211,8 +217,6 @@ CI と Security の対象は、マージ先が `main` または `develop` のプ
 
 ```bash
 VITE_SITE_URL=https://docs.example.com \
-VITE_ADMIN_URL=https://admin.example.com \
-VITE_API_REFERENCE_URL=https://api.example.com/reference \
 pnpm --filter @tenson/web build
 ```
 

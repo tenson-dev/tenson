@@ -1,7 +1,7 @@
 # Standalone AI Agent Console, Dynamic MCP Tool Sources, and AI-Only Metering
 
-Status: ready-for-agent
-Related ADRs: ADR-0005, ADR-0008, ADR-0009, ADR-0010, ADR-0012, ADR-0020, ADR-0022, ADR-0023, ADR-0024
+Status: resolved
+Related ADRs: ADR-0005, ADR-0008, ADR-0009, ADR-0010, ADR-0012, ADR-0020, ADR-0023, ADR-0024, ADR-0032
 
 ## Problem Statement
 

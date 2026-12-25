@@ -28,11 +28,9 @@ Changes commit in PostgreSQL, write a redacted Audit Log and sync BullMQ Job Sch
 
 `/monitor/job-logs` filters `sys_job_logs` by job, `sys_job_status`, trigger and date. The details drawer shows output and a redacted stack. The index is `(job_id, started_at)`.
 
-## Worker execution
+## Standalone Worker and final failure alerts
 
 Run `pnpm --filter @tenson/api worker`. BullMQ coordinates replicas for a single scheduled trigger. The worker checks enabled status in PostgreSQL before `SCHEDULED` runs. Both `SCHEDULED` and `MANUAL` use the registry, `timeout_ms`, `retry_attempts` and sanitized logs. `close()` drains safely on shutdown.
-
-## Final failure alerts
 
 After the last retry, `alerts.ts` emits one alert using the global Locale and Time Zone. `redactSensitiveText` sanitizes and truncates the body. `MAIL_PROVIDER` supports `none`, `resend` and `smtp`. Missing `JOB_ALERT_EMAIL_TO`, sender or provider configuration yields structured logs. `AbortSignal` limits delivery time. Delivery errors do not interrupt the worker or Job Log.
 

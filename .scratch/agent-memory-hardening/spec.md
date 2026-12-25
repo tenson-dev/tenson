@@ -1,6 +1,6 @@
 # Agent Memory 工程稳定性与检索健壮性加固
 
-Status: ready-for-agent
+Status: resolved
 Related ADRs: ADR-0023, ADR-0026
 
 ## Problem Statement

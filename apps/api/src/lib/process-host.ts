@@ -22,6 +22,7 @@ import {
   createBackingStores,
   installGracefulShutdown,
   installProcessCrashHandlers,
+  warnOnProductionHttp,
 } from "./bootstrap";
 import { createMailNotificationAdapterFromEnv } from "./mail";
 import { agentObservers, configureLogger, logger, shutdownObservability } from "./observability";
@@ -76,6 +77,7 @@ export async function startApiProcess(
     level: env.LOG_LEVEL,
     serviceName: env.OTEL_SERVICE_NAME,
   });
+  warnOnProductionHttp(env);
 
   const stores = createBackingStores({
     databaseUrl: env.DATABASE_URL,

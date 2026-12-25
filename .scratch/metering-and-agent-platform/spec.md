@@ -1,8 +1,8 @@
 # Tenson 演进规格：统一计量与权限原生 Agent 底座
 
-**Status:** draft
+**Status:** resolved
 **Depends on:** 现有单租户生产基线（`v0.1.0`，Specs 01–09 及后续账号安全、附件、Excel、三语国际化、Webhook 等能力）
-**Related ADRs:** ADR-0001, ADR-0002, ADR-0004, ADR-0005, ADR-0006, ADR-0008, ADR-0009, ADR-0011, ADR-0013, ADR-0014, ADR-0016, ADR-0017, ADR-0022
+**Related ADRs:** ADR-0001, ADR-0002, ADR-0004, ADR-0005, ADR-0006, ADR-0008, ADR-0009, ADR-0011, ADR-0013, ADR-0014, ADR-0016, ADR-0017, ADR-0022, ADR-0032
 
 本文档承接 **Tenson（`tenson`，当前基线 `v0.1.0`）** 现有单租户企业级 RBAC 生产底座，确立「**统一计量与权限原生 Agent 底座**」的演进方案。本阶段新增两个**应用无关、认证解耦、可按需拔插**的核心工作区包：
 

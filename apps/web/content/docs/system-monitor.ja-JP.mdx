@@ -1,38 +1,43 @@
 ---
 title: システムとキャッシュの監視
-description: 有効なセッション、Redis 名前空間、サーバー指標を確認します。
+description: セッションの強制ログアウト制御、SCAN と UNLINK による非ブロッキングの Redis 管理、必要時に読み込む ECharts でのレプリカ監視を説明します。
 icon: Activity
 status: updated
 ---
 
-## オンラインユーザー
+システム監視メニューでは、オンラインユーザー、Redis キャッシュ、サーバーの 3 項目を確認できます。
 
-`/monitor/online` には PostgreSQL の有効なセッションを表示します。表示項目はセッション ID、ユーザー、部門、IP、User-Agent、実行者、有効期限です。
+## オンラインユーザーと強制ログアウトの権限制御
 
-| エンドポイント                                   | 権限                    | 操作                                                           |
-| ------------------------------------------------ | ----------------------- | -------------------------------------------------------------- |
-| `GET /api/monitor/online`                        | `monitor:online:list`   | ユーザー名、氏名、メール、IP、部門の部分木、代理ログインで検索 |
-| `DELETE /api/monitor/online/sessions/{id}`       | `monitor:online:revoke` | 1 件を失効し `session.revoked` を送信                          |
-| `DELETE /api/monitor/online/users/{id}/sessions` | `monitor:online:revoke` | 関連セッションをすべて失効し SSE で通知                        |
+`/monitor/online` には 5 段階のデータ範囲に従い、PostgreSQL の有効なセッションをページ単位で表示します。表示項目はセッション ID、ユーザー、部門、IP、User-Agent、実行者、有効期限に限られます。
 
-`verifyTargetUserGovernable` は存在、データ範囲、最新の認可スナップショット、権限の範囲を確認します。自分自身の強制ログアウトはできません。保護された Super Admin や上位権限の代理セッションを失効できるのは Super Admin のみです。
+| エンドポイント                                   | 権限                    | 操作                                                                    |
+| ------------------------------------------------ | ----------------------- | ----------------------------------------------------------------------- |
+| `GET /api/monitor/online`                        | `monitor:online:list`   | ユーザー名、氏名、メール、IP、部門の `ltree` 部分木、代理ログインで検索 |
+| `DELETE /api/monitor/online/sessions/{id}`       | `monitor:online:revoke` | PostgreSQL で 1 件を失効させ、 `session.revoked` を送信                 |
+| `DELETE /api/monitor/online/users/{id}/sessions` | `monitor:online:revoke` | 代理ログインを含む対象ユーザーの全有効セッションを失効させ、SSE で通知  |
+
+`authz/service.ts` の `verifyTargetUserGovernable` は対象ユーザーの存在、データ範囲、最新の認可スナップショット、権限の範囲を確認します。自分自身の強制ログアウトはできません。保護された Super Admin や上位権限の代理セッションを失効できるのは Super Admin のみです。
 
 ## Redis キャッシュ管理
 
-`/monitor/cache` で指標を表示し、`apps/api/src/lib/redis-namespaces.ts` に登録した名前空間だけを閲覧できます。必要に応じてサーバーが不透明な `ref:` ハンドルを検証します。列挙には `scanStream`、`hscan`、`sscan`、削除には非ブロッキングの `UNLINK` を使います。
+`/monitor/cache` では Redis の稼働指標、カーソルによる一覧、マスク済みのキーと値を確認できます。`apps/api/src/lib/redis-namespaces.ts` で接頭辞、機密性、ハンドルの要件を一元管理します。
 
-| 接頭辞          | 内容と扱い                                           |
-| --------------- | ---------------------------------------------------- |
-| `{authz}:user:` | 認可スナップショットの JSON                          |
-| `{dict}:type:`  | 有効な辞書項目                                       |
-| `{config}:key:` | `isSensitiveKey` で `configValue` とスカラー値を隠す |
-| `{rl}:`         | 固定時間枠のカウンター                               |
-| `{idemp}:`      | `body` 内の JSON もマスクし、解析不能な本文は隠す    |
-| `{bull}:`       | BullMQ の読み取り専用情報。`SCAN` のみ               |
+| 名前空間 ID   | キーの接頭辞    | 機密性   | 内容と扱い                                                                                     |
+| ------------- | --------------- | -------- | ---------------------------------------------------------------------------------------------- |
+| `authz`       | `{authz}:user:` | なし     | 認可スナップショットを整形済み JSON で表示                                                     |
+| `dict`        | `{dict}:type:`  | なし     | 辞書コード別の有効な辞書項目                                                                   |
+| `config`      | `{config}:key:` | 動的判定 | `isSensitiveKey` に該当するシステム設定の `configValue` と平文のスカラー値をマスク             |
+| `rateLimit`   | `{rl}:`         | なし     | API の制限レベル別の固定時間枠カウンター                                                       |
+| `idempotency` | `{idemp}:`      | あり     | `body` 内の JSON 文字列も再解析してマスクし、JSON 以外の本文は非表示                           |
+| `bull`        | `{bull}:`       | なし     | BullMQ のスケジュール情報は読み取り専用。キャッシュ監視からの `SCAN` は許可し、`UNLINK` は禁止 |
+
+- 一覧やコレクションの走査には `ioredis` の `scanStream`、`hscan`、`sscan` を使います。キーの個別削除と名前空間の一括消去には非ブロッキングの `UNLINK` を使います。`KEYS *` は禁止です。
+- 閲覧と削除の対象は登録済みのキーに限られます。名前空間の規則で不透明なハンドルが必要な場合は、サーバーが `ref:` ハンドルを検証します。
 
 認可スナップショット、辞書、システム設定はそれぞれ独立した世代キーを持ちます。個別削除ではキーが存在しなくても書き込み世代を進めます。名前空間の消去では走査前に消去世代を進め、処理中の読み取りによる古い値の再保存を防ぎます。世代キーはデータと同じ Redis ハッシュタグを使い、削除対象のプレフィックスの外に置きます。
 
-## サーバーダッシュボード
+## サーバー監視とオンデマンドの ECharts ダッシュボード
 
 `/monitor/server` は `monitor:server:view` 権限で `GET /api/monitor/server` を呼び出します。Redis を共有する稼働中の API と Worker のノードおよびドレイン状態を表示します。ノードを選択すると負荷、メモリ、ディスク、Node.js プロセスの指標を確認できます。
 

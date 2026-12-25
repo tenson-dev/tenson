@@ -28,9 +28,11 @@ Preview the production files locally.
 pnpm --filter @tenson/web start
 ```
 
-### 2. Cloudflare Pages or Vercel
+### 2. Publish through Cloudflare Pages native Git integration
 
-Set the build command to `pnpm --filter @tenson/web build` and publish `apps/web/.output/public`. Each page has a directory with an `index.html` file, so clean URLs work directly. See `apps/web/serve.json` for the local preview configuration.
+Connect the repository to Cloudflare Pages and select `main` as the production branch. Build from the repository root with `NODE_VERSION=24`, run `pnpm --filter @tenson/web build` and publish `apps/web/.output/public`. Updates to `main` deploy independently of release tags.
+
+The site defaults to `https://tenson.dev`. No public demo URLs are required. `apps/web/public/_headers` sets the JSON content type for `/api/search` and security headers for all paths. Each page directory contains an `index.html` file. See `apps/web/serve.json` for local preview settings.
 
 ### 3. Self-hosting with Nginx
 
@@ -55,18 +57,20 @@ server {
 
 ## Production Admin stack
 
-### Multi-stage images
+### 1. Multi-stage images
 
 Both builds use `node:24-alpine` and `turbo prune --docker`.
 
 - `docker/api.Dockerfile` builds `@tenson/shared`, `@tenson/db`, `@tenson/metering`, `@tenson/agent` and `apps/api`. It ships built-in SOPs in `packages/agent/dist/skills/` and excludes the test adapter. The API uses Node.js Argon2id and validates Sessions in PostgreSQL. The image contains production dependencies, build files, source maps and SQL migrations. It runs as UID `1001` and exposes `/readyz`.
 - `docker/admin.Dockerfile` builds `apps/admin` with `@tenson/shared`, `@tenson/api-client`, `@tenson/ui` and the Agent client entry points for SSR and the browser. The image excludes Agent server dependencies and browser `.map` files. A non-root user runs `apps/admin/server.mjs` with `/healthz` and graceful `SIGTERM` handling.
 
-For source deployments, Compose builds `ghcr.io/tenson-dev/tenson-api:0.0.1` and `ghcr.io/tenson-dev/tenson-admin:0.0.1` by default. The Worker and migration job share the API image. To deploy published images from a [GitHub Release](https://github.com/tenson-dev/tenson/releases), set `API_IMAGE` and `ADMIN_IMAGE` to matching tags in `.env.production` and run `docker compose --env-file .env.production -f docker-compose.prod.yml pull api admin` in place of the build command.
+The v0.1.0 release publishes two images to GHCR, `tenson-api` and `tenson-admin`. To self-host the Code Sandbox, build the optional advanced component `services/sandbox-gateway` separately from source.
 
-### Pre-release migrations
+For source deployments, Compose builds `ghcr.io/tenson-dev/tenson-api:0.1.0` and `ghcr.io/tenson-dev/tenson-admin:0.1.0` by default. The Worker and migration job share the API image. To deploy published images from a [GitHub Release](https://github.com/tenson-dev/tenson/releases), set `API_IMAGE` and `ADMIN_IMAGE` to matching tags in `.env.production` and run `docker compose --env-file .env.production -f docker-compose.prod.yml pull api admin` in place of the build command.
 
-Both Compose stacks use `pgvector/pgvector:pg17`. On external PostgreSQL 17 servers, install `ltree` and `vector`. Grant the migration user permission to create the extensions or have an administrator enable them in the target database first.
+### 2. Pre-release migrations
+
+Production Compose pins `pgvector/pgvector:1.0.0-pg17`. Development Compose uses `pgvector/pgvector:pg17`. On external PostgreSQL 17 servers, install `ltree` and `vector`. Grant the migration user permission to create the extensions or have an administrator enable them in the target database first.
 
 <Callout type="warning">
   Run migrations once before a release. API and Worker startup must never run them automatically,
@@ -83,7 +87,7 @@ node --conditions=production --enable-source-maps packages/db/dist/migrate-cli.j
 
 For an existing installation, plan the backup and maintenance window using [Upgrades and migrations](/en-US/docs/upgrade-and-migrations).
 
-## Production Compose and HTTPS
+### 3. Production Compose and HTTPS
 
 Production commands read `.env.production` and `docker-compose.prod.yml`. Copy `.env.production.example` and supply dedicated secrets, a private S3 endpoint, and the Admin HTTPS domain. The default project `tenson-prod` gives a new production deployment its own PostgreSQL and Redis volumes. When upgrading an existing deployment, set `COMPOSE_PROJECT_NAME` to its current production project name so migrations use the existing volumes.
 
@@ -95,6 +99,8 @@ Production commands read `.env.production` and `docker-compose.prod.yml`. Copy `
 - `/livez` checks that the process responds. Use `/readyz` to admit traffic. It checks PostgreSQL, Redis, bucket access, and drain state. Both endpoints are rate-limited and dependency failures report sanitized status and latency. The S3 credential needs permission to call `HeadBucket`.
 
 Caddy proxies same-origin authentication. Set `APP_URL` to the public HTTPS address for the `__Host-sid` cookie. `TRUSTED_ORIGINS` accepts additional comma-separated origins. Set `TRUSTED_PROXIES` for the proxy network. For Turnstile, configure `CAPTCHA_PROVIDER=turnstile`, `TURNSTILE_SECRET_KEY` and `TURNSTILE_SITE_KEY` in the API container. Admin reads the site key from `GET /api/auth-config`.
+
+Internal self-hosted deployments can start over HTTP. When `APP_URL` uses `http://` in production, the API logs a startup warning that the `__Host-` prefix and `Secure` attribute are disabled for Session cookies.
 
 For self-hosted ALTCHA, set `CAPTCHA_PROVIDER=altcha` and a separate high-entropy `ALTCHA_HMAC_KEY` of at least 32 characters.
 
@@ -126,7 +132,7 @@ Configure SMTP or Resend in `.env.production` and restart the API and Worker. Wi
 docker compose --env-file .env.production -f docker-compose.prod.yml run --rm --no-deps api node --conditions=production apps/api/dist/scripts/recover-admin.js admin
 ```
 
-### Graceful shutdown
+### 4. Graceful shutdown
 
 On `SIGTERM` or `SIGINT`, the API drains in order. Compose sets `stop_grace_period: 35s`.
 
@@ -138,7 +144,7 @@ On `SIGTERM` or `SIGINT`, the API drains in order. Compose sets `stop_grace_peri
 
 On the same signals, Admin immediately returns 503 at `/healthz` and for new page requests while allowing in-flight SSR to finish. It closes the listener after the configured drain delay. Set `SHUTDOWN_GRACE_PERIOD` above `SHUTDOWN_TIMEOUT_MS`.
 
-### PgBouncer and horizontal scaling
+### 5. PgBouncer and horizontal scaling
 
 When multiple API or Worker replicas put pressure on PostgreSQL connections, use PgBouncer. Drizzle applies Data Scope through stateless SQL filters without `SET LOCAL`. Department tree updates use transaction-level `pg_advisory_xact_lock`, so application traffic can use transaction pooling.
 
@@ -203,7 +209,7 @@ On pushes to `main`, `sentry-source-maps` rebuilds API and Admin and uploads rel
 ### Security scanning & release prerequisites
 
 - **Security workflow (`.github/workflows/security.yml`)**: Runs `pnpm audit --audit-level=high`, secret scanning via a pinned open-source Gitleaks CLI container (scanning the full PR `base..head` commit range with read-only `contents: read` and full repository history on default-branch/scheduled runs, requiring no organization `GITLEAKS_LICENSE`), and CodeQL SAST. Pull request CodeQL runs request read-only `security-events: read`, while default-branch and scheduled runs request `security-events: write`. Receiving CodeQL alerts requires a public repository or GitHub Advanced Security / Code Security on a private repository.
-- **Release workflow (`.github/workflows/release.yml`)**: On `vMAJOR.MINOR.PATCH[-PRERELEASE]` tag pushes (SemVer 2.0.0 core + optional prerelease, excluding `+build` metadata for OCI/GHCR tag compatibility), pins all validation, multi-arch GHCR builds, GitHub Release creation (after re-verifying the remote tag still resolves to the validated commit SHA), and static docs deployment to the same immutable commit SHA. Enable a GitHub Tag Ruleset protecting `v*.*.*` against force-updates/deletions, and set **Settings → Pages → Source: GitHub Actions** (available on public repositories, or private repositories on GitHub Pro, Team, or Enterprise plans).
+- On a `vMAJOR.MINOR.PATCH[-PRERELEASE]` tag push, `.github/workflows/release.yml` pins validation, multi-architecture builds and the GitHub Release to one commit SHA. It rechecks the remote tag before pushing images to GHCR and before creating the release. Protect `v*.*.*` against force updates and deletion. Image tags exclude `+build` metadata.
 
 ## Documentation site (`apps/web`) production build and SEO
 
@@ -211,8 +217,6 @@ When building the static documentation site (`.output/public`), set these build-
 
 ```bash
 VITE_SITE_URL=https://docs.example.com \
-VITE_ADMIN_URL=https://admin.example.com \
-VITE_API_REFERENCE_URL=https://api.example.com/reference \
 pnpm --filter @tenson/web build
 ```
 

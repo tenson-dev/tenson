@@ -15,7 +15,7 @@ x-hardening: &hardening
       max-file: "3"
 
 x-api-image: &api-image
-  image: ${API_IMAGE:-ghcr.io/tenson-dev/tenson-api:0.0.1}
+  image: ${API_IMAGE:-ghcr.io/tenson-dev/tenson-api:0.1.0}
   build:
     context: .
     dockerfile: docker/api.Dockerfile
@@ -109,7 +109,7 @@ x-api-dependencies: &api-dependencies
 services:
   postgres:
     <<: *hardening
-    image: pgvector/pgvector:pg17
+    image: pgvector/pgvector:1.0.0-pg17
     restart: unless-stopped
     # The entrypoint prepares volume permissions before dropping to postgres.
     cap_add: [CHOWN, DAC_OVERRIDE, FOWNER, SETGID, SETUID]
@@ -306,7 +306,7 @@ services:
 
   admin:
     <<: *hardening
-    image: ${ADMIN_IMAGE:-ghcr.io/tenson-dev/tenson-admin:0.0.1}
+    image: ${ADMIN_IMAGE:-ghcr.io/tenson-dev/tenson-admin:0.1.0}
     build:
       context: .
       dockerfile: docker/admin.Dockerfile

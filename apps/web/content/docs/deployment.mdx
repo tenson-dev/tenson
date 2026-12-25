@@ -28,13 +28,11 @@ pnpm --filter @tenson/web build
 pnpm --filter @tenson/web start
 ```
 
-### 2. 部署至 Cloudflare Pages / Vercel
+### 2. 通过 Cloudflare Pages 原生 Git 集成发布
 
-推荐将 `apps/web/.output/public` 直接部署至静态边缘托管平台：
+在 Cloudflare Pages 连接仓库，将生产分支设为 `main`，从仓库根目录构建。设置 `NODE_VERSION=24`，构建命令为 `pnpm --filter @tenson/web build`，输出目录为 `apps/web/.output/public`。合入 `main` 后自动发布，无需等待版本标签。
 
-- **构建命令**：`pnpm --filter @tenson/web build`
-- **输出目录**：`apps/web/.output/public`
-- **路由与静态资源**：所有首页与文档路由均已输出为目录 `index.html`，配合平台默认的 Clean URLs 即可直接访问（仓库内 `apps/web/serve.json` 提供了本地静态预览参考配置）。
+站点默认域名为 `https://tenson.dev`，无需提供公开演示地址。`apps/web/public/_headers` 为 `/api/search` 指定 JSON 类型，并为全站设置安全响应头。每个页面目录都有 `index.html`，本地预览配置见 `apps/web/serve.json`。
 
 ### 3. 自建 Nginx 静态托管示例
 
@@ -68,11 +66,13 @@ API 与 Admin 使用 `node:24-alpine`。多阶段构建通过 `turbo prune --doc
 - **`docker/api.Dockerfile`** 裁剪并构建 `@tenson/shared`、`@tenson/db`、`@tenson/metering`、`@tenson/agent` 与 `apps/api`。内置 SOP 随镜像发布到 `packages/agent/dist/skills/`，测试适配器不进入运行时镜像。API 使用 Node.js 原生 Argon2id，查询 PostgreSQL 校验 **Session**。运行期保留生产依赖、编译产物（含 SourceMap）及 SQL 迁移目录，以非 root 用户（UID `1001`）启动并提供 `/readyz` 探针。
 - **`docker/admin.Dockerfile`** 裁剪 `apps/admin` 及其依赖 `@tenson/shared`、`@tenson/api-client`、`@tenson/ui` 与 Agent 客户端入口，构建 SSR 和客户端静态产物。运行时镜像不含 Agent 服务端依赖和客户端 `.map` 文件。镜像以非 root 用户运行 `apps/admin/server.mjs`，提供 `/healthz` 探针与 `SIGTERM` 优雅退出。
 
-从源码部署时，Compose 默认把 API 和 Admin 构建为 `ghcr.io/tenson-dev/tenson-api:0.0.1` 和 `ghcr.io/tenson-dev/tenson-admin:0.0.1`。Worker 和迁移任务与 API 共用镜像。使用 [GitHub Release](https://github.com/tenson-dev/tenson/releases) 对应的已发布镜像时，在 `.env.production` 中将 `API_IMAGE`、`ADMIN_IMAGE` 设为同一版本，用 `docker compose --env-file .env.production -f docker-compose.prod.yml pull api admin` 取代构建命令。
+v0.1.0 在 GHCR 发布 `tenson-api` 和 `tenson-admin` 两个镜像。需要自托管代码沙箱时，请从源码单独构建可选的高级组件 `services/sandbox-gateway`。
+
+从源码部署时，Compose 默认把 API 和 Admin 构建为 `ghcr.io/tenson-dev/tenson-api:0.1.0` 和 `ghcr.io/tenson-dev/tenson-admin:0.1.0`。Worker 和迁移任务与 API 共用镜像。使用 [GitHub Release](https://github.com/tenson-dev/tenson/releases) 对应的已发布镜像时，在 `.env.production` 中将 `API_IMAGE`、`ADMIN_IMAGE` 设为同一版本，用 `docker compose --env-file .env.production -f docker-compose.prod.yml pull api admin` 取代构建命令。
 
 ### 2. 发版前独立数据库迁移（禁止启动期自动迁移）
 
-开发和生产 Compose 均使用 `pgvector/pgvector:pg17`。自建 PostgreSQL 17 需支持 `ltree` 和 `vector`，并允许迁移用户创建这两个扩展，或由管理员提前在目标库启用。
+生产 Compose 固定使用 `pgvector/pgvector:1.0.0-pg17`，开发 Compose 使用 `pgvector/pgvector:pg17`。自建 PostgreSQL 17 需支持 `ltree` 和 `vector`，并允许迁移用户创建这两个扩展，或由管理员提前在目标库启用。
 
 <Callout type="warning">
 
@@ -101,6 +101,8 @@ node --conditions=production --enable-source-maps packages/db/dist/migrate-cli.j
 - `/livez` 检查进程存活。将 `/readyz` 用于接流量前的检查，它要求 PostgreSQL、Redis、对象桶可读且 API 未排水。两条探针都限制请求频率，依赖异常只公开状态与延迟。S3 凭据需要对桶执行 `HeadBucket` 的权限。
 
 后台认证经 Caddy 的同源 API 代理转发。将 `APP_URL` 设为外部 HTTPS 地址，API 会签发 `__Host-sid`。可通过逗号分隔的 `TRUSTED_ORIGINS` 补充可信来源，并按反代网段设置 `TRUSTED_PROXIES`。启用 Turnstile 时，在 API 容器配置 `CAPTCHA_PROVIDER=turnstile`、`TURNSTILE_SECRET_KEY` 与 `TURNSTILE_SITE_KEY`。后台通过 `GET /api/auth-config` 读取站点公钥。
+
+内网自托管可用 HTTP 启动。生产环境的 `APP_URL` 使用 `http://` 时，API 会在启动日志中警告会话 Cookie 已停用 `__Host-` 前缀和 `Secure` 属性。
 
 部署自托管 ALTCHA 时，设置 `CAPTCHA_PROVIDER=altcha` 和至少 32 个字符的独立高熵 `ALTCHA_HMAC_KEY`。
 
@@ -212,7 +214,7 @@ CI 和 Security 只检查目标为 `main` 或 `develop` 的 PR。草稿 PR 跳�
 ### 安全扫描与自动发布前置条件
 
 - **安全扫描工作流（`.github/workflows/security.yml`）**：运行依赖漏洞审计（`pnpm audit --audit-level=high`）、固定版本开源 Gitleaks CLI 容器密钥扫描（PR 扫描完整 `base..head` 提交区间且仅需只读 `contents: read`，默认分支与定时任务扫描完整历史，组织仓库无需付费 `GITLEAKS_LICENSE`）与 CodeQL 静态分析。PR 事件下 CodeQL 仅申请只读权限，推送与定时任务才申请 `security-events: write`。在 GitHub 上接收 CodeQL 告警要求仓库为公开仓库，或在私有仓库启用 GitHub Advanced Security / Code Security。
-- **发布工作流（`.github/workflows/release.yml`）**：推送符合 `vMAJOR.MINOR.PATCH[-PRERELEASE]`（SemVer 2.0.0 核心与可选预发布标识，不含 OCI/GHCR 镜像标签不支持的 `+build` 元数据）的版本标签时，全流程锁定同一事件提交 SHA，并在创建 GitHub Release 前再次校验远端标签仍指向该提交（建议在仓库 Rulesets 中为 `v*.*.*` 启用标签防改指/防删除保护）。自动部署 GitHub Pages 要求仓库在 **Settings → Pages** 将发布来源设为 **GitHub Actions**（公开仓库免费可用，私有仓库需 GitHub Pro / Team / Enterprise 套餐）。
+- 推送 `vMAJOR.MINOR.PATCH[-PRERELEASE]` 标签时，`.github/workflows/release.yml` 使用同一提交 SHA 校验版本、构建多架构镜像并创建 GitHub Release。推送 GHCR 镜像和创建发布前都会重新核对远端标签。请为 `v*.*.*` 设置防改指和防删除规则。镜像标签不支持 `+build` 元数据。
 
 ## 官网文档站（`apps/web`）生产构建与 SEO 配置
 
@@ -220,8 +222,6 @@ CI 和 Security 只检查目标为 `main` 或 `develop` 的 PR。草稿 PR 跳�
 
 ```bash
 VITE_SITE_URL=https://docs.example.com \
-VITE_ADMIN_URL=https://admin.example.com \
-VITE_API_REFERENCE_URL=https://api.example.com/reference \
 pnpm --filter @tenson/web build
 ```
 

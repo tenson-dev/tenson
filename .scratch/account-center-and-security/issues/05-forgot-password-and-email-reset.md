@@ -15,4 +15,4 @@
 
 ## Comments
 
-- 已通过 [密码找回集成测试](../../../apps/api/src/password-recovery.integration.test.ts) 与 [测试收件箱浏览器回归](../../../e2e/account-center.spec.ts)，覆盖一致响应、脱敏审计、限流与 CAPTCHA、一次性链接、旧密码和旧 Session 失效。
+- 已通过 [密码找回集成测试](../../../apps/api/tests/integration/sessions/password-recovery.test.ts) 与 [测试收件箱浏览器回归](../../../e2e/account-center.spec.ts)，覆盖一致响应、脱敏审计、限流与 CAPTCHA、一次性链接、旧密码和旧 Session 失效。

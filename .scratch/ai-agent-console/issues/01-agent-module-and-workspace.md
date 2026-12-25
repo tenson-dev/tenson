@@ -4,7 +4,7 @@
 
 **Blocked by:** None (can start immediately)
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 - [ ] A dedicated `agent` core permission module is registered alongside `system`, `log`, and `monitor` with top-level directory `agent` (`/agent`, `sortOrder: 15`) and leaf menu `agent:chat` (`/agent/chat`), and the idempotent permission seed upserts the new codes and removes obsolete `system:agent:chat` entries cleanly
 - [ ] The `agent:` audit action module is registered in the shared permission registry while legacy `system:agent:` entries are cleaned up where migrated

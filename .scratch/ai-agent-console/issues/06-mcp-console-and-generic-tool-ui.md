@@ -4,7 +4,7 @@
 
 **Blocked by:** 05: Dynamic MCP Tool Sources Backend, Runtime Integration, and Security Guardrails
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 - [ ] `/agent/mcp` renders a standard Admin page listing configured **MCP Tool Sources** with slug, name, transport badge (`http` / `sse`), endpoint URL, status (`active` / `disabled`), approved tool count, configured auth header names (never plaintext secrets), and last test result/timestamp
 - [ ] Administrators with create/update permissions can add or edit an **MCP Tool Source** via form dialog/sheet supporting remote URL, transport selector (`http` / `sse` only), bounded timeout, searchable **Permission** selector, enable/disable toggle, and secure auth header management (add/replace/clear without displaying existing secret values)

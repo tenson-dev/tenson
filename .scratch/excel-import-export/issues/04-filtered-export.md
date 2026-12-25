@@ -20,4 +20,4 @@
 
 ## Comments
 
-[用户导出](../../../apps/api/tests/integration/users/export.test.ts)、[后台任务](../../../apps/api/tests/integration/exports/jobs.test.ts) 和 [迁移测试](../../../apps/api/tests/integration/exports/migration.test.ts) 覆盖筛选、时区、分批读取、授权和重试。隔离库升级前提交的升序任务经 `0022` 转换后由独立 Worker 生成，按原顺序读回两行数据。筛选 5,000 行返回 200，5,001 行返回 202 并完整读回。
+[用户导出](../../../apps/api/tests/integration/users/export.test.ts)、[后台任务](../../../apps/api/tests/integration/exports/jobs.test.ts) 和 [迁移测试](https://github.com/tenson-dev/tenson/blob/9a79c3911d639fd2ed5982793ab55f8f2cc0dfa2/apps/api/tests/integration/exports/migration.test.ts) 覆盖筛选、时区、分批读取、授权和重试。隔离库升级前提交的升序任务经 `0022` 转换后由独立 Worker 生成，按原顺序读回两行数据。筛选 5,000 行返回 200，5,001 行返回 202 并完整读回。

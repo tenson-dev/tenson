@@ -28,11 +28,9 @@ status: new
 
 `/monitor/job-logs` では `sys_job_logs` をジョブ、`sys_job_status`、実行方法、日付で検索し、詳細で結果とマスク済みのスタックを確認できます。索引は `(job_id, started_at)` です。
 
-## ワーカーの実行
+## 独立ワーカーと最終失敗時の通知
 
 `pnpm --filter @tenson/api worker` で起動します。BullMQ が複数レプリカの重複実行を防ぎます。`SCHEDULED` の実行前に PostgreSQL で有効状態を確認します。`SCHEDULED` と `MANUAL` は登録済み処理、`timeout_ms`、`retry_attempts`、マスク済みログを共有します。終了時は `close()` で処理を完了します。
-
-## 最終失敗時の通知
 
 再試行終了後に `alerts.ts` が全体の言語とタイムゾーンで一度だけ通知します。`redactSensitiveText` で本文をマスクし長さを制限します。`MAIL_PROVIDER` は `none`、`resend`、`smtp` に対応します。`JOB_ALERT_EMAIL_TO` や送信設定がなければ構造化ログを出力します。`AbortSignal` で送信時間を制限し、失敗しても実行やログ保存は継続します。
 

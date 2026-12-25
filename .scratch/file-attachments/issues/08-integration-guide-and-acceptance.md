@@ -25,5 +25,5 @@
 - 在同一隔离环境额外复核对象和日志。再次初始化后逐份比对 A、B、备注、C 和修订稿的字节。仅将本轮未关联的 C 的截止时间调到当前时刻，执行内置过期清理。**Job Log** 记录多轮验收合计扫描 27 个文件，删除 27 个对象，标记已清理 27 条，跳过和失败均为 0。上述五个文件均为 `cleaned`，RustFS 查不到对象，列表和详情不再返回。另用测试数据为共享文件准备跨 **Department** 的第二条引用，删除可见记录后，另一部门的 **User** 仍能从其记录下载完整原件。
 - 用四名临时 **User** 验证两个 **Department** 的搜索、总数、详情、原记录和下载。仅有列表权限时搜不到已关联文件，仅有业务读取权限时可以打开原记录，两个下载入口均拒绝。补上下载权限无需开放列表。收回业务读取或下载权限后原 **Session** 的下一次申请即被拒绝。另在 Chromium 核对中英日三语、上海自然日零点、第二页和 390 像素窄屏，关闭按钮和 Escape 都能恢复焦点并保留表格宽度、筛选、分页与滚动位置。
 - 本轮权限、共享引用和回收验证共 3 个测试文件，24 项通过。测试目录迁移后可用 `pnpm --filter @tenson/api test:integration tests/integration/attachments.test.ts tests/integration/storage.test.ts tests/integration/exports/cleanup.test.ts` 复现。浏览器回归只使用页面与公开接口，不改变数据库时间或触发全局清理。
-- [二开接入说明](../../../apps/web/content/docs/storage-and-excel-io.mdx) 提供中英日三语版本。文档站构建、页面链接、指南内 SQL 及代码示例核对通过。集成分支执行 `pnpm openapi:check`、`pnpm check` 和 `pnpm test --concurrency=1` 通过，7 个工作区共 718 项测试。
+- [二开接入说明](../../../apps/web/content/docs/files-and-attachments.mdx) 提供中英日三语版本。文档站构建、页面链接、指南内 SQL 及代码示例核对通过。集成分支执行 `pnpm openapi:check`、`pnpm check` 和 `pnpm test --concurrency=1` 通过，7 个工作区共 718 项测试。
 - 2026-12-12 审查回归通过 `pnpm openapi:sync`、`pnpm openapi:check`、`pnpm check` 和 `pnpm --filter @tenson/web build`。Admin 286 项、API 271 项、共享包 60 项测试通过。三语接入说明已同步表单绑定、排序、失败计数和预演统计。新增 Playwright 用例在真实表单通过键盘调整两份已保存材料的顺序，核对取消恢复、保存并刷新，以及新增第三份材料后混排和下载。

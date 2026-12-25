@@ -15,4 +15,4 @@
 
 ## Comments
 
-- 已通过 [Session 集成测试](../../../apps/api/src/account-center.integration.test.ts)、[前端交互守卫单测](../../../apps/admin/src/components/account/security.test.tsx) 与 [双浏览器回归](../../../e2e/account-center.spec.ts)，核对 Session 归属、当前设备保护、Redis 失效与 SSE 下线通知。
+- 已通过 [Session 集成测试](../../../apps/api/tests/integration/sessions/account-center.test.ts)、[前端交互守卫单测](../../../apps/admin/tests/components/account/security.test.tsx) 与 [双浏览器回归](../../../e2e/account-center.spec.ts)，核对 Session 归属、当前设备保护、Redis 失效与 SSE 下线通知。

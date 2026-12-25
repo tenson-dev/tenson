@@ -217,6 +217,23 @@ describe("Open-source baseline and repository hygiene", () => {
     }
   });
 
+  it("allows same-origin Admin dictation through the production Caddy proxy", () => {
+    const caddy = readFileSync(resolve(repoRoot, "docker/caddy/Caddyfile.prod"), "utf8");
+    expect(caddy).toMatch(
+      /^\s*Permissions-Policy "camera=\(\), microphone=\(self\), geolocation=\(\)"$/mu,
+    );
+  });
+
+  it("ships the Cloudflare Pages Node version and static response headers", () => {
+    expect(readFileSync(resolve(repoRoot, ".node-version"), "utf8")).toBe("24\n");
+    const headers = readFileSync(resolve(repoRoot, "apps/web/public/_headers"), "utf8");
+    expect(headers).toContain("/api/search\n  Content-Type: application/json; charset=utf-8");
+    const globalHeaders = headers.split(/^\/\*$/mu)[1]?.split("\n\n")[0];
+    expect(globalHeaders).toContain("X-Content-Type-Options: nosniff");
+    expect(globalHeaders).toContain("Referrer-Policy: strict-origin-when-cross-origin");
+    expect(globalHeaders).toContain("X-Frame-Options: DENY");
+  });
+
   it("declares least-privilege permissions and pins third-party GitHub Actions to commit SHAs", () => {
     const workflows = globSync(".github/workflows/*.yml", { cwd: repoRoot });
     expect(workflows.length).toBeGreaterThanOrEqual(3);
@@ -248,18 +265,8 @@ describe("Open-source baseline and repository hygiene", () => {
       "Verify release tag still points to validated commit before image push",
     );
     expect(releaseWorkflow).toContain(
-      "Verify release tag still points to validated commit before Pages deployment",
+      "name: Verify release tag still points to validated commit\n",
     );
-    expect(releaseWorkflow).toContain("Verify release tag still points to validated commit");
-    expect(releaseWorkflow).toContain("pnpm --filter @tenson/web test:build");
-    expect(
-      releaseWorkflow.match(/VITE_ADMIN_URL:\s*\$\{\{\s*vars\.DOCS_ADMIN_URL\s*\}\}/gu),
-    ).toHaveLength(2);
-    expect(
-      releaseWorkflow.match(
-        /VITE_API_REFERENCE_URL:\s*\$\{\{\s*vars\.DOCS_API_REFERENCE_URL\s*\}\}/gu,
-      ),
-    ).toHaveLength(2);
 
     const securityWorkflow = readFileSync(
       resolve(repoRoot, ".github/workflows/security.yml"),

@@ -1,6 +1,6 @@
 # P0：Agent 低门槛启动、页面上下文感知 Copilot 与工作台体验升级
 
-Status: ready-for-agent
+Status: resolved
 Related ADRs: ADR-0005, ADR-0008, ADR-0009, ADR-0010, ADR-0012, ADR-0020, ADR-0023, ADR-0024, ADR-0025, ADR-0026
 
 > _与 ADR-0026（Assign Agent Models to chat, memory, evaluation and attachment transcription）冲突，但值得重新讨论，原因是 ADR-0026 将 `memory`、`memoryEmbedding` 与 `evaluation` 设为与 `chat` 同等的必填槽位，导致开源首次部署或仅持有单一对话模型凭证的团队无法快速跑通对话。改为仅 `chat` 槽位必填、其余槽位按需可选启用并支持安全降级，可显著缩短 Time-to-First-Chat，同时保留完整治理与后续平滑开启能力。_

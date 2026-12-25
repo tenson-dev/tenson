@@ -315,7 +315,7 @@ Excel 导入和导出使用专用文件传输，避免普通写请求自动附�
 
 ## 验收记录
 
-[第二模块与完整验收](issues/08-module-example-and-guide.md#comments) · [二次开发接入指南](../../apps/web/content/docs/storage-and-excel-io.mdx)
+[第二模块与完整验收](issues/08-module-example-and-guide.md#comments) · [二次开发接入指南](../../apps/web/content/docs/excel-import-export.mdx)
 
 | Chromium 视口 | 用户导入                                    | 筛选结果导出                                |
 | ------------- | ------------------------------------------- | ------------------------------------------- |

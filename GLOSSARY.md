@@ -252,6 +252,10 @@ The current **User**'s pending, unexpired approval requests and historical **Not
 One server-side execution of an agent loop within a thread (`agent_runs`), linked to any human-in-the-loop approval or form interrupts (`agent_interrupts`) and OpenTelemetry `traceId`. The operational console (`/agent/runs`) exposes run and approval metadata within **Data Scope** without revealing raw conversation transcripts or duplicating the compliance **Audit Log**.
 _Avoid_: AI log, execution trace table
 
+**Code Sandbox**:
+The isolated boundary for code and scripts executed during an **Agent Run**, optionally provided by self-hosted containers. Output artifacts are managed as **Files**.
+_Avoid_: Code runner, script engine, execution environment
+
 **Evaluation Dataset**:
 A named set of synthetic prompts, keyword rules and optional reference answers for comparing an **Agent Definition** across offline runs. Offline runs use **AI Metering** and have no access to conversation history or business tools.
 

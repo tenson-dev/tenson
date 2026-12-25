@@ -15,4 +15,4 @@
 
 ## Comments
 
-- 已通过 [改密集成测试](../../../apps/api/src/account-center.integration.test.ts) 与 [前端表单测试](../../../apps/admin/src/components/account/security.test.tsx)。默认改密与其他 Session 吊销同事务提交，保留当前 Session，吊销失败时回滚密码更新。
+- 已通过 [改密集成测试](../../../apps/api/tests/integration/sessions/account-center.test.ts) 与 [前端表单测试](../../../apps/admin/tests/components/account/security.test.tsx)。默认改密与其他 Session 吊销同事务提交，保留当前 Session，吊销失败时回滚密码更新。

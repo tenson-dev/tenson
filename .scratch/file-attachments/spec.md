@@ -171,7 +171,7 @@
 
 ## 验收记录
 
-[完整流程与验证命令](issues/08-integration-guide-and-acceptance.md#comments) · [二开接入说明](../../apps/web/content/docs/storage-and-excel-io.mdx)
+[完整流程与验证命令](issues/08-integration-guide-and-acceptance.md#comments) · [二开接入说明](../../apps/web/content/docs/files-and-attachments.mdx)
 
 实测截图来自隔离环境中的 Chromium，使用示例数据和私有对象存储。
 

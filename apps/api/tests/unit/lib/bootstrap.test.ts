@@ -4,9 +4,35 @@ import { setImmediate, setTimeout as delay } from "node:timers/promises";
 import { describe, expect, it, vi } from "vitest";
 
 import { createOpenApiDocument } from "../../../src/app-routes";
-import { installGracefulShutdown, installProcessCrashHandlers } from "../../../src/lib/bootstrap";
+import {
+  installGracefulShutdown,
+  installProcessCrashHandlers,
+  warnOnProductionHttp,
+} from "../../../src/lib/bootstrap";
+import { logger } from "../../../src/lib/observability";
 
 describe("Backend process host & static OpenAPI assembly", () => {
+  it.each([
+    ["production", "http://admin.internal", true],
+    ["production", "https://admin.example.com", false],
+    ["development", "http://localhost:3000", false],
+    ["test", "http://localhost:3000", false],
+  ] as const)(
+    "warns about Session cookies only on production HTTP (%s, %s)",
+    (NODE_ENV, APP_URL, expected) => {
+      using warn = vi.spyOn(logger, "warn").mockImplementation(() => {});
+      warnOnProductionHttp({ NODE_ENV, APP_URL });
+      if (expected) {
+        expect(warn).toHaveBeenCalledExactlyOnceWith(
+          expect.objectContaining({ event: "insecure_session_cookie", secure: false }),
+          expect.stringMatching(/APP_URL.*HTTP.*__Host-.*Secure.*disabled/u),
+        );
+      } else {
+        expect(warn).not.toHaveBeenCalled();
+      }
+    },
+  );
+
   it("enforces canonical shutdown order (markDraining -> HTTP server -> runtime -> flushTelemetry -> backing stores -> exit) and ignores duplicate signals", async () => {
     const events: string[] = [];
     const emitter = new EventEmitter();

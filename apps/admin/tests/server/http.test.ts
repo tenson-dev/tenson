@@ -60,6 +60,9 @@ describe("apps/admin standalone production SSR server (server.mjs)", () => {
       headers: { connection: "close" },
     });
     expect(response.headers.getSetCookie()).toEqual(cookies);
+    expect(response.headers.get("permissions-policy")).toBe(
+      "camera=(), microphone=(self), geolocation=()",
+    );
     expect(await response.text()).toBe("ok");
   });
 
@@ -95,7 +98,9 @@ describe("apps/admin standalone production SSR server (server.mjs)", () => {
       expect(cssRes.headers.get("x-frame-options")).toBe("DENY");
       expect(cssRes.headers.get("content-security-policy")).toContain("frame-ancestors 'none'");
       expect(cssRes.headers.get("referrer-policy")).toBe("strict-origin-when-cross-origin");
-      expect(cssRes.headers.get("permissions-policy")).toContain("camera=()");
+      expect(cssRes.headers.get("permissions-policy")).toBe(
+        "camera=(), microphone=(self), geolocation=()",
+      );
       expect(cssRes.headers.get("x-content-type-options")).toBe("nosniff");
       expect(await cssRes.text()).toContain("body");
 

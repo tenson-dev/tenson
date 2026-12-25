@@ -12,12 +12,23 @@ import {
 import type { Redis } from "ioredis";
 import type { Logger } from "pino";
 
+import type { ApiEnv } from "../env";
 import type { JobsModule } from "../modules/jobs";
 import type { JobFinalFailureCallback, ScheduledJobsWorkerHandle } from "../modules/jobs/worker";
 import { createSlowQueryHandler, logger } from "./observability";
 import { createRedisClient } from "./redis";
 
 export type DbPoolSlowQueryHandler = (event: SlowQueryEvent) => void;
+
+export function warnOnProductionHttp(env: Pick<ApiEnv, "NODE_ENV" | "APP_URL">) {
+  // Cookie protection follows the public origin, even when a proxy terminates TLS.
+  if (env.NODE_ENV === "production" && new URL(env.APP_URL).protocol === "http:") {
+    logger.warn(
+      { scope: "api:startup", event: "insecure_session_cookie", secure: false },
+      "APP_URL uses plain HTTP in production. The __Host- cookie prefix and Secure cookie attribute are disabled. Use HTTPS for public deployments.",
+    );
+  }
+}
 
 export interface BackingStores {
   pool: DbPool;

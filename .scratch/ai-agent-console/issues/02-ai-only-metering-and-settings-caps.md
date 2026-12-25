@@ -4,7 +4,7 @@
 
 **Blocked by:** 01: AI Agent Permission Module, Sidebar Gate, and Full-Page Agent Workspace
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 - [ ] Shared metering metric codes, schemas, policies, and API validation accept only `ai.requests`, `ai.tokens`, and `eval.judge`, rejecting retired non-AI metrics (`api.requests`, `export.rows`, `storage.bytes`)
 - [ ] Metering routes and `/agent/metering` enforce `agent:metering:{list,create,update,delete}` permissions and are mounted/visible only when AI is enabled (while `/system/metering` route, menu entry, and `system:metering:*` permission codes are completely removed)

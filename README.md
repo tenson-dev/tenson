@@ -89,7 +89,7 @@ Tenson 是独立维护的开源项目。根包名为 `tenson`，各工作区使�
 | `tooling/plop`        | —      | 全栈业务模块生成器                                                                      |
 | `tooling/tsconfig`    | —      | 共享 TypeScript 配置                                                                    |
 | `docker/`             | —      | PostgreSQL 初始化脚本与生产 Caddyfile                                                   |
-| `docs/adr/`           | —      | 正式架构决策记录（ADR-0001 ~ ADR-0017）                                                 |
+| `docs/adr/`           | —      | 正式架构决策记录（ADR-0001 ~ ADR-0032）                                                 |
 | `GLOSSARY.md`         | —      | 项目统一领域术语表                                                                      |
 
 ## 副驾驶与计量
@@ -234,7 +234,7 @@ import { Button } from "@tenson/ui/components/button";
 
 启动 API 和 Worker 前，先在 PostgreSQL 17 主库上执行独立迁移。使用外部数据库时，请提前安装 `ltree` 和 `vector` 扩展。升级已有实例前请阅读[版本升级与数据库迁移](./apps/web/content/docs/upgrade-and-migrations.mdx)。
 
-Compose 默认将源码构建为 `ghcr.io/tenson-dev/tenson-api:0.0.1` 和 `ghcr.io/tenson-dev/tenson-admin:0.0.1`。API、Worker 和迁移任务共用 API 镜像。使用 [GitHub Release](https://github.com/tenson-dev/tenson/releases) 对应的已发布镜像时，在 `.env.production` 中将 `API_IMAGE`、`ADMIN_IMAGE` 设为同一版本，用 `docker compose --env-file .env.production -f docker-compose.prod.yml pull api admin` 取代下方的构建命令。
+Compose 默认将源码构建为 `ghcr.io/tenson-dev/tenson-api:0.1.0` 和 `ghcr.io/tenson-dev/tenson-admin:0.1.0`。API、Worker 和迁移任务共用 API 镜像。使用 [GitHub Release](https://github.com/tenson-dev/tenson/releases) 对应的已发布镜像时，在 `.env.production` 中将 `API_IMAGE`、`ADMIN_IMAGE` 设为同一版本，用 `docker compose --env-file .env.production -f docker-compose.prod.yml pull api admin` 取代下方的构建命令。
 
 ```bash
 pnpm prod:config
@@ -289,6 +289,21 @@ pnpm prod:up
   - [ADR-0015](./docs/adr/0015-polymorphic-attachment-references.md) · 通用附件引用与业务事务
   - [ADR-0016](./docs/adr/0016-source-based-file-retention.md) · 按文件来源决定留存与回收
   - [ADR-0017](./docs/adr/0017-file-and-record-authorization.md) · 文件和业务记录分别授权
+  - [ADR-0018](./docs/adr/0018-cookie-session-origins-and-optional-cors.md) · Cookie Session 可信来源与可选 API CORS
+  - [ADR-0019](./docs/adr/0019-user-soft-delete-and-db-runtime-hardening.md) · 用户软删除归档与数据库运行时加固
+  - [ADR-0020](./docs/adr/0020-record-bound-field-encryption-and-blind-index-rotation.md) · 字段加密与记录绑定、盲索引密钥轮换
+  - [ADR-0021](./docs/adr/0021-multi-factor-authentication-and-policy.md) · 多因素认证与策略执行
+  - [ADR-0022](./docs/adr/0022-log-cold-archive-and-outbound-webhooks.md) · 日志导出、清理前冷归档与出站 Webhook
+  - [ADR-0023](./docs/adr/0023-user-scoped-agent-memory-in-account-center.md) · 个人中心按用户管理智能体记忆
+  - [ADR-0024](./docs/adr/0024-ai-agent-module-and-console-architecture.md) · AI 智能体模块、控制台架构与 AI 专属计量
+  - [ADR-0025](./docs/adr/0025-agent-model-connections.md) · 通过模型连接共享凭据
+  - [ADR-0026](./docs/adr/0026-agent-model-assignments.md) · 对话、记忆、评测与附件转写的模型分配
+  - [ADR-0027](./docs/adr/0027-optional-agent-model-assignments.md) · 按需配置对话以外的模型用途
+  - [ADR-0028](./docs/adr/0028-business-agnostic-foundation-boundary.md) · 业务无关的通用底座边界
+  - [ADR-0029](./docs/adr/0029-always-on-agent-and-metering.md) · 常驻的 AI 智能体与 AI 计量
+  - [ADR-0030](./docs/adr/0030-upload-validation-and-scan.md) · 直传文件的内容校验与扫描放行
+  - [ADR-0031](./docs/adr/0031-credential-lifecycle.md) · 密码生命周期与凭据投递
+  - [ADR-0032](./docs/adr/0032-bearer-credentials-and-enterprise-sso.md) · Bearer 凭据与企业单点登录
 
 ## 参与贡献、安全与许可证
 

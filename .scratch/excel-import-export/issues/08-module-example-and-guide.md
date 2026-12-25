@@ -19,7 +19,7 @@
 
 ## Comments
 
-[项目模块集成测试](../../../apps/api/tests/integration/excel/projects.test.ts) 按[接入指南](../../../apps/web/content/docs/storage-and-excel-io.mdx) 分别挂载仅导入、仅导出和两侧同时启用的定义，验证真实上传、任务列表、独立 Worker 及 RustFS 文件。通过[静态契约检查](../../../apps/admin/tests/architecture/excel-contract.test.ts)和[产物检查](../../../apps/admin/tests/build/bundles.test.ts)核对示例隔离。
+[项目模块集成测试](../../../apps/api/tests/integration/excel/projects.test.ts) 按[接入指南](../../../apps/web/content/docs/excel-import-export.mdx) 分别挂载仅导入、仅导出和两侧同时启用的定义，验证真实上传、任务列表、独立 Worker 及 RustFS 文件。通过[静态契约检查](../../../apps/admin/tests/architecture/excel-contract.test.ts)和[产物检查](../../../apps/admin/tests/build/bundles.test.ts)核对示例隔离。
 
 在同源 Admin、API、独立 Worker 和私有存储下，21 项相关浏览器用例全部通过。调整 `SYNC_EXPORT_MAX_ROWS`，分别在同步和后台两种阈值下读回四种导出组合，并逐语种核对用户模板、错误报告和新增结果。
 

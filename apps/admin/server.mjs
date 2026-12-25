@@ -13,7 +13,7 @@ const SECURITY_HEADERS = {
   "x-frame-options": "DENY",
   "content-security-policy": "frame-ancestors 'none'; base-uri 'self'; object-src 'none'",
   "referrer-policy": "strict-origin-when-cross-origin",
-  "permissions-policy": "camera=(), microphone=(), geolocation=()",
+  "permissions-policy": "camera=(), microphone=(self), geolocation=()",
 };
 
 function applySecurityHeaders(res) {

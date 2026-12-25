@@ -42,6 +42,12 @@ function expectOutputRefResolves(sourceFile: string, ref: string) {
 describe("apps/web localized docs, Markdown, search and navigation", () => {
   const getSource = useDocsSource();
 
+  it("ships the Cloudflare Pages JSON response header for the static search index", () => {
+    expect(readOutput("_headers")).toMatch(
+      /^\/api\/search\r?\n[ \t]+Content-Type: application\/json; charset=utf-8$/mu,
+    );
+  });
+
   it.each(i18n.languages)(
     "prerenders the home page and full documentation tree in %s",
     (locale) => {

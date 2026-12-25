@@ -15,4 +15,4 @@
 
 ## Comments
 
-- 已通过 [资料 API 集成测试](../../../apps/api/src/account-center.integration.test.ts) 与 [浏览器回归](../../../e2e/account-center.spec.ts)，覆盖本人资料保存、手机号加密与脱敏审计，以及模拟登录只读。OpenAPI 静态 SDK 已同步。
+- 已通过 [资料 API 集成测试](../../../apps/api/tests/integration/sessions/account-center.test.ts) 与 [浏览器回归](../../../e2e/account-center.spec.ts)，覆盖本人资料保存、手机号加密与脱敏审计，以及模拟登录只读。OpenAPI 静态 SDK 已同步。

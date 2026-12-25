@@ -4,7 +4,7 @@
 
 **Blocked by:** 01: AI Agent Permission Module, Sidebar Gate, and Full-Page Agent Workspace
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 - [ ] `agent:run:list` (MENU at `/agent/runs`) is registered under the `agent` permission module and gated on `AI_ENABLED=true`
 - [ ] `GET /api/agents/runs` returns a paginated list of **Agent Runs** joined with thread owner, **Department**, thread title, status, duration, start/finish timestamps, trace identifier, and interrupt summary counts, strictly filtered by RBAC **Data Scope** on thread ownership (`deptId` / `userId`) and respecting request **Time Zone** date-range boundaries

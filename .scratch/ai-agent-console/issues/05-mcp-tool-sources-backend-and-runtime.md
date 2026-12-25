@@ -4,7 +4,7 @@
 
 **Blocked by:** 01: AI Agent Permission Module, Sidebar Gate, and Full-Page Agent Workspace
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 - [ ] `@tanstack/ai-mcp` is added to the workspace dependency catalog (removing the pnpm exclusion override), implemented solely inside `@tenson/agent/mcp`, and architecture/bundle boundary tests verify neither `@tenson/agent/mcp` nor `@tanstack/ai-mcp` can be imported into browser or Admin bundles
 - [ ] A Drizzle schema and SQL migration create `agent_mcp_servers` storing `slug`, `name`, `description`, `transport` (`http` | `sse` only), `url`, `auth_headers_encrypted`, `auth_header_names`, `required_permissions`, `agent_ids`, `tool_policy`, `timeout_ms`, `status` (default `disabled`), `last_tested_at`, `last_test_error`, and timestamps

@@ -89,7 +89,7 @@ Tenson is an independently maintained open-source project. The root package is `
 | `tooling/plop`        | —      | Full-stack module generator                                                                                                |
 | `tooling/tsconfig`    | —      | Shared TypeScript configuration                                                                                            |
 | `docker/`             | —      | PostgreSQL init scripts and production Caddyfile                                                                           |
-| `docs/adr/`           | —      | Architecture Decision Records (ADR-0001 ~ ADR-0017)                                                                        |
+| `docs/adr/`           | —      | Architecture Decision Records (ADR-0001 ~ ADR-0032)                                                                        |
 | `GLOSSARY.md`         | —      | Shared domain terminology glossary                                                                                         |
 
 ## Copilot and metering
@@ -234,7 +234,7 @@ Set `S3_ENDPOINT` to the private S3 endpoint. To run bundled RustFS, set `COMPOS
 
 Run the standalone migration against the PostgreSQL 17 primary before starting the API and Worker. Provision `ltree` and `vector` on external databases. For existing deployments, see [Upgrades and migrations](./apps/web/content/docs/upgrade-and-migrations.en-US.mdx).
 
-Compose builds the source as `ghcr.io/tenson-dev/tenson-api:0.0.1` and `ghcr.io/tenson-dev/tenson-admin:0.0.1` by default. The API, Worker, and migration job share the API image. To use images from a [GitHub Release](https://github.com/tenson-dev/tenson/releases), set `API_IMAGE` and `ADMIN_IMAGE` to matching published tags in `.env.production`, then run `docker compose --env-file .env.production -f docker-compose.prod.yml pull api admin` in place of the build command.
+Compose builds the source as `ghcr.io/tenson-dev/tenson-api:0.1.0` and `ghcr.io/tenson-dev/tenson-admin:0.1.0` by default. The API, Worker, and migration job share the API image. To use images from a [GitHub Release](https://github.com/tenson-dev/tenson/releases), set `API_IMAGE` and `ADMIN_IMAGE` to matching published tags in `.env.production`, then run `docker compose --env-file .env.production -f docker-compose.prod.yml pull api admin` in place of the build command.
 
 ```bash
 pnpm prod:config
@@ -289,6 +289,21 @@ Sign in at `APP_URL` and check `/livez` and `/readyz` on the same origin. Compos
   - [ADR-0015](./docs/adr/0015-polymorphic-attachment-references.md) · Shared Attachment References and Business Transactions
   - [ADR-0016](./docs/adr/0016-source-based-file-retention.md) · File Retention and Cleanup by Source
   - [ADR-0017](./docs/adr/0017-file-and-record-authorization.md) · Independent Authorization for Files and Business Records
+  - [ADR-0018](./docs/adr/0018-cookie-session-origins-and-optional-cors.md) · Cookie Session Origins and Optional API CORS
+  - [ADR-0019](./docs/adr/0019-user-soft-delete-and-db-runtime-hardening.md) · User Soft Deletion and Database Runtime Hardening
+  - [ADR-0020](./docs/adr/0020-record-bound-field-encryption-and-blind-index-rotation.md) · Record-Bound Field Encryption and Blind Index Key Rotation
+  - [ADR-0021](./docs/adr/0021-multi-factor-authentication-and-policy.md) · Multi-Factor Authentication and Policy Enforcement
+  - [ADR-0022](./docs/adr/0022-log-cold-archive-and-outbound-webhooks.md) · Log Export, Cold Archiving Before Purge and Outbound Webhooks
+  - [ADR-0023](./docs/adr/0023-user-scoped-agent-memory-in-account-center.md) · User-Scoped Agent Memory in Account Center
+  - [ADR-0024](./docs/adr/0024-ai-agent-module-and-console-architecture.md) · AI Agent Module, Console Architecture and AI-Only Metering
+  - [ADR-0025](./docs/adr/0025-agent-model-connections.md) · Shared Credentials for Model Connections
+  - [ADR-0026](./docs/adr/0026-agent-model-assignments.md) · Model Assignments for Chat, Memory, Evaluation and Attachment Transcription
+  - [ADR-0027](./docs/adr/0027-optional-agent-model-assignments.md) · Optional Model Assignments Beyond Chat
+  - [ADR-0028](./docs/adr/0028-business-agnostic-foundation-boundary.md) · Business-Agnostic Foundation Boundary
+  - [ADR-0029](./docs/adr/0029-always-on-agent-and-metering.md) · Always-On AI Agent and AI Metering
+  - [ADR-0030](./docs/adr/0030-upload-validation-and-scan.md) · Direct Upload Validation and Scan Policy
+  - [ADR-0031](./docs/adr/0031-credential-lifecycle.md) · Password Lifecycle and Credential Delivery
+  - [ADR-0032](./docs/adr/0032-bearer-credentials-and-enterprise-sso.md) · Bearer Credentials and Enterprise Single Sign-On
 
 ## Contributing, Security & License
 

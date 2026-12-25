@@ -1,6 +1,6 @@
 # Spec 08: 对象存储与流式 Excel 导入导出引擎
 
-**Status:** ready-for-agent
+**Status:** resolved
 **Depends on:** 04-system-dictionaries-configs-notices, 06-realtime-sse-and-monitor, 07-async-jobs-and-scheduler
 **Related ADRs:** ADR-0001, ADR-0004
 
