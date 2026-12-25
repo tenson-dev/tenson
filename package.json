@@ -56,7 +56,8 @@
     "check": "pnpm format:check && pnpm lint && pnpm architecture:check && pnpm typecheck && pnpm i18n:check",
     "architecture:check": "pnpm --filter . --filter \"./apps/*\" exec vitest run tests/architecture",
     "repo:check": "vitest run",
-    "i18n:check": "tsx tooling/check-i18n.ts"
+    "i18n:check": "tsx tooling/check-i18n.ts",
+    "changelog:generate": "tsx tooling/generate-changelog.ts"
   },
   "devDependencies": {
     "@formatjs/icu-messageformat-parser": "^3.5.21",

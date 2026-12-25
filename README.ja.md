@@ -206,7 +206,7 @@ pnpm prod:up
 - [ドメイン用語集](./GLOSSARY.md) · [デザインシステム](./DESIGN.md)
 
 <details>
-<summary>アーキテクチャ決定記録（ADR-0001 ～ ADR-0032、全 31 件）</summary>
+<summary>アーキテクチャ決定記録（ADR-0001 ～ ADR-0037、全 36 件）</summary>
 
 - [ADR-0001](./docs/adr/0001-standalone-api-and-admin-boundary.md) · 管理画面と独立した API の同一オリジン構成
 - [ADR-0002](./docs/adr/0002-openapi-static-codegen-over-rpc.md) · RPC に代わる OpenAPI からの静的コード生成
@@ -239,6 +239,11 @@ pnpm prod:up
 - [ADR-0030](./docs/adr/0030-upload-validation-and-scan.md) · 直接アップロードしたファイルの検証とスキャンポリシー
 - [ADR-0031](./docs/adr/0031-credential-lifecycle.md) · パスワードのライフサイクルと認証情報の受け渡し
 - [ADR-0032](./docs/adr/0032-bearer-credentials-and-enterprise-sso.md) · Bearer 認証情報と企業向けシングルサインオン
+- [ADR-0033](./docs/adr/0033-knowledge-base-multilingual-fts-parent-child-and-parsers.md) · ナレッジベースの多言語全文検索、親子セクション分割、プラガブルなドキュメントパーサー
+- [ADR-0034](./docs/adr/0034-web-seo-geo-and-indexation-boundaries.md) · 公開サイトの SEO/GEO 面とアプリ横断のインデックス境界
+- [ADR-0035](./docs/adr/0035-domain-event-registry-and-webhook-ops.md) · コードファーストのドメインイベント登録簿と送信 Webhook 運用
+- [ADR-0036](./docs/adr/0036-native-queue-ops-and-storage-prefix-ownership.md) · 秘匿化されたネイティブ BullMQ キュー運用と宣言的ストレージプレフィックス所有権
+- [ADR-0037](./docs/adr/0037-squash-merge-conventional-commits-and-changelog.md) · Squash Merge 専用マージ方針、Conventional Commits、変更履歴生成フロー
 
 </details>
 
