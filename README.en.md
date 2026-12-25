@@ -21,6 +21,16 @@
 
 Tenson applies the same access rules to the admin console and AI Agents. When an agent calls a tool, the caller’s Permissions and Data Scope still apply. Teams can build their own modules and expose selected operations to agents.
 
+## Copilot in Action
+
+![Copilot shows a contractor deactivation form, requests approval and links to the audit record](./docs/assets/demo-copilot-hitl.gif)
+
+Copilot finds a contractor within the operator’s Data Scope, pauses for human approval before the high-risk change, then disables the User, revokes their Sessions and records the approval ID in the Audit Log.
+
+| ![Agent Workspace showing the reason for deactivation and controls to approve or reject the change](./docs/assets/showcase-agent-hitl.png)<br>**Agent Workspace and human approval** |    ![Department tree beside a User list showing Department, Role and status](./docs/assets/showcase-users-rbac.png)<br>**Department tree and User Roles**    |
+| :----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------: | :----------------------------------------------------------------------------------------------------------------------------------------------------------: |
+|     ![30-day AI usage chart by Department with global, Department, User and agent quota rules](./docs/assets/showcase-agent-metering.png)<br>**AI usage and four quota scopes**      | ![Role list in dark mode showing all five row-level Data Scope options](./docs/assets/showcase-dark-governance.png)<br>**Roles and Data Scope in dark mode** |
+
 ## Core Capabilities
 
 ### Organization & RBAC Governance
