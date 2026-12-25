@@ -11,7 +11,7 @@ import { arrayContains, eq, inArray, or, sql } from "drizzle-orm";
 import { DomainError } from "../../../lib/errors";
 import { recordAuditDiff } from "../../../middlewares/audit";
 import { resolveStrictSettings, type SettingsReader } from "../../settings/reader";
-import { assertKnowledgeModelUnused } from "../knowledge/index-state";
+import { markKnowledgeBasesForReindex } from "../knowledge/index-state";
 import { connectionBase, type ModelAccess } from "./connection";
 import {
   assignmentEfforts,
@@ -33,6 +33,8 @@ const modelTypes = {
   chat: "llm",
   memory: "llm",
   memoryEmbedding: "embedding",
+  knowledgeEmbedding: "embedding",
+  knowledgeRerank: "rerank",
   evaluation: "llm",
   attachmentTranscription: "asr",
 } satisfies Record<Assignment["slot"], (typeof models.$inferSelect)["type"]>;
@@ -43,7 +45,7 @@ export function supportsScene(
   name: string,
 ): type is AgentSceneSettings["models"][number]["type"] {
   if (type === "asr") return transcriptionProtocol(provider, name) !== undefined;
-  return type === "llm" || (type === "embedding" && provider !== "ark");
+  return type === "llm" || type === "rerank" || (type === "embedding" && provider !== "ark");
 }
 
 export function readScenes(rows: Assignment[]): AgentModelScenes | null {
@@ -62,6 +64,7 @@ export function readScenes(rows: Assignment[]): AgentModelScenes | null {
   }
   const memoryRow = slots.get("memory");
   const embeddingRow = slots.get("memoryEmbedding");
+  const knowledgeEmbedding = slots.get("knowledgeEmbedding");
   const evaluationRow = slots.get("evaluation");
   return {
     chat: toLanguage(chatRow),
@@ -69,6 +72,12 @@ export function readScenes(rows: Assignment[]): AgentModelScenes | null {
       memoryRow && embeddingRow
         ? { ...toLanguage(memoryRow), embeddingModelId: embeddingRow.modelId }
         : null,
+    knowledge: knowledgeEmbedding
+      ? {
+          embeddingModelId: knowledgeEmbedding.modelId,
+          rerankModelId: slots.get("knowledgeRerank")?.modelId ?? null,
+        }
+      : null,
     evaluation: evaluationRow
       ? {
           ...toLanguage(evaluationRow),
@@ -343,7 +352,6 @@ export async function assertModelChangeAllowed(
   id: string,
   replacement?: { provider: string; name: string; reasoningEfforts?: string[] | null },
 ) {
-  if (!replacement) await assertKnowledgeModelUnused(tx, id);
   const current = await tx
     .select()
     .from(assignments)
@@ -403,6 +411,19 @@ export async function saveScenes(db: Database, scenes: AgentModelScenes) {
     removedSlots.push("memory", "memoryEmbedding");
   }
 
+  const embeddingModelId = scenes.knowledge?.embeddingModelId;
+  const rerankModelId = scenes.knowledge?.rerankModelId;
+  if (embeddingModelId) {
+    selected.push({ slot: "knowledgeEmbedding", modelId: embeddingModelId });
+  } else {
+    removedSlots.push("knowledgeEmbedding");
+  }
+  if (rerankModelId) {
+    selected.push({ slot: "knowledgeRerank", modelId: rerankModelId });
+  } else {
+    removedSlots.push("knowledgeRerank");
+  }
+
   if (scenes.evaluation !== null) {
     selected.push({ slot: "evaluation", ...scenes.evaluation });
   } else {
@@ -440,6 +461,9 @@ export async function saveScenes(db: Database, scenes: AgentModelScenes) {
       });
     if (removedSlots.length > 0) {
       await tx.delete(assignments).where(inArray(assignments.slot, removedSlots));
+    }
+    if (prior.find((row) => row.slot === "knowledgeEmbedding")?.modelId !== embeddingModelId) {
+      await markKnowledgeBasesForReindex(tx);
     }
     return readScenes(prior);
   });

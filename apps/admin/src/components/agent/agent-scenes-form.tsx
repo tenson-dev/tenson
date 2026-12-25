@@ -3,6 +3,7 @@ import {
   AiBrain01Icon,
   AlertCircleIcon,
   CheckmarkCircle01Icon,
+  FolderLibraryIcon,
   Message01Icon,
 } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
@@ -14,7 +15,7 @@ import { Badge } from "@tenson/ui/components/badge";
 import { Button } from "@tenson/ui/components/button";
 import { Switch } from "@tenson/ui/components/switch";
 import { cn } from "@tenson/ui/lib/utils";
-import { useId, useRef } from "react";
+import { type ReactNode, useId, useRef } from "react";
 import { useTranslations } from "use-intl";
 import { z } from "zod";
 
@@ -30,7 +31,9 @@ import { protocolLabels } from "./model-protocols";
 
 type SceneSettings = ApiComponents["schemas"]["AgentSceneSettings"];
 type Scenes = ApiComponents["schemas"]["AgentModelScenes"];
+type OptionalScene = "memory" | "evaluation" | "knowledge";
 type MemoryScene = NonNullable<Scenes["memory"]>;
+type KnowledgeScene = NonNullable<Scenes["knowledge"]>;
 type EvaluationScene = NonNullable<Scenes["evaluation"]>;
 
 const sections = [
@@ -45,10 +48,12 @@ const selection = {
 const sampleError = validationMessage("validation.agentEvaluationSamplePercent");
 const initialLanguage: Scenes["chat"] = { modelId: "", api: "responses", reasoningEffort: null };
 const initialMemory: MemoryScene = { ...initialLanguage, embeddingModelId: "" };
+const initialKnowledge: KnowledgeScene = { embeddingModelId: "", rerankModelId: null };
 const initialEvaluation: EvaluationScene = { ...initialLanguage, samplePercent: 10 };
 const initialScenes: Scenes = {
   chat: initialLanguage,
   memory: null,
+  knowledge: null,
   evaluation: null,
   attachmentTranscriptionModelId: null,
 };
@@ -62,7 +67,7 @@ export function AgentScenesForm({ canUpdate }: { canUpdate: boolean }) {
         <QueryErrorAlert message={t("loadFailed")} onRetry={() => void query.refetch()} />
       ) : null}
       {query.isPending ? (
-        <SettingsPanelSkeleton label={t("loading")} rows={4} variant="cards" />
+        <SettingsPanelSkeleton label={t("loading")} rows={5} variant="cards" />
       ) : null}
       {query.data ? <ScenesForm catalog={query.data} canUpdate={canUpdate} /> : null}
     </>
@@ -78,8 +83,9 @@ function ScenesForm({ catalog, canUpdate }: { catalog: SceneSettings; canUpdate:
   const disabled = !canUpdate || save.pending;
   const heading = useId();
   const memoryDraft = useRef<MemoryScene>(catalog.scenes?.memory ?? initialMemory);
+  const knowledgeDraft = useRef(catalog.scenes?.knowledge ?? initialKnowledge);
   const evaluationDraft = useRef<EvaluationScene>(catalog.scenes?.evaluation ?? initialEvaluation);
-  function choices(type: "llm" | "embedding" | "asr") {
+  function choices(type: SceneSettings["models"][number]["type"]) {
     return catalog.models
       .filter((model) => model.type === type)
       .map((model) => ({
@@ -93,6 +99,7 @@ function ScenesForm({ catalog, canUpdate }: { catalog: SceneSettings; canUpdate:
     return modelProtocols(provider ?? "").map((value) => ({ value, label: protocolLabels[value] }));
   }
   const embeddings = choices("embedding");
+  const rerankers = choices("rerank");
   const transcribers = choices("asr");
   const missing = !languages.length;
   const effortOptions = useEffortOptions();
@@ -121,7 +128,8 @@ function ScenesForm({ catalog, canUpdate }: { catalog: SceneSettings; canUpdate:
   const dirty = useSelector(form.store, (state) => state.isDirty);
   const chat = effortSettings("chat", values.chat);
   const needsEffort = chat.required && !values.chat.reasoningEffort;
-  const missingEmbedding = values.memory !== null && !embeddings.length;
+  const missingEmbedding =
+    (values.memory !== null || values.knowledge !== null) && !embeddings.length;
   const blocked = disabled || missing || missingEmbedding || needsEffort;
   function clearUnsupportedEffort(key: LanguageScene) {
     const current = form.state.values[key];
@@ -132,7 +140,7 @@ function ScenesForm({ catalog, canUpdate }: { catalog: SceneSettings; canUpdate:
     }
   }
   function sectionHeading(
-    key: LanguageScene | "attachmentTranscription",
+    key: LanguageScene | "knowledge" | "attachmentTranscription",
     icon: typeof AiAudioIcon,
     muted = false,
   ) {
@@ -161,26 +169,104 @@ function ScenesForm({ catalog, canUpdate }: { catalog: SceneSettings; canUpdate:
       </div>
     );
   }
-  function toggleOptional(key: "memory" | "evaluation", enabled: boolean) {
+  function toggleOptional(key: OptionalScene, enabled: boolean) {
     if (key === "memory") {
-      if (!enabled) {
-        if (form.state.values.memory) memoryDraft.current = form.state.values.memory;
-        form.setFieldValue("memory", null);
-      } else {
-        form.setFieldValue("memory", memoryDraft.current);
-      }
-      return;
-    }
-    if (!enabled) {
-      if (form.state.values.evaluation) evaluationDraft.current = form.state.values.evaluation;
-      form.setFieldValue("evaluation", null);
+      if (values.memory) memoryDraft.current = values.memory;
+      form.setFieldValue("memory", enabled ? memoryDraft.current : null);
+    } else if (key === "knowledge") {
+      if (values.knowledge) knowledgeDraft.current = values.knowledge;
+      form.setFieldValue("knowledge", enabled ? knowledgeDraft.current : null);
     } else {
-      form.setFieldValue("evaluation", evaluationDraft.current);
+      if (values.evaluation) evaluationDraft.current = values.evaluation;
+      form.setFieldValue("evaluation", enabled ? evaluationDraft.current : null);
     }
   }
+
+  function renderOptionalSection(
+    key: OptionalScene,
+    icon: typeof AiAudioIcon,
+    toggleLabel: string,
+    children: ReactNode,
+  ) {
+    const enabled = values[key] !== null;
+    return (
+      <section
+        key={key}
+        aria-labelledby={heading + key}
+        className={cn(
+          "overflow-hidden rounded-xl border transition-colors",
+          enabled ? "bg-card shadow-2xs" : "border-dashed bg-muted/20",
+        )}
+      >
+        <div
+          className={cn(
+            "flex items-center justify-between gap-3 px-5 py-3.5",
+            enabled && "border-b",
+          )}
+        >
+          {sectionHeading(key, icon, !enabled)}
+          <Switch
+            id={`${heading}-${key}-toggle`}
+            disabled={disabled}
+            checked={enabled}
+            aria-label={toggleLabel}
+            onCheckedChange={(checked) => toggleOptional(key, checked)}
+          />
+        </div>
+        {enabled ? (
+          <div className="space-y-4 p-5">{children}</div>
+        ) : (
+          <p className="px-5 pb-4 text-xs leading-relaxed text-muted-foreground">
+            {t(`${key}DisabledHint`)}
+          </p>
+        )}
+      </section>
+    );
+  }
+
+  function renderKnowledgeSection() {
+    return renderOptionalSection(
+      "knowledge",
+      FolderLibraryIcon,
+      t("enableKnowledge"),
+      <>
+        {!embeddings.length && (
+          <Alert>
+            <HugeiconsIcon aria-hidden icon={AlertCircleIcon} />
+            <AlertDescription>{t("missingEmbedding")}</AlertDescription>
+          </Alert>
+        )}
+        <form.AppField name="knowledge.embeddingModelId" validators={selection}>
+          {(field) => (
+            <field.Select
+              required
+              label={t("embedding")}
+              items={embeddings}
+              disabled={disabled || !embeddings.length}
+              value={field.state.value || null}
+              placeholder={t("select")}
+              description={t("knowledgeReindex")}
+              descriptionClassName="text-xs"
+            />
+          )}
+        </form.AppField>
+        <form.AppField name="knowledge.rerankModelId">
+          {(field) => (
+            <field.Select
+              label={t("rerank")}
+              items={[{ value: "off", label: t("off") }, ...rerankers]}
+              value={field.state.value ?? "off"}
+              onValueChange={(value) => field.handleChange(value === "off" ? null : value)}
+              disabled={disabled || (!rerankers.length && field.state.value === null)}
+            />
+          )}
+        </form.AppField>
+      </>,
+    );
+  }
+
   function renderLanguageSection(key: LanguageScene, icon: typeof AiAudioIcon) {
     const sectionValue = values[key];
-    const isOptional = key === "memory" || key === "evaluation";
     const isEnabled = sectionValue !== null;
     const { levels, required } = key === "chat" ? chat : effortSettings(key, sectionValue);
     const efforts = effortOptions(levels, required);
@@ -323,47 +409,29 @@ function ScenesForm({ catalog, canUpdate }: { catalog: SceneSettings; canUpdate:
       </div>
     ) : null;
 
+    if (key !== "chat") {
+      return renderOptionalSection(
+        key,
+        icon,
+        key === "memory" ? t("enableMemory") : t("enableEvaluation"),
+        <>
+          {primaryFields}
+          {resilienceBlock}
+        </>,
+      );
+    }
     return (
       <section
-        key={key}
         aria-labelledby={heading + key}
-        className={cn(
-          "overflow-hidden rounded-xl border transition-colors",
-          isEnabled ? "bg-card shadow-2xs" : "border-dashed bg-muted/20",
-        )}
+        className="overflow-hidden rounded-xl border bg-card shadow-2xs"
       >
-        <div
-          className={cn(
-            "flex items-center justify-between gap-3 px-5 py-3.5",
-            isEnabled && "border-b",
-          )}
-        >
-          {sectionHeading(key, icon, !isEnabled)}
-          {isOptional ? (
-            <Switch
-              id={`${heading}-${key}-toggle`}
-              disabled={disabled}
-              checked={isEnabled}
-              aria-label={key === "memory" ? t("enableMemory") : t("enableEvaluation")}
-              onCheckedChange={(checked) => toggleOptional(key, checked)}
-            />
-          ) : null}
+        <div className="flex items-center justify-between gap-3 border-b px-5 py-3.5">
+          {sectionHeading(key, icon)}
         </div>
-        {!isEnabled ? (
-          <p className="px-5 pb-4 text-xs leading-relaxed text-muted-foreground">
-            {key === "memory" ? t("memoryDisabledHint") : t("evaluationDisabledHint")}
-          </p>
-        ) : key === "chat" ? (
-          <div className="grid items-start gap-5 p-5 2xl:grid-cols-2">
-            {primaryFields}
-            {resilienceBlock}
-          </div>
-        ) : (
-          <div className="space-y-4 p-5">
-            {primaryFields}
-            {resilienceBlock}
-          </div>
-        )}
+        <div className="grid items-start gap-5 p-5 2xl:grid-cols-2">
+          {primaryFields}
+          {resilienceBlock}
+        </div>
       </section>
     );
   }
@@ -402,6 +470,7 @@ function ScenesForm({ catalog, canUpdate }: { catalog: SceneSettings; canUpdate:
           </h3>
           <div className="grid items-start gap-4 2xl:grid-cols-2">
             {optionalLanguageSections.map(({ key, icon }) => renderLanguageSection(key, icon))}
+            {renderKnowledgeSection()}
             <section
               aria-labelledby={heading + "attachmentTranscription"}
               className="overflow-hidden rounded-xl border bg-card shadow-2xs"

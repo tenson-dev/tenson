@@ -116,6 +116,7 @@ beforeAll(async () => {
         },
         memory: null,
         evaluation: null,
+        knowledge: null,
         attachmentTranscriptionModelId: null,
       })
     ).status,

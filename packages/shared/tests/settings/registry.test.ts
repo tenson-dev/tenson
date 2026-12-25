@@ -212,10 +212,11 @@ describe("System Setting registry", () => {
     expect(allowSessionModelOverrideSetting.parseStored("yes").success).toBe(false);
   });
 
-  it("registers all four declarative Agent Settings groups and Agent retention settings cleanly", () => {
+  it("registers the declarative Agent Settings groups and Agent retention settings", () => {
     expect(agentSettingsRegistry.groups.map((g) => g.id)).toEqual([
       "agent",
       "memory",
+      "knowledge",
       "media",
       "governance",
     ]);

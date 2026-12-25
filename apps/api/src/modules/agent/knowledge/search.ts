@@ -23,6 +23,7 @@ import {
   currentKnowledgeActor,
   type KnowledgeIdentity,
 } from "./access";
+import { embeddingModel, embeddingSlot, rerankAssignment } from "./assignments";
 import { publishedDocument, sectionOfChunk } from "./documents";
 import { knowledgeEmbedding } from "./embedding";
 import { lexicalQuery } from "./fts";
@@ -33,6 +34,7 @@ const {
   agentKnowledgeChunks: chunks,
   agentKnowledgeSections: sections,
   sysFiles: files,
+  agentModelAssignments: assignments,
   agentModels: models,
   agentModelConnections: connections,
 } = schema;
@@ -153,7 +155,7 @@ export async function searchKnowledge(
 ): Promise<Result> {
   const [row] = await runtime.db
     .select({
-      base: bases,
+      base: { status: bases.status, embeddingFingerprint: bases.embeddingFingerprint },
       model: {
         id: models.id,
         name: models.name,
@@ -162,20 +164,20 @@ export async function searchKnowledge(
       connection: connections,
     })
     .from(bases)
-    .innerJoin(models, eq(models.id, bases.embeddingModelId))
-    .innerJoin(connections, eq(connections.id, models.connectionId))
+    .leftJoin(assignments, embeddingSlot)
+    .leftJoin(models, embeddingModel)
+    .leftJoin(connections, eq(connections.id, models.connectionId))
     .where(
       and(
         knowledgeBinding(runtime.db, actor, identity.definitionId),
         eq(bases.id, id),
         knowledgeScope(actor),
-        eq(bases.status, "ready"),
-        eq(models.enabled, true),
-        eq(models.type, "embedding"),
       ),
     );
   if (!row) throw DomainError.notFound("errors.notFound");
   const { base, model, connection } = row;
+  if (!model || !connection) throw DomainError.conflict("errors.knowledgeState");
+  if (base.status !== "ready") throw DomainError.notFound("errors.notFound");
   if (!base.embeddingFingerprint) return { hits: [], rerankStatus: "skipped" };
   const meter = createAgentMeter(runtime);
   const owner = { userId: actor.userId, deptId: actor.deptId, apiKeyId: identity.apiKeyId };
@@ -204,21 +206,18 @@ export async function searchKnowledge(
     if (hit.sectionId !== null && parent) parents.set(hit.sectionId, parent);
     return { ...hit, rerankScore: null };
   });
-  if (!base.rerankModelId || !rows.length)
+  const [ranker] = await runtime.db
+    .select({ id: models.id, name: models.name, connection: connections })
+    .from(assignments)
+    .innerJoin(models, rerankAssignment)
+    .innerJoin(connections, eq(connections.id, models.connectionId));
+  if (!ranker || !rows.length)
     return {
-      rerankStatus: base.rerankModelId ? "skipped" : "disabled",
+      rerankStatus: ranker ? "skipped" : "disabled",
       hits: parentHits(hits, parents, input.topK),
     };
-  const [ranker] = await runtime.db
-    .select({ name: models.name, connection: connections })
-    .from(models)
-    .innerJoin(connections, eq(connections.id, models.connectionId))
-    .where(
-      and(eq(models.id, base.rerankModelId), eq(models.enabled, true), eq(models.type, "rerank")),
-    );
   const result: Result = { hits, rerankStatus: "degraded" };
   try {
-    if (!ranker) throw new Error("Rerank unavailable");
     const target = runtime.modelAccess.remote(ranker.connection);
     const usage: Usage = {
       ...owner,
@@ -246,7 +245,7 @@ export async function searchKnowledge(
   } catch {
     signal.throwIfAborted();
     logger.warn(
-      { scope: "knowledge", knowledgeBaseId: id, modelId: base.rerankModelId },
+      { scope: "knowledge", knowledgeBaseId: id, modelId: ranker.id },
       "Rerank unavailable, returning hybrid ranks",
     );
   }

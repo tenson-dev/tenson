@@ -17,6 +17,7 @@ const patch = { [key]: false };
 async function expectBlocked(session: TestSession) {
   expect((await session.request(path)).status).toBe(403);
   expect((await session.request(scenesPath)).status).toBe(403);
+  expect((await session.request(path + "/knowledge-runtime")).status).toBe(403);
   expect((await session.json(scenesPath, "PUT", {})).status).toBe(403);
   expect((await session.json(group, "PATCH", patch)).status).toBe(403);
   expect((await session.json(reset, "POST", {})).status).toBe(403);
@@ -68,6 +69,12 @@ describe("Agent Settings", () => {
     expect((await system.session.json("/api/settings/agent/reset", "POST", {})).status).toBe(404);
     const reader = await operator("agent_reader", [PERMISSIONS.AGENT_SETTING_READ]);
     expect((await reader.session.request(path)).status).toBe(200);
+    expect(await (await reader.session.request(path + "/knowledge-runtime")).json()).toEqual({
+      ftsEngine: "builtin",
+      ftsConfig: null,
+      parserConfigured: false,
+      parserMode: "fallback",
+    });
     expect((await reader.session.request("/api/settings")).status).toBe(403);
     expect((await reader.session.json(group, "PATCH", patch)).status).toBe(403);
     expect((await reader.session.json(reset, "POST", {})).status).toBe(403);
@@ -97,9 +104,10 @@ describe("Agent Settings", () => {
     });
     expect(created.status).toBe(201);
     const { id, connectionId } = (await created.json()) as typeof schema.agentModels.$inferSelect;
+    const rerankId = crypto.randomUUID();
     await harness.db.insert(schema.agentModels).values([
       { ...model, id: crypto.randomUUID(), connectionId, name: "o1", type: "llm", enabled: false },
-      { ...model, id: crypto.randomUUID(), connectionId, name: "ranking", type: "rerank" },
+      { ...model, id: rerankId, connectionId, name: "ranking", type: "rerank" },
     ]);
 
     const writer = await operator("scene_writer", [
@@ -120,6 +128,14 @@ describe("Agent Settings", () => {
           connectionName: "Operations",
           provider: "openai",
         },
+        {
+          id: rerankId,
+          name: "ranking",
+          displayName: "Chat",
+          type: "rerank",
+          connectionName: "Operations",
+          provider: "openai",
+        },
       ],
       reasoningEfforts: { [id]: { responses: levels, "chat-completions": levels, debug: levels } },
     };
@@ -127,6 +143,7 @@ describe("Agent Settings", () => {
     const scenes = {
       chat: { modelId: id, api: "responses", reasoningEffort: "low" },
       memory: null,
+      knowledge: null,
       evaluation: null,
       attachmentTranscriptionModelId: null,
     };

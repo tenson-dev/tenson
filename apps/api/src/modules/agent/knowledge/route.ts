@@ -3,14 +3,12 @@ import { schema } from "@tenson/db";
 import {
   KNOWLEDGE_FILES,
   knowledgeChunkSchema,
-  knowledgeIndexFields,
   knowledgeDocumentErrors,
   knowledgeSearchSchema,
   knowledgeResultSchema,
   FILE_SELECTION_PERMISSIONS,
   PERMISSIONS,
   type PermissionCode,
-  validationMessage,
 } from "@tenson/shared";
 import { and, eq } from "drizzle-orm";
 
@@ -34,28 +32,13 @@ import { knowledgeService } from "./service";
 const tags = ["Agents"];
 const errors = errorResponses(400, 401, 403, 404, 409, 429);
 const params = z.object({ id: z.coerce.number().int().positive() });
-const fields = z
-  .object({
-    name: z.string().trim().min(1).max(128),
-    description: z.string().trim().max(1024),
-    deptId: z.int().positive(),
-    allowedRoleIds: z.array(z.int().positive()),
-    embeddingModelId: z.string().min(1),
-    rerankModelId: z.string().min(1).nullable(),
-    chunkSize: z.int().min(32).max(4096),
-    chunkOverlap: z.int().nonnegative(),
-    retrievalTopK: z.int().min(1).max(20).default(5),
-    minScore: z.number().min(0).max(1).nullable().default(null),
-    rerankMinScore: z.number().min(0).max(1).default(0.05),
-    ...knowledgeIndexFields,
-  })
-  .strict();
-const body = requiredJsonBody(
-  fields.refine((f) => f.chunkOverlap <= Math.floor(f.chunkSize / 2), {
-    path: ["chunkOverlap"],
-    error: validationMessage("validation.knowledgeWindow"),
-  }),
-);
+const fields = z.strictObject({
+  name: z.string().trim().min(1).max(128),
+  description: z.string().trim().max(1024),
+  deptId: z.int().positive(),
+  allowedRoleIds: z.array(z.int().positive()),
+});
+const body = requiredJsonBody(fields);
 export type KnowledgeFields = z.output<typeof fields>;
 const base = fields
   .extend({ id: z.int(), status: z.enum(["ready", "needs_reindex"]) })
@@ -82,11 +65,37 @@ const options = createRoute({
         .object({
           departments: z.array(choice),
           roles: z.array(choice),
-          models: z.array(z.object({ id: z.string(), name: z.string(), type: z.string() })),
+          knowledgeReady: z.boolean(),
+          embeddingModelName: z.string().nullable(),
+          rerankModelName: z.string().nullable(),
+          defaults: z.object({
+            retrievalTopK: z.int(),
+            minScore: z.number().nullable(),
+          }),
         })
         .openapi("KnowledgeOptions"),
     ),
     ...errors,
+  },
+});
+const knowledgeRuntime = createRoute({
+  method: "get",
+  path: "/api/agents/settings/knowledge-runtime",
+  tags,
+  summary: "Read Knowledge Base search and parser configuration",
+  responses: {
+    200: jsonResponse(
+      "Knowledge runtime",
+      z
+        .strictObject({
+          ftsEngine: z.enum(["builtin", "regconfig", "pg_bigm", "pgroonga"]),
+          ftsConfig: z.string().nullable(),
+          parserConfigured: z.boolean(),
+          parserMode: z.enum(["fallback", "always"]),
+        })
+        .openapi("KnowledgeRuntime"),
+    ),
+    ...errorResponses(401, 403, 429),
   },
 });
 const create = createRoute({
@@ -211,6 +220,7 @@ export const knowledgeRouteContracts = [
   candidates,
   list,
   options,
+  knowledgeRuntime,
   create,
   update,
   remove,
@@ -224,7 +234,7 @@ export const knowledgeRouteContracts = [
 
 export function createKnowledgeRoute(runtime: ApiRuntime) {
   const router = createOpenAPIApp();
-  const service = knowledgeService(runtime.db);
+  const service = knowledgeService(runtime.db, runtime.settings);
   const read = runtime.protect({
     permission: PERMISSIONS.AGENT_KNOWLEDGE_LIST,
     blockImpersonation: true,
@@ -240,6 +250,27 @@ export function createKnowledgeRoute(runtime: ApiRuntime) {
   );
   router.openapi({ ...options, middleware: read }, async (c) =>
     c.json(await service.options(requireAuthzContext(c)), 200),
+  );
+  router.openapi(
+    {
+      ...knowledgeRuntime,
+      middleware: runtime.protect({
+        permission: PERMISSIONS.AGENT_SETTING_READ,
+        blockImpersonation: true,
+      }),
+    },
+    (c) => {
+      const fts = runtime.knowledgeFts;
+      return c.json(
+        {
+          ftsEngine: fts?.engine ?? "builtin",
+          ftsConfig: fts?.engine === "regconfig" ? fts.config : null,
+          parserConfigured: runtime.knowledgeIndex?.parserConfigured ?? false,
+          parserMode: runtime.knowledgeIndex?.parserMode ?? "fallback",
+        },
+        200,
+      );
+    },
   );
   router.openapi({ ...create, middleware: write(PERMISSIONS.AGENT_KNOWLEDGE_CREATE) }, async (c) =>
     c.json(await service.save(requireAuthzContext(c), c.req.valid("json")), 201),

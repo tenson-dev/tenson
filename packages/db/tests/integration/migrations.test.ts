@@ -1,6 +1,6 @@
 import { spawn } from "node:child_process";
 import { existsSync } from "node:fs";
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { resolve } from "node:path";
 
@@ -9,6 +9,7 @@ import {
   createDbPool,
   MIGRATION_ADVISORY_LOCK_KEY,
   migrateDatabase,
+  resolveMigrationsFolder,
   runDatabaseMigrations,
   schema,
 } from "@tenson/db";
@@ -153,6 +154,75 @@ describe("@tenson/db standalone production migration CLI", () => {
           ),
         ).rejects.toMatchObject({ code: "23514" });
       }
+    } finally {
+      await pool.end();
+    }
+  });
+
+  it("upgrades 0000 Knowledge Bases to global Model Assignments and flags mismatched embeddings", async () => {
+    // The other tests share a fully migrated database, so start this upgrade in an empty one.
+    const admin = createDbPool(databaseUrl, { max: 1 });
+    try {
+      await admin.query("CREATE DATABASE knowledge_upgrade");
+    } finally {
+      await admin.end();
+    }
+
+    const pool = createDbPool(new URL("/knowledge_upgrade", databaseUrl).href, { max: 1 });
+    const migrations = resolveMigrationsFolder();
+    try {
+      await pool.query(await readFile(resolve(migrations, "0000_initial.sql"), "utf8"));
+      await pool.query(`
+        INSERT INTO sys_users (id, username, name, email)
+          VALUES ('owner', 'owner', 'Owner', 'owner@example.test');
+        INSERT INTO sys_departments (name, path) VALUES ('Knowledge', '1');
+        INSERT INTO agent_model_connections (id, name, provider, base_url, account_id, gateway_id)
+          VALUES ('gateway', 'Gateway', 'custom', 'https://example.test/v1', '', '');
+        INSERT INTO agent_models (id, connection_id, name, display_name, type, enabled)
+          VALUES ('embed-a', 'gateway', 'embed-a', '', 'embedding', true),
+                 ('embed-b', 'gateway', 'embed-b', '', 'embedding', true),
+                 ('rank', 'gateway', 'rank', '', 'rerank', true);
+        INSERT INTO agent_knowledge_bases (
+          name, description, dept_id, embedding_model_id, rerank_model_id, embedding_fingerprint,
+          chunk_size, chunk_overlap, created_by, updated_by, updated_at
+        ) VALUES
+          ('Recent', '', 1, 'embed-a', 'rank', 'space-a', 500, 50, 'owner', 'owner', '2026-02-01'),
+          ('Older', '', 1, 'embed-b', NULL, 'space-b', 500, 50, 'owner', 'owner', '2026-01-01');
+      `);
+      await pool.query(await readFile(resolve(migrations, "0001_knowledge_sections.sql"), "utf8"));
+
+      const db = createDb(pool);
+      const assignments = schema.agentModelAssignments;
+      const nonLlm = {
+        api: null,
+        reasoningEffort: null,
+        fallbackModelIds: [],
+        attemptTimeoutMs: null,
+        samplePercent: null,
+      };
+      expect(await db.select().from(assignments).orderBy(assignments.slot)).toEqual([
+        { slot: "knowledgeEmbedding", modelId: "embed-a", ...nonLlm },
+        { slot: "knowledgeRerank", modelId: "rank", ...nonLlm },
+      ]);
+      for (const slot of ["knowledgeEmbedding", "knowledgeRerank"] as const) {
+        for (const invalid of [
+          { api: "responses" },
+          { reasoningEffort: "low" },
+          { fallbackModelIds: ["embed-b"] },
+          { attemptTimeoutMs: 1000 },
+          { samplePercent: 10 },
+        ] satisfies Partial<typeof assignments.$inferInsert>[]) {
+          await expect(
+            db.update(assignments).set(invalid).where(eq(assignments.slot, slot)),
+          ).rejects.toMatchObject({ cause: { code: "23514" } });
+        }
+      }
+      expect(
+        (await pool.query("SELECT name, status FROM agent_knowledge_bases ORDER BY name")).rows,
+      ).toEqual([
+        { name: "Older", status: "needs_reindex" },
+        { name: "Recent", status: "ready" },
+      ]);
     } finally {
       await pool.end();
     }

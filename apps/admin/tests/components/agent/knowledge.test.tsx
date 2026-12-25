@@ -1,5 +1,11 @@
 // @vitest-environment happy-dom
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import {
+  createMemoryHistory,
+  createRootRoute,
+  createRouter,
+  RouterProvider,
+} from "@tanstack/react-router";
 import type { ApiComponents } from "@tenson/api-client";
 import { PERMISSIONS } from "@tenson/shared";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
@@ -67,7 +73,12 @@ function renderConsole({
     <QueryClientProvider client={queryClient}>
       <IntlProvider locale="en-US" messages={en} timeZone="UTC">
         <AuthzProvider initialAuthz={authz}>
-          <Page />
+          <RouterProvider
+            router={createRouter({
+              routeTree: createRootRoute({ component: Page }),
+              history: createMemoryHistory(),
+            })}
+          />
         </AuthzProvider>
       </IntlProvider>
     </QueryClientProvider>,
@@ -80,26 +91,22 @@ const base: ApiComponents["schemas"]["KnowledgeBase"] = {
   description: "",
   deptId: 1,
   allowedRoleIds: [],
-  embeddingModelId: "a",
-  rerankModelId: null,
   status: "ready",
-  chunkStrategy: "structure",
-  parentMaxChars: 1200,
-  chunkSize: 512,
-  chunkOverlap: 64,
-  retrievalTopK: 5,
-  minScore: null,
-  rerankMinScore: 0.05,
-  excerptMaxChars: 800,
 };
 const t = en.agent.knowledge;
 const options = {
   departments: [{ id: 1, name: "HQ" }],
   roles: [{ id: 2, name: "Ops" }],
-  models: [
-    { id: "a", type: "embedding", name: "Text V1" },
-    { id: "b", type: "rerank", name: "Rank" },
-  ],
+  knowledgeReady: true,
+  embeddingModelName: "Text V1",
+  rerankModelName: "Rank",
+  defaults: { retrievalTopK: 8, minScore: 0.23 },
+} satisfies ApiComponents["schemas"]["KnowledgeOptions"];
+const unconfigured = {
+  ...options,
+  knowledgeReady: false,
+  embeddingModelName: null,
+  rerankModelName: null,
 };
 const path = "/api/agents/knowledge";
 const docs = "/api/agents/knowledge/{id}/documents";
@@ -109,7 +116,7 @@ beforeEach(() =>
     api.get("/api/agents/knowledge/options", ({ response }) => response(200).json(options)),
   ),
 );
-it("creates a role-restricted Knowledge Base with separate model choices", async () => {
+it("creates a Knowledge Base with only name, description, Department and Roles", async () => {
   let submitted: unknown;
   server.use(
     api.post(path, async ({ request, response }) => {
@@ -118,89 +125,112 @@ it("creates a role-restricted Knowledge Base with separate model choices", async
     }),
   );
   renderConsole();
-  await screen.findByText("Manual");
+  await screen.findByText("HQ");
+  expect(
+    screen.queryByRole("columnheader", { name: en.agent.settings.scenes.embedding }),
+  ).toBeNull();
   fireEvent.click(screen.getByRole("button", { name: t.create }));
   const form = within(await screen.findByRole("dialog"));
-  expect(form.getByRole("radio", { name: t.strategies.structure, checked: true })).toBeDefined();
-  expect(form.getByText(t.chunkingHint)).toBeDefined();
+  expect(form.getAllByRole("combobox")).toHaveLength(1);
+  expect(form.getAllByRole("textbox")).toHaveLength(2);
+  expect(form.queryByRole("radio")).toBeNull();
+  fireEvent.change(form.getByLabelText(en.agent.definitions.description), {
+    target: { value: "Instructions" },
+  });
   fireEvent.change(form.getByLabelText(/Knowledge base name/i), { target: { value: "Safety" } });
   fireEvent.click(form.getByRole("combobox", { name: /Department/ }));
   fireEvent.click(await screen.findByRole("option", { name: "HQ" }));
-  fireEvent.click(form.getByRole("combobox", { name: /Embedding/ }));
-  expect(screen.queryByRole("option", { name: "Rank" })).toBeNull();
-  fireEvent.click(await screen.findByRole("option", { name: "Text V1" }));
   fireEvent.click(form.getByRole("checkbox", { name: "Ops" }));
   fireEvent.click(form.getByRole("button", { name: en.system.common.save }));
   await waitFor(() =>
-    expect(submitted).toMatchObject({
+    expect(submitted).toEqual({
       name: "Safety",
+      description: "Instructions",
       deptId: 1,
-      embeddingModelId: "a",
-      rerankModelId: null,
       allowedRoleIds: [2],
-      chunkStrategy: "structure",
-      parentMaxChars: 2000,
-      excerptMaxChars: 2000,
     }),
   );
   await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
 });
-it.each([400, 8000])(
-  "saves a Knowledge Section limit of %i and the maximum excerpt length",
-  async (limit) => {
-    let submitted: unknown;
-    server.use(
-      api.put("/api/agents/knowledge/{id}", async ({ request, response }) => {
-        submitted = await request.json();
-        return response(200).json({ id: base.id });
-      }),
-    );
-    renderConsole();
-    fireEvent.click(await screen.findByRole("button", { name: en.system.common.edit }));
-    const form = within(await screen.findByRole("dialog"));
-    for (const [label, value] of [
-      [t.parentMaxChars, limit],
-      [t.excerptMaxChars, 8000],
-    ] as const) {
-      const input = form.getByRole("textbox", { name: label });
-      expect(input.getAttribute("placeholder")).toBe("2000");
-      fireEvent.input(input, { target: { value: String(value) } });
-    }
-    fireEvent.click(form.getByRole("button", { name: en.system.common.save }));
-    await waitFor(() =>
-      expect(submitted).toMatchObject({
-        chunkStrategy: "structure",
-        parentMaxChars: limit,
-        excerptMaxChars: 8000,
-      }),
-    );
-  },
-);
 
-it("hides the Knowledge Section limit for fixed chunks and preserves existing limits", async () => {
+it("allows editing Knowledge Base metadata without a knowledge Model Assignment", async () => {
   let submitted: unknown;
   server.use(
+    api.get("/api/agents/knowledge/options", ({ response }) => response(200).json(unconfigured)),
     api.put("/api/agents/knowledge/{id}", async ({ request, response }) => {
       submitted = await request.json();
       return response(200).json({ id: base.id });
     }),
   );
   renderConsole();
+  await screen.findByText(t.notReady);
+  expect(screen.queryByRole("link", { name: t.openScenes })).toBeNull();
   fireEvent.click(await screen.findByRole("button", { name: en.system.common.edit }));
   const form = within(await screen.findByRole("dialog"));
-  fireEvent.input(form.getByRole("textbox", { name: t.parentMaxChars }), {
-    target: { value: "" },
-  });
-  fireEvent.click(form.getByRole("radio", { name: t.strategies.fixed }));
-  expect(form.queryByText(t.parentMaxChars)).toBeNull();
+  fireEvent.change(form.getByLabelText(/Knowledge base name/i), { target: { value: "Updated" } });
   fireEvent.click(form.getByRole("button", { name: en.system.common.save }));
   await waitFor(() =>
-    expect(submitted).toMatchObject({
-      chunkStrategy: "fixed",
-      parentMaxChars: 1200,
-      excerptMaxChars: 800,
+    expect(submitted).toEqual({
+      name: "Updated",
+      description: "",
+      deptId: 1,
+      allowedRoleIds: [],
     }),
   );
+});
+
+it("links to model assignments with read permission and disables indexing and retrieval until ready", async () => {
+  server.use(
+    api.get("/api/agents/knowledge/options", ({ response }) => response(200).json(unconfigured)),
+    api.get(docs, ({ response }) =>
+      response(200).json([
+        {
+          id: 4,
+          fileId: 3,
+          name: "guide.pdf",
+          status: "failed",
+          error: "embedding",
+          chunkCount: 0,
+          embeddingFingerprint: null,
+        },
+      ]),
+    ),
+  );
+  const authz = makeAuthz();
+  renderConsole({
+    authz: { ...authz, permissions: [...authz.permissions, PERMISSIONS.AGENT_SETTING_READ] },
+  });
+  const link = await screen.findByRole("link", { name: t.openScenes });
+  expect(link.getAttribute("href")).toBe("/agent/settings?group=scenes");
+  fireEvent.click(await screen.findByRole("button", { name: t.documents }));
+  await screen.findByText(t.errors.embedding);
+  expect(screen.getByText(t.notReady)).toBeDefined();
+  expect(screen.getByRole("link", { name: t.openScenes })).toBeDefined();
+  for (const name of [t.importFiles, t.rebuild, t.retry]) {
+    expect(
+      screen
+        .getByRole("button", { name })
+        .matches(":disabled, [aria-disabled=true], [data-disabled]"),
+    ).toBe(true);
+  }
+  const recall = screen.getByRole("tab", { name: t.recall });
+  expect(recall.matches(":disabled, [aria-disabled=true], [data-disabled]")).toBe(true);
+  expect(screen.getByRole("button", { name: t.settings })).toHaveProperty("disabled", false);
+});
+
+it("disables first import and the stale index rebuild when knowledge is unavailable", async () => {
+  server.use(
+    api.get(path, ({ response }) => response(200).json([{ ...base, status: "needs_reindex" }])),
+    api.get("/api/agents/knowledge/options", ({ response }) => response(200).json(unconfigured)),
+    api.get(docs, ({ response }) => response(200).json([])),
+  );
+  renderConsole();
+  await screen.findByText(t.notReady);
+  fireEvent.click(await screen.findByRole("button", { name: t.documents }));
+  await screen.findByText(t.emptyDocumentsTitle);
+  for (const name of [t.importFirst, t.rebuild]) {
+    expect(screen.getByRole("button", { name })).toHaveProperty("disabled", true);
+  }
 });
 
 it("explains OCR and Document Parser failures on the affected Knowledge Documents", async () => {
@@ -454,8 +484,13 @@ it("tests recall in the retrieval tab with scores, degraded state, and chunk jum
   );
   renderConsole({ authz: makeAuthz({ permissions: [PERMISSIONS.AGENT_KNOWLEDGE_LIST] }) });
   fireEvent.click(await screen.findByRole("button", { name: t.documents }));
+  await screen.findByText("Text V1");
   fireEvent.click(await screen.findByRole("tab", { name: t.recall }));
   const panel = within(await screen.findByRole("tabpanel"));
+  expect(screen.getAllByText(/Text V1/)).toHaveLength(1);
+  expect(screen.getAllByText(/Rerank \(Rank\)/)).toHaveLength(1);
+  expect(panel.getByRole("textbox", { name: /Top-K/ })).toHaveProperty("value", "8");
+  expect(panel.getByRole("textbox", { name: t.minScore })).toHaveProperty("value", "0.23");
   const query = panel.getByLabelText(/Question/);
   fireEvent.change(query, { target: { value: "Vacation" } });
   fireEvent.input(panel.getByRole("textbox", { name: /Top-K/ }), { target: { value: "3" } });

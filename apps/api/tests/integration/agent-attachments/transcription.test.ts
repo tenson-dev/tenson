@@ -113,6 +113,7 @@ attachmentTest(
       chat,
       memory: { ...chat, embeddingModelId: await register("embedding") },
       evaluation: { ...chat, samplePercent: 0 },
+      knowledge: null,
       attachmentTranscriptionModelId: id,
     });
     expect(saved.status).toBe(200);

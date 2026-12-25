@@ -191,6 +191,7 @@ it("supports policy-gated session model and reasoning effort overrides with stri
       chat: { modelId: defaultModel.id, api, reasoningEffort: null },
       memory: null,
       evaluation: null,
+      knowledge: null,
       attachmentTranscriptionModelId: null,
     });
   expect((await saveScenes("responses")).status).toBe(200);

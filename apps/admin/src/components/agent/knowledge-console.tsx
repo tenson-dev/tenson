@@ -1,12 +1,6 @@
-import { useSelector } from "@tanstack/react-form";
 import { Link } from "@tanstack/react-router";
 import type { ApiComponents } from "@tenson/api-client";
-import {
-  knowledgeChunkStrategies,
-  knowledgeIndexFields,
-  PERMISSIONS,
-  validationMessage,
-} from "@tenson/shared";
+import { PERMISSIONS, validationMessage } from "@tenson/shared";
 import {
   createActionsColumn,
   DataTableContent,
@@ -15,6 +9,7 @@ import {
   type DataTableColumnDefList,
 } from "@tenson/ui/blocks/data-table";
 import { DictBadge } from "@tenson/ui/blocks/dict-badge";
+import { Alert, AlertDescription } from "@tenson/ui/components/alert";
 import { Button } from "@tenson/ui/components/button";
 import { useState } from "react";
 import { useTranslations } from "use-intl";
@@ -36,7 +31,6 @@ import { KnowledgeDocuments } from "./knowledge-documents";
 type Base = ApiComponents["schemas"]["KnowledgeBase"];
 type Options = ApiComponents["schemas"]["KnowledgeOptions"];
 const empty: Base[] = [];
-const indexDefaults = z.object(knowledgeIndexFields).parse({});
 
 export function KnowledgeConsole({
   impersonated,
@@ -63,29 +57,50 @@ export function KnowledgeConsole({
   const confirm = useConfirmAction<Base>();
   if (impersonated) return <AdminPage title={t("title")}>{labels("blocked")}</AdminPage>;
   const active = list.data?.find((row) => String(row.id) === recordNo);
+  const notice = (
+    <>
+      {(list.isError || options.isError) && (
+        <QueryErrorAlert
+          message={t("loadFailed")}
+          onRetry={() => void Promise.all([list.refetch(), options.refetch()])}
+        />
+      )}
+      {options.data && !options.data.knowledgeReady && (
+        <Alert>
+          <AlertDescription>
+            {t("notReady")}{" "}
+            <Can permission={PERMISSIONS.AGENT_SETTING_READ}>
+              <Link
+                to="/agent/settings"
+                search={{ group: "scenes" }}
+                className="font-medium text-foreground"
+              >
+                {t("openScenes")}
+              </Link>
+            </Can>
+          </AlertDescription>
+        </Alert>
+      )}
+    </>
+  );
+  const sheet = editing && options.data && (
+    <KnowledgeSheet
+      editing={editing === "create" ? null : editing}
+      options={options.data}
+      close={() => setEditing(null)}
+    />
+  );
   if (active) {
-    const meta = {
-      departmentName: options.data?.departments.find((d) => d.id === active.deptId)?.name,
-      embeddingModelName: options.data?.models.find((m) => m.id === active.embeddingModelId)?.name,
-      rerankModelName: active.rerankModelId
-        ? options.data?.models.find((m) => m.id === active.rerankModelId)?.name
-        : undefined,
-    };
     return (
       <>
         <KnowledgeDocuments
           base={active}
-          meta={meta}
+          options={options.data}
+          notice={notice}
           onEdit={update && options.data ? () => setEditing(active) : undefined}
           back={() => onOpen()}
         />
-        {editing && options.data && (
-          <KnowledgeSheet
-            editing={editing === "create" ? null : editing}
-            options={options.data}
-            close={() => setEditing(null)}
-          />
-        )}
+        {sheet}
       </>
     );
   }
@@ -109,11 +124,6 @@ export function KnowledgeConsole({
       id: "department",
       header: t("dept"),
       accessorFn: (row) => options.data?.departments.find((d) => d.id === row.deptId)?.name,
-    },
-    {
-      id: "embedding",
-      header: t("embedding"),
-      accessorFn: (row) => options.data?.models.find((m) => m.id === row.embeddingModelId)?.name,
     },
     {
       id: "roles",
@@ -169,12 +179,7 @@ export function KnowledgeConsole({
         </Can>
       }
     >
-      {(list.isError || options.isError) && (
-        <QueryErrorAlert
-          message={t("loadFailed")}
-          onRetry={() => void Promise.all([list.refetch(), options.refetch()])}
-        />
-      )}
+      {notice}
       <AdminDataTable
         data={list.data ?? empty}
         columns={columns}
@@ -188,13 +193,7 @@ export function KnowledgeConsole({
         </DataTableToolbar>
         <DataTableContent />
       </AdminDataTable>
-      {editing && options.data && (
-        <KnowledgeSheet
-          editing={editing === "create" ? null : editing}
-          options={options.data}
-          close={() => setEditing(null)}
-        />
-      )}
+      {sheet}
       <ConfirmActionDialog
         controller={confirm}
         title={t("deleteTitle")}
@@ -224,36 +223,15 @@ function KnowledgeSheet({
   const t = useTranslations("agent.knowledge");
   const labels = useTranslations("agent.definitions");
   const common = useTranslations("system.common");
-  const canListModels = useHasPermission(PERMISSIONS.AGENT_MODEL_LIST);
   const action = useDialogFormAction(close);
-  const {
-    id,
-    status: _,
-    ...defaults
-  } = editing ?? {
-    id: 0,
-    status: "ready",
-    name: "",
-    description: "",
-    deptId: 0,
-    allowedRoleIds: [],
-    embeddingModelId: "",
-    rerankModelId: null,
-    chunkSize: 512,
-    chunkOverlap: 64,
-    retrievalTopK: 5,
-    minScore: null,
-    rerankMinScore: 0.05,
-    ...indexDefaults,
-  };
   const form = useAdminForm({
-    defaultValues: defaults,
-    onSubmit: async ({ value }) => {
-      // 固定长度切片不使用章节上限，提交时保留原设置，避免写入已隐藏的未完成输入。
-      const body =
-        value.chunkStrategy === "fixed"
-          ? { ...value, parentMaxChars: defaults.parentMaxChars }
-          : value;
+    defaultValues: {
+      name: editing?.name ?? "",
+      description: editing?.description ?? "",
+      deptId: editing?.deptId ?? 0,
+      allowedRoleIds: editing?.allowedRoleIds ?? [],
+    },
+    onSubmit: async ({ value: body }) => {
       const config = {
         fallbackError: t("failedAction"),
         successMessage: t("saved"),
@@ -261,29 +239,21 @@ function KnowledgeSheet({
       };
       if (editing)
         await action.run(
-          (api) => api.PUT("/api/agents/knowledge/{id}", { params: { path: { id } }, body }),
+          (api) =>
+            api.PUT("/api/agents/knowledge/{id}", { params: { path: { id: editing.id } }, body }),
           config,
         );
       else await action.run((api) => api.POST("/api/agents/knowledge", { body }), config);
     },
   });
-  const chunkSize = useSelector(form.store, (state) => state.values.chunkSize);
-  const chunkStrategy = useSelector(form.store, (state) => state.values.chunkStrategy);
-  const models = (type: string) =>
-    options.models.filter((m) => m.type === type).map((m) => ({ value: m.id, label: m.name }));
-  const embeddingModels = models("embedding");
-  const rerankModels = models("rerank");
-  const maxOverlap = Math.max(0, Math.floor((Number.isFinite(chunkSize) ? chunkSize : 512) / 2));
   return (
     <form.AppForm>
       <form.Sheet
         title={t(editing ? "edit" : "create")}
         onClose={close}
         submitLabel={common("save")}
-        submitDisabled={embeddingModels.length === 0}
       >
         <div className="space-y-4">
-          <h3 className="text-sm font-medium">{t("sectionBasic")}</h3>
           <form.AppField
             name="name"
             validators={{
@@ -343,213 +313,6 @@ function KnowledgeSheet({
               <p className="text-xs text-muted-foreground">{t("roleHint")}</p>
             </div>
           )}
-        </div>
-
-        <div className="space-y-4 border-t border-border/60 pt-5">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <h3 className="text-sm font-medium">{t("sectionModels")}</h3>
-            {canListModels && embeddingModels.length === 0 && (
-              <Link to="/agent/models" className="text-xs font-medium text-primary hover:underline">
-                {t("configureModels")}
-              </Link>
-            )}
-          </div>
-          <div className="grid items-start gap-4 sm:grid-cols-2">
-            <form.AppField
-              name="embeddingModelId"
-              validators={{
-                onChange: z
-                  .string()
-                  .min(1, validationMessage("validation.agentModelSelectionRequired")),
-              }}
-            >
-              {(f) => (
-                <f.Select
-                  label={t("embedding")}
-                  placeholder={t("embeddingPlaceholder")}
-                  required
-                  disabled={embeddingModels.length === 0}
-                  value={f.state.value || null}
-                  items={embeddingModels}
-                  description={
-                    embeddingModels.length === 0
-                      ? t("noEmbeddingModel")
-                      : editing
-                        ? t("switchHint")
-                        : undefined
-                  }
-                />
-              )}
-            </form.AppField>
-            <form.AppField name="rerankModelId">
-              {(f) => (
-                <f.Select
-                  label={t("rerank")}
-                  items={[{ value: "none", label: t("none") }, ...rerankModels]}
-                  value={f.state.value ?? "none"}
-                  onValueChange={(v) => f.handleChange(v === "none" ? null : v)}
-                  description={rerankModels.length === 0 ? t("noRerankModel") : t("rerankHint")}
-                />
-              )}
-            </form.AppField>
-          </div>
-        </div>
-
-        <div className="space-y-4 border-t border-border/60 pt-5">
-          <div className="space-y-1">
-            <h3 className="text-sm font-medium">{t("sectionChunking")}</h3>
-            <p className="text-xs text-muted-foreground">{t("chunkingHint")}</p>
-          </div>
-          <form.AppField name="chunkStrategy">
-            {(f) => (
-              <f.Segmented
-                fullWidth
-                label={t("chunkStrategy")}
-                items={knowledgeChunkStrategies.map((value) => ({
-                  value,
-                  label: t(`strategies.${value}`),
-                }))}
-              />
-            )}
-          </form.AppField>
-          {chunkStrategy === "structure" && (
-            <form.AppField
-              name="parentMaxChars"
-              validators={{ onChange: knowledgeIndexFields.parentMaxChars.unwrap() }}
-            >
-              {(f) => (
-                <f.Number
-                  label={t("parentMaxChars")}
-                  placeholder={String(indexDefaults.parentMaxChars)}
-                  description={t("parentMaxCharsHint")}
-                  required
-                  min={400}
-                  max={8000}
-                  step={1}
-                />
-              )}
-            </form.AppField>
-          )}
-          <div className="grid items-start gap-4 sm:grid-cols-2">
-            <form.AppField
-              name="chunkSize"
-              validators={{
-                onChange: z
-                  .int()
-                  .min(32, validationMessage("validation.knowledgeWindow"))
-                  .max(4096, validationMessage("validation.knowledgeWindow")),
-              }}
-            >
-              {(f) => (
-                <f.Number
-                  label={t("size")}
-                  placeholder="512"
-                  description={t("sizeHint")}
-                  required
-                  min={32}
-                  max={4096}
-                  step={1}
-                />
-              )}
-            </form.AppField>
-            <form.AppField
-              name="chunkOverlap"
-              validators={{
-                onChangeListenTo: ["chunkSize"],
-                onChange: ({ value, fieldApi }) =>
-                  Number.isInteger(value) &&
-                  value >= 0 &&
-                  value <= Math.floor(fieldApi.form.getFieldValue("chunkSize") / 2)
-                    ? undefined
-                    : validationMessage("validation.knowledgeWindow"),
-              }}
-            >
-              {(f) => (
-                <f.Number
-                  label={t("overlap")}
-                  placeholder="64"
-                  description={t("overlapHint")}
-                  required
-                  min={0}
-                  max={maxOverlap}
-                  step={1}
-                />
-              )}
-            </form.AppField>
-          </div>
-        </div>
-        <div className="space-y-4 border-t border-border/60 pt-5">
-          <h3 className="text-sm font-medium">{t("sectionRetrieval")}</h3>
-          <div className="grid items-start gap-4 sm:grid-cols-2">
-            <form.AppField
-              name="retrievalTopK"
-              validators={{
-                onChange: z
-                  .int(t("invalidTopK"))
-                  .min(1, t("invalidTopK"))
-                  .max(20, t("invalidTopK")),
-              }}
-            >
-              {(f) => (
-                <f.Number
-                  label={t("retrievalTopK")}
-                  placeholder="5"
-                  description={t("retrievalTopKHint")}
-                  required
-                  min={1}
-                  max={20}
-                  step={1}
-                />
-              )}
-            </form.AppField>
-            <form.AppField
-              name="excerptMaxChars"
-              validators={{ onChange: knowledgeIndexFields.excerptMaxChars.unwrap() }}
-            >
-              {(f) => (
-                <f.Number
-                  label={t("excerptMaxChars")}
-                  placeholder={String(indexDefaults.excerptMaxChars)}
-                  description={t("excerptMaxCharsHint")}
-                  required
-                  min={100}
-                  max={8000}
-                  step={50}
-                />
-              )}
-            </form.AppField>
-            <form.AppField name="minScore">
-              {(f) => (
-                <f.Number
-                  label={t("minScore")}
-                  description={t("minScoreHint")}
-                  min={0}
-                  max={1}
-                  step={0.05}
-                  format={{ maximumFractionDigits: 3 }}
-                />
-              )}
-            </form.AppField>
-            <form.AppField
-              name="rerankMinScore"
-              validators={{
-                onChange: z.number().min(0).max(1),
-              }}
-            >
-              {(f) => (
-                <f.Number
-                  label={t("rerankMinScore")}
-                  placeholder="0.05"
-                  description={t("rerankMinScoreHint")}
-                  required
-                  min={0}
-                  max={1}
-                  step={0.01}
-                  format={{ maximumFractionDigits: 3 }}
-                />
-              )}
-            </form.AppField>
-          </div>
         </div>
       </form.Sheet>
     </form.AppForm>

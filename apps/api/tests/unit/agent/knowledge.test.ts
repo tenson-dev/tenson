@@ -4,7 +4,7 @@ import { knowledgeHitKey, type KnowledgeHit } from "@tenson/shared";
 import { PgDialect } from "drizzle-orm/pg-core";
 import ExcelJS from "exceljs";
 import { zipSync } from "fflate";
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 
 import { chunkDocument } from "../../../src/modules/agent/knowledge/chunks";
 import { tokenize, lexicalQuery, searchVector } from "../../../src/modules/agent/knowledge/fts";
@@ -12,6 +12,8 @@ import { parseDocument } from "../../../src/modules/agent/knowledge/parsers";
 import { docxBlocks } from "../../../src/modules/agent/knowledge/parsers/docx";
 import { markdownBlocks } from "../../../src/modules/agent/knowledge/parsers/markdown";
 import { parentHits } from "../../../src/modules/agent/knowledge/search";
+import { chunkSettings, retrievalDefaults } from "../../../src/modules/agent/knowledge/settings";
+import { createSettingsReader } from "../../../src/modules/settings/reader";
 
 const dialect = new PgDialect();
 const options = {
@@ -23,6 +25,51 @@ const options = {
 const signal = new AbortController().signal;
 const split = (text: string, config = options) =>
   chunkDocument({ blocks: markdownBlocks(text.split("\n")) }, config, signal);
+
+it("loads a single global chunking window and bounds overlap after an independent reset", async () => {
+  const defaults = await chunkSettings();
+  expect(defaults).toEqual({
+    chunkStrategy: "structure",
+    chunkSize: 512,
+    chunkOverlap: 64,
+    parentMaxChars: 2000,
+  });
+  const entries = new Map(
+    Object.entries({
+      "agent.knowledge.chunkStrategy": "fixed",
+      "agent.knowledge.chunkSize": "33",
+      "agent.knowledge.parentMaxChars": "800",
+      "agent.knowledge.retrievalTopK": "2",
+      "agent.knowledge.minScorePercent": "35",
+    }).map(
+      ([configKey, configValue]) =>
+        [configKey, { configKey, configValue, name: configKey, isBuiltin: true }] as const,
+    ),
+  );
+  const queryValues = vi.fn(async () => entries);
+  const settings = createSettingsReader({
+    queryValues,
+    getByKey: async (key) => entries.get(key) ?? null,
+    queryValue: vi.fn(),
+    getPublic: vi.fn(),
+    invalidate: vi.fn(),
+    flush: vi.fn(),
+  });
+  expect(await chunkSettings(settings)).toEqual({
+    chunkStrategy: "fixed",
+    chunkSize: 33,
+    chunkOverlap: 16,
+    parentMaxChars: 800,
+  });
+  expect(queryValues).toHaveBeenCalledTimes(1);
+  expect(await retrievalDefaults(settings)).toEqual({ retrievalTopK: 2, minScore: 0.35 });
+  entries.clear();
+  expect(await chunkSettings(settings)).toEqual(defaults);
+  expect(await retrievalDefaults(settings)).toStrictEqual({
+    retrievalTopK: 5,
+    minScore: undefined,
+  });
+});
 
 it("normalizes Latin words and emits overlapping Unicode CJK grams without crossing punctuation", () => {
   expect(tokenize("ＡPI中文测试 ÉCOLE 123 あいう、カタカナ 한글 𠀀")).toEqual({

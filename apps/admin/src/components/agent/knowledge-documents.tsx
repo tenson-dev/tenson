@@ -42,7 +42,7 @@ import {
 import { Skeleton } from "@tenson/ui/components/skeleton";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@tenson/ui/components/tabs";
 import { cn } from "@tenson/ui/lib/utils";
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 import { useTranslations } from "use-intl";
 
 import { $api } from "../../lib/api";
@@ -59,7 +59,6 @@ import { QueryErrorAlert } from "../query-error-alert";
 import { rowActionIcons } from "../row-action-icons";
 import { KnowledgeLocation } from "./knowledge-location";
 import {
-  defaultKnowledgeSearchDraft,
   KnowledgeSearchPanel,
   type KnowledgeSearchDraft,
   type KnowledgeSearchResult,
@@ -67,12 +66,6 @@ import {
 
 type DocumentRow = ApiComponents["schemas"]["KnowledgeDocument"];
 type Base = ApiComponents["schemas"]["KnowledgeBase"];
-export interface KnowledgeBaseMeta {
-  departmentName?: string;
-  embeddingModelName?: string;
-  rerankModelName?: string;
-}
-
 const empty: DocumentRow[] = [];
 const documentStatuses = ["ready", "processing", "pending", "failed", "revoked"] as const;
 const busy = (row: DocumentRow) => row.status === "processing" || row.status === "pending";
@@ -83,12 +76,14 @@ const indexPermissions = [
 
 export function KnowledgeDocuments({
   base,
-  meta,
+  options,
+  notice,
   onEdit,
   back,
 }: {
   base: Base;
-  meta?: KnowledgeBaseMeta;
+  options?: ApiComponents["schemas"]["KnowledgeOptions"];
+  notice: ReactNode;
   onEdit?: () => void;
   back: () => void;
 }) {
@@ -102,11 +97,7 @@ export function KnowledgeDocuments({
   const [tab, setTab] = useState<"documents" | "retrieval">("documents");
   const [importing, setImporting] = useState(false);
   const [preview, setPreview] = useState<{ doc: DocumentRow; ordinal?: number }>();
-  const [searchDraft, setSearchDraft] = useState<KnowledgeSearchDraft>(() => ({
-    ...defaultKnowledgeSearchDraft,
-    topK: base.retrievalTopK,
-    minScore: base.minScore,
-  }));
+  const [searchDraft, setSearchDraft] = useState<KnowledgeSearchDraft>();
   const [searchResult, setSearchResult] = useState<KnowledgeSearchResult>();
   const confirm = useConfirmAction<DocumentRow | "rebuild">();
   const stale = base.status === "needs_reindex";
@@ -123,18 +114,14 @@ export function KnowledgeDocuments({
   const rows = docs.data ?? empty;
   const indexingCount = rows.filter(busy).length;
   const totalChunks = rows.reduce((sum, doc) => sum + doc.chunkCount, 0);
-  const rebuildDisabled = !docs.data || (!stale && rows.some(busy));
+  const ready = options?.knowledgeReady;
+  const unavailable = stale || !ready;
+  const rebuildDisabled = !ready || !docs.data || (!stale && rows.some(busy));
 
   const metadataItems: string[] = [];
-  if (meta?.departmentName) metadataItems.push(meta.departmentName);
-  if (meta?.embeddingModelName) metadataItems.push(meta.embeddingModelName);
-  metadataItems.push(
-    t("chunkSummary", {
-      strategy: t(`strategies.${base.chunkStrategy}`),
-      size: formatNumber(base.chunkSize),
-      overlap: formatNumber(base.chunkOverlap),
-    }),
-  );
+  const department = options?.departments.find((item) => item.id === base.deptId);
+  if (department) metadataItems.push(department.name);
+  if (options?.embeddingModelName) metadataItems.push(options.embeddingModelName);
   if (docs.data) metadataItems.push(t("statsSummary", { chunks: formatNumber(totalChunks) }));
 
   const statusOptions = documentStatuses.map((value) => ({
@@ -218,7 +205,7 @@ export function KnowledgeDocuments({
           id: "retry",
           label: t(doc.status === "ready" ? "reindex" : "retry"),
           hidden: !canIndex || stale || busy(doc) || doc.status === "revoked",
-          disabled: action.pending,
+          disabled: !ready || action.pending,
           onSelect: () =>
             void action.run(
               (api) =>
@@ -240,7 +227,7 @@ export function KnowledgeDocuments({
     }),
   ];
 
-  const activeTab = stale ? "documents" : tab;
+  const activeTab = unavailable ? "documents" : tab;
 
   return (
     <div className="mx-auto w-full space-y-5 py-6">
@@ -280,7 +267,7 @@ export function KnowledgeDocuments({
                   {t("rebuild")}
                 </Button>
               )}
-              <Button size="sm" disabled={stale} onClick={() => setImporting(true)}>
+              <Button size="sm" disabled={unavailable} onClick={() => setImporting(true)}>
                 <HugeiconsIcon aria-hidden="true" icon={Upload04Icon} strokeWidth={2} />
                 {t("importFiles")}
               </Button>
@@ -306,6 +293,7 @@ export function KnowledgeDocuments({
           </div>
         </div>
       </header>
+      {notice}
       {stale && (
         <Alert className="border-amber-500/40 bg-amber-500/5">
           <HugeiconsIcon
@@ -346,7 +334,7 @@ export function KnowledgeDocuments({
                 </Badge>
               )}
             </TabsTrigger>
-            <TabsTrigger value="retrieval" disabled={stale}>
+            <TabsTrigger value="retrieval" disabled={unavailable}>
               <HugeiconsIcon aria-hidden="true" icon={Search01Icon} strokeWidth={2} />
               <span>{t("recall")}</span>
             </TabsTrigger>
@@ -367,7 +355,7 @@ export function KnowledgeDocuments({
                 <Button
                   size="sm"
                   className="mt-4"
-                  disabled={stale}
+                  disabled={unavailable}
                   onClick={() => setImporting(true)}
                 >
                   <HugeiconsIcon aria-hidden="true" icon={Upload04Icon} strokeWidth={2} />
@@ -409,22 +397,30 @@ export function KnowledgeDocuments({
         </TabsContent>
 
         <TabsContent value="retrieval" className="pt-4">
-          <KnowledgeSearchPanel
-            id={id}
-            rerankModelName={meta?.rerankModelName}
-            draft={searchDraft}
-            result={searchResult}
-            onDraftChange={setSearchDraft}
-            onResultChange={setSearchResult}
-            onOpenChunk={(documentId, ordinal) => {
-              const target = rows.find((doc) => doc.id === documentId);
-              if (target) setPreview({ doc: target, ordinal });
-            }}
-          />
+          {ready && (
+            <KnowledgeSearchPanel
+              id={id}
+              rerankModelName={options.rerankModelName}
+              draft={
+                searchDraft ?? {
+                  query: "",
+                  topK: options.defaults.retrievalTopK,
+                  minScore: options.defaults.minScore,
+                }
+              }
+              result={searchResult}
+              onDraftChange={setSearchDraft}
+              onResultChange={setSearchResult}
+              onOpenChunk={(documentId, ordinal) => {
+                const target = rows.find((doc) => doc.id === documentId);
+                if (target) setPreview({ doc: target, ordinal });
+              }}
+            />
+          )}
         </TabsContent>
       </Tabs>
 
-      {importing && <ImportSheet id={id} close={() => setImporting(false)} />}
+      {importing && !unavailable && <ImportSheet id={id} close={() => setImporting(false)} />}
       {preview && !stale && (
         <PreviewSheet
           key={`${preview.doc.id}-${preview.ordinal ?? 0}`}
@@ -434,31 +430,33 @@ export function KnowledgeDocuments({
           close={() => setPreview(undefined)}
         />
       )}
-      <ConfirmActionDialog
-        controller={confirm}
-        title={(target) => t(target === "rebuild" ? "rebuild" : "deleteDocument")}
-        description={(target) =>
-          target === "rebuild"
-            ? t("rebuildHint", { name: base.name })
-            : t("deleteFile", { name: target.name })
-        }
-        confirmText={(target) => (target === "rebuild" ? t("rebuild") : common("deleteConfirm"))}
-        onConfirm={(target, run) =>
-          target === "rebuild"
-            ? run(
-                (api) =>
-                  api.POST("/api/agents/knowledge/{id}/rebuild", { params: { path: { id } } }),
-                messages,
-              )
-            : run(
-                (api) =>
-                  api.DELETE("/api/agents/knowledge/{id}/documents/{documentId}", {
-                    params: { path: { id, documentId: target.id } },
-                  }),
-                messages,
-              )
-        }
-      />
+      {(confirm.target !== "rebuild" || ready) && (
+        <ConfirmActionDialog
+          controller={confirm}
+          title={(target) => t(target === "rebuild" ? "rebuild" : "deleteDocument")}
+          description={(target) =>
+            target === "rebuild"
+              ? t("rebuildHint", { name: base.name })
+              : t("deleteFile", { name: target.name })
+          }
+          confirmText={(target) => (target === "rebuild" ? t("rebuild") : common("deleteConfirm"))}
+          onConfirm={(target, run) =>
+            target === "rebuild"
+              ? run(
+                  (api) =>
+                    api.POST("/api/agents/knowledge/{id}/rebuild", { params: { path: { id } } }),
+                  messages,
+                )
+              : run(
+                  (api) =>
+                    api.DELETE("/api/agents/knowledge/{id}/documents/{documentId}", {
+                      params: { path: { id, documentId: target.id } },
+                    }),
+                  messages,
+                )
+          }
+        />
+      )}
     </div>
   );
 }

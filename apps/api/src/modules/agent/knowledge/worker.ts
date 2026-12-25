@@ -1,4 +1,4 @@
-import { schema, type Database } from "@tenson/db";
+import { schema, type Database, type DbSelectable } from "@tenson/db";
 import { Worker } from "bullmq";
 import { and, eq, inArray, isNull, or } from "drizzle-orm";
 import type { Redis } from "ioredis";
@@ -17,6 +17,7 @@ import { createAgentMeter } from "../meter";
 import type { ModelAccess } from "../models/connection";
 import { activeModelTarget, modelTarget } from "../models/target";
 import { knowledgeReference } from "./access";
+import { embeddingModel, embeddingSlot } from "./assignments";
 import { chunkDocument } from "./chunks";
 import { knowledgeEmbedding } from "./embedding";
 import { searchVector, type KnowledgeFts } from "./fts";
@@ -27,12 +28,14 @@ import {
   ParserFailure,
   type DocumentParser,
 } from "./parsers";
+import { chunkSettings } from "./settings";
 
 const {
   agentKnowledgeBases: bases,
   agentKnowledgeDocuments: documents,
   agentKnowledgeChunks: chunks,
   agentKnowledgeSections: sections,
+  agentModelAssignments: assignments,
   agentModels: models,
   agentModelConnections: connections,
   sysFiles: files,
@@ -97,8 +100,9 @@ export function createKnowledgeIndex(deps: Dependencies) {
         .from(documents)
         .innerJoin(bases, eq(bases.id, documents.knowledgeBaseId))
         .innerJoin(files, eq(files.id, documents.fileId))
-        .innerJoin(models, eq(models.id, bases.embeddingModelId))
-        .innerJoin(connections, eq(connections.id, models.connectionId))
+        .leftJoin(assignments, embeddingSlot)
+        .leftJoin(models, embeddingModel)
+        .leftJoin(connections, eq(connections.id, models.connectionId))
         .innerJoin(
           links,
           and(
@@ -110,6 +114,11 @@ export function createKnowledgeIndex(deps: Dependencies) {
         .where(live);
       if (!row) throw new Error("Source withdrawn");
       const { base, model, connection, file } = row;
+      if (!model || !connection) {
+        error = "embedding";
+        throw new Error("Embedding unavailable");
+      }
+      const options = await chunkSettings(deps.settings);
       const parsing = AbortSignal.timeout(
         knowledge.documentParserTimeoutMs ?? DEFAULT_PARSER_TIMEOUT_MS,
       );
@@ -119,9 +128,9 @@ export function createKnowledgeIndex(deps: Dependencies) {
         parsing,
         knowledge.documentParser,
         knowledge.documentParserMode,
-        base.chunkStrategy,
+        options.chunkStrategy,
       );
-      const { pieces, sections: parents } = chunkDocument(parsed, base, parsing);
+      const { pieces, sections: parents } = chunkDocument(parsed, options, parsing);
       const sectionIds = new Map<number, number>();
       const signal = AbortSignal.timeout(300000);
       error = "embedding";
@@ -130,6 +139,11 @@ export function createKnowledgeIndex(deps: Dependencies) {
         name: model.name,
         connection,
       });
+      const activeTarget = (client: DbSelectable) =>
+        activeModelTarget(client, target, "embedding").innerJoin(
+          assignments,
+          and(embeddingSlot, eq(assignments.modelId, target.modelId)),
+        );
       const embed = knowledgeEmbedding(access, connection, model, meter);
       const owner = { userId: doc.updatedBy, deptId: base.deptId, apiKeyId };
       const belongs = and(eq(chunks.knowledgeBaseId, base.id), eq(chunks.documentId, id));
@@ -137,7 +151,7 @@ export function createKnowledgeIndex(deps: Dependencies) {
       // visible until the last transaction publishes the complete document.
       for (let i = 0; i < pieces.length; i += 16) {
         const batch = pieces.slice(i, i + 16);
-        const [valid] = await activeModelTarget(db, target, "embedding");
+        const [valid] = await activeTarget(db);
         const [visible] = await db
           .select({ id: documents.id })
           .from(documents)
@@ -151,13 +165,16 @@ export function createKnowledgeIndex(deps: Dependencies) {
           signal,
         );
         await db.transaction(async (tx) => {
+          // An assignment can change during the remote call, even before this
+          // base has its first fingerprint. Hold the target through publication.
+          const [assigned] = await activeTarget(tx).for("share");
+          if (!assigned) throw new Error("Embedding target changed");
           const [space] = await tx
             .update(bases)
             .set({ embeddingFingerprint: fingerprint })
             .where(
               and(
                 eq(bases.id, base.id),
-                eq(bases.embeddingModelId, model.id),
                 eq(bases.status, "ready"),
                 or(isNull(bases.embeddingFingerprint), eq(bases.embeddingFingerprint, fingerprint)),
               ),
@@ -237,6 +254,12 @@ export function createKnowledgeIndex(deps: Dependencies) {
     }
   }
   return {
+    get parserConfigured() {
+      return !!knowledge.documentParser;
+    },
+    get parserMode() {
+      return knowledge.documentParserMode ?? "fallback";
+    },
     async enqueue(tasks: Task[]) {
       if (!tasks.length) return;
       try {

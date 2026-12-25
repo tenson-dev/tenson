@@ -1,14 +1,9 @@
-import {
-  knowledgeChunkStrategies,
-  knowledgeDocumentErrors,
-  type KnowledgeLocation,
-} from "@tenson/shared";
+import { knowledgeDocumentErrors, type KnowledgeLocation } from "@tenson/shared";
 import { sql } from "drizzle-orm";
 import {
   bigint,
   check,
   customType,
-  doublePrecision,
   foreignKey,
   index,
   integer,
@@ -22,7 +17,7 @@ import {
 } from "drizzle-orm/pg-core";
 
 import { vector } from "../custom-types/vector";
-import { agentModels, agentDefinitions } from "./agent";
+import { agentDefinitions } from "./agent";
 import { sysUsers } from "./auth";
 import { sysDepartments } from "./departments";
 import { sysFiles } from "./files";
@@ -49,20 +44,6 @@ export const agentKnowledgeBases = pgTable(
       .notNull()
       .references(() => sysDepartments.id),
     allowedRoleIds: idColumn("allowed_role_ids").array().notNull().default([]),
-    embeddingModelId: text("embedding_model_id")
-      .notNull()
-      .references(() => agentModels.id),
-    rerankModelId: text("rerank_model_id").references(() => agentModels.id),
-    chunkStrategy: text("chunk_strategy", { enum: knowledgeChunkStrategies })
-      .notNull()
-      .default("structure"),
-    parentMaxChars: integer("parent_max_chars").notNull().default(2000),
-    chunkSize: integer("chunk_size").notNull(),
-    chunkOverlap: integer("chunk_overlap").notNull(),
-    retrievalTopK: integer("retrieval_top_k").notNull().default(5),
-    minScore: doublePrecision("min_score"),
-    rerankMinScore: doublePrecision("rerank_min_score").notNull().default(0.05),
-    excerptMaxChars: integer("excerpt_max_chars").notNull().default(2000),
     status: text("status", { enum: ["ready", "needs_reindex"] })
       .notNull()
       .default("ready"),
@@ -71,13 +52,6 @@ export const agentKnowledgeBases = pgTable(
   },
   (t) => [
     index("knowledge_dept_idx").on(t.deptId),
-    check("knowledge_chunk_strategy", sql`${t.chunkStrategy} IN ('structure','fixed')`),
-    check("knowledge_parent_max_chars", sql`${t.parentMaxChars} BETWEEN 400 AND 8000`),
-    check("knowledge_window", sql`${t.chunkSize} > ${t.chunkOverlap} AND ${t.chunkOverlap} >= 0`),
-    check("knowledge_retrieval_top_k", sql`${t.retrievalTopK} BETWEEN 1 AND 20`),
-    check("knowledge_min_score", sql`${t.minScore} IS NULL OR ${t.minScore} BETWEEN 0 AND 1`),
-    check("knowledge_rerank_min_score", sql`${t.rerankMinScore} BETWEEN 0 AND 1`),
-    check("knowledge_excerpt_max_chars", sql`${t.excerptMaxChars} BETWEEN 100 AND 8000`),
     check("knowledge_status", sql`${t.status} IN ('ready','needs_reindex')`),
   ],
 );

@@ -3,6 +3,7 @@ import { Readable } from "node:stream";
 import { afterEach, expect, it, vi } from "vitest";
 
 import { parseWorkerEnv } from "../../../src/env";
+import type { ApiRuntime } from "../../../src/lib/runtime";
 import * as ssrf from "../../../src/lib/ssrf";
 import {
   ParserFailure,
@@ -11,6 +12,8 @@ import {
 } from "../../../src/modules/agent/knowledge/parsers";
 import { tableRows } from "../../../src/modules/agent/knowledge/parsers/html-table";
 import { createDocumentParser } from "../../../src/modules/agent/knowledge/parsers/http";
+import { createKnowledgeRoute } from "../../../src/modules/agent/knowledge/route";
+import { createKnowledgeIndex } from "../../../src/modules/agent/knowledge/worker";
 import { samplePdf } from "../../support/pdf";
 
 const signal = new AbortController().signal;
@@ -38,6 +41,30 @@ const page = (start: number, text: string) => ({
 });
 afterEach(() => {
   vi.restoreAllMocks();
+});
+
+it("projects only the search configuration and parser status from a configured HTTP parser", async () => {
+  const knowledge = {
+    documentParser: createDocumentParser(options),
+    documentParserMode: "always" as const,
+    fts: { engine: "regconfig" as const, config: "pg_catalog.simple" },
+  };
+  const knowledgeIndex = createKnowledgeIndex({ knowledge } as Parameters<
+    typeof createKnowledgeIndex
+  >[0]);
+  const router = createKnowledgeRoute({
+    knowledgeIndex,
+    knowledgeFts: knowledge.fts,
+    protect: () => [],
+  } as unknown as ApiRuntime);
+  const response = await router.request("/api/agents/settings/knowledge-runtime");
+  expect(response.status).toBe(200);
+  expect(await response.json()).toEqual({
+    ftsEngine: "regconfig",
+    ftsConfig: "pg_catalog.simple",
+    parserConfigured: true,
+    parserMode: "always",
+  });
 });
 
 it("validates deployment settings before starting workers", () => {

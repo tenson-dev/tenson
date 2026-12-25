@@ -100,6 +100,7 @@ beforeAll(async () => {
         chat: { modelId, api: "chat-completions", reasoningEffort: null },
         memory: null,
         evaluation: null,
+        knowledge: null,
         attachmentTranscriptionModelId: null,
       })
     ).status,

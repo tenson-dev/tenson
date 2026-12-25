@@ -13,6 +13,7 @@ import type { ApiRuntime } from "../../../lib/runtime";
 import { recordAuditDiff, recordCommittedAuditDiff } from "../../../middlewares/audit";
 import { lockAttachmentFiles, writeAttachmentReferences } from "../../attachments/service";
 import { knowledgeReference, knowledgeScope } from "./access";
+import { activeEmbedding } from "./assignments";
 import { lockBase, releaseDocuments } from "./service";
 
 const {
@@ -87,7 +88,10 @@ export function documentService({ db, knowledgeIndex }: ApiRuntime) {
   ) => {
     if (!knowledgeIndex) throw unavailable();
     const jobs = await db.transaction(async (tx) => {
+      // Assignment changes lock models and assignments before invalidating bases.
+      const [embedding] = await activeEmbedding(tx).for("share");
       const base = await lockBase(tx, actor, baseId);
+      if (!embedding) throw unavailable();
       const within = eq(documents.knowledgeBaseId, baseId);
       if (operation.kind === "import") {
         if (base.status === "needs_reindex") throw unavailable();

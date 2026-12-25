@@ -2,6 +2,7 @@ import type { z } from "zod";
 
 import {
   agentGovernanceSettings,
+  agentKnowledgeSettings,
   agentMediaSettings,
   agentMemorySettings,
   agentSettings,
@@ -15,6 +16,7 @@ import { securitySettings } from "./security";
 
 export {
   agentGovernanceSettings,
+  agentKnowledgeSettings,
   agentMediaSettings,
   agentMemorySettings,
   agentSettings,
@@ -47,6 +49,14 @@ export {
   memoryRecallTopKSetting,
   memoryRecencyHalfLifeDaysSetting,
   METERING_ENFORCEMENT_MODES,
+  knowledgeChunkStrategySetting,
+  knowledgeChunkSizeSetting,
+  knowledgeChunkOverlapSetting,
+  knowledgeParentMaxCharsSetting,
+  knowledgeRetrievalTopKSetting,
+  knowledgeMinScorePercentSetting,
+  knowledgeRerankMinScorePercentSetting,
+  knowledgeExcerptMaxCharsSetting,
   meteringEnforcementModeSetting,
   runDeadlineSecondsSetting,
   stopAfterWriteSetting,
@@ -101,6 +111,7 @@ export const systemSettings = defineSettingsRegistry([
 export const agentSettingsRegistry = defineSettingsRegistry([
   agentSettings,
   agentMemorySettings,
+  agentKnowledgeSettings,
   agentMediaSettings,
   agentGovernanceSettings,
 ]);

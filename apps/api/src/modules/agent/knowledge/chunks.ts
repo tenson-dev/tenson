@@ -1,14 +1,16 @@
 import type { schema } from "@tenson/db";
-import type { KnowledgeLocation } from "@tenson/shared";
+import type { knowledgeChunkStrategies, KnowledgeLocation } from "@tenson/shared";
 
 import { DocumentError } from "../attachments/documents";
 import type { Block, ParsedDocument } from "./parsers";
 
 const MAX_WINDOWS = 10000;
-type Options = Pick<
-  typeof schema.agentKnowledgeBases.$inferSelect,
-  "chunkSize" | "chunkOverlap" | "chunkStrategy" | "parentMaxChars"
->;
+type Options = {
+  chunkSize: number;
+  chunkOverlap: number;
+  chunkStrategy: (typeof knowledgeChunkStrategies)[number];
+  parentMaxChars: number;
+};
 type Section = Pick<
   typeof schema.agentKnowledgeSections.$inferInsert,
   "ordinal" | "location" | "content" | "headingPath"
@@ -60,10 +62,8 @@ function* tableGroups(block: Table, limit: number, from = 1, to = block.rows.len
 }
 
 export function chunkDocument({ blocks }: ParsedDocument, options: Options, signal: AbortSignal) {
-  const { chunkSize, parentMaxChars, chunkStrategy } = options;
+  const { chunkSize, chunkOverlap: overlap, parentMaxChars, chunkStrategy } = options;
   const structured = chunkStrategy === "structure";
-  // Old Knowledge Bases allowed a one-character stride.
-  const overlap = Math.min(options.chunkOverlap, Math.floor(chunkSize / 2));
   const sections: Section[] = [];
   const pieces: Piece[] = [];
   let windows = 0;

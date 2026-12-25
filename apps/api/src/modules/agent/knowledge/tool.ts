@@ -7,28 +7,29 @@ import {
   PERMISSIONS,
   type AuthzSnapshot,
 } from "@tenson/shared";
-import { and, eq, inArray } from "drizzle-orm";
+import {
+  knowledgeExcerptMaxCharsSetting,
+  knowledgeRerankMinScorePercentSetting,
+} from "@tenson/shared/settings";
+import { and, eq, exists, inArray } from "drizzle-orm";
 import type { z } from "zod";
 
 import type { AgentServices } from "../chat";
 import { knowledgeBinding, knowledgeScope, currentKnowledgeActor } from "./access";
+import { activeEmbedding } from "./assignments";
 import { publishedDocument } from "./documents";
 import { searchKnowledge } from "./search";
+import { retrievalDefaults } from "./settings";
 
 const { agentKnowledgeBases: bases, agentKnowledgeDocuments: documents, sysFiles: files } = schema;
 
 function available(runtime: AgentServices, actor: AuthzSnapshot, definitionId: number) {
   return runtime.db
-    .select({
-      id: bases.id,
-      retrievalTopK: bases.retrievalTopK,
-      minScore: bases.minScore,
-      rerankMinScore: bases.rerankMinScore,
-      excerptMaxChars: bases.excerptMaxChars,
-    })
+    .select({ id: bases.id })
     .from(bases)
     .where(
       and(
+        exists(activeEmbedding(runtime.db)),
         knowledgeBinding(runtime.db, actor, definitionId),
         knowledgeScope(actor),
         eq(bases.status, "ready"),
@@ -64,23 +65,25 @@ export async function knowledgeTools(
         definitionId,
       };
       const actor = await currentKnowledgeActor(runtime, identity);
-      const selected = await available(runtime, actor, definitionId);
+      const [selected, { retrievalTopK, minScore }, rerankPercent, excerptMaxChars] =
+        await Promise.all([
+          available(runtime, actor, definitionId),
+          retrievalDefaults(runtime.settings),
+          runtime.settings.get(knowledgeRerankMinScorePercentSetting),
+          runtime.settings.get(knowledgeExcerptMaxCharsSetting),
+        ]);
+      const rerankMinScore = rerankPercent / 100;
       const results = await Promise.all(
-        selected.map(async (base) => ({
-          base,
-          result: await searchKnowledge(
+        selected.map(({ id }) =>
+          searchKnowledge(
             runtime,
             actor,
-            base.id,
-            {
-              query,
-              topK: base.retrievalTopK,
-              ...(base.minScore !== null ? { minScore: base.minScore } : {}),
-            },
+            id,
+            { query, topK: retrievalTopK, minScore },
             identity,
             abortSignal ?? signal,
           ),
-        })),
+        ),
       );
       // Rank positions are comparable across collections, provider scores are not.
       // When rerank ran, drop tail noise below the configured threshold so unrelated chunks do not pollute citations.
@@ -91,15 +94,12 @@ export async function knowledgeTools(
           source: z.output<typeof knowledgeSourcesSchema>["sources"][number];
         }
       >();
-      for (const {
-        base,
-        result: { hits, rerankStatus },
-      } of results) {
+      for (const { hits, rerankStatus } of results) {
         for (const [rank, { content, ...hit }] of hits.entries()) {
           if (
             rerankStatus === "applied" &&
             hit.rerankScore !== null &&
-            hit.rerankScore < base.rerankMinScore
+            hit.rerankScore < rerankMinScore
           ) {
             continue;
           }
@@ -114,7 +114,7 @@ export async function knowledgeTools(
                 ? { ...hit.location, sheet: redactChatText(hit.location.sheet) }
                 : hit.location,
               rerankStatus,
-              excerpt: redactChatText(Array.from(content).slice(0, base.excerptMaxChars).join("")),
+              excerpt: redactChatText(Array.from(content).slice(0, excerptMaxChars).join("")),
             },
           };
           const existing = deduped.get(key);
@@ -128,10 +128,9 @@ export async function knowledgeTools(
           }
         }
       }
-      const mergedLimit = Math.max(5, ...selected.map((base) => base.retrievalTopK));
       const sources = [...deduped.values()]
         .sort((a, b) => a.rank - b.rank || b.source.hybridScore - a.source.hybridScore)
-        .slice(0, mergedLimit)
+        .slice(0, retrievalTopK)
         .map((row) => row.source);
       setResultMetadata?.({ sources });
       return { sources };
