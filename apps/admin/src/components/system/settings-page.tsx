@@ -30,6 +30,36 @@ export function settingsSearch(registry: SettingsRegistry) {
       : { group: undefined };
 }
 
+function KnowledgeRuntimeStatus() {
+  const t = useTranslations("agent.settings.knowledgeRuntime");
+  const query = $api.useQuery("get", "/api/agents/settings/knowledge-runtime");
+  if (query.isError) {
+    return <QueryErrorAlert message={t("loadFailed")} onRetry={() => void query.refetch()} />;
+  }
+  if (!query.data) return null;
+  const { ftsEngine, ftsConfig, parserConfigured, parserMode } = query.data;
+  return (
+    <dl
+      aria-label={t("title")}
+      className="mb-4 flex max-w-3xl flex-wrap gap-x-6 gap-y-2 rounded-xl border bg-muted/30 px-5 py-3 text-sm sm:px-6"
+    >
+      <div className="flex flex-wrap gap-x-2">
+        <dt className="text-muted-foreground">{t("engine")}</dt>
+        <dd className="font-medium wrap-anywhere">
+          {ftsEngine}
+          {ftsEngine === "regconfig" && ftsConfig ? ` (${ftsConfig})` : null}
+        </dd>
+      </div>
+      <div className="flex flex-wrap gap-x-2">
+        <dt className="text-muted-foreground">{t("parser")}</dt>
+        <dd className="font-medium">
+          {t(parserConfigured ? "configured" : "unconfigured")} · {t(parserMode)}
+        </dd>
+      </div>
+    </dl>
+  );
+}
+
 type SettingsPageProps = {
   activeGroup: string;
   onGroupChange: (next: string) => void;
@@ -124,6 +154,7 @@ export function SettingsPage({
             <ObservabilitySettingsForm canUpdate={canUpdate} />
           ) : (
             <>
+              {agent && activeGroup === "knowledge" && <KnowledgeRuntimeStatus />}
               {query.isError ? (
                 <QueryErrorAlert
                   message={messages("loadFailed")}

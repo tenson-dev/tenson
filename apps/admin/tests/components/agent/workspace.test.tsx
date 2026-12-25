@@ -715,12 +715,22 @@ describe("Full-page Agent Workspace (/agent/chat)", () => {
       knowledgeBaseId: 1,
       documentId: 10,
       documentName: "travel-policy.md",
+      sectionId: 71,
+      headingPath: ["Travel", "Hotels"],
       ordinal: 2,
       location: { unit: "line" as const, start: 18, end: 35 },
       hybridScore: 0.016,
       rerankScore: 0.81,
       rerankStatus: "applied" as const,
       excerpt: "Shanghai hotel limit is 680 RMB/night.",
+    };
+    const standaloneHit = {
+      ...travelHit,
+      sectionId: null,
+      headingPath: [],
+      documentId: 12,
+      documentName: "expenses.txt",
+      ordinal: 1,
     };
     const lowNoiseHit = {
       knowledgeBaseId: 1,
@@ -764,7 +774,13 @@ describe("Full-page Agent Workspace (/agent/chat)", () => {
                   id: "kb-1",
                   state: "complete",
                   arguments: '{"query":"hotel"}',
-                  resultMetadata: { sources: [travelHit, lowNoiseHit] },
+                  resultMetadata: {
+                    sources: [
+                      { ...travelHit, ordinal: 1, rerankScore: 0.2 },
+                      standaloneHit,
+                      lowNoiseHit,
+                    ],
+                  },
                 },
                 {
                   type: "tool-call",
@@ -772,7 +788,9 @@ describe("Full-page Agent Workspace (/agent/chat)", () => {
                   id: "kb-2",
                   state: "complete",
                   arguments: '{"query":"shanghai"}',
-                  resultMetadata: { sources: [travelHit, lowNoiseHit] },
+                  resultMetadata: {
+                    sources: [travelHit, standaloneHit, { ...standaloneHit, ordinal: 2 }],
+                  },
                 },
                 {
                   type: "text",
@@ -794,6 +812,12 @@ describe("Full-page Agent Workspace (/agent/chat)", () => {
     const sourceGroups = screen.getAllByRole("group", { name: en.agent.knowledge.sources });
     expect(sourceGroups).toHaveLength(1);
     expect(within(sourceGroups[0]!).getAllByText("travel-policy.md")).toHaveLength(1);
+    expect(
+      within(sourceGroups[0]!).getByRole("button", {
+        name: /travel-policy.md.*Chunk 2.*Travel > Hotels/,
+      }),
+    ).toBeDefined();
     expect(within(sourceGroups[0]!).queryByText("it-policy.md")).toBeNull();
+    expect(within(sourceGroups[0]!).getAllByText("expenses.txt")).toHaveLength(2);
   });
 });

@@ -1,0 +1,6 @@
+# docker compose -f docker-compose.yml -f docker/doc-parsers/docling-gpu.yml --profile doc-parser up -d docling-serve
+# For a Worker on the host, set KNOWLEDGE_PARSER_PROVIDER=docling and KNOWLEDGE_PARSER_URL=http://127.0.0.1:5001
+services:
+  docling-serve:
+    image: ${DOCLING_GPU_IMAGE:-quay.io/docling-project/docling-serve-cu128:latest}
+    gpus: all

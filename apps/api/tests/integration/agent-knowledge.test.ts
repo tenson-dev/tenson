@@ -10,6 +10,9 @@ import { zipSync } from "fflate";
 import { afterAll, beforeAll, expect, it } from "vitest";
 
 import { parseWorkerEnv } from "../../src/env";
+import { checkKnowledgeFts } from "../../src/modules/agent/knowledge/fts";
+import type { KnowledgeRuntimeConfig } from "../../src/modules/agent/knowledge/worker";
+import type { AgentModelScenes } from "../../src/modules/agent/models/schema";
 import { agentTurn } from "../support/agent-turn";
 import { createAttachmentParticipantFactory } from "../support/file-upload";
 import {
@@ -24,9 +27,15 @@ import { samplePdf } from "../support/pdf";
 const adapter = fakeText();
 const path = "/api/agents/knowledge";
 const models = "/api/agents/models";
+const settingsPath = "/api/agents/settings/knowledge";
+const runtimePath = "/api/agents/settings/knowledge-runtime";
+const windowSettings = { "agent.knowledge.chunkSize": 64, "agent.knowledge.chunkOverlap": 8 };
+let chatModelId: string;
+let assigned: NonNullable<AgentModelScenes["knowledge"]>;
 let h: ApiTestHarness, admin: TestSession;
 const calls: string[] = [];
 let fail = false;
+let changeEmbedding: (() => Promise<void>) | undefined;
 let revokeRoleId: number | undefined;
 const server = createServer((req, res) => {
   void json(req)
@@ -72,6 +81,7 @@ const server = createServer((req, res) => {
         return;
       }
       const { input } = payload as { input: string[] };
+      if (input[0]?.startsWith("Switch embedding")) await changeEmbedding?.();
       if (input[0] === "Withdraw during rebuild" && retireFileId) {
         await h.pool.query("UPDATE sys_files SET status='pending_cleanup' WHERE id=$1", [
           retireFileId,
@@ -108,10 +118,6 @@ const fields = {
   description: "Staff",
   deptId: 0,
   allowedRoleIds: [],
-  embeddingModelId: "",
-  rerankModelId: "",
-  chunkSize: 64,
-  chunkOverlap: 8,
 };
 let connectionId: string;
 async function model(name: string, type: string) {
@@ -141,38 +147,103 @@ async function model(name: string, type: string) {
   connectionId = result.connectionId;
   return result.id;
 }
+async function assign(knowledge: AgentModelScenes["knowledge"]) {
+  const response = await admin.json("/api/agents/settings/scenes", "PUT", {
+    chat: { modelId: chatModelId, api: "chat-completions", reasoningEffort: null },
+    memory: null,
+    knowledge,
+    evaluation: null,
+    attachmentTranscriptionModelId: null,
+  });
+  expect(response.status).toBe(200);
+}
+
+async function configure(patch: Record<string, string | number>) {
+  expect((await admin.json(settingsPath, "PATCH", patch)).status).toBe(200);
+}
+
+const knowledge: KnowledgeRuntimeConfig = {
+  documentParserMode: "fallback",
+  documentParser: {
+    supports: (mime) => mime === "application/pdf",
+    async parse({ file }) {
+      if (file.originalName === "unavailable.pdf") throw new Error("secret upstream response");
+      return {
+        blocks: [
+          { type: "paragraph", text: "OCR page", location: { unit: "page", start: 1, end: 1 } },
+        ],
+      };
+    },
+  },
+};
 beforeAll(async () => {
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
   h = await createApiTestHarness({
     seed: true,
+    knowledge,
     agent: { adapter, sampleRate: 0 },
     objectStorage: createInMemoryObjectStorageClient(),
     modelAllowedHosts: [`127.0.0.1:${(server.address() as AddressInfo).port}`],
-    rateLimit: { mutation: { windowMs: 60000, max: 150 } },
+    // All scenarios share the same admin, including uploads and participant setup.
+    rateLimit: { mutation: { windowMs: 60_000, max: 300 } },
   });
   admin = await h.signIn("admin", "Admin123!");
   fields.deptId = h.seeded!.rootDepartment.id;
-  fields.embeddingModelId = await model("embed", "embedding");
-  fields.rerankModelId = await model("rank", "rerank");
+  chatModelId = await model("chat", "llm");
+  assigned = {
+    embeddingModelId: await model("embed", "embedding"),
+    rerankModelId: await model("rank", "rerank"),
+  };
+  await assign(assigned);
+  await configure(windowSettings);
   await h.startWorkers(parseWorkerEnv({ DATABASE_URL: h.databaseUrl, REDIS_URL: h.redisUri }));
 });
 afterAll(async () => {
   await h?.dispose();
   await server[Symbol.asyncDispose]();
 });
+it("refuses absent optional extensions on the stock pgvector database", async () => {
+  await checkKnowledgeFts(h.db, { engine: "regconfig", config: "simple" });
+  for (const engine of ["pg_bigm", "pgroonga"] as const) {
+    await expect(checkKnowledgeFts(h.db, { engine })).rejects.toThrow(
+      `KNOWLEDGE_FTS=${engine} requires PostgreSQL extension ${engine}`,
+    );
+  }
+});
+
+const baseId = (url: string) => Number(url.split("/").at(-1));
+async function baseStates(...urls: string[]) {
+  const list = (await (await admin.request(path)).json()) as { id: number; status: string }[];
+  return urls.map((url) => list.find((row) => row.id === baseId(url))?.status);
+}
+
 async function create() {
   const r = await admin.json(path, "POST", fields);
   expect(r.status).toBe(201);
   return path + "/" + ((await r.json()) as { id: number }).id;
 }
-it("audits Knowledge Base changes and protects both bound models until deletion", async () => {
+it("exposes only runtime metadata to Agent Settings readers", async () => {
+  const response = await admin.request(runtimePath);
+  expect(response.status).toBe(200);
+  expect(await response.json()).toEqual({
+    ftsEngine: "builtin",
+    ftsConfig: null,
+    parserConfigured: true,
+    parserMode: "fallback",
+  });
+});
+
+it("audits ownership changes and protects assigned models independently of Knowledge Bases", async () => {
   const base = await create();
-  expect(await (await admin.request(path)).json()).toContainEqual(
-    expect.objectContaining({ ...fields, status: "ready" }),
-  );
+  expect(await (await admin.request(path)).json()).toEqual([
+    { id: baseId(base), ...fields, status: "ready" },
+  ]);
+  expect((await admin.json(path, "POST", { ...fields, chunkSize: 64 })).status).toBe(400);
+  expect((await admin.json(base, "PUT", { ...fields, ...assigned })).status).toBe(400);
+  expect((await admin.request(base, { method: "DELETE" })).status).toBe(200);
   for (const [id, type, name] of [
-    [fields.embeddingModelId, "embedding", "embed"],
-    [fields.rerankModelId, "rerank", "rank"],
+    [assigned.embeddingModelId, "embedding", "embed"],
+    [assigned.rerankModelId, "rerank", "rank"],
   ]) {
     const target = models + "/" + id;
     expect(
@@ -189,7 +260,6 @@ it("audits Knowledge Base changes and protects both bound models until deletion"
     ).toBe(409);
     expect((await admin.request(target, { method: "DELETE" })).status).toBe(409);
   }
-  expect((await admin.request(base, { method: "DELETE" })).status).toBe(200);
   expect(await (await admin.request(path)).json()).toEqual([]);
   const logs = await h.db.select().from(schema.sysAuditLogs);
   expect(logs).toContainEqual(
@@ -233,15 +303,20 @@ async function indexed(base: string, status = "ready") {
     .toBe(status);
 }
 
-it("bounds overlap for new and existing Knowledge Bases and counts whitespace windows", async () => {
-  const config = { ...fields, chunkSize: 33, chunkOverlap: 16 };
-  expect((await admin.json(path, "POST", { ...config, chunkOverlap: 17 })).status).toBe(400);
-  const saved = await admin.json(path, "POST", config);
-  expect(saved.status).toBe(201);
-  const { id } = (await saved.json()) as { id: number };
-  const base = path + "/" + id;
-  // Simulate a pre-existing window with a stride of one character.
-  await h.pool.query("UPDATE agent_knowledge_bases SET chunk_overlap = 32 WHERE id = $1", [id]);
+it("validates global overlap against the effective window and counts whitespace windows", async ({
+  onTestFinished,
+}) => {
+  onTestFinished(() => configure(windowSettings));
+  const size = "agent.knowledge.chunkSize";
+  const overlap = "agent.knowledge.chunkOverlap";
+  const patch = (values: Record<string, number>) => admin.json(settingsPath, "PATCH", values);
+  expect((await patch({ [size]: 33, [overlap]: 17 })).status).toBe(400);
+  await configure({ [size]: 33, [overlap]: 16 });
+  expect((await patch({ [overlap]: 17 })).status).toBe(400);
+  await configure({ [size]: 64, [overlap]: 24 });
+  expect((await patch({ [size]: 33 })).status).toBe(400);
+  await configure({ [size]: 33, [overlap]: 16 });
+  const base = await create();
   const short = await upload("x".repeat(50));
   expect((await admin.json(base + "/documents", "POST", { fileIds: [short] })).status).toBe(202);
   await indexed(base);
@@ -287,7 +362,7 @@ it("indexes a batch of managed Files, meters the upstream and revokes chunks wit
         estimatedCostMicroUsd: 2n,
         metadata: expect.objectContaining({
           activity: "knowledge.embed",
-          modelId: fields.embeddingModelId,
+          modelId: assigned.embeddingModelId,
         }),
       }),
     );
@@ -296,6 +371,10 @@ it("indexes a batch of managed Files, meters the upstream and revokes chunks wit
     await (await admin.json(base + "/search", "POST", { query: "boundary", topK: 5 })).json(),
   ).toMatchObject({ hits: [{ content: "# Guide" }] });
   expect((await admin.request(preview)).status).toBe(404);
+  expect(
+    (await h.pool.query("SELECT id FROM agent_knowledge_sections WHERE document_id=$1", [doc.id]))
+      .rows,
+  ).toEqual([]);
   expect(await documents(base)).toContainEqual(
     expect.objectContaining({ status: "revoked", chunkCount: 0 }),
   );
@@ -356,7 +435,10 @@ it("reports embedding outages and quota exhaustion without publishing a failed r
   expect(calls).toHaveLength(count);
 });
 
-it("redacts failures, retries and requires a fresh space when switching models", async () => {
+it("retries failures and requires reindexing only populated bases when the embedding assignment changes", async ({
+  onTestFinished,
+}) => {
+  onTestFinished(() => assign(assigned));
   const base = await create();
   const fileId = await upload("private");
   fail = true;
@@ -370,11 +452,11 @@ it("redacts failures, retries and requires a fresh space when switching models",
   expect((await admin.json(url + "/retry", "POST")).status).toBe(202);
   await indexed(base);
   const original = (await documents(base))[0]!.embeddingFingerprint;
-  const next = { ...fields, embeddingModelId: await model("other", "embedding") };
-  expect((await admin.json(base, "PUT", next)).status).toBe(200);
-  expect(await (await admin.request(path)).json()).toContainEqual(
-    expect.objectContaining({ status: "needs_reindex" }),
-  );
+  const empty = await create();
+  await assign({ ...assigned, rerankModelId: null });
+  expect(await baseStates(base, empty)).toEqual(["ready", "ready"]);
+  await assign({ embeddingModelId: await model("other", "embedding"), rerankModelId: null });
+  expect(await baseStates(base, empty)).toEqual(["needs_reindex", "ready"]);
   expect((await admin.json(base + "/search", "POST", { query: "private", topK: 2 })).status).toBe(
     404,
   );
@@ -387,6 +469,73 @@ it("redacts failures, retries and requires a fresh space when switching models",
   expect(
     (await h.pool.query("select * from sys_attachments where file_id=$1", [fileId])).rows,
   ).toEqual([]);
+});
+
+it.for(["missing", "disabled"])(
+  "rejects indexing and search when the global embedding model is %s",
+  async (state, { onTestFinished }) => {
+    const base = await create();
+    const fileId = await upload("Unconfigured embedding");
+    const target = base + "/documents";
+    expect((await admin.json(target, "POST", { fileIds: [fileId] })).status).toBe(202);
+    await indexed(base);
+    const [doc] = await documents(base);
+    if (state === "missing") {
+      await assign(null);
+      onTestFinished(() => assign(assigned));
+    } else {
+      const setEnabled = async (enabled: boolean) => {
+        await h.pool.query("UPDATE agent_models SET enabled=$1 WHERE id=$2", [
+          enabled,
+          assigned.embeddingModelId,
+        ]);
+      };
+      await setEnabled(false);
+      onTestFinished(() => setEnabled(true));
+    }
+    expect(await (await admin.request(path + "/options")).json()).toMatchObject({
+      knowledgeReady: false,
+      embeddingModelName: null,
+    });
+    for (const response of [
+      await admin.json(target, "POST", { fileIds: [fileId] }),
+      await admin.json(target + "/" + doc!.id + "/retry", "POST"),
+      await admin.json(base + "/rebuild", "POST"),
+      await admin.json(base + "/search", "POST", { query: "lookup", topK: 1 }),
+    ]) {
+      expect(response.status).toBe(409);
+      expect(await response.json()).toMatchObject({ messageKey: "errors.knowledgeState" });
+    }
+    expect(await documents(base)).toEqual([doc]);
+  },
+);
+
+it("rejects stale vectors if the assignment changes during the first embedding batch", async ({
+  onTestFinished,
+}) => {
+  const base = await create();
+  const next = await model("replacement", "embedding");
+  changeEmbedding = () => assign({ ...assigned, embeddingModelId: next });
+  onTestFinished(async () => {
+    changeEmbedding = undefined;
+    await assign(assigned);
+  });
+  const fileId = await upload("Switch embedding" + "x".repeat(1200));
+  expect((await admin.json(base + "/documents", "POST", { fileIds: [fileId] })).status).toBe(202);
+  await indexed(base, "failed");
+  expect((await documents(base))[0]).toMatchObject({
+    error: "embedding",
+    chunkCount: 0,
+    embeddingFingerprint: null,
+  });
+  const { rows } = await h.pool.query(
+    "SELECT embedding_fingerprint FROM agent_knowledge_bases WHERE id=$1",
+    [baseId(base)],
+  );
+  expect(rows).toEqual([{ embedding_fingerprint: null }]);
+  expect(await (await admin.request(path + "/options")).json()).toMatchObject({
+    embeddingModelName: "replacement",
+  });
 });
 
 it("selects only released, supported files and refuses out-of-scope or unauthorized access", async () => {
@@ -412,6 +561,15 @@ it("selects only released, supported files and refuses out-of-scope or unauthori
   expect((await self.session.json(base + "/rebuild", "POST")).status).toBe(404);
   expect((await self.session.request(base, { method: "DELETE" })).status).toBe(404);
   const reader = await participant("kbviewer", [PERMISSIONS.AGENT_KNOWLEDGE_LIST], "DEPT");
+  expect((await reader.session.request(runtimePath)).status).toBe(403);
+  expect(await (await reader.session.request(path + "/options")).json()).toEqual({
+    departments: expect.any(Array),
+    roles: expect.any(Array),
+    knowledgeReady: true,
+    embeddingModelName: "embed",
+    rerankModelName: "rank",
+    defaults: { retrievalTopK: 5, minScore: null },
+  });
   expect(
     (await reader.session.json(base + "/documents", "POST", { fileIds: [fileId] })).status,
   ).toBe(403);
@@ -483,11 +641,143 @@ it("extracts searchable text and positions from PDF, DOCX, XLSX and PPTX origina
   );
   expect(previews).toMatchObject([
     { items: [{ content: "Agenda", location: { unit: "slide", start: 1 } }] },
-    { items: [{ content: "Cost", location: { sheet: "Items", start: 1 } }] },
+    { items: [{ content: "| Cost |\n| --- |", location: { sheet: "Items", start: 1 } }] },
     { items: [{ content: "Terms", location: { unit: "paragraph" } }] },
-    { items: [{ content: "中文测试2", location: { unit: "page", start: 2 } }] },
+    {
+      items: [
+        { content: "OCR page", location: { unit: "page", start: 1 } },
+        { content: "中文测试2", location: { unit: "page", start: 2 } },
+      ],
+    },
   ]);
 });
+it("merges scanned pages or fails the entire Knowledge Document without publishing partial text", async () => {
+  const base = await create();
+  const scan = await upload(samplePdf(1, []), "scan.pdf", "application/pdf");
+  const mixed = await upload(samplePdf(2, [2]), "unavailable.pdf", "application/pdf");
+  expect((await admin.json(base + "/documents", "POST", { fileIds: [scan, mixed] })).status).toBe(
+    202,
+  );
+  await expect
+    .poll(async () => (await documents(base)).map((doc) => doc.status), { timeout: 12000 })
+    .toEqual(["failed", "ready"]);
+  const [failed, ready] = await documents(base);
+  expect(failed).toMatchObject({ error: "parser_unavailable", chunkCount: 0 });
+  expect(
+    await (await admin.request(base + "/documents/" + ready!.id + "/chunks")).json(),
+  ).toMatchObject({ items: [{ content: "OCR page" }] });
+  expect(
+    (
+      await h.pool.query("SELECT id FROM agent_knowledge_sections WHERE document_id=$1", [
+        failed!.id,
+      ])
+    ).rows,
+  ).toEqual([]);
+});
+
+it("reports local PDF failures as parse before delegating in always mode", async ({
+  onTestFinished,
+}) => {
+  knowledge.documentParserMode = "always";
+  onTestFinished(() => {
+    knowledge.documentParserMode = "fallback";
+  });
+  expect(await (await admin.request(runtimePath)).json()).toMatchObject({ parserMode: "always" });
+  const base = await create();
+  const corrupt = await upload("%PDF-1.7\ninvalid\n%%EOF", "broken.pdf", "application/pdf");
+  const oversized = await upload(samplePdf(501, []), "long.pdf", "application/pdf");
+  expect(
+    (await admin.json(base + "/documents", "POST", { fileIds: [corrupt, oversized] })).status,
+  ).toBe(202);
+  await expect
+    .poll(
+      async () =>
+        (await documents(base)).map(({ status, error, chunkCount }) => ({
+          status,
+          error,
+          chunkCount,
+        })),
+      { timeout: 12000 },
+    )
+    .toEqual([
+      { status: "failed", error: "parse", chunkCount: 0 },
+      { status: "failed", error: "parse", chunkCount: 0 },
+    ]);
+});
+
+it("ranks CJK Knowledge Chunks and preserves sections across global chunking edits until rebuild", async ({
+  onTestFinished,
+}) => {
+  onTestFinished(async () => {
+    await assign(assigned);
+    await configure({
+      ...windowSettings,
+      "agent.knowledge.chunkStrategy": "structure",
+      "agent.knowledge.parentMaxChars": 2000,
+    });
+  });
+  const base = await create();
+  await assign({ ...assigned, rerankModelId: null });
+  await configure({
+    "agent.knowledge.chunkSize": 32,
+    "agent.knowledge.parentMaxChars": 400,
+    "agent.knowledge.chunkStrategy": "structure",
+  });
+  const paragraph = "年度休假规则及申请流程。".repeat(7);
+  const target = "# 手册\n## 休假\n" + paragraph;
+  const fileId = await upload(target + "\n## 预算\n支出管理", "handbook.md", "text/markdown");
+  expect((await admin.json(base + "/documents", "POST", { fileIds: [fileId] })).status).toBe(202);
+  await indexed(base);
+  const [doc] = await documents(base);
+  const chunks = base + "/documents/" + doc!.id + "/chunks";
+  const preview = (await (await admin.request(chunks)).json()) as {
+    items: { sectionId: number; content: string; headingPath: string[] }[];
+  };
+  const part = preview.items[1]!;
+  expect(part).toMatchObject({
+    headingPath: ["手册", "休假"],
+    section: { content: "## 休假\n" + paragraph },
+  });
+  expect(part.content.length).toBeLessThanOrEqual(32);
+  expect(preview.items[2]?.sectionId).toBe(part.sectionId);
+  const search = async () =>
+    (await (
+      await admin.json(base + "/search", "POST", { query: "怎样申请年度休假呢", topK: 3 })
+    ).json()) as { hits: { sectionId: number }[] };
+  for (const query of ["test \u0301", "b\u0308c", "สวัสดี", "\u0301", "休假\u0301申请"]) {
+    const response = await admin.json(base + "/search", "POST", { query, topK: 1 });
+    expect(response.status, query).toBe(200);
+    expect(await response.json()).toMatchObject({
+      hits: [expect.objectContaining({ sectionId: expect.any(Number) })],
+    });
+  }
+  const result = await search();
+  expect(result.hits).toHaveLength(3);
+  expect(result.hits[0]).toMatchObject({
+    sectionId: part.sectionId,
+    headingPath: part.headingPath,
+    content: "## 休假\n" + paragraph,
+  });
+  expect(new Set(result.hits.map((hit) => hit.sectionId)).size).toBe(3);
+  await configure({
+    "agent.knowledge.chunkStrategy": "fixed",
+    "agent.knowledge.chunkSize": 64,
+    "agent.knowledge.chunkOverlap": 12,
+    "agent.knowledge.parentMaxChars": 800,
+  });
+  expect(await baseStates(base)).toEqual(["ready"]);
+  expect(await search()).toEqual(result);
+  expect((await admin.json(base + "/rebuild", "POST")).status).toBe(202);
+  await indexed(base);
+  expect(
+    (await h.pool.query("SELECT id FROM agent_knowledge_sections WHERE document_id=$1", [doc!.id]))
+      .rows,
+  ).toEqual([]);
+  expect(await (await admin.request(chunks)).json()).toMatchObject({
+    items: expect.arrayContaining([expect.objectContaining({ sectionId: null, section: null })]),
+  });
+});
+
 it("prevents an in-flight rebuild from publishing batches after File withdrawal", async () => {
   const base = await create();
   const fileId = await upload("Withdraw during rebuild");
@@ -591,9 +881,12 @@ it("enforces Department boundaries and blocks every knowledge mutation during Im
   }
 });
 
-it("fuses keyword and cosine ranks before Top-K and applies the cosine threshold", async () => {
+it("fuses keyword and cosine ranks before Top-K and applies the cosine threshold", async ({
+  onTestFinished,
+}) => {
+  onTestFinished(() => assign(assigned));
   const base = await create();
-  expect((await admin.json(base, "PUT", { ...fields, rerankModelId: null })).status).toBe(200);
+  await assign({ ...assigned, rerankModelId: null });
   const fileIds = [
     await upload("Vacation policy", "leave.txt"),
     await upload("Paid holiday", "holiday.txt"),
@@ -670,7 +963,6 @@ const definition = {
   maxDelegationsPerRun: 5,
   allowedRoleIds: [],
 };
-const baseId = (url: string) => Number(url.split("/").at(-1));
 
 it("limits Agent Definition choices and both sides of a binding change to the editor's scope", async () => {
   const participant = createAttachmentParticipantFactory(h, admin);
@@ -722,7 +1014,45 @@ it("limits Agent Definition choices and both sides of a binding change to the ed
   );
 });
 
-it("injects a read-only tool for the authorized intersection and delivers located citations to chat", async () => {
+it("omits the search tool without an embedding assignment even with a ready, authorized base", async ({
+  onTestFinished,
+}) => {
+  await assign(null);
+  onTestFinished(() => assign(assigned));
+  const base = await create();
+  const slug = "kb-unconfigured";
+  const saved = await admin.json(definitions, "POST", {
+    ...definition,
+    slug,
+    knowledgeBaseIds: [baseId(base)],
+  });
+  expect(saved.status).toBe(201);
+  let names: string[] | undefined;
+  adapter.setResponses([
+    ({ request }) => {
+      names = request.tools?.map((tool) => tool.name) ?? [];
+      return { text: "No embeddings" };
+    },
+  ]);
+  const response = await admin.json(
+    "/api/agents/" + slug + "/chat",
+    "POST",
+    agentTurn("kb-unconfigured-thread", "kb-unconfigured-run"),
+  );
+  expect(await response.text()).toContain("RUN_FINISHED");
+  expect(names).not.toContain("searchKnowledgeBase");
+});
+
+it("caps merged citations at the global Top-K and rechecks access for history", async ({
+  onTestFinished,
+}) => {
+  await configure({ "agent.knowledge.retrievalTopK": 1, "agent.knowledge.minScorePercent": 35 });
+  onTestFinished(() =>
+    configure({ "agent.knowledge.retrievalTopK": 5, "agent.knowledge.minScorePercent": 0 }),
+  );
+  expect(await (await admin.request(path + "/options")).json()).toMatchObject({
+    defaults: { retrievalTopK: 1, minScore: 0.35 },
+  });
   const participant = createAttachmentParticipantFactory(h, admin);
   const reader = await participant("kbchat", [PERMISSIONS.AGENT_CHAT], "DEPT");
   const blocked = await participant("kbblocked", [PERMISSIONS.AGENT_CHAT], "DEPT");
@@ -735,6 +1065,7 @@ it("injects a read-only tool for the authorized intersection and delivers locate
     return baseId(base);
   };
   const visible = await bind("Leave entitlement", reader.roleId);
+  const secondary = await bind("Other benefits", reader.roleId);
   const restricted = await bind("Confidential", blocked.roleId);
   await bind("Not selected", reader.roleId);
   const slug = "kb-chat";
@@ -743,7 +1074,7 @@ it("injects a read-only tool for the authorized intersection and delivers locate
       await admin.json(definitions, "POST", {
         ...definition,
         slug,
-        knowledgeBaseIds: [visible, restricted],
+        knowledgeBaseIds: [visible, secondary, restricted],
       })
     ).status,
   ).toBe(201);
@@ -770,7 +1101,7 @@ it("injects a read-only tool for the authorized intersection and delivers locate
   expect(stream).toContain("sources");
   expect(stream).toContain("Leave entitlement.txt");
   expect(modelInput).toContain("Leave entitlement");
-  expect(modelInput).not.toMatch(/Confidential|Not selected/);
+  expect(modelInput).not.toMatch(/Confidential|Not selected|Other benefits/);
   const history = async () =>
     await (await reader.session.request(url + "?threadId=knowledge-thread")).text();
   const previous = await history();
@@ -778,7 +1109,7 @@ it("injects a read-only tool for the authorized intersection and delivers locate
   expect(previous).toContain("hybridScore");
   expect(previous).toContain("rerankScore");
   expect(previous).toContain("location");
-  expect(previous).not.toMatch(/Confidential|Not selected/);
+  expect(previous).not.toMatch(/Confidential|Not selected|Other benefits/);
   await expect
     .poll(() => h.db.select().from(schema.usageEvents), { timeout: 10000 })
     .toEqual(
@@ -791,7 +1122,7 @@ it("injects a read-only tool for the authorized intersection and delivers locate
           estimatedCostMicroUsd: 2n,
           metadata: expect.objectContaining({
             activity: "knowledge.embed",
-            modelId: fields.embeddingModelId,
+            modelId: assigned.embeddingModelId,
           }),
         }),
         expect.objectContaining({
@@ -802,7 +1133,12 @@ it("injects a read-only tool for the authorized intersection and delivers locate
         }),
       ]),
     );
-  await admin.json(path + "/" + visible, "PUT", { ...fields, allowedRoleIds: [blocked.roleId] });
+  for (const id of [visible, secondary]) {
+    expect(
+      (await admin.json(path + "/" + id, "PUT", { ...fields, allowedRoleIds: [blocked.roleId] }))
+        .status,
+    ).toBe(200);
+  }
   adapter.setResponses([
     ({ request }) => {
       names = request.tools?.map((tool) => tool.name) ?? [];
@@ -840,7 +1176,10 @@ it("withholds the in-flight search response when list permission is revoked duri
   }
 });
 
-it("invalidates only the embedding spaces affected by model and connection changes", async () => {
+it("invalidates indexed bases only for changes to the active embedding target", async ({
+  onTestFinished,
+}) => {
+  onTestFinished(() => assign(assigned));
   const baseUrl = `http://127.0.0.1:${(server.address() as AddressInfo).port}/v1`;
   const connection = {
     name: "Shared embeddings",
@@ -864,18 +1203,16 @@ it("invalidates only the embedding spaces affected by model and connection chang
   };
   const first = await register({ ...embedding, connection });
   const second = await register({ ...embedding, name: "second", connectionId: first.connectionId });
-  const createBase = async (embeddingModelId: string) => {
-    const response = await admin.json(path, "POST", { ...fields, embeddingModelId });
-    expect(response.status).toBe(201);
-    return ((await response.json()) as { id: number }).id;
-  };
-  const ids = [await createBase(first.id), await createBase(second.id)];
-  const states = async () => {
-    const rows = (await (await admin.request(path)).json()) as { id: number; status: string }[];
-    return ids.map((id) => rows.find((row) => row.id === id)?.status);
-  };
-  const rename = (name: string) =>
-    admin.json(models + "/" + first.id, "PUT", {
+  await assign({ embeddingModelId: first.id, rerankModelId: null });
+  const populated = await create();
+  const empty = await create();
+  const fileId = await upload("Indexed before the model edit");
+  expect((await admin.json(populated + "/documents", "POST", { fileIds: [fileId] })).status).toBe(
+    202,
+  );
+  await indexed(populated);
+  const rename = (name: string, id = first.id) =>
+    admin.json(models + "/" + id, "PUT", {
       ...embedding,
       name,
       displayName: "Label",
@@ -887,12 +1224,15 @@ it("invalidates only the embedding spaces affected by model and connection chang
       baseUrl: url,
       apiKey: "rotated-key",
     });
+  expect((await rename("second-v2", second.id)).status).toBe(200);
   expect((await rename("first")).status).toBe(200);
-  expect(await states()).toEqual(["ready", "ready"]);
-  expect((await update(baseUrl)).status).toBe(200);
-  expect(await states()).toEqual(["ready", "ready"]);
+  expect(await baseStates(populated, empty)).toEqual(["ready", "ready"]);
   expect((await rename("first-v2")).status).toBe(200);
-  expect(await states()).toEqual(["needs_reindex", "ready"]);
+  expect(await baseStates(populated, empty)).toEqual(["needs_reindex", "ready"]);
+  expect((await admin.json(populated + "/rebuild", "POST")).status).toBe(202);
+  await indexed(populated);
+  expect((await update(baseUrl)).status).toBe(200);
+  expect(await baseStates(populated, empty)).toEqual(["ready", "ready"]);
   expect((await update(baseUrl + "/other")).status).toBe(200);
-  expect(await states()).toEqual(["needs_reindex", "needs_reindex"]);
+  expect(await baseStates(populated, empty)).toEqual(["needs_reindex", "ready"]);
 });

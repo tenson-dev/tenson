@@ -14,7 +14,11 @@ import { createAutomationQueue } from "../modules/agent/automations/queue";
 import type { AgentConfig } from "../modules/agent/chat";
 import { createEvaluations } from "../modules/agent/evaluation";
 import { createDatasetWorker } from "../modules/agent/evaluations/worker";
-import { createKnowledgeIndex } from "../modules/agent/knowledge/worker";
+import type { KnowledgeFts } from "../modules/agent/knowledge/fts";
+import {
+  createKnowledgeIndex,
+  type KnowledgeRuntimeConfig,
+} from "../modules/agent/knowledge/worker";
 import { modelAccess, type ModelAccess } from "../modules/agent/models/connection";
 import { type AuthzService, createAuthzService } from "../modules/authz/service";
 import { type ConfigValues, createConfigValues } from "../modules/configs/values";
@@ -98,6 +102,7 @@ export interface StartedBackgroundWorkers {
 
 export interface BackgroundRuntime {
   readonly modelAccess: ModelAccess;
+  readonly knowledgeFts?: KnowledgeFts;
   readonly knowledgeIndex?: ReturnType<typeof createKnowledgeIndex>;
   readonly transcription?: ReturnType<typeof createTranscription>;
   readonly authzService: AuthzService;
@@ -144,6 +149,7 @@ export interface CreateBackgroundRuntimeDeps {
   readonly fieldCryptoKeyRing: FieldCryptoKeyRing;
   readonly objectStorage?: ObjectStorageClient;
   readonly fileScanner?: FileScanner;
+  readonly knowledge?: KnowledgeRuntimeConfig;
   readonly jobHandlerRegistry?: JobHandlerRegistry;
   readonly syncExportMaxRows?: number;
   readonly asyncImportThresholdBytes?: number;
@@ -210,6 +216,7 @@ export function createBackgroundRuntime(deps: CreateBackgroundRuntimeDeps): Back
   let stopProviderCleanup: (() => Promise<void>) | undefined;
   const knowledgeIndex = fileStorage.isConfigured
     ? createKnowledgeIndex({
+        knowledge: deps.knowledge,
         db: deps.db,
         redis: deps.redis,
         queueRegistry,
@@ -338,6 +345,7 @@ export function createBackgroundRuntime(deps: CreateBackgroundRuntimeDeps): Back
     approvals,
     sessionGovernance,
     modelAccess: access,
+    knowledgeFts: deps.knowledge?.fts,
     knowledgeIndex,
     transcription,
     authzService,

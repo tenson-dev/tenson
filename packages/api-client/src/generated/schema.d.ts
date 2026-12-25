@@ -11776,18 +11776,6 @@ export interface paths {
                         description: string;
                         deptId: number;
                         allowedRoleIds: number[];
-                        embeddingModelId: string;
-                        rerankModelId: string | null;
-                        chunkSize: number;
-                        chunkOverlap: number;
-                        /** @default 5 */
-                        retrievalTopK?: number;
-                        /** @default null */
-                        minScore?: number | null;
-                        /** @default 0.05 */
-                        rerankMinScore?: number;
-                        /** @default 800 */
-                        excerptMaxChars?: number;
                     };
                 };
             };
@@ -11955,6 +11943,69 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/agents/settings/knowledge-runtime": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read Knowledge Base search and parser configuration */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Knowledge runtime */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["KnowledgeRuntime"];
+                    };
+                };
+                /** @description Unauthenticated */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Forbidden */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Rate limit exceeded */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/agents/knowledge/{id}": {
         parameters: {
             query?: never;
@@ -11980,18 +12031,6 @@ export interface paths {
                         description: string;
                         deptId: number;
                         allowedRoleIds: number[];
-                        embeddingModelId: string;
-                        rerankModelId: string | null;
-                        chunkSize: number;
-                        chunkOverlap: number;
-                        /** @default 5 */
-                        retrievalTopK?: number;
-                        /** @default null */
-                        minScore?: number | null;
-                        /** @default 0.05 */
-                        rerankMinScore?: number;
-                        /** @default 800 */
-                        excerptMaxChars?: number;
                     };
                 };
             };
@@ -22761,6 +22800,9 @@ export interface components {
                 knowledgeBaseId: number;
                 documentId: number;
                 documentName: string;
+                sectionId?: number | null;
+                /** @default [] */
+                headingPath: string[];
                 ordinal: number;
                 location: {
                     /** @enum {string} */
@@ -22796,18 +22838,6 @@ export interface components {
             description: string;
             deptId: number;
             allowedRoleIds: number[];
-            embeddingModelId: string;
-            rerankModelId: string | null;
-            chunkSize: number;
-            chunkOverlap: number;
-            /** @default 5 */
-            retrievalTopK: number;
-            /** @default null */
-            minScore: number | null;
-            /** @default 0.05 */
-            rerankMinScore: number;
-            /** @default 800 */
-            excerptMaxChars: number;
             id: number;
             /** @enum {string} */
             status: "ready" | "needs_reindex";
@@ -22821,11 +22851,21 @@ export interface components {
                 id: number;
                 name: string;
             }[];
-            models: {
-                id: string;
-                name: string;
-                type: string;
-            }[];
+            knowledgeReady: boolean;
+            embeddingModelName: string | null;
+            rerankModelName: string | null;
+            defaults: {
+                retrievalTopK: number;
+                minScore: number | null;
+            };
+        };
+        KnowledgeRuntime: {
+            /** @enum {string} */
+            ftsEngine: "builtin" | "regconfig" | "pg_bigm" | "pgroonga";
+            ftsConfig: string | null;
+            parserConfigured: boolean;
+            /** @enum {string} */
+            parserMode: "fallback" | "always";
         };
         KnowledgeDocument: {
             id: number;
@@ -22835,7 +22875,7 @@ export interface components {
             status: "pending" | "processing" | "ready" | "failed" | "revoked";
             chunkCount: number;
             /** @enum {string|null} */
-            error: "parse" | "queue" | "embedding" | null;
+            error: "parse" | "embedding" | "queue" | "ocr_required" | "parser_unavailable" | null;
             embeddingFingerprint: string | null;
         };
         KnowledgeChunk: {
@@ -22848,6 +22888,20 @@ export interface components {
                 sheet?: string;
             };
             content: string;
+            headingPath: string[];
+            sectionId: number | null;
+            section?: {
+                ordinal: number;
+                location: {
+                    /** @enum {string} */
+                    unit: "page" | "paragraph" | "line" | "row" | "slide";
+                    start: number;
+                    end: number;
+                    sheet?: string;
+                };
+                content: string;
+                headingPath: string[];
+            } | null;
         };
         AgentDefinition: {
             name: string;
@@ -23630,6 +23684,13 @@ export interface components {
                 /** Format: uuid */
                 embeddingModelId: string;
             } | null;
+            /** @default null */
+            knowledge: {
+                /** Format: uuid */
+                embeddingModelId: string;
+                /** Format: uuid */
+                rerankModelId: string | null;
+            } | null;
             evaluation: {
                 /** Format: uuid */
                 modelId: string;
@@ -23650,7 +23711,7 @@ export interface components {
             name: string;
             displayName: string;
             /** @enum {string} */
-            type: "llm" | "embedding" | "asr";
+            type: "llm" | "embedding" | "rerank" | "asr";
             connectionName: string;
             provider: string;
         };

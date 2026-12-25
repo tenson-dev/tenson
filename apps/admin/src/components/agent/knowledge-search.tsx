@@ -21,12 +21,6 @@ export interface KnowledgeSearchDraft {
   minScore: number | null;
 }
 
-export const defaultKnowledgeSearchDraft: KnowledgeSearchDraft = {
-  query: "",
-  topK: 5,
-  minScore: null,
-};
-
 function rerankBadgeVariant(score: number) {
   if (score >= 0.5) return "success" as const;
   if (score >= 0.1) return "info" as const;
@@ -43,7 +37,7 @@ export function KnowledgeSearchPanel({
   onOpenChunk,
 }: {
   id: number;
-  rerankModelName?: string;
+  rerankModelName: string | null;
   draft: KnowledgeSearchDraft;
   result?: KnowledgeSearchResult;
   onDraftChange: (next: KnowledgeSearchDraft) => void;
@@ -183,7 +177,7 @@ export function KnowledgeSearchPanel({
                         <h3 className="min-w-0 text-sm font-medium wrap-anywhere">
                           {hit.documentName}{" "}
                           <span className="font-normal text-muted-foreground">
-                            · <KnowledgeLocation location={hit.location} ordinal={hit.ordinal} />
+                            · <KnowledgeLocation {...hit} />
                           </span>
                         </h3>
                       </div>

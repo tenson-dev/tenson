@@ -452,6 +452,24 @@ function validateFieldCryptoConfig(
 }
 
 const agentEnvFields = {
+  KNOWLEDGE_FTS: z
+    .union([
+      z.enum(["builtin", "pg_bigm", "pgroonga"]).transform((engine) => ({ engine })),
+      z
+        .string()
+        .startsWith("regconfig:")
+        .transform((value) => value.slice("regconfig:".length).trim())
+        .pipe(z.string().min(1))
+        .transform((config) => ({ engine: "regconfig" as const, config })),
+    ])
+    .prefault("builtin"),
+  KNOWLEDGE_PARSER_PROVIDER: z.preprocess(
+    emptyStringToUndefined,
+    z.enum(["docling", "mineru", "paddleocr-vl"]).optional(),
+  ),
+  KNOWLEDGE_PARSER_URL: z.preprocess(emptyStringToUndefined, httpUrlSchema.optional()),
+  KNOWLEDGE_PARSER_API_KEY: z.preprocess(emptyStringToUndefined, z.string().optional()),
+  KNOWLEDGE_PARSER_MODE: z.enum(["fallback", "always"]).default("fallback"),
   AI_SANDBOX_ALLOWED_HOSTS: allowedHostsSchema("AI_SANDBOX_ALLOWED_HOSTS"),
   AI_MCP_ALLOWED_HOSTS: allowedHostsSchema("AI_MCP_ALLOWED_HOSTS"),
   AI_SKILL_ALLOWED_HOSTS: allowedHostsSchema("AI_SKILL_ALLOWED_HOSTS"),
@@ -459,6 +477,27 @@ const agentEnvFields = {
   OLLAMA_BASE_URL: httpOriginSchema.default(DEFAULT_OLLAMA_BASE_URL),
   AI_MODEL_ALLOWED_HOSTS: allowedHostsSchema("AI_MODEL_ALLOWED_HOSTS"),
 };
+
+function validateKnowledge(
+  data: z.output<z.ZodObject<typeof agentEnvFields>>,
+  ctx: z.RefinementCtx,
+) {
+  if (data.KNOWLEDGE_PARSER_PROVIDER && !data.KNOWLEDGE_PARSER_URL)
+    ctx.addIssue({
+      code: "custom",
+      path: ["KNOWLEDGE_PARSER_URL"],
+      message: "KNOWLEDGE_PARSER_URL is required for a Document Parser",
+    });
+  if (
+    (data.KNOWLEDGE_PARSER_URL || data.KNOWLEDGE_PARSER_MODE === "always") &&
+    !data.KNOWLEDGE_PARSER_PROVIDER
+  )
+    ctx.addIssue({
+      code: "custom",
+      path: ["KNOWLEDGE_PARSER_PROVIDER"],
+      message: "KNOWLEDGE_PARSER_PROVIDER is required with KNOWLEDGE_PARSER_URL or in always mode",
+    });
+}
 
 export const workerEnvSchema = z
   .object({
@@ -496,6 +535,7 @@ export const workerEnvSchema = z
       }
     }
 
+    validateKnowledge(data, ctx);
     if (hasWorkerCrypto(data)) validateFieldCryptoConfig(data, ctx);
   });
 
@@ -572,6 +612,7 @@ export const envSchema = z
       .pipe(oidcProvidersSchema),
   })
   .superRefine((data, ctx) => {
+    validateKnowledge(data, ctx);
     const trustedProxies = splitCommaSeparated(data.TRUSTED_PROXIES);
     const invalidCidrs = findInvalidTrustedProxyCidrs(trustedProxies);
     if (invalidCidrs.length > 0) {

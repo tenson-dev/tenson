@@ -1,26 +1,18 @@
 import { schema, type DatabaseTransaction } from "@tenson/db";
-import { eq, inArray, or } from "drizzle-orm";
+import { and, eq, exists, isNotNull, type SQL } from "drizzle-orm";
 
-import { DomainError } from "../../../lib/errors";
-
-const { agentKnowledgeBases: bases, agentModels: models } = schema;
-type Base = typeof bases.$inferSelect;
+const {
+  agentKnowledgeBases: bases,
+  agentModelAssignments: assignments,
+  agentModels: models,
+} = schema;
 type Model = typeof models.$inferSelect;
 
-export async function assertKnowledgeModelUnused(tx: DatabaseTransaction, id: string) {
-  const [bound] = await tx
-    .select({ id: bases.id })
-    .from(bases)
-    .where(or(eq(bases.embeddingModelId, id), eq(bases.rerankModelId, id)))
-    .limit(1);
-  if (bound) throw DomainError.conflict("errors.knowledgeModelInUse");
-}
-
-export function indexStatusAfterEdit(
-  before: Pick<Base, "status" | "embeddingModelId">,
-  embeddingModelId: string,
-) {
-  return before.embeddingModelId === embeddingModelId ? before.status : "needs_reindex";
+export function markKnowledgeBasesForReindex(tx: DatabaseTransaction, condition?: SQL) {
+  return tx
+    .update(bases)
+    .set({ status: "needs_reindex", updatedAt: new Date() })
+    .where(and(isNotNull(bases.embeddingFingerprint), condition));
 }
 
 type EmbeddingChange =
@@ -43,13 +35,15 @@ export async function invalidateEmbeddingIndexes(tx: DatabaseTransaction, change
       (before.name === name && before.connectionId === connectionId)
     )
       return;
-    affected = eq(bases.embeddingModelId, before.id);
+    affected = eq(assignments.modelId, before.id);
   } else {
     if (!change.targetChanged) return;
-    affected = inArray(
-      bases.embeddingModelId,
-      tx.select({ id: models.id }).from(models).where(eq(models.connectionId, change.connectionId)),
-    );
+    affected = eq(models.connectionId, change.connectionId);
   }
-  await tx.update(bases).set({ status: "needs_reindex", updatedAt: new Date() }).where(affected);
+  const assigned = tx
+    .select({ id: assignments.modelId })
+    .from(assignments)
+    .innerJoin(models, eq(models.id, assignments.modelId))
+    .where(and(eq(assignments.slot, "knowledgeEmbedding"), affected));
+  await markKnowledgeBasesForReindex(tx, exists(assigned));
 }

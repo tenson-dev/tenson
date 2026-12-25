@@ -11,6 +11,9 @@ import {
   type WorkerEnv,
 } from "../env";
 import type { ApiRateLimitConfig } from "../middlewares/rate-limit";
+import { checkKnowledgeFts } from "../modules/agent/knowledge/fts";
+import { createDocumentParser } from "../modules/agent/knowledge/parsers/http";
+import type { KnowledgeRuntimeConfig } from "../modules/agent/knowledge/worker";
 import { createAgentModelSource, type AgentAdapters } from "../modules/agent/models/runtime";
 import type { JobHandlerRegistry } from "../modules/jobs/registry";
 import { startServerNodeHeartbeat } from "../modules/monitor/server/service";
@@ -29,6 +32,24 @@ import { agentObservers, configureLogger, logger, shutdownObservability } from "
 
 function modelAccessConfig(env: Pick<WorkerEnv, "OLLAMA_BASE_URL" | "AI_MODEL_ALLOWED_HOSTS">) {
   return { ollamaBaseUrl: env.OLLAMA_BASE_URL, modelAllowedHosts: env.AI_MODEL_ALLOWED_HOSTS };
+}
+
+async function knowledgeConfig(
+  env: WorkerEnv,
+  stores: ReturnType<typeof createBackingStores>,
+): Promise<KnowledgeRuntimeConfig> {
+  try {
+    const fts = env.KNOWLEDGE_FTS;
+    await checkKnowledgeFts(stores.db, fts);
+    return {
+      fts,
+      documentParser: createDocumentParser(env),
+      documentParserMode: env.KNOWLEDGE_PARSER_MODE,
+    };
+  } catch (error) {
+    await stores.close();
+    throw error;
+  }
 }
 
 export interface StartApiProcessOptions {
@@ -86,6 +107,7 @@ export async function startApiProcess(
     slowQueryThresholdMs: env.SLOW_SQL_THRESHOLD_MS,
   });
 
+  const knowledge = await knowledgeConfig(env, stores);
   const objectStorage = createS3ObjectStorageClient(env.storage);
 
   const { app, runtime, startObservability, markDraining, drainConnections, close } =
@@ -98,6 +120,7 @@ export async function startApiProcess(
       appUrl: env.APP_URL,
       production: env.NODE_ENV === "production",
       ...modelAccessConfig(env),
+      knowledge,
       agent: {
         adapters: options.agentAdapter,
         observers: agentObservers(env),
@@ -237,6 +260,7 @@ export async function startWorkerProcess(
     slowQueryThresholdMs: env.SLOW_SQL_THRESHOLD_MS,
   });
 
+  const knowledge = await knowledgeConfig(env, stores);
   const objectStorage = env.storage ? createS3ObjectStorageClient(env.storage) : undefined;
   const fieldCryptoKeyRing = resolveFieldCryptoKeyRing(env.fieldCryptoKeyRing, {
     // Without S3, Export Jobs are disabled so the Worker never uses the development key ring.
@@ -265,6 +289,7 @@ export async function startWorkerProcess(
         }
       : undefined,
     ...modelAccessConfig(env),
+    knowledge,
     db: stores.db,
     redis: stores.redis,
     fieldCryptoKeyRing,

@@ -125,6 +125,7 @@ beforeAll(async () => {
         chat: { ...language, modelId: primary },
         memory: null,
         evaluation: { ...language, modelId: await register("judge"), samplePercent: 100 },
+        knowledge: null,
         attachmentTranscriptionModelId: null,
       })
     ).status,
@@ -501,6 +502,7 @@ it("uses Responses for offline and fallback candidates when Chat Completions req
     },
     memory: null,
     evaluation: null,
+    knowledge: null,
     attachmentTranscriptionModelId: null,
   });
   expect(saved.status).toBe(200);

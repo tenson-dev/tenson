@@ -290,38 +290,15 @@ export default {
     create: "ナレッジベースを作成",
     edit: "ナレッジベースを編集",
     saved: "ナレッジベースを保存しました",
-    sectionBasic: "基本情報とアクセス範囲",
-    sectionModels: "検索モデル",
-    sectionChunking: "チャンク設定",
-    sectionRetrieval: "検索ポリシー",
-    retrievalTopK: "検索あたりの取得件数（Top-K）",
-    retrievalTopKHint:
-      "1～20 の範囲で、対話検索時にこのナレッジベースから返す最大チャンク数を指定します。",
-    minScoreHint: "任意（0～1）。このベクトル類似度未満のチャンクを除外します（空欄で無効）。",
-    rerankMinScore: "再ランキング最低スコア",
-    rerankMinScoreHint: "0～1 の範囲で、再ランキング後にこのスコア未満のノイズを除外します。",
-    excerptMaxChars: "抜粋の最大文字数",
-    excerptMaxCharsHint: "100～4000 の範囲で、モデルに渡す 1 件あたりの抜粋文字数を制限します。",
+    notReady:
+      "索引の作成と検索テストには、用途別設定でナレッジベースに埋め込みモデルを割り当ててください。",
+    openScenes: "用途別設定を開く",
     name: "ナレッジベース名",
     namePlaceholder: "例：製品マニュアル、社内規定",
     descriptionPlaceholder: "対象ドキュメント、用途、更新頻度など（任意）",
     dept: "所属部署",
     deptPlaceholder: "所属部署を選択",
-    embedding: "埋め込みモデル",
-    embeddingPlaceholder: "埋め込みモデルを選択",
-    noEmbeddingModel: "有効な埋め込みモデルがありません。先にモデル管理で追加してください。",
-    configureModels: "モデル管理を開く",
-    rerank: "再ランキングモデル",
-    rerankHint:
-      "任意。ハイブリッド検索結果を再順位付けし、利用できない場合は元の順位にフォールバックします。",
-    noRerankModel: "再ランキングモデルは未登録です。全文＋ベクトルのハイブリッド検索を使用します。",
-    none: "使用しない",
     roleHint: "空欄の場合、データ範囲内で権限を持つすべてのロールが対象です。",
-    size: "チャンクの文字数",
-    sizeHint: "32～4096 の範囲で指定します（推奨：256～1024）。",
-    overlap: "重複文字数",
-    overlapHint: "重複文字数はチャンク文字数の半分以下にしてください（推奨は 10%～20%）。",
-    switchHint: "モデルを変更すると、既存のドキュメントを利用するには索引の再構築が必要です。",
     search: "名前または説明で検索",
     loadFailed: "読み込めませんでした。",
     failedAction: "操作に失敗しました。",
@@ -354,11 +331,10 @@ export default {
     prev: "前へ",
     close: "プレビューを閉じる",
     settings: "設定",
-    rerankSummary: "再順位付け: {name}",
-    chunkSummary: "チャンク {size} / {overlap}",
-    statsSummary: "{docs} 件 · {chunks} チャンク",
+    sectionContext: "親ナレッジセクションの内容",
+    statsSummary: "{chunks} チャンク",
     rebuildBanner:
-      "検索モデルまたはチャンク設定が変更されました。取り込み・プレビュー・検索を再開するには索引を再構築してください。",
+      "埋め込みモデルの設定が変更されました。取り込み・プレビュー・検索を再開するには索引を再構築してください。",
     emptyDocumentsTitle: "ドキュメントはまだありません",
     emptyDocumentsDescription:
       "PDF・Markdown・Office・テキストファイルを取り込むと、検索可能な索引が自動作成されます。",
@@ -377,6 +353,10 @@ export default {
       parse: "文字を抽出できません。ファイルの内容とサイズを確認してください。",
       embedding: "埋め込みに失敗しました。モデルと利用枠を確認してください。",
       queue: "登録できませんでした。再試行してください。",
+      ocr_required:
+        "スキャンしたページには文字認識（OCR）が必要です。有効にして再試行してください。",
+      parser_unavailable:
+        "ドキュメントパーサーを利用できません。しばらくしてから再試行してください。",
     },
     unit: {
       page: "ページ",
@@ -533,6 +513,16 @@ export default {
     title: "エージェント設定",
     description:
       "用途ごとにモデルを割り当て、ワークスペースと AI アシスタントに共通の会話ルールを設定します。",
+    knowledgeRuntime: {
+      title: "ナレッジベースの稼働状況",
+      engine: "全文検索エンジン",
+      parser: "外部ドキュメントパーサー",
+      configured: "設定済み",
+      unconfigured: "未設定",
+      fallback: "必要時のみ（fallback）",
+      always: "常に使用（always）",
+      loadFailed: "ナレッジベースの稼働状況を読み込めませんでした。",
+    },
     scenes: {
       fallbacks: "代替モデル（試行順）",
       addFallback: "代替モデルを追加",
@@ -545,7 +535,8 @@ export default {
       loadFailed: "用途別設定を読み込めませんでした。もう一度お試しください。",
       readOnly: "用途別設定を閲覧できますが、変更する権限はありません。",
       title: "用途別設定",
-      description: "保存した設定は次のチャットまたは評価から適用されます。",
+      description:
+        "チャット、メモリ、ナレッジベース、評価、添付ファイルの文字起こしに使用するモデルを選択します。",
       required: "必須",
       resilience: "代替モデルとタイムアウト",
       coreSection: "コアチャット",
@@ -575,8 +566,14 @@ export default {
       enableMemory: "メモリを有効にする",
       memoryDisabledHint:
         "自動メモリはオフです。保存済みのメモリは個人設定で引き続き確認・削除できます。",
-      missingEmbedding:
-        "メモリを有効にするには、OpenAI 互換の埋め込みモデルを追加して有効にしてください。",
+      knowledge: "ナレッジベース",
+      enableKnowledge: "ナレッジ検索を有効にする",
+      knowledgeDisabledHint:
+        "有効にして埋め込みモデルを選ぶと、すべてのナレッジベースの索引作成と検索に使用されます。",
+      knowledgeReindex:
+        "埋め込みモデルを変更すると、索引があるすべてのナレッジベースが再構築の対象になります。",
+      rerank: "再ランキングモデル",
+      missingEmbedding: "先に埋め込みモデルを追加して有効にしてください。",
       enableEvaluation: "品質評価を有効にする",
       evaluationDisabledHint:
         "モデルによる自動評価はオフです。ルール評価とユーザーフィードバックは引き続き動作します。",

@@ -1,5 +1,6 @@
 import {
   AlertCircleIcon,
+  ArrowDown01Icon,
   ArrowLeft02Icon,
   File02Icon,
   RefreshIcon,
@@ -21,9 +22,14 @@ import {
 } from "@tenson/ui/blocks/data-table";
 import { DictBadge } from "@tenson/ui/blocks/dict-badge";
 import { FileTypeIcon } from "@tenson/ui/blocks/file-type-icon";
-import { Alert, AlertDescription, AlertTitle } from "@tenson/ui/components/alert";
+import { Alert, AlertDescription } from "@tenson/ui/components/alert";
 import { Badge } from "@tenson/ui/components/badge";
 import { Button } from "@tenson/ui/components/button";
+import {
+  Collapsible,
+  CollapsibleContent,
+  CollapsibleTrigger,
+} from "@tenson/ui/components/collapsible";
 import {
   Sheet,
   SheetBody,
@@ -36,7 +42,7 @@ import {
 import { Skeleton } from "@tenson/ui/components/skeleton";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@tenson/ui/components/tabs";
 import { cn } from "@tenson/ui/lib/utils";
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 import { useTranslations } from "use-intl";
 
 import { $api } from "../../lib/api";
@@ -53,7 +59,6 @@ import { QueryErrorAlert } from "../query-error-alert";
 import { rowActionIcons } from "../row-action-icons";
 import { KnowledgeLocation } from "./knowledge-location";
 import {
-  defaultKnowledgeSearchDraft,
   KnowledgeSearchPanel,
   type KnowledgeSearchDraft,
   type KnowledgeSearchResult,
@@ -61,12 +66,6 @@ import {
 
 type DocumentRow = ApiComponents["schemas"]["KnowledgeDocument"];
 type Base = ApiComponents["schemas"]["KnowledgeBase"];
-export interface KnowledgeBaseMeta {
-  departmentName?: string;
-  embeddingModelName?: string;
-  rerankModelName?: string;
-}
-
 const empty: DocumentRow[] = [];
 const documentStatuses = ["ready", "processing", "pending", "failed", "revoked"] as const;
 const busy = (row: DocumentRow) => row.status === "processing" || row.status === "pending";
@@ -77,12 +76,14 @@ const indexPermissions = [
 
 export function KnowledgeDocuments({
   base,
-  meta,
+  options,
+  notice,
   onEdit,
   back,
 }: {
   base: Base;
-  meta?: KnowledgeBaseMeta;
+  options?: ApiComponents["schemas"]["KnowledgeOptions"];
+  notice: ReactNode;
   onEdit?: () => void;
   back: () => void;
 }) {
@@ -96,11 +97,7 @@ export function KnowledgeDocuments({
   const [tab, setTab] = useState<"documents" | "retrieval">("documents");
   const [importing, setImporting] = useState(false);
   const [preview, setPreview] = useState<{ doc: DocumentRow; ordinal?: number }>();
-  const [searchDraft, setSearchDraft] = useState<KnowledgeSearchDraft>(() => ({
-    ...defaultKnowledgeSearchDraft,
-    topK: base.retrievalTopK,
-    minScore: base.minScore,
-  }));
+  const [searchDraft, setSearchDraft] = useState<KnowledgeSearchDraft>();
   const [searchResult, setSearchResult] = useState<KnowledgeSearchResult>();
   const confirm = useConfirmAction<DocumentRow | "rebuild">();
   const stale = base.status === "needs_reindex";
@@ -117,21 +114,15 @@ export function KnowledgeDocuments({
   const rows = docs.data ?? empty;
   const indexingCount = rows.filter(busy).length;
   const totalChunks = rows.reduce((sum, doc) => sum + doc.chunkCount, 0);
-  const rebuildDisabled = !docs.data || (!stale && rows.some(busy));
+  const ready = options?.knowledgeReady;
+  const unavailable = stale || !ready;
+  const rebuildDisabled = !ready || !docs.data || (!stale && rows.some(busy));
 
   const metadataItems: string[] = [];
-  if (meta?.departmentName) metadataItems.push(meta.departmentName);
-  if (meta?.embeddingModelName) metadataItems.push(meta.embeddingModelName);
-  if (meta?.rerankModelName) metadataItems.push(t("rerankSummary", { name: meta.rerankModelName }));
-  metadataItems.push(t("chunkSummary", { size: base.chunkSize, overlap: base.chunkOverlap }));
-  if (docs.data) {
-    metadataItems.push(
-      t("statsSummary", {
-        docs: formatNumber(docs.data.length),
-        chunks: formatNumber(totalChunks),
-      }),
-    );
-  }
+  const department = options?.departments.find((item) => item.id === base.deptId);
+  if (department) metadataItems.push(department.name);
+  if (options?.embeddingModelName) metadataItems.push(options.embeddingModelName);
+  if (docs.data) metadataItems.push(t("statsSummary", { chunks: formatNumber(totalChunks) }));
 
   const statusOptions = documentStatuses.map((value) => ({
     value,
@@ -214,7 +205,7 @@ export function KnowledgeDocuments({
           id: "retry",
           label: t(doc.status === "ready" ? "reindex" : "retry"),
           hidden: !canIndex || stale || busy(doc) || doc.status === "revoked",
-          disabled: action.pending,
+          disabled: !ready || action.pending,
           onSelect: () =>
             void action.run(
               (api) =>
@@ -236,7 +227,7 @@ export function KnowledgeDocuments({
     }),
   ];
 
-  const activeTab = stale ? "documents" : tab;
+  const activeTab = unavailable ? "documents" : tab;
 
   return (
     <div className="mx-auto w-full space-y-5 py-6">
@@ -276,7 +267,7 @@ export function KnowledgeDocuments({
                   {t("rebuild")}
                 </Button>
               )}
-              <Button size="sm" disabled={stale} onClick={() => setImporting(true)}>
+              <Button size="sm" disabled={unavailable} onClick={() => setImporting(true)}>
                 <HugeiconsIcon aria-hidden="true" icon={Upload04Icon} strokeWidth={2} />
                 {t("importFiles")}
               </Button>
@@ -302,6 +293,7 @@ export function KnowledgeDocuments({
           </div>
         </div>
       </header>
+      {notice}
       {stale && (
         <Alert className="border-amber-500/40 bg-amber-500/5">
           <HugeiconsIcon
@@ -310,10 +302,7 @@ export function KnowledgeDocuments({
             className="size-4 text-amber-600 dark:text-amber-400"
           />
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <div>
-              <AlertTitle>{t("needs_reindex")}</AlertTitle>
-              <AlertDescription>{t("rebuildBanner")}</AlertDescription>
-            </div>
+            <AlertDescription>{t("rebuildBanner")}</AlertDescription>
             <Can permission={indexPermissions}>
               <Button
                 size="sm"
@@ -345,7 +334,7 @@ export function KnowledgeDocuments({
                 </Badge>
               )}
             </TabsTrigger>
-            <TabsTrigger value="retrieval" disabled={stale}>
+            <TabsTrigger value="retrieval" disabled={unavailable}>
               <HugeiconsIcon aria-hidden="true" icon={Search01Icon} strokeWidth={2} />
               <span>{t("recall")}</span>
             </TabsTrigger>
@@ -366,7 +355,7 @@ export function KnowledgeDocuments({
                 <Button
                   size="sm"
                   className="mt-4"
-                  disabled={stale}
+                  disabled={unavailable}
                   onClick={() => setImporting(true)}
                 >
                   <HugeiconsIcon aria-hidden="true" icon={Upload04Icon} strokeWidth={2} />
@@ -408,22 +397,30 @@ export function KnowledgeDocuments({
         </TabsContent>
 
         <TabsContent value="retrieval" className="pt-4">
-          <KnowledgeSearchPanel
-            id={id}
-            rerankModelName={meta?.rerankModelName}
-            draft={searchDraft}
-            result={searchResult}
-            onDraftChange={setSearchDraft}
-            onResultChange={setSearchResult}
-            onOpenChunk={(documentId, ordinal) => {
-              const target = rows.find((doc) => doc.id === documentId);
-              if (target) setPreview({ doc: target, ordinal });
-            }}
-          />
+          {ready && (
+            <KnowledgeSearchPanel
+              id={id}
+              rerankModelName={options.rerankModelName}
+              draft={
+                searchDraft ?? {
+                  query: "",
+                  topK: options.defaults.retrievalTopK,
+                  minScore: options.defaults.minScore,
+                }
+              }
+              result={searchResult}
+              onDraftChange={setSearchDraft}
+              onResultChange={setSearchResult}
+              onOpenChunk={(documentId, ordinal) => {
+                const target = rows.find((doc) => doc.id === documentId);
+                if (target) setPreview({ doc: target, ordinal });
+              }}
+            />
+          )}
         </TabsContent>
       </Tabs>
 
-      {importing && <ImportSheet id={id} close={() => setImporting(false)} />}
+      {importing && !unavailable && <ImportSheet id={id} close={() => setImporting(false)} />}
       {preview && !stale && (
         <PreviewSheet
           key={`${preview.doc.id}-${preview.ordinal ?? 0}`}
@@ -433,31 +430,33 @@ export function KnowledgeDocuments({
           close={() => setPreview(undefined)}
         />
       )}
-      <ConfirmActionDialog
-        controller={confirm}
-        title={(target) => t(target === "rebuild" ? "rebuild" : "deleteDocument")}
-        description={(target) =>
-          target === "rebuild"
-            ? t("rebuildHint", { name: base.name })
-            : t("deleteFile", { name: target.name })
-        }
-        confirmText={(target) => (target === "rebuild" ? t("rebuild") : common("deleteConfirm"))}
-        onConfirm={(target, run) =>
-          target === "rebuild"
-            ? run(
-                (api) =>
-                  api.POST("/api/agents/knowledge/{id}/rebuild", { params: { path: { id } } }),
-                messages,
-              )
-            : run(
-                (api) =>
-                  api.DELETE("/api/agents/knowledge/{id}/documents/{documentId}", {
-                    params: { path: { id, documentId: target.id } },
-                  }),
-                messages,
-              )
-        }
-      />
+      {(confirm.target !== "rebuild" || ready) && (
+        <ConfirmActionDialog
+          controller={confirm}
+          title={(target) => t(target === "rebuild" ? "rebuild" : "deleteDocument")}
+          description={(target) =>
+            target === "rebuild"
+              ? t("rebuildHint", { name: base.name })
+              : t("deleteFile", { name: target.name })
+          }
+          confirmText={(target) => (target === "rebuild" ? t("rebuild") : common("deleteConfirm"))}
+          onConfirm={(target, run) =>
+            target === "rebuild"
+              ? run(
+                  (api) =>
+                    api.POST("/api/agents/knowledge/{id}/rebuild", { params: { path: { id } } }),
+                  messages,
+                )
+              : run(
+                  (api) =>
+                    api.DELETE("/api/agents/knowledge/{id}/documents/{documentId}", {
+                      params: { path: { id, documentId: target.id } },
+                    }),
+                  messages,
+                )
+          }
+        />
+      )}
     </div>
   );
 }
@@ -576,7 +575,8 @@ function PreviewSheet({
             <p className="py-10 text-center text-sm text-muted-foreground">{t("noChunks")}</p>
           ) : (
             <div className="divide-y">
-              {result.data.items.map(({ ordinal, content, location: l }) => {
+              {result.data.items.map((item) => {
+                const { ordinal, content, section } = item;
                 const highlighted = initialOrdinal === ordinal;
                 return (
                   <article
@@ -587,8 +587,8 @@ function PreviewSheet({
                     )}
                   >
                     <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
-                      <h3 className="font-medium">
-                        <KnowledgeLocation ordinal={ordinal} location={l} />
+                      <h3 className="min-w-0 font-medium wrap-anywhere">
+                        <KnowledgeLocation {...item} />
                       </h3>
                       <span className="tabular-nums">
                         {t("charCount", { count: formatNumber(content.length) })}
@@ -597,6 +597,23 @@ function PreviewSheet({
                     <p className="text-sm leading-relaxed wrap-anywhere whitespace-pre-wrap">
                       {content}
                     </p>
+                    {section && section.content !== content && (
+                      <Collapsible>
+                        <CollapsibleTrigger className="group flex cursor-pointer items-center gap-1 text-xs font-medium text-muted-foreground hover:text-foreground">
+                          {t("sectionContext")}
+                          <HugeiconsIcon
+                            aria-hidden
+                            icon={ArrowDown01Icon}
+                            className="size-3.5 transition-transform group-aria-expanded:rotate-180"
+                          />
+                        </CollapsibleTrigger>
+                        <CollapsibleContent>
+                          <p className="mt-2 rounded-lg bg-muted/50 p-3 text-sm leading-relaxed wrap-anywhere whitespace-pre-wrap">
+                            {section.content}
+                          </p>
+                        </CollapsibleContent>
+                      </Collapsible>
+                    )}
                   </article>
                 );
               })}

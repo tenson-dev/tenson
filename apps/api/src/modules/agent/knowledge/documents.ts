@@ -13,14 +13,21 @@ import type { ApiRuntime } from "../../../lib/runtime";
 import { recordAuditDiff, recordCommittedAuditDiff } from "../../../middlewares/audit";
 import { lockAttachmentFiles, writeAttachmentReferences } from "../../attachments/service";
 import { knowledgeReference, knowledgeScope } from "./access";
+import { activeEmbedding } from "./assignments";
 import { lockBase, releaseDocuments } from "./service";
 
 const {
   agentKnowledgeBases: bases,
   agentKnowledgeDocuments: documents,
   agentKnowledgeChunks: chunks,
+  agentKnowledgeSections: sections,
   sysFiles: files,
 } = schema;
+export const sectionOfChunk = and(
+  eq(sections.id, chunks.sectionId),
+  eq(sections.documentId, chunks.documentId),
+  eq(sections.knowledgeBaseId, chunks.knowledgeBaseId),
+);
 const jobFields = { id: documents.id, attempt: documents.attempt };
 const unavailable = () => DomainError.conflict("errors.knowledgeState");
 const missing = () => DomainError.notFound("errors.notFound");
@@ -81,7 +88,10 @@ export function documentService({ db, knowledgeIndex }: ApiRuntime) {
   ) => {
     if (!knowledgeIndex) throw unavailable();
     const jobs = await db.transaction(async (tx) => {
+      // Assignment changes lock models and assignments before invalidating bases.
+      const [embedding] = await activeEmbedding(tx).for("share");
       const base = await lockBase(tx, actor, baseId);
+      if (!embedding) throw unavailable();
       const within = eq(documents.knowledgeBaseId, baseId);
       if (operation.kind === "import") {
         if (base.status === "needs_reindex") throw unavailable();
@@ -166,6 +176,14 @@ export function documentService({ db, knowledgeIndex }: ApiRuntime) {
             operation.kind === "retry" ? eq(chunks.documentId, operation.documentId) : undefined,
           ),
         );
+      await tx
+        .delete(sections)
+        .where(
+          and(
+            eq(sections.knowledgeBaseId, baseId),
+            operation.kind === "retry" ? eq(sections.documentId, operation.documentId) : undefined,
+          ),
+        );
       return tx
         .update(documents)
         .set({
@@ -229,8 +247,21 @@ export function documentService({ db, knowledgeIndex }: ApiRuntime) {
         .where(filter);
       if (!doc) throw missing();
       const items = await db
-        .select({ ordinal: chunks.ordinal, location: chunks.location, content: chunks.content })
+        .select({
+          ordinal: chunks.ordinal,
+          location: chunks.location,
+          content: chunks.content,
+          headingPath: chunks.headingPath,
+          sectionId: chunks.sectionId,
+          section: {
+            ordinal: sections.ordinal,
+            location: sections.location,
+            headingPath: sections.headingPath,
+            content: sections.content,
+          },
+        })
         .from(chunks)
+        .leftJoin(sections, sectionOfChunk)
         .innerJoin(
           documents,
           and(

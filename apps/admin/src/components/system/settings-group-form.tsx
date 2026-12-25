@@ -1,7 +1,12 @@
 import { useSelector } from "@tanstack/react-form";
 import { useRouter } from "@tanstack/react-router";
 import type { ApiComponents } from "@tenson/api-client";
-import type { SettingDefinition, SettingGroup, SettingValue } from "@tenson/shared/settings";
+import {
+  agentKnowledgeSettings,
+  type SettingDefinition,
+  type SettingGroup,
+  type SettingValue,
+} from "@tenson/shared/settings";
 import { Badge } from "@tenson/ui/components/badge";
 import { Button } from "@tenson/ui/components/button";
 import { Input } from "@tenson/ui/components/input";
@@ -94,12 +99,27 @@ function hasSettingDraft(item: SettingItem, value: DraftValue): value is Setting
   return value !== undefined && (!item.sensitive || value !== "") && value !== item.value;
 }
 
+function dependencyState(
+  definition: SettingDefinition,
+  fields: readonly SettingField[],
+  values: DraftValue[],
+) {
+  const dependency = definition.dependsOn;
+  if (!dependency) return;
+  const index = fields.findIndex(({ item }) => item.key === dependency.key);
+  const current = values[index] === undefined ? fields[index]?.item.value : values[index];
+  if (current === dependency.equals) return;
+  // 固定切片没有知识章节。保留草稿以便切回结构模式，但隐藏期间不校验或提交。
+  return definition.group === agentKnowledgeSettings.id ? "hidden" : "dimmed";
+}
+
 function parseDraft(fields: readonly SettingField[], { values }: SettingsDraft) {
   const patch: Record<string, SettingValue> = {};
   const errors: Partial<Record<`values[${number}]`, $ZodIssue[]>> = {};
   for (const [index, { definition, item }] of fields.entries()) {
     const value = values[index];
-    if (!hasSettingDraft(item, value)) continue;
+    if (!hasSettingDraft(item, value) || dependencyState(definition, fields, values) === "hidden")
+      continue;
     const result =
       item.sensitive && typeof value === "string"
         ? definition.parseStored(value)
@@ -340,17 +360,6 @@ export function SettingsGroupForm({
   }
 
   const draftValues = useSelector(form.store, (state) => state.values.values);
-  const effectiveValue = (key: string): SettingValue | null | undefined => {
-    const idx = fields.findIndex(({ item }) => item.key === key);
-    if (idx === -1) return undefined;
-    const draft = draftValues[idx];
-    return draft === undefined ? fields[idx]!.item.value : draft;
-  };
-  const isSubordinateInactive = (definition: SettingDefinition) => {
-    if (!definition.dependsOn) return false;
-    return effectiveValue(definition.dependsOn.key) !== definition.dependsOn.equals;
-  };
-
   const descriptionKey = group.descriptionKey ?? null;
   const modifiedCount = fields.filter(({ item }) => item.source === "config").length;
   const invalidCount = fields.filter(({ item }) => item.source === "invalid").length;
@@ -401,7 +410,8 @@ export function SettingsGroupForm({
                   const isSegmented = isSegmentedEnum(definition, item);
                   const showStatusBadge = item.source !== "default";
                   const showResetItem = canUpdate && fields.length > 1 && item.source !== "default";
-                  const dimmed = isSubordinateInactive(definition);
+                  const state = dependencyState(definition, fields, draftValues);
+                  if (state === "hidden") return null;
                   const meta =
                     item.source === "invalid" || item.updatedByName ? (
                       <div className="space-y-1.5 pt-0.5">
@@ -440,7 +450,7 @@ export function SettingsGroupForm({
                       key={item.key}
                       className={cn(
                         "px-5 py-4 transition-opacity sm:px-6 sm:py-5",
-                        dimmed && "opacity-60",
+                        state === "dimmed" && "opacity-60",
                       )}
                     >
                       <form.AppField name={`values[${index}]`}>
@@ -541,8 +551,10 @@ export function SettingsGroupForm({
               </Button>
               <form.Subscribe
                 selector={({ values, isSubmitting }) => ({
-                  edited: fields.some(({ item }, index) =>
-                    hasSettingDraft(item, values.values[index]),
+                  edited: fields.some(
+                    ({ item, definition }, index) =>
+                      hasSettingDraft(item, values.values[index]) &&
+                      dependencyState(definition, fields, values.values) !== "hidden",
                   ),
                   isSubmitting,
                 })}
