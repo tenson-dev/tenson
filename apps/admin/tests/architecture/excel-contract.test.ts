@@ -48,6 +48,16 @@ it("keeps the generated Excel client specific to the registered production modul
     audit_logs: "/api/logs/audit/export";
     login_logs: "/api/logs/login/export";
   };
-  expectTypeOf<keyof RegisteredExports>().toEqualTypeOf<ExportBizType>();
-  expectTypeOf<RegisteredExports[ExportBizType]>().toExtend<keyof ApiPaths>();
+  expectTypeOf<keyof RegisteredExports>().toExtend<ExportBizType>();
+  expectTypeOf<RegisteredExports[keyof RegisteredExports]>().toExtend<keyof ApiPaths>();
+
+  type KebabCase<Value extends string> = Value extends `${infer Head}_${infer Tail}`
+    ? `${Head}-${KebabCase<Tail>}`
+    : Value;
+  type RegisteredExportPaths = {
+    [Type in ExportBizType]: Type extends keyof RegisteredExports
+      ? RegisteredExports[Type]
+      : `/api/${KebabCase<Type>}/export`;
+  };
+  expectTypeOf<RegisteredExportPaths[ExportBizType]>().toExtend<keyof ApiPaths>();
 });

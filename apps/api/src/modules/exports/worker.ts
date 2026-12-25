@@ -120,7 +120,7 @@ export function createExportJobsWorker(
           return;
         }
 
-        const reader = createExportReader(definition, request.data, freshAuthz);
+        const reader = createExportReader(definition, request.data, freshAuthz, preferences);
         if (request.data.rows.kind === "selected") await reader.count();
 
         const retentionDays = await settings.get(exportRetentionDaysSetting);

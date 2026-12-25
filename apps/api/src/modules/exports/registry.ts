@@ -46,7 +46,11 @@ export interface ExportDefinition<
   readonly iterateBatches: (
     filters: TFilters,
     actor: AuthzSnapshot,
-    options?: { readonly batchSize?: number; readonly selectedIds?: readonly TRow["id"][] },
+    options?: {
+      readonly batchSize?: number;
+      readonly selectedIds?: readonly TRow["id"][];
+      readonly preferences?: RegionalPreferences;
+    },
   ) => AsyncGenerator<readonly TRow[]>;
 }
 
