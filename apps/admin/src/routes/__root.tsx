@@ -67,6 +67,7 @@ export const Route = createRootRouteWithContext<RootRouteContext>()({
     meta: [
       { charSet: "utf-8" },
       { name: "viewport", content: "width=device-width, initial-scale=1" },
+      { name: "robots", content: "noindex, nofollow" },
       { title: getAdminDocumentTitle(match.context) },
     ],
     links: [

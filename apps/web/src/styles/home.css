@@ -749,6 +749,10 @@
   column-gap: 38px;
   row-gap: 18px;
 }
+/* 只让当前分组的链接参与外层网格排版，避免覆盖其他分组的 hidden。 */
+#dir-list > :not([hidden]) {
+  display: contents;
+}
 #dir-list a {
   gap: 14px;
   align-items: start;

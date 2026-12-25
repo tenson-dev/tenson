@@ -76,9 +76,17 @@ describe("apps/admin standalone production SSR server (server.mjs)", () => {
       }
       expect(ready).toBe(true);
 
+      const robots = await fetch(`${baseUrl}/robots.txt`);
+      expect(robots.status).toBe(200);
+      expect(robots.headers.get("content-type")).toContain("text/plain");
+      expect((await robots.text()).trim()).toBe("User-agent: *\nDisallow: /");
+
       const loginRes = await fetch(`${baseUrl}/login`, { headers: { connection: "close" } });
       expect(loginRes.status).toBe(200);
+      expect(loginRes.headers.get("x-robots-tag")).toBe("noindex, nofollow");
       const loginHtml = await loginRes.text();
+      const head = loginHtml.match(/<head\b[^>]*>(.*?)<\/head>/su)?.[1];
+      expect(head).toContain('<meta name="robots" content="noindex, nofollow"');
       expect(loginHtml).toContain('src="/tenson.svg"');
       expect(loginHtml).toContain('rel="icon" href="/favicon.svg"');
       expect((await fetch(`${baseUrl}/favicon.svg`)).headers.get("content-type")).toContain(

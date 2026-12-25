@@ -7,10 +7,18 @@ import { i18n, prefix } from "@/i18n/config";
 import { messages } from "@/i18n/messages";
 import { ui } from "@/i18n/ui";
 import { normalizeBasePath, withBasePath } from "@/lib/base-path";
-import { extractRootRelativeMarkdownLinks } from "@/lib/markdown-links";
-import { appName, docsRoute, adminUrl, apiReferenceUrl, repositoryUrl } from "@/lib/shared";
+import { extractMarkdownLinks } from "@/lib/markdown-links";
+import {
+  appName,
+  docsRoute,
+  adminUrl,
+  apiReferenceUrl,
+  repositoryUrl,
+  siteUrl,
+} from "@/lib/shared";
 
 import { docUrls, useDocsSource, WEB_ROOT } from "../support/docs";
+import { expectLlmsIndex, expectPageMarkdown } from "../support/llms";
 import { expectSearchIndex } from "../support/search";
 
 const PUBLIC_OUTPUT_DIR = path.join(WEB_ROOT, ".output/public");
@@ -21,31 +29,124 @@ function readOutput(file: string) {
 }
 
 function expectOutputRefResolves(sourceFile: string, ref: string) {
+  const { pathname, hash } = new URL(ref, siteUrl);
   if (configuredBasePath) {
     expect(
-      ref === configuredBasePath || ref.startsWith(`${configuredBasePath}/`),
+      pathname === configuredBasePath || pathname.startsWith(`${configuredBasePath}/`),
       `${sourceFile} unprefixed ref: ${ref}`,
     ).toBe(true);
   }
-  const stripped = (configuredBasePath ? ref.slice(configuredBasePath.length) : ref)
-    .split("#")[0]!
-    .split("?")[0]!
-    .replace(/^\/+/u, "");
+  const stripped = pathname.slice(configuredBasePath.length).replace(/^\/+/, "");
+  const htmlFile = path.join(stripped, "index.html");
   const targetExists =
-    stripped === ""
-      ? existsSync(path.join(PUBLIC_OUTPUT_DIR, "index.html"))
-      : existsSync(path.join(PUBLIC_OUTPUT_DIR, stripped)) ||
-        existsSync(path.join(PUBLIC_OUTPUT_DIR, stripped, "index.html"));
+    existsSync(path.join(PUBLIC_OUTPUT_DIR, htmlFile)) ||
+    (stripped !== "" && existsSync(path.join(PUBLIC_OUTPUT_DIR, stripped)));
   expect(targetExists, `${sourceFile} missing target for ${ref}`).toBe(true);
+  if (hash) {
+    const id = decodeURIComponent(hash.slice(1));
+    expect(
+      readOutput(htmlFile).includes(` id="${id}"`),
+      `${sourceFile} missing anchor for ${ref}`,
+    ).toBe(true);
+  }
+}
+
+function expectMarkdownLinks(file: string, markdown: string) {
+  const links = extractMarkdownLinks(markdown);
+  for (const href of new Set(links)) {
+    const url = new URL(href);
+    if (url.origin === new URL(siteUrl).origin) expectOutputRefResolves(file, href);
+  }
+  return links;
+}
+
+function expectMachineAlternate(html: string, file: string, type: string) {
+  const head = html.slice(0, html.indexOf("</head>"));
+  const tags = head.match(/<link\b[^>]+>/gu)?.filter((tag) => tag.includes(`type="${type}"`));
+  expect(tags, file).toHaveLength(1);
+  expect(tags?.[0]).toContain('rel="alternate"');
+  expect(tags?.[0]).toContain(`href="${siteUrl}${withBasePath(file, configuredBasePath)}"`);
+  if (type === "text/plain") expect(tags?.[0]).toContain('title="llms.txt"');
 }
 
 describe("apps/web localized docs, Markdown, search and navigation", () => {
   const getSource = useDocsSource();
 
-  it("ships the Cloudflare Pages JSON response header for the static search index", () => {
-    expect(readOutput("_headers")).toMatch(
-      /^\/api\/search\r?\n[ \t]+Content-Type: application\/json; charset=utf-8$/mu,
+  it("sets Cloudflare Pages media types and noindex only on machine endpoints", () => {
+    const rules = readOutput("_headers")
+      .trim()
+      .split(/\r?\n\r?\n/u)
+      .map((block) => {
+        const [pathname, ...lines] = block.split(/\r?\n/u);
+        // Pages 只允许一个 *，同一路径命中的多条规则会合并响应头。
+        expect(pathname).not.toMatch(/\*.*\*/u);
+        return { pattern: new URLPattern({ pathname }), lines: lines.map((line) => line.trim()) };
+      });
+    function headers(file: string) {
+      const pathname = withBasePath(file, configuredBasePath);
+      return rules
+        .flatMap((rule) => (rule.pattern.test({ pathname }) ? rule.lines : []))
+        .filter((line) => /^(Content-Type|X-Robots-Tag):/iu.test(line))
+        .sort();
+    }
+    const noindex = "X-Robots-Tag: noindex";
+    expect(headers("/api/search")).toEqual([
+      "Content-Type: application/json; charset=utf-8",
+      noindex,
+    ]);
+    expect(headers("/__tsr/staticServerFnCache/example.json")).toEqual([noindex]);
+    for (const locale of i18n.languages) {
+      expect(headers(prefix(locale) || "/")).toEqual([]);
+      for (const file of ["/llms.txt", "/llms-full.txt"]) {
+        expect(headers(prefix(locale) + file)).toEqual([
+          "Content-Type: text/plain; charset=utf-8",
+          noindex,
+        ]);
+      }
+      for (const url of docUrls(locale)) {
+        expect(headers(url), url).toEqual([]);
+        expect(headers(url + ".md"), url).toEqual([
+          "Content-Type: text/markdown; charset=utf-8",
+          noindex,
+        ]);
+      }
+    }
+  });
+
+  it.each(i18n.languages)("links every equivalent Locale route in the %s header", (locale) => {
+    for (const route of ["", ...docUrls("zh-CN")]) {
+      const file = prefix(locale) + route + "/index.html";
+      const header = readOutput(file).match(/<header\b[^>]*>[\s\S]*?<\/header>/u)?.[0];
+      const links = header?.match(/<a\b[^>]* hreflang="[^"]+"[^>]*>/giu);
+      expect(links, file).toHaveLength(i18n.languages.length);
+      for (const target of i18n.languages) {
+        const href = withBasePath(prefix(target) + route || "/", configuredBasePath);
+        const link = links?.find((tag) => tag.match(/ hreflang="([^"]+)"/iu)?.[1] === target);
+        expect(link, file).toContain(` href="${href}"`);
+      }
+    }
+  });
+
+  it("links localized homepages from the unlocalized 404 header", () => {
+    const header = readOutput("404.html").match(/<header\b[^>]*>[\s\S]*?<\/header>/u)?.[0];
+    const links = header?.match(/<a\b[^>]* hreflang="[^"]+"[^>]*>/giu);
+    expect(links).toHaveLength(i18n.languages.length);
+    for (const target of i18n.languages) {
+      const href = withBasePath(prefix(target) || "/", configuredBasePath);
+      const link = links?.find((tag) => tag.match(/ hreflang="([^"]+)"/iu)?.[1] === target);
+      expect(link).toContain(` href="${href}"`);
+    }
+  });
+
+  it.each(i18n.languages)("prerenders all five docs groups on the %s homepage", (locale) => {
+    const html = readOutput(prefix(locale) + "/index.html");
+    const directory = html.match(/<[^>]+ id="dir-list"[^>]*>([\s\S]*?)<\/section>/u)?.[1];
+    const links = Array.from(
+      directory?.matchAll(/<a\b[^>]* href="([^"]+)"/gu) ?? [],
+      (match) => match[1],
     );
+    expect(links).toEqual(docUrls(locale).map((url) => withBasePath(url, configuredBasePath)));
+    expect(directory?.match(/ hidden(?:="")?(?=[\s>])/gu)).toHaveLength(4);
   });
 
   it.each(i18n.languages)(
@@ -92,34 +193,23 @@ describe("apps/web localized docs, Markdown, search and navigation", () => {
       expect(links).toEqual(docUrls(locale).map((url) => withBasePath(url, configuredBasePath)));
       const index = readOutput(base + "/llms.txt");
       const full = readOutput(base + "/llms-full.txt");
-      const indexLinks = extractRootRelativeMarkdownLinks(index);
-      expect(indexLinks).toEqual(
-        docUrls(locale).map((url) => withBasePath(`${url}.md`, configuredBasePath)),
-      );
-      for (const href of indexLinks) {
-        expectOutputRefResolves(base + "/llms.txt", href);
-      }
-
-      const fullLinks = extractRootRelativeMarkdownLinks(full);
+      expectLlmsIndex(locale, index, full);
+      expectMarkdownLinks(base + "/llms.txt", index);
+      const fullLinks = expectMarkdownLinks(base + "/llms-full.txt", full);
       expect(fullLinks.length).toBeGreaterThan(0);
-      for (const href of new Set(fullLinks)) {
-        expectOutputRefResolves(base + "/llms-full.txt", href);
-      }
+      expectMachineAlternate(home, base + "/llms.txt", "text/plain");
 
       for (const page of pages) {
         expect(sidebar).toContain(page.data.title);
-        expect(readOutput(page.url + "/index.html")).toContain(lang);
-        const pageMarkdown = readOutput(page.url + ".md");
-        expect(pageMarkdown).toContain(
-          `# ${page.data.title} (${withBasePath(page.url, configuredBasePath)})`,
-        );
-        for (const href of new Set(extractRootRelativeMarkdownLinks(pageMarkdown))) {
-          expectOutputRefResolves(page.url + ".md", href);
+        const html = readOutput(page.url + "/index.html");
+        expect(html).toContain(lang);
+        for (const [, href] of html.matchAll(/href="(\/[^"]+#[^"]+)"/gu)) {
+          expectOutputRefResolves(page.url, href!);
         }
-        expect(index).toContain(withBasePath(`${page.url}.md`, configuredBasePath));
-        expect(full).toContain(
-          `# ${page.data.title} (${withBasePath(page.url, configuredBasePath)})`,
-        );
+        expectMachineAlternate(html, page.url + ".md", "text/markdown");
+        const pageMarkdown = readOutput(page.url + ".md");
+        expectPageMarkdown(page, pageMarkdown, full);
+        expectMarkdownLinks(page.url + ".md", pageMarkdown);
       }
     },
   );
@@ -157,7 +247,7 @@ describe("apps/web localized docs, Markdown, search and navigation", () => {
     const overview = readOutput("docs.md");
     expect(overview).toContain("### 快速上手");
     expect(overview).toContain(
-      `[快速开始](${withBasePath("/docs/getting-started", configuredBasePath)})`,
+      `[快速开始](${siteUrl}${withBasePath("/docs/getting-started", configuredBasePath)})`,
     );
     expect(overview).not.toMatch(/<\/?Cards?\b/);
   });

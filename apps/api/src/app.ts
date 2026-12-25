@@ -195,6 +195,11 @@ export function createAppWithRuntime(deps: AppDeps): ApiAppInstance {
     },
   });
 
+  // OPENAPI_PUBLIC changes who can read the docs, never whether crawlers may index them.
+  app.use("*", async (c, next) => {
+    await next();
+    c.res.headers.set("X-Robots-Tag", "noindex, nofollow");
+  });
   app.use("*", requestId());
   app.use("*", httpInstrumentationMiddleware());
   if (metrics) app.use("*", metrics.middleware);
@@ -308,6 +313,8 @@ export function createAppWithRuntime(deps: AppDeps): ApiAppInstance {
       return c.body(body, 200);
     });
   }
+
+  app.get("/robots.txt", (c) => c.text("User-agent: *\nDisallow: /\n"));
 
   for (const path of ["/doc", "/reference"]) {
     app.use(path, async (c, next) => {

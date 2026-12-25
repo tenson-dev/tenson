@@ -203,6 +203,13 @@ describe("Open-source baseline and repository hygiene", () => {
     }
   });
 
+  it("blocks indexing globally at the production Caddy proxy", () => {
+    const caddy = readFileSync(resolve(repoRoot, "docker/caddy/Caddyfile.prod"), "utf8");
+    const headers = caddy.match(/^\(edge_security_headers\)\s*\{\s*header\s*\{([^}]*)\}/mu)?.[1];
+    expect(headers).toMatch(/^\s*X-Robots-Tag "noindex, nofollow"$/mu);
+    expect(caddy).toMatch(/^\{\$APP_DOMAIN\}\s*\{\s*import edge_security_headers$/mu);
+  });
+
   it("allows same-origin Admin dictation through the production Caddy proxy", () => {
     const caddy = readFileSync(resolve(repoRoot, "docker/caddy/Caddyfile.prod"), "utf8");
     expect(caddy).toMatch(
