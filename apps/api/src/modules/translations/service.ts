@@ -7,18 +7,13 @@ import {
 } from "@tenson/shared/i18n";
 import { and, eq, exists, ilike, inArray, sql, type SQLWrapper } from "drizzle-orm";
 
-const TRANSLATABLE_FIELDS = {
-  dict_type: ["name"],
-  dict_item: ["label"],
-} as const;
+import { TRANSLATABLE_FIELDS, type EntityType, type EntityField } from "./registry";
 
-type EntityType = keyof typeof TRANSLATABLE_FIELDS;
-type EntityField<Type extends EntityType = EntityType> = (typeof TRANSLATABLE_FIELDS)[Type][number];
 type EntityId = number | string;
 type Transaction = Parameters<Parameters<Database["transaction"]>[0]>[0];
 
-export type EntityTranslations = Partial<
-  Record<EntityTranslationLocale, Partial<Record<EntityField, string>>>
+export type EntityTranslations<Type extends EntityType = EntityType> = Partial<
+  Record<EntityTranslationLocale, Partial<Record<EntityField<Type>, string>>>
 >;
 type TranslationLabels = Partial<Record<EntityTranslationLocale, string>>;
 
@@ -133,16 +128,19 @@ export function applyTranslations(
   };
 }
 
-export async function upsertEntityTranslations(
+export async function upsertEntityRecordTranslations<Type extends EntityType>(
   tx: Transaction,
-  entityType: EntityType,
+  entityType: Type,
   entityId: EntityId,
-  input: TranslationLabels | undefined,
-  field: EntityField,
+  input: EntityTranslations<Type> | undefined,
 ) {
-  if (!TRANSLATABLE_FIELDS[entityType].some((allowedField) => allowedField === field)) {
-    throw new Error("Field is outside the Entity Translation registry");
-  }
+  const hasInput =
+    input !== undefined &&
+    ENTITY_TRANSLATION_LOCALES.some((locale) => {
+      const changes = input[locale];
+      return changes !== undefined && Object.keys(changes).length > 0;
+    });
+  if (!hasInput) return { before: {}, after: {} };
 
   const id = String(entityId);
   const before = (await listEntityTranslations(tx, entityType, [id])).get(id) ?? {};
@@ -150,15 +148,19 @@ export async function upsertEntityTranslations(
   const emptyLocales: EntityTranslationLocale[] = [];
   const updates: (typeof sysTranslations.$inferInsert)[] = [];
 
-  // The Dictionary or Dictionary Item is locked by its caller, keeping the base row,
+  // The business record is locked by its caller, keeping the base row,
   // Entity Translations and Audit Log snapshots in the same write order.
   for (const locale of ENTITY_TRANSLATION_LOCALES) {
-    const value = input?.[locale];
-    if (value === undefined) continue;
+    const changes = input?.[locale];
+    if (!changes) continue;
     const values = { ...before[locale] };
-    const trimmed = value.trim();
-    if (trimmed) values[field] = trimmed;
-    else delete values[field];
+    for (const field of TRANSLATABLE_FIELDS[entityType] as readonly EntityField<Type>[]) {
+      const value = changes[field];
+      if (value === undefined) continue;
+      const trimmed = value.trim();
+      if (trimmed) values[field] = trimmed;
+      else delete values[field];
+    }
 
     if (Object.keys(values).length === 0) {
       emptyLocales.push(locale);
@@ -191,10 +193,45 @@ export async function upsertEntityTranslations(
       });
   }
 
-  return {
-    before: getTranslationLabels(before, field),
-    after: getTranslationLabels(after, field),
-  };
+  return { before, after };
+}
+
+export function pickEntityTranslations<Type extends EntityType>(
+  translations: Map<string, EntityTranslations>,
+  entityType: Type,
+  entityId: EntityId,
+): EntityTranslations<Type> {
+  const record = translations.get(String(entityId));
+  const result: EntityTranslations = {};
+  for (const locale of ENTITY_TRANSLATION_LOCALES) {
+    const values = record?.[locale];
+    if (!values) continue;
+    const fields = Object.fromEntries(
+      TRANSLATABLE_FIELDS[entityType].flatMap((field) =>
+        values[field] === undefined ? [] : [[field, values[field]]],
+      ),
+    );
+    if (Object.keys(fields).length) result[locale] = fields;
+  }
+  return result as EntityTranslations<Type>;
+}
+
+export async function upsertEntityTranslations(
+  tx: Transaction,
+  entityType: EntityType,
+  entityId: EntityId,
+  input: TranslationLabels | undefined,
+  field: EntityField,
+) {
+  if (!TRANSLATABLE_FIELDS[entityType].some((allowedField) => allowedField === field)) {
+    throw new Error("Field is outside the Entity Translation registry");
+  }
+  const changes: EntityTranslations = {};
+  for (const locale of ENTITY_TRANSLATION_LOCALES) {
+    if (input?.[locale] !== undefined) changes[locale] = { [field]: input[locale] };
+  }
+  const { before, after } = await upsertEntityRecordTranslations(tx, entityType, entityId, changes);
+  return { before: getTranslationLabels(before, field), after: getTranslationLabels(after, field) };
 }
 
 export async function deleteByEntity(tx: Transaction, entityType: EntityType, entityId: EntityId) {
