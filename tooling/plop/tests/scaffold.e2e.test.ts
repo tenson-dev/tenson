@@ -21,12 +21,19 @@ const BIN_PATH = resolve(import.meta.dirname, "../bin.mjs");
 const WIRED_FILES = [
   "packages/db/src/schema/index.ts",
   "packages/shared/src/permissions/index.ts",
+  "packages/shared/src/exports/index.ts",
+  "packages/shared/src/schemas/index.ts",
+  "apps/api/src/lib/excel-modules.ts",
+  "apps/api/src/modules/attachments/references.ts",
+  "apps/api/src/modules/translations/registry.ts",
+  "apps/api/src/modules/agent/custom-tools.ts",
   "packages/shared/src/i18n/messages/zh-CN.ts",
   "packages/shared/src/i18n/messages/en-US.ts",
   "packages/shared/src/i18n/messages/ja-JP.ts",
   ...SUPPORTED_LOCALES.flatMap((locale) => [
     `apps/admin/src/i18n/messages/${locale}/index.ts`,
     `apps/admin/src/i18n/messages/${locale}/shell.ts`,
+    `apps/admin/src/i18n/messages/${locale}/exports.ts`,
   ]),
   "apps/api/src/app-routes.ts",
   "apps/admin/src/lib/menu.ts",
@@ -65,6 +72,10 @@ describe("Plop full-repo scaffold E2E", () => {
     const createdPaths = [
       "packages/db/src/schema/scaffold-orders.ts",
       "packages/shared/src/permissions/scaffold-orders.ts",
+      "packages/shared/src/exports/scaffold-orders.ts",
+      "packages/shared/src/schemas/scaffold-orders.ts",
+      "apps/api/tests/unit/modules/scaffold-orders.agent-tools.test.ts",
+      "apps/admin/src/components/biz/scaffold-order-import-dialog.tsx",
       "packages/shared/src/permissions/scaffold-files.ts",
       "apps/api/src/modules/scaffold-orders",
       "apps/api/tests/unit/modules/scaffold-orders.schema.test.ts",
@@ -100,7 +111,7 @@ describe("Plop full-repo scaffold E2E", () => {
     const backupRoot = mkdtempSync(resolve(REPO_ROOT, "node_modules/.plop-e2e-"));
     const builds = new Map<string, string | null>();
     try {
-      for (const pkg of ["db", "shared"]) {
+      for (const pkg of ["db", "shared", "agent"]) {
         const dist = resolve(REPO_ROOT, `packages/${pkg}/dist`);
         const backup = existsSync(dist) ? resolve(backupRoot, pkg) : null;
         if (backup) renameSync(dist, backup);
@@ -130,7 +141,15 @@ describe("Plop full-repo scaffold E2E", () => {
         "--schemaSource",
         "new",
         "--fields",
-        "title:string:required:unique,orderSeq:number:required:unique:label=订单序号,unitPrice:numeric:required,status:enum(draft|approved):required,amount:number,isUrgent:boolean,isArchived:boolean:optional,remark:text,dueAt:datetime",
+        "title:string:required:unique:translatable,ownerDeptId:dept:required:filterable,priority:dict(sys_common_status):required,orderSeq:number:required:unique:label=订单序号,unitPrice:numeric:required,status:enum(draft|approved):required,amount:number,isUrgent:boolean,isArchived:boolean:optional,remark:text:translatable:searchable,dueAt:datetime",
+        "--attachments",
+        "body,supplements",
+        "--with-export",
+        "true",
+        "--with-import",
+        "true",
+        "--with-agent-tools",
+        "true",
         "--runRouteGen",
         "false",
       ];
@@ -209,7 +228,7 @@ describe("Plop full-repo scaffold E2E", () => {
         resolve(REPO_ROOT, `packages/shared/src/i18n/messages/${locale}.ts`),
         "utf8",
       );
-      for (const action of ["LIST", "CREATE", "UPDATE", "DELETE"]) {
+      for (const action of ["LIST", "CREATE", "UPDATE", "DELETE", "EXPORT", "IMPORT"]) {
         expect(catalog.split(`[PERMISSIONS.BIZ_SCAFFOLD_ORDER_${action}]`)).toHaveLength(2);
       }
       expect(catalog.split('"biz:scaffold-order:"')).toHaveLength(2);
@@ -239,6 +258,8 @@ describe("Plop full-repo scaffold E2E", () => {
     const schemas = "components.schemas";
     expect(document).toHaveProperty(`${schemas}.CreateScaffoldOrderRequest.required`, [
       "title",
+      "ownerDeptId",
+      "priority",
       "orderSeq",
       "unitPrice",
     ]);
@@ -264,6 +285,16 @@ describe("Plop full-repo scaffold E2E", () => {
 
   it("typechecks the full workspace with the generated routes and OpenAPI client", () => {
     runCmd("pnpm", ["typecheck"]);
+  });
+
+  it("passes generated API unit tests", () => {
+    runCmd("pnpm", [
+      "--filter",
+      "@tenson/api",
+      "test:unit",
+      "scaffold-orders.schema.test.ts",
+      "scaffold-orders.agent-tools.test.ts",
+    ]);
   });
 
   it("passes the shared package tests with the generated permissions", () => {

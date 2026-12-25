@@ -19,7 +19,7 @@ describe("{{pascalPlural}} schema contracts", () => {
       {{name}}: "{{firstEnumValue}}",
       {{else if (eq kind "boolean")}}
       {{name}}: true,
-      {{else if (eq kind "number")}}
+      {{else if (or (eq kind "number") (eq kind "dept"))}}
       {{name}}: {{#if isInteger}}42{{else}}12.5{{/if}},
       {{else if (eq kind "datetime")}}
       {{name}}: "2026-01-01T00:00:00Z",

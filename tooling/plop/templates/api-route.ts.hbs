@@ -1,14 +1,27 @@
 import { createRoute } from "@hono/zod-openapi";
-import { PERMISSIONS } from "@tenson/shared";
+import { PERMISSIONS{{#if hasAttachments}}, FILE_SELECTION_PERMISSIONS{{/if}} } from "@tenson/shared";
 
 import { createOpenAPIApp, errorResponses } from "../../lib/openapi";
+{{#if hasTranslations}}
+import { getRequestPreferences } from "../../lib/i18n";
+{{/if}}
 import type { ApiRuntime } from "../../lib/runtime";
-{{#if enableDataScope}}
+{{#if (or enableDataScope hasAttachments)}}
 import { requireAuthzContext } from "../../middlewares/auth";
 {{else if hasCreatedBy}}
 import { requireAuthContext } from "../../middlewares/auth";
 {{/if}}
+{{#if hasAttachments}}
+import { fileCandidatesSchema } from "../attachments/schema";
+import { fileDownloadUrlResponseSchema, filePreviewUrlResponseSchema } from "../storage/schema";
+{{/if}}
 import {
+  {{#if hasAttachments}}
+  {{camelSingular}}DetailSchema,
+  {{camelSingular}}CandidateParamSchema,
+  {{camelSingular}}CandidateQuerySchema,
+  {{camelSingular}}AttachmentParamSchema,
+  {{/if}}
   create{{pascalSingular}}BodySchema,
   delete{{pascalSingular}}ResponseSchema,
   {{camelSingular}}IdParamSchema,
@@ -43,7 +56,7 @@ const get{{pascalSingular}}Route = createRoute({
   responses: {
     200: {
       description: "{{pascalSingular}} detail",
-      content: { "application/json": { schema: {{camelSingular}}ItemSchema } },
+      content: { "application/json": { schema: {{camelSingular}}{{#if hasAttachments}}Detail{{else}}Item{{/if}}Schema } },
     },
     ...errorResponses(401, 403, 404),
   },
@@ -65,7 +78,7 @@ const create{{pascalSingular}}Route = createRoute({
       description: "Created {{pascalSingular}}",
       content: { "application/json": { schema: {{camelSingular}}ItemSchema } },
     },
-    ...errorResponses(400, 401, 403{{#if hasUniqueField}}, 409{{/if}}),
+    ...errorResponses(400, 401, 403{{#if (or hasUniqueField hasAttachments)}}, 409{{/if}}),
   },
 });
 
@@ -86,7 +99,7 @@ const update{{pascalSingular}}Route = createRoute({
       description: "Updated {{pascalSingular}}",
       content: { "application/json": { schema: {{camelSingular}}ItemSchema } },
     },
-    ...errorResponses(400, 401, 403, 404{{#if hasUniqueField}}, 409{{/if}}),
+    ...errorResponses(400, 401, 403, 404{{#if (or hasUniqueField hasAttachments)}}, 409{{/if}}),
   },
 });
 
@@ -105,7 +118,28 @@ const delete{{pascalSingular}}Route = createRoute({
   },
 });
 
+{{#if hasAttachments}}
+const candidatesRoute = createRoute({
+  method: "get", path: "{{apiBasePath}}/{field}/candidates", tags: ["{{pascalPlural}}"],
+  request: { params: {{camelSingular}}CandidateParamSchema, query: {{camelSingular}}CandidateQuerySchema },
+  responses: { 200: { description: "Available Files", content: { "application/json": { schema: fileCandidatesSchema } } }, ...errorResponses(400, 401, 403, 404) },
+});
+const downloadRoute = createRoute({
+  method: "get", path: "{{apiBasePath}}/{id}/{field}/{fileId}/download-url", tags: ["{{pascalPlural}}"],
+  request: { params: {{camelSingular}}AttachmentParamSchema },
+  responses: { 200: { description: "Controlled download URL", content: { "application/json": { schema: fileDownloadUrlResponseSchema } } }, ...errorResponses(401, 403, 404, 409) },
+});
+const previewRoute = createRoute({
+  method: "get", path: "{{apiBasePath}}/{id}/{field}/{fileId}/preview-url", tags: ["{{pascalPlural}}"],
+  request: { params: {{camelSingular}}AttachmentParamSchema },
+  responses: { 200: { description: "Controlled preview URL", content: { "application/json": { schema: filePreviewUrlResponseSchema } } }, ...errorResponses(401, 403, 404, 409) },
+});
+{{/if}}
+
 export const {{camelPlural}}RouteContracts = [
+  {{#if hasAttachments}}
+  candidatesRoute, downloadRoute, previewRoute,
+  {{/if}}
   list{{pascalPlural}}Route,
   get{{pascalSingular}}Route,
   create{{pascalSingular}}Route,
@@ -142,6 +176,9 @@ export function create{{pascalPlural}}Route(runtime: ApiRuntime) {
           {{#if enableDataScope}}
           actor,
           {{/if}}
+          {{#if hasTranslations}}
+          getRequestPreferences(c).locale,
+          {{/if}}
         ),
         200,
       );
@@ -155,7 +192,7 @@ export function create{{pascalPlural}}Route(runtime: ApiRuntime) {
     },
     async (c) => {
       const { id } = c.req.valid("param");
-      {{#if enableDataScope}}
+      {{#if (or enableDataScope hasAttachments)}}
       const actor = requireAuthzContext(c);
       return c.json(await service.getById(id, actor), 200);
       {{else}}
@@ -174,7 +211,7 @@ export function create{{pascalPlural}}Route(runtime: ApiRuntime) {
     },
     async (c) => {
       const body = c.req.valid("json");
-      {{#if enableDataScope}}
+      {{#if (or enableDataScope hasAttachments)}}
       const actor = requireAuthzContext(c);
       return c.json(await service.create(body, actor), 201);
       {{else if hasCreatedBy}}
@@ -197,7 +234,7 @@ export function create{{pascalPlural}}Route(runtime: ApiRuntime) {
     async (c) => {
       const { id } = c.req.valid("param");
       const body = c.req.valid("json");
-      {{#if enableDataScope}}
+      {{#if (or enableDataScope hasAttachments)}}
       const actor = requireAuthzContext(c);
       return c.json(await service.update(id, body, actor), 200);
       {{else}}
@@ -216,7 +253,7 @@ export function create{{pascalPlural}}Route(runtime: ApiRuntime) {
     },
     async (c) => {
       const { id } = c.req.valid("param");
-      {{#if enableDataScope}}
+      {{#if (or enableDataScope hasAttachments)}}
       const actor = requireAuthzContext(c);
       return c.json(await service.remove(id, actor), 200);
       {{else}}
@@ -225,5 +262,18 @@ export function create{{pascalPlural}}Route(runtime: ApiRuntime) {
     },
   );
 
+  {{#if hasAttachments}}
+  router.openapi({ ...candidatesRoute, middleware: runtime.protect({ permission: FILE_SELECTION_PERMISSIONS }) }, async (c) =>
+    c.json(await service.candidates(c.req.valid("param").field, c.req.valid("query"), requireAuthzContext(c)), 200));
+  router.openapi({ ...downloadRoute, middleware: runtime.protect({ permission: [PERMISSIONS.{{permissionConstBase}}_LIST, PERMISSIONS.SYSTEM_FILE_DOWNLOAD], audit: "system:file:download", rateTier: "general" }) }, async (c) => {
+    const { id, field, fileId } = c.req.valid("param");
+    return c.json(await runtime.fileStorage.createControlledDownloadUrl(fileId, requireAuthzContext(c), { attachment: { entityType: "{{snakeSingular}}", recordNo: String(id), field } }), 200);
+  });
+  router.openapi({ ...previewRoute, middleware: runtime.protect({ permission: [PERMISSIONS.{{permissionConstBase}}_LIST, PERMISSIONS.SYSTEM_FILE_DOWNLOAD], audit: "system:file:preview", rateTier: "general" }) }, async (c) => {
+    const { id, field, fileId } = c.req.valid("param");
+    c.header("Cache-Control", "no-store");
+    return c.json(await runtime.fileStorage.createControlledPreviewUrl(fileId, requireAuthzContext(c), { entityType: "{{snakeSingular}}", recordNo: String(id), field }), 200);
+  });
+  {{/if}}
   return router;
 }

@@ -1,11 +1,11 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
-import { PERMISSIONS } from "@tenson/shared";
+import { PERMISSIONS{{#if withExport}}, {{upperSnakePlural}}_EXPORT_COLUMNS{{/if}} } from "@tenson/shared";
 import { Button } from "@tenson/ui/components/button";
 import {
   createActionsColumn,
   DataTableColumnHeader,
   type DataTableColumnDefList,
-  {{#if hasFilterableField}}
+  {{#if (or hasBooleanFilterField hasEnumFilterField hasDeptFilterField)}}
   DataTableFacetedFilter,
   {{/if}}
 } from "@tenson/ui/blocks/data-table";
@@ -13,19 +13,36 @@ import {
 import { DictBadge } from "@tenson/ui/blocks/dict-badge";
 {{/if}}
 import { useState } from "react";
-import { useTranslations } from "use-intl";
+import { {{#if hasTranslations}}useLocale, {{/if}}useTranslations } from "use-intl";
 
+{{#if hasDictField}}
+import { DictTag } from "../../../components/dict-tag";
+{{/if}}
+{{#if hasDictFilterField}}
+import { DataTableDictionaryFilter } from "../../../components/data-table-dictionary-filter";
+{{/if}}
+{{#if withExport}}
+import { TableExportButton } from "../../../components/table-export-button";
+import { useBinaryDownload } from "../../../lib/file-transfer";
+import type { ApiPaths } from "@tenson/api-client";
+{{/if}}
+{{#if withImport}}
+import { {{pascalSingular}}ImportDialog } from "../../../components/{{group}}/{{kebabSingular}}-import-dialog";
+{{/if}}
 import { Can } from "../../../components/can";
 import { ConfirmActionDialog } from "../../../components/confirm-action-dialog";
-{{#if enableDataScope}}
+{{#if (or enableDataScope hasDeptField)}}
 import {
-  DepartmentFilterSidebar,
+  {{#if enableDataScope}}DepartmentFilterSidebar,{{/if}}
   useDepartmentTree,
 } from "../../../components/department-filter-sidebar";
 {{/if}}
 import { AdminPage, ServerDataTable } from "../../../components/server-data-table";
 import {
   {{pascalSingular}}FormDialog,
+  {{#if hasAttachments}}
+  {{pascalSingular}}AttachmentDialog,
+  {{/if}}
   type {{pascalSingular}}Item,
 } from "../../../components/{{group}}/{{kebabSingular}}-form-dialog";
 import { createAdminTranslator } from "../../../i18n/messages";
@@ -34,6 +51,10 @@ import { requirePermission, {{#if enableDataScope}}useAuthz, {{/if}}useHasPermis
 import { useConfirmAction } from "../../../lib/confirm-action";
 {{#if needsFormatDateTime}}
 import { useAdminDateTime } from "../../../lib/date";
+{{/if}}
+{{#if hasAttachments}}
+import { QueryErrorAlert } from "../../../components/query-error-alert";
+import { useAttachmentQueryOptions } from "../../../lib/attachment-query";
 {{/if}}
 import { INVALIDATE_SCOPES } from "../../../lib/query-keys";
 import {
@@ -44,10 +65,10 @@ import {
   {{#if hasEnumFilterField}}
   enumFilter,
   {{/if}}
-  {{#if enableDataScope}}
+  {{#if (or enableDataScope hasDeptFilterField (and hasAttachments (ne idIsText true)))}}
   positiveIntFilter,
   {{/if}}
-  {{#if hasSearchableField}}
+  {{#if (or hasSearchableField hasDictFilterField)}}
   stringFilter,
   {{/if}}
 } from "../../../lib/table-search";
@@ -69,13 +90,24 @@ const {{camelPlural}}TableSearch = defineTableSearch({
     {{name}}: enumFilter([{{{joinQuoted enumValues}}}] as const),
     {{else if (eq kind "boolean")}}
     {{name}}: booleanStringFilter,
+    {{else if (eq kind "dept")}}
+    {{name}}: positiveIntFilter,
+    {{else if (eq kind "dict")}}
+    {{name}}: stringFilter,
     {{/if}}
     {{/each}}
   },
 });
 
 export const Route = createFileRoute("/_dashboard/{{group}}/{{kebabPlural}}")({
+  {{#if hasAttachments}}
+  validateSearch: (raw: Record<string, unknown>) => ({
+    ...{{camelPlural}}TableSearch.validateSearch(raw),
+    recordNo: {{#if idIsText}}typeof raw.recordNo === "string" && raw.recordNo.length > 0 ? raw.recordNo : undefined{{else}}positiveIntFilter.parse(raw.recordNo)?.toString(){{/if}},
+  }),
+  {{else}}
   validateSearch: {{camelPlural}}TableSearch.validateSearch,
+  {{/if}}
   beforeLoad: requirePermission(PERMISSIONS.{{permissionConstBase}}_LIST),
   head: ({ match }) => ({
     meta: [{ title: createAdminTranslator(match.context.regional)("{{camelPlural}}.manage") }],
@@ -85,6 +117,9 @@ export const Route = createFileRoute("/_dashboard/{{group}}/{{kebabPlural}}")({
 
 function {{pascalPlural}}Page() {
   const t = useTranslations("{{camelPlural}}");
+  {{#if hasTranslations}}
+  const locale = useLocale();
+  {{/if}}
   {{#if needsFormatDateTime}}
   const formatDateTime = useAdminDateTime();
   {{/if}}
@@ -98,7 +133,7 @@ function {{pascalPlural}}Page() {
   const { {{#if enableDataScope}}search, {{/if}}query, tableState{{#if enableDataScope}}, updateSearch{{/if}} } = {{camelPlural}}TableSearch.createControls(
     rawSearch,
     (update) => {
-      void navigate({ search: update });
+      void navigate({ search: {{#if hasAttachments}}(previous) => ({ ...update(previous), recordNo: previous.recordNo }){{else}}update{{/if}} });
     },
   );
 
@@ -106,18 +141,51 @@ function {{pascalPlural}}Page() {
     params: { query },
   });
 
+  {{#if (or enableDataScope hasDeptField)}}
+  const { {{#if (or enableDataScope hasDeptFilterField)}}departments, {{/if}}tree: deptTreeOptions } = useDepartmentTree();
+  {{/if}}
   {{#if enableDataScope}}
-  const { departments, tree: deptTreeOptions } = useDepartmentTree();
   const [createDefaultDeptId, setCreateDefaultDeptId] = useState<number | null>(null);
   {{/if}}
   const [dialogOpen, setDialogOpen] = useState(false);
+  {{#if hasAttachments}}
+  const recordId = {{#if idIsText}}rawSearch.recordNo{{else}}positiveIntFilter.parse(rawSearch.recordNo){{/if}};
+  const detail = $api.useQuery("get", "{{apiBasePath}}/{id}", {
+    params: { path: { id: recordId ?? {{#if idIsText}}""{{else}}0{{/if}} } },
+  }, { ...useAttachmentQueryOptions(), enabled: recordId !== undefined });
+  function closeDetail(open: boolean) {
+    if (!open) void navigate({ search: (previous) => ({ ...previous, recordNo: undefined }) });
+  }
+  {{else}}
   const [editingItem, setEditingItem] = useState<{{pascalSingular}}Item | null>(null);
+  {{/if}}
   const deleteConfirm = useConfirmAction<{{pascalSingular}}Item>();
 
+  {{#if withImport}}
+  const [importOpen, setImportOpen] = useState(false);
+  {{/if}}
+  {{#if withExport}}
+  const canExport = useHasPermission(PERMISSIONS.{{permissionConstBase}}_EXPORT);
+  const exportDownload = useBinaryDownload();
+  type ExportRequest = ApiPaths["{{apiBasePath}}/export"]["post"]["requestBody"]["content"]["application/json"];
+  const exportOptions = {
+    pageColumns: {{upperSnakePlural}}_EXPORT_COLUMNS,
+    pending: exportDownload.pending,
+    onExport: ({ rows, columns }: Pick<ExportRequest, "rows" | "columns">) => {
+      const { page: _page, pageSize: _pageSize, ...filters } = query;
+      return exportDownload.download({ url: "{{apiBasePath}}/export", exportBody: { filters, rows, columns }, fallbackFileName: t("manage") + ".xlsx", errorPrefix: t("exportFailed") });
+    },
+  };
+  {{/if}}
   const columns: DataTableColumnDefList<{{pascalSingular}}Item> = [
     {{#each fields}}
     {
+      {{#if (eq kind "dept")}}
+      id: "{{name}}",
+      accessorKey: "{{departmentName}}",
+      {{else}}
       accessorKey: "{{name}}",
+      {{/if}}
       {{#if sortable}}
       header: ({ column }) => <DataTableColumnHeader column={column} title={t("fields.{{name}}")} />,
       meta: { label: t("fields.{{name}}") },
@@ -125,7 +193,17 @@ function {{pascalPlural}}Page() {
       header: t("fields.{{name}}"),
       enableSorting: false,
       {{/if}}
-      {{#if (eq kind "boolean")}}
+      {{#if (eq kind "dept")}}
+      cell: ({ row }) => <span className="text-xs">{row.original.{{departmentName}} ?? "-"}</span>,
+      {{else if (eq kind "dict")}}
+      cell: ({ row }) => <DictTag code="{{dictCode}}" value={row.original.{{name}} } />,
+      {{else if translatable}}
+      cell: ({ row }) => (
+        <span className="block max-w-xs truncate text-xs">
+          {(locale === "en-US" || locale === "ja-JP" ? row.original.translations?.[locale]?.{{name}} : undefined) ?? row.original.{{name}} ?? "-"}
+        </span>
+      ),
+      {{else if (eq kind "boolean")}}
       cell: ({ row }) =>
         row.original.{{name}} === null ? (
           <span className="text-xs text-muted-foreground">-</span>
@@ -207,11 +285,19 @@ function {{pascalPlural}}Page() {
       actions: [
         {
           id: "edit",
+          {{#if hasAttachments}}
+          label: t(canUpdate ? "edit" : "viewAttachments"),
+          {{else}}
           label: t("edit"),
           hidden: !canUpdate,
+          {{/if}}
           onSelect: (targetRow) => {
+            {{#if hasAttachments}}
+            void navigate({ search: (previous) => ({ ...previous, recordNo: String(targetRow.original.id) }) });
+            {{else}}
             setEditingItem(targetRow.original);
             setDialogOpen(true);
+            {{/if}}
           },
         },
         { type: "separator" },
@@ -247,6 +333,11 @@ function {{pascalPlural}}Page() {
             showCounts={false}
             title={t("fields.{{name}}")}
           />
+          {{else if (eq kind "dept")}}
+          <DataTableFacetedFilter columnId="{{name}}" title={t("fields.{{name}}")} selectionMode="single"
+            options={departments.map((department) => ({ label: department.name, value: String(department.id) }))} showCounts={false} />
+          {{else if (eq kind "dict")}}
+          <DataTableDictionaryFilter columnId="{{name}}" code="{{dictCode}}" title={t("fields.{{name}}")} />
           {{else if (eq kind "boolean")}}
           <DataTableFacetedFilter
             columnId="{{name}}"
@@ -272,6 +363,13 @@ function {{pascalPlural}}Page() {
       searchAriaLabel={t("search")}
       searchPlaceholder={t("searchPlaceholder")}
       {{/if}}
+      {{#if withExport}}
+      toolbarActions={<Can permission={PERMISSIONS.{{permissionConstBase}}_EXPORT}><TableExportButton {...exportOptions} rows={ { kind: "filtered" } } /></Can>}
+      selection={canExport ? {
+        selectRowLabel: (row) => t("selectRow", { id: String(row.id) }),
+        actions: (selection) => <TableExportButton {...exportOptions} rows={ { kind: "selected", ids: selection.selectedRows.map((row) => row.id) } } />,
+      } : undefined}
+      {{/if}}
       tableState={tableState}
       total={listQuery.data?.total}
     />
@@ -280,10 +378,18 @@ function {{pascalPlural}}Page() {
   return (
     <AdminPage
       actions={
+        <>
+        {{#if withImport}}
+        <Can permission={PERMISSIONS.{{permissionConstBase}}_IMPORT}>
+          <Button onClick={() => setImportOpen(true)} size="sm" type="button" variant="outline">{t("import")}</Button>
+        </Can>
+        {{/if}}
         <Can permission={PERMISSIONS.{{permissionConstBase}}_CREATE}>
           <Button
             onClick={() => {
+              {{#unless hasAttachments}}
               setEditingItem(null);
+              {{/unless}}
               {{#if enableDataScope}}
               setCreateDefaultDeptId(search.deptId ?? authz?.deptId ?? departments[0]?.id ?? null);
               {{/if}}
@@ -295,6 +401,7 @@ function {{pascalPlural}}Page() {
             {t("create")}
           </Button>
         </Can>
+        </>
       }
       title={t("manage")}
     >
@@ -315,13 +422,33 @@ function {{pascalPlural}}Page() {
       <{{pascalSingular}}FormDialog
         {{#if enableDataScope}}
         defaultDeptId={createDefaultDeptId}
+        {{/if}}
+        {{#if (or enableDataScope hasDeptField)}}
         deptTreeOptions={deptTreeOptions}
         {{/if}}
-        editing={editingItem}
+        editing={ {{#if hasAttachments}}null{{else}}editingItem{{/if}} }
         onOpenChange={setDialogOpen}
         open={dialogOpen}
       />
 
+      {{#if hasAttachments}}
+      {recordId !== undefined && detail.isError && <QueryErrorAlert message={t("queryFailed")} onRetry={() => void detail.refetch()} />}
+      {recordId !== undefined && detail.data && (canUpdate ? (
+        <{{pascalSingular}}FormDialog
+          {{#if enableDataScope}}
+          defaultDeptId={detail.data.deptId}
+          {{/if}}
+          {{#if (or enableDataScope hasDeptField)}}
+          deptTreeOptions={deptTreeOptions}
+          {{/if}}
+          editing={detail.data} open onOpenChange={closeDetail}
+        />
+      ) : <{{pascalSingular}}AttachmentDialog record={detail.data} onOpenChange={closeDetail} />)}
+      {{/if}}
+
+      {{#if withImport}}
+      <{{pascalSingular}}ImportDialog open={importOpen} onOpenChange={setImportOpen} />
+      {{/if}}
       <ConfirmActionDialog
         confirmText={t("confirmDelete")}
         controller={deleteConfirm}

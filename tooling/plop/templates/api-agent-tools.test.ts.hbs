@@ -1,0 +1,35 @@
+import { PERMISSIONS, type AuthzSnapshot } from "@tenson/shared";
+import { expect, it, vi } from "vitest";
+import { builtinPolicies, builtinTools } from "../../../src/modules/agent/builtins";
+import type { AgentServices } from "../../../src/modules/agent/chat";
+import { create{{pascalSingular}}Service } from "../../../src/modules/{{kebabPlural}}/service";
+
+vi.mock("../../../src/modules/{{kebabPlural}}/service", () => ({
+  create{{pascalSingular}}Service: vi.fn(() => ({ list: vi.fn(), getById: vi.fn() })),
+}));
+
+const runtime = { jobsModule: { service: {} } } as unknown as AgentServices;
+
+it("registers {{camelPlural}} tools and their read permissions", () => {
+  const { tools } = builtinTools(runtime, "copilot");
+  expect(new Set(tools.map(({ tool }) => tool.name)).size).toBe(tools.length);
+  const policies = builtinPolicies(runtime);
+  expect(policies.get("list{{pascalPlural}}")).toEqual([PERMISSIONS.{{permissionConstBase}}_LIST]);
+  expect(policies.get("get{{pascalSingular}}")).toEqual([PERMISSIONS.{{permissionConstBase}}_LIST]);
+  {{#if withExport}}
+  expect(policies.get("export{{pascalPlural}}")).toEqual([PERMISSIONS.{{permissionConstBase}}_EXPORT]);
+  {{/if}}
+});
+
+it("passes the Authorization Snapshot to the service", async () => {
+  const { tools } = builtinTools(runtime, "copilot");
+  const service = vi.mocked(create{{pascalSingular}}Service).mock.results.at(-1)?.value;
+  const context: AuthzSnapshot = {
+    userId: "user", deptId: 42, deptPath: "42", deptName: "Department",
+    isSuperAdmin: false, roleIds: [], roleCodes: [], permissions: [PERMISSIONS.{{permissionConstBase}}_LIST], dataScopes: [],
+  };
+  const tool = tools.find(({ tool }) => tool.name === "get{{pascalSingular}}")?.tool;
+  if (!tool?.execute) throw new Error("Missing read tool");
+  await tool.execute({ id: {{#if idIsText}}"1"{{else}}1{{/if}} }, { context });
+  expect(service.getById).toHaveBeenCalledWith({{#if idIsText}}"1"{{else}}1{{/if}}{{#if (or enableDataScope hasAttachments)}}, context{{/if}});
+});

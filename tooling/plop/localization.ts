@@ -15,6 +15,9 @@ const FIELD_LABELS: Readonly<Record<string, LocalizedLabels>> = {
   name: { "zh-CN": "名称", "en-US": "Name", "ja-JP": "名前" },
   status: { "zh-CN": "状态", "en-US": "Status", "ja-JP": "ステータス" },
   remark: { "zh-CN": "备注", "en-US": "Remarks", "ja-JP": "備考" },
+  attachments: { "zh-CN": "附件", "en-US": "Attachments", "ja-JP": "添付ファイル" },
+  body: { "zh-CN": "正文附件", "en-US": "Main documents", "ja-JP": "本文資料" },
+  supplements: { "zh-CN": "补充附件", "en-US": "Supplementary documents", "ja-JP": "補足資料" },
 };
 
 export function requireLabels(values: readonly unknown[], field: string): LocalizedLabels {
@@ -23,7 +26,10 @@ export function requireLabels(values: readonly unknown[], field: string): Locali
   return { "zh-CN": zh, "en-US": en, "ja-JP": ja };
 }
 
-export function readFieldLabels(input: string | undefined, fields: readonly FieldDescriptor[]) {
+export function readFieldLabels(
+  input: string | undefined,
+  fields: readonly Pick<FieldDescriptor, "name" | "label">[],
+) {
   const overrides: unknown = input ? JSON.parse(input) : {};
   if (!overrides || typeof overrides !== "object" || Array.isArray(overrides)) {
     throw new Error("fieldLabels must be a JSON object keyed by field name");
