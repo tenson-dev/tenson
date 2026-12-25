@@ -36,6 +36,19 @@ pnpm gen:module \
 1. **交互/参数定义字段**：直接声明业务字段名、类型与三语显示名，脚手架一并生成 `@tenson/db` Drizzle Schema 基础表定义与索引。
 2. **复用已有 Drizzle 表定义**：指定 `packages/db/src/schema/` 中已有的表文件，解析器自动推导 DTO Schema、表格展示列与弹窗表单字段，无需重复手工录入。
 
+## 可选能力
+
+字段 DSL 支持 `ownerDeptId:dept:required:filterable`（业务 Department 外键，独立于 Data Scope 的 `deptId`）、`priority:dict(sys_common_status):required`（存储已启用 Dictionary Item 的 value）以及 `name:string:translatable` / `remark:text:translatable`。Entity Translation 保留中文原文，并允许日文与英文覆盖。业务 Department 筛选包含子部门。
+
+| 参数                               | 生成内容                                                                         |
+| ---------------------------------- | -------------------------------------------------------------------------------- |
+| `--attachments "body,supplements"` | 附件字段规则、记录级授权下载与预览、编辑表单；`true` 生成 `attachments` 字段     |
+| `--with-export`                    | 导出权限、Export Definition、页面筛选与勾选导出                                  |
+| `--with-import`                    | 导入权限、Import Definition、模板与导入弹窗                                      |
+| `--with-agent-tools`               | 受权限与 Data Scope 约束的列表和详情只读工具；同时启用导出时生成 Export Job 工具 |
+
+所有选项默认关闭，也可通过交互式提示启用。`--withExport`、`--withImport`、`--withAgentTools` 与短横线写法等效。附件规则默认每字段 5 个文件、单文件 10 MiB，可按业务要求修改生成的共享定义。Excel 只包含业务字段及默认 Locale 数据的导入，导出按请求 Locale 展示译文；导入默认发现冲突时拒绝整批，添加跳过或更新策略前需声明业务 Match Key。生成的 Agent Tools 遵循模块 Permission。
+
 ## 自动生成的垂直切片产物
 
 生成器严格遵守 `AGENTS.md`、`GLOSSARY.md` 与 [架构决策](/docs/architecture#架构决策记录)：

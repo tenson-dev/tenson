@@ -36,6 +36,19 @@ Provide the module name in all three languages. The groups `system`, `log`, `mon
 1. **Declare fields** interactively or with flags. Provide names, types and translations to generate a Drizzle table and indexes in `@tenson/db`.
 2. **Use an existing Drizzle table** in `packages/db/src/schema/`. The generator infers DTO schemas, table columns and dialog fields.
 
+## Optional capabilities
+
+The field DSL supports `ownerDeptId:dept:required:filterable` (a business Department foreign key independent of the Data Scope `deptId`), `priority:dict(sys_common_status):required` (an active Dictionary Item value), and `name:string:translatable` / `remark:text:translatable`. Entity Translations retain the Chinese source with optional English and Japanese overrides. Department filters include descendants.
+
+| Option                             | Generated capabilities                                                                                                                 |
+| ---------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
+| `--attachments "body,supplements"` | Attachment Field rules, record-authorized downloads and previews, and an editing form. Use `true` for the default `attachments` field. |
+| `--with-export`                    | Export Permission, Export Definition, filtered and selected row export                                                                 |
+| `--with-import`                    | Import Permission, Import Definition, template and import dialog                                                                       |
+| `--with-agent-tools`               | Read-only list and detail tools restricted by Permission and Data Scope, plus an Export Job tool when export is enabled                |
+
+Options default to off and are available in interactive mode. `--withExport`, `--withImport` and `--withAgentTools` are equivalent spellings. Attachment rules default to five files per field and 10 MiB per file. Adjust the generated shared definition for your business rules. Excel import accepts business fields in the default Locale, and export displays effective translations for the request Locale. Import rejects the entire batch on conflict by default. Declare a business Match Key before enabling skip or update. Generated Agent Tools use module Permissions.
+
 ## Generated files
 
 The generator follows `AGENTS.md`, `GLOSSARY.md` and the [architecture decisions](/en-US/docs/architecture#architecture-decisions).
