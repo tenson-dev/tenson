@@ -1,10 +1,10 @@
 ---
 title: デプロイとホスティング
-description: 静的ドキュメントサイトの公開、API と管理画面のイメージ、移行、終了処理、接続プールについて説明します。
+description: Docker Compose で Tenson を運用し、静的な公式サイトとドキュメントを Cloudflare Pages または Nginx で公開します。
 icon: Server
 ---
 
-公式サイトとドキュメント（`apps/web`）は本番の管理システム（`api`、`admin`、`caddy`）と独立してビルドおよびデプロイできます。
+Tenson の管理システムとドキュメントサイトは個別にデプロイできます。本番環境では Docker Compose で管理画面、API、Worker を起動し、Caddy で HTTPS 接続を受け付けます。公式サイトとドキュメント（`apps/web`）は静的に配信でき、ビルド時も閲覧時も管理システムへの接続は不要です。
 
 ## 公式サイトとドキュメントの公開
 
@@ -33,6 +33,16 @@ pnpm --filter @tenson/web start
 Cloudflare Pages にリポジトリを接続し、本番ブランチを `main` に設定します。リポジトリのルートで `NODE_VERSION=24` を指定し、ビルドコマンドを `pnpm --filter @tenson/web build`、出力ディレクトリを `apps/web/.output/public` に設定します。リリースタグを待たずに `main` の更新ごとに公開されます。
 
 サイトの既定のドメインは `https://tenson.dev` です。公開デモの URL は不要です。`apps/web/public/_headers` で `/api/search` のコンテンツタイプを JSON に指定し、全パスにセキュリティヘッダーを設定します。各ページのディレクトリには `index.html` があります。ローカルプレビューの設定は `apps/web/serve.json` を参照してください。
+
+**サイトマップの日付に Git 履歴を使う場合（任意）**
+
+ビルド時には各文書のフロントマターの `lastModified` を優先し、未指定の場合は MDX ファイルの最終コミット日時を使います。Cloudflare Pages でシャロークローンを使うと、`lastModified` を指定していない文書では、`/sitemap.xml` の `<lastmod>` と構造化データの `dateModified` が省略されます。
+
+シャロークローンでコミット日時を取得するには、次のビルドコマンドを使います。
+
+```bash
+git fetch --unshallow && pnpm --filter @tenson/web build
+```
 
 ### 3. Nginx でのセルフホスティング
 

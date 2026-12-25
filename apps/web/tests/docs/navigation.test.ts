@@ -81,6 +81,24 @@ describe("apps/web localized docs, Markdown, search and navigation", () => {
     },
   );
 
+  it.each(i18n.languages)("publishes a compact overview FAQ in %s Markdown", async (locale) => {
+    const url = withBasePath(prefix(locale) + "/docs.md");
+    const response = await getSource().serveLlmsDocument(new Request(siteUrl + url));
+    const markdown = await response.text();
+    const questions = markdown.match(/^#{2,6} .+[?？]\n+[^#\s]/gmu) ?? [];
+    expect([5, 6]).toContain(questions.length);
+  });
+
+  it.each(i18n.languages)("publishes sitemap date instructions in %s Markdown", async (locale) => {
+    const url = withBasePath(prefix(locale) + "/docs/deployment.md");
+    const response = await getSource().serveLlmsDocument(new Request(siteUrl + url));
+    const markdown = await response.text();
+    expect(markdown).toContain("git fetch --unshallow");
+    expect(markdown).toContain("/sitemap.xml");
+    expect(markdown).toContain("<lastmod>");
+    expect(markdown).toContain("lastModified");
+  });
+
   it.each(i18n.languages)("generates llms indexes and per-page Markdown for %s", async (locale) => {
     const loadedSource = getSource();
     const pages = loadedSource.source.getPages(locale);

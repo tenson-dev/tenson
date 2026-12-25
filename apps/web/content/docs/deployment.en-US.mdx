@@ -1,10 +1,10 @@
 ---
 title: Deployment and hosting
-description: Publish the static docs site, build the API and Admin images and plan migrations, shutdown and connection pooling.
+description: Self-host Tenson with Docker Compose and publish the static website and docs separately on Cloudflare Pages or Nginx.
 icon: Server
 ---
 
-The website and documentation (`apps/web`) build and deploy independently from the production Admin stack (`api`, `admin` and `caddy`).
+Tenson’s admin stack and documentation site deploy independently. In production, Docker Compose runs Admin, the API and the Worker. Caddy provides a single HTTPS entry point. The website and docs (`apps/web`) build independently and need only static hosting.
 
 ## Hosting the website and docs
 
@@ -33,6 +33,16 @@ pnpm --filter @tenson/web start
 Connect the repository to Cloudflare Pages and select `main` as the production branch. Build from the repository root with `NODE_VERSION=24`, run `pnpm --filter @tenson/web build` and publish `apps/web/.output/public`. Updates to `main` deploy independently of release tags.
 
 The site defaults to `https://tenson.dev`. No public demo URLs are required. `apps/web/public/_headers` sets the JSON content type for `/api/search` and security headers for all paths. Each page directory contains an `index.html` file. See `apps/web/serve.json` for local preview settings.
+
+**Optional Git history for sitemap dates**
+
+The build uses each document’s `lastModified` frontmatter value first, then the latest Git commit date for that MDX file. If Cloudflare Pages uses a shallow clone, documents without `lastModified` omit both `<lastmod>` in `/sitemap.xml` and `dateModified` in structured data.
+
+To retrieve commit dates in a shallow clone, use the following build command.
+
+```bash
+git fetch --unshallow && pnpm --filter @tenson/web build
+```
 
 ### 3. Self-hosting with Nginx
 

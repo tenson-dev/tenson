@@ -1,10 +1,10 @@
 ---
 title: 部署与托管指南
-description: apps/web 静态托管、双服务 turbo prune 多阶段容器、发版前独立迁移、优雅停机、PgBouncer 扩容与 GitHub Actions CI/CD。
+description: 用 Docker Compose 自部署 Tenson 后台，在 Cloudflare Pages 或 Nginx 独立托管静态官网与文档。
 icon: Server
 ---
 
-项目官网与文档站（`apps/web`）与后台生产拓扑（`api` + `admin` + `caddy`）彻底解耦，可按静态站点独立构建与发布。
+Tenson 的企业后台和文档站可以独立部署。生产环境用 Docker Compose 运行后台、API 和 Worker，由 Caddy 提供统一的 HTTPS 入口。官网与文档（`apps/web`）只需静态托管，构建和访问都无需连接后台服务。
 
 ## 托管官网与文档站（`apps/web`）
 
@@ -33,6 +33,16 @@ pnpm --filter @tenson/web start
 在 Cloudflare Pages 连接仓库，将生产分支设为 `main`，从仓库根目录构建。设置 `NODE_VERSION=24`，构建命令为 `pnpm --filter @tenson/web build`，输出目录为 `apps/web/.output/public`。合入 `main` 后自动发布，无需等待版本标签。
 
 站点默认域名为 `https://tenson.dev`，无需提供公开演示地址。`apps/web/public/_headers` 为 `/api/search` 指定 JSON 类型，并为全站设置安全响应头。每个页面目录都有 `index.html`，本地预览配置见 `apps/web/serve.json`。
+
+**为站点地图补全 Git 历史（可选）**
+
+构建时，文档 frontmatter 中的 `lastModified` 优先于该 MDX 文件的最近一次 Git 提交时间。若 Cloudflare Pages 使用浅克隆，未设置 `lastModified` 的文档会省略 `/sitemap.xml` 中的 `<lastmod>` 和结构化数据中的 `dateModified`。
+
+如需从 Git 获取更新日期，可在浅克隆环境中使用以下构建命令。
+
+```bash
+git fetch --unshallow && pnpm --filter @tenson/web build
+```
 
 ### 3. 自建 Nginx 静态托管示例
 
