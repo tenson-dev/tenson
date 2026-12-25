@@ -23,13 +23,11 @@ const REQUIRED_OSS_FILES = [
 ] as const;
 
 const FORBIDDEN_TRACKED_DIR_RE =
-  /(?:^|\/)(?:\.remember|\.vercel|coverage|playwright-report|test-results)\//u;
+  /(?:^|\/)(?:\.remember|\.scratch|\.vercel|coverage|playwright-report|test-results)\//u;
 const FORBIDDEN_CLAUDE_LOCAL_RE = /(?:^|\/)\.claude\/settings\.local\.json$/u;
 const FORBIDDEN_ENV_FILE_RE = /(?:^|\/)\.env(?:\..+)?$/u;
 const ALLOWED_ENV_EXAMPLE_RE = /(?:^|\/)\.env(?:\.[^/]+)?\.example$/u;
 const LOG_FILE_RE = /\.log$/iu;
-const FORMAL_SCRATCH_PATH_RE =
-  /^\.scratch\/[a-z0-9][a-z0-9-]*\/(?:spec\.md|map\.md|issues\/\d{2}-[a-z0-9-]+\.md|(?:design|evidence)\/[a-zA-Z0-9._-]+\.(?:png|webp|jpg|jpeg|svg))$/u;
 
 const PINNED_ACTION_RE = /^[^@\s]+@[0-9a-f]{40}$/u;
 
@@ -42,9 +40,6 @@ export function findForbiddenTrackedFiles(files: readonly string[]): string[] {
       return true;
     }
     if (LOG_FILE_RE.test(file)) {
-      return true;
-    }
-    if (file.startsWith(".scratch/") && !FORMAL_SCRATCH_PATH_RE.test(file)) {
       return true;
     }
     return false;
@@ -92,7 +87,7 @@ describe("Open-source baseline and repository hygiene", () => {
     }
   });
 
-  it("ignores local agent/tooling state and blocks forbidden tracked artifacts including coverage, logs, and private scratch drafts", () => {
+  it("ignores local agent/tooling state and blocks forbidden tracked artifacts including coverage, logs, and .scratch files", () => {
     const gitignore = readFileSync(resolve(repoRoot, ".gitignore"), "utf8");
     for (const entry of [
       ".remember/",
@@ -101,11 +96,7 @@ describe("Open-source baseline and repository hygiene", () => {
       "**/.claude/settings.local.json",
       "coverage/",
       "*.log",
-      ".scratch/*",
-      "!.scratch/*/spec.md",
-      "!.scratch/*/issues/[0-9][0-9]-*.md",
-      ".scratch/*/design/*",
-      ".scratch/*/evidence/*",
+      ".scratch/",
     ]) {
       expect(gitignore).toContain(entry);
     }
@@ -155,10 +146,7 @@ describe("Open-source baseline and repository hygiene", () => {
         ".scratch/private-note.md",
         ".scratch/设计笔记.md",
         ".scratch/my-feature/draft.txt",
-        ".scratch/my-feature/design/draft.md",
-        ".scratch/my-feature/evidence/notes.txt",
         ".scratch/01-foundation-and-openapi-pipeline/spec.md",
-        ".scratch/01-foundation-and-openapi-pipeline/issues/01-workspace-toolchain-and-catalog.md",
         ".scratch/file-attachments/evidence/file-list.png",
         "README.md",
       ]),
@@ -181,8 +169,8 @@ describe("Open-source baseline and repository hygiene", () => {
       ".scratch/private-note.md",
       ".scratch/设计笔记.md",
       ".scratch/my-feature/draft.txt",
-      ".scratch/my-feature/design/draft.md",
-      ".scratch/my-feature/evidence/notes.txt",
+      ".scratch/01-foundation-and-openapi-pipeline/spec.md",
+      ".scratch/file-attachments/evidence/file-list.png",
     ]);
 
     const tracked = execFileSync("git", ["ls-files", "-z"], { cwd: repoRoot, encoding: "utf8" })

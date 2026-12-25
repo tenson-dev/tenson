@@ -271,6 +271,7 @@ Sign in at `APP_URL` and check `/livez` and `/readyz` on the same origin. Compos
 ## Documentation & ADRs
 
 - **Documentation Site**: Run `pnpm dev:web` and visit http://localhost:3002/en-US/docs for in-depth guides covering setup, auth & sessions, org tree & RBAC / Data Scope, system config & notices, and audit & API security.
+- **Product Roadmap**: [Product Roadmap (#54)](https://github.com/tenson-dev/tenson/issues/54) · [GitHub Milestones](https://github.com/tenson-dev/tenson/milestones) (tracks core governance, admin UX, developer experience, ops/multi-tenancy, and AI Agent milestones)
 - **Domain Glossary**: [GLOSSARY.md](./GLOSSARY.md)
 - **Architecture Decision Records (ADRs)**:
   - [ADR-0001](./docs/adr/0001-standalone-api-and-admin-boundary.md) · Standalone API & Admin Same-Origin Boundary

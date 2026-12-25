@@ -29,5 +29,5 @@
 ## Agent 协作约定
 
 - **领域文档**：单上下文布局（根目录 `GLOSSARY.md` 与 `docs/adr/`）；探索代码前阅读 `docs/agents/domain.md`。
-- **需求与 Issue 追踪**：本地 Markdown 追踪于 `.scratch/<feature>/`；读写规格或工单前阅读 `docs/agents/issue-tracker.md`。
+- **需求与 Issue 追踪**：GitHub Issues（`tenson-dev/tenson`，通过 `gh` CLI 操作）；读写规格、路线图或工单前阅读 `docs/agents/issue-tracker.md`。
 - **分诊标签**：五类标准分诊角色（`needs-triage`、`needs-info`、`ready-for-agent`、`ready-for-human`、`wontfix`）；使用标签前阅读 `docs/agents/triage-labels.md`。

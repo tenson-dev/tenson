@@ -271,6 +271,7 @@ pnpm prod:up
 ## 文档与架构决策
 
 - **完整文档站**：运行 `pnpm dev:web` 后访问 http://localhost:3002/docs，涵盖快速开始、认证与会话治理、组织树与 RBAC / Data Scope、系统配置与通知公告、审计与接口安全。
+- **产品路线图**：[Product Roadmap (#54)](https://github.com/tenson-dev/tenson/issues/54) · [GitHub Milestones](https://github.com/tenson-dev/tenson/milestones)（统筹底座治理、工作台体验、开发者生态、运维/多租户与 AI Agent 五大演进主线）
 - **领域术语表**：[GLOSSARY.md](./GLOSSARY.md)
 - **架构决策记录（ADR）**：
   - [ADR-0001](./docs/adr/0001-standalone-api-and-admin-boundary.md) · 独立 API 与 Admin 同源边界
