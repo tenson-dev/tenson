@@ -102,8 +102,8 @@ it.each(i18n.languages)(
   (locale) => {
     const image = `${site}/og/${locale}.png`;
     const alternates = i18n.languages
-      .filter((language) => language !== locale)
-      .map((language) => language.replace("-", "_"));
+      .filter((alternateLocale) => alternateLocale !== locale)
+      .map((alternateLocale) => alternateLocale.replace("-", "_"));
     for (const page of [prefix(locale), ...docUrls(locale)]) {
       const head = readOutput(page + "/index.html").split("</head>")[0]!;
       const meta = Object.fromEntries(
@@ -128,7 +128,7 @@ it.each(i18n.languages)(
       expect(
         Array.from(
           head.matchAll(/property="og:locale:alternate" content="([^"]+)"/g),
-          ([, lang]) => lang,
+          ([, alternateLocale]) => alternateLocale,
         ),
         page,
       ).toEqual(alternates);

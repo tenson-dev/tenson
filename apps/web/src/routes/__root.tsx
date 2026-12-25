@@ -111,12 +111,12 @@ function RootComponent() {
         {/* HeadContent 按 property 去重，两个备用语言必须直接写入 head。 */}
         {hasOpenGraph &&
           i18n.languages
-            .filter((language) => language !== locale)
-            .map((language) => (
+            .filter((alternateLocale) => alternateLocale !== locale)
+            .map((alternateLocale) => (
               <meta
-                key={language}
+                key={alternateLocale}
                 property="og:locale:alternate"
-                content={language.replace("-", "_")}
+                content={alternateLocale.replace("-", "_")}
               />
             ))}
       </head>

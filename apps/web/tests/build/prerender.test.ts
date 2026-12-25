@@ -18,6 +18,7 @@ import {
 } from "@/lib/shared";
 
 import { docUrls, useDocsSource, WEB_ROOT } from "../support/docs";
+import { expectLlmsIndex, expectPageMarkdown } from "../support/llms";
 import { expectSearchIndex } from "../support/search";
 
 const PUBLIC_OUTPUT_DIR = path.join(WEB_ROOT, ".output/public");
@@ -28,29 +29,33 @@ function readOutput(file: string) {
 }
 
 function expectOutputRefResolves(sourceFile: string, ref: string) {
+  const { pathname, hash } = new URL(ref, siteUrl);
   if (configuredBasePath) {
     expect(
-      ref === configuredBasePath || ref.startsWith(`${configuredBasePath}/`),
+      pathname === configuredBasePath || pathname.startsWith(`${configuredBasePath}/`),
       `${sourceFile} unprefixed ref: ${ref}`,
     ).toBe(true);
   }
-  const stripped = (configuredBasePath ? ref.slice(configuredBasePath.length) : ref)
-    .split("#")[0]!
-    .split("?")[0]!
-    .replace(/^\/+/u, "");
+  const stripped = pathname.slice(configuredBasePath.length).replace(/^\/+/, "");
+  const htmlFile = path.join(stripped, "index.html");
   const targetExists =
-    stripped === ""
-      ? existsSync(path.join(PUBLIC_OUTPUT_DIR, "index.html"))
-      : existsSync(path.join(PUBLIC_OUTPUT_DIR, stripped)) ||
-        existsSync(path.join(PUBLIC_OUTPUT_DIR, stripped, "index.html"));
+    existsSync(path.join(PUBLIC_OUTPUT_DIR, htmlFile)) ||
+    (stripped !== "" && existsSync(path.join(PUBLIC_OUTPUT_DIR, stripped)));
   expect(targetExists, `${sourceFile} missing target for ${ref}`).toBe(true);
+  if (hash) {
+    const id = decodeURIComponent(hash.slice(1));
+    expect(
+      readOutput(htmlFile).includes(` id="${id}"`),
+      `${sourceFile} missing anchor for ${ref}`,
+    ).toBe(true);
+  }
 }
 
 function expectMarkdownLinks(file: string, markdown: string) {
   const links = extractMarkdownLinks(markdown);
   for (const href of new Set(links)) {
     const url = new URL(href);
-    if (url.origin === new URL(siteUrl).origin) expectOutputRefResolves(file, url.pathname);
+    if (url.origin === new URL(siteUrl).origin) expectOutputRefResolves(file, href);
   }
   return links;
 }
@@ -177,38 +182,23 @@ describe("apps/web localized docs, Markdown, search and navigation", () => {
       expect(links).toEqual(docUrls(locale).map((url) => withBasePath(url, configuredBasePath)));
       const index = readOutput(base + "/llms.txt");
       const full = readOutput(base + "/llms-full.txt");
-      expect(index).toMatch(/^# Tenson\n\n> .+/u);
-      expect(index).toContain(messages[locale === "zh-CN" ? "en-US" : locale].description);
-      const indexLinks = expectMarkdownLinks(base + "/llms.txt", index);
-      expect(indexLinks).toContain(repositoryUrl);
-      for (const target of i18n.languages) {
-        for (const file of ["llms.txt", "llms-full.txt"]) {
-          expect(indexLinks).toContain(
-            siteUrl + withBasePath(prefix(target) + "/" + file, configuredBasePath),
-          );
-        }
-      }
-      expect(indexLinks.filter((link) => link.endsWith(".md"))).toEqual(
-        docUrls(locale).map((url) => siteUrl + withBasePath(`${url}.md`, configuredBasePath)),
-      );
-
+      expectLlmsIndex(locale, index, full);
+      expectMarkdownLinks(base + "/llms.txt", index);
       const fullLinks = expectMarkdownLinks(base + "/llms-full.txt", full);
       expect(fullLinks.length).toBeGreaterThan(0);
-      const headingId = /^#{1,6} .+ \[#.+\]$/mu;
-      expect(headingId.test(full)).toBe(false);
       expectMachineAlternate(home, base + "/llms.txt", "text/plain");
 
       for (const page of pages) {
         expect(sidebar).toContain(page.data.title);
         const html = readOutput(page.url + "/index.html");
         expect(html).toContain(lang);
+        for (const [, href] of html.matchAll(/href="(\/[^"]+#[^"]+)"/gu)) {
+          expectOutputRefResolves(page.url, href!);
+        }
         expectMachineAlternate(html, page.url + ".md", "text/markdown");
         const pageMarkdown = readOutput(page.url + ".md");
-        const heading = `# ${page.data.title} (${siteUrl}${withBasePath(page.url, configuredBasePath)})`;
-        expect(pageMarkdown.split("\n")[0]).toBe(heading);
-        expect(headingId.test(pageMarkdown), page.url).toBe(false);
+        expectPageMarkdown(page, pageMarkdown, full);
         expectMarkdownLinks(page.url + ".md", pageMarkdown);
-        expect(full).toContain(heading);
       }
     },
   );

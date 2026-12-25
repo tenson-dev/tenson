@@ -32,7 +32,12 @@ pnpm --filter @tenson/web start
 
 Cloudflare Pages にリポジトリを接続し、本番ブランチを `main` に設定します。リポジトリのルートで `NODE_VERSION=24` を指定し、ビルドコマンドを `pnpm --filter @tenson/web build`、出力ディレクトリを `apps/web/.output/public` に設定します。リリースタグを待たずに `main` の更新ごとに公開されます。
 
-サイトの既定のドメインは `https://tenson.dev` です。公開デモの URL は不要です。`apps/web/public/_headers` で `/api/search` のコンテンツタイプを JSON に指定し、全パスにセキュリティヘッダーを設定します。各ページのディレクトリには `index.html` があります。ローカルプレビューの設定は `apps/web/serve.json` を参照してください。
+サイトの既定のドメインは `https://tenson.dev` です。公開デモの URL は不要です。各ページのディレクトリには `index.html` があります。ローカルプレビューの設定は `apps/web/serve.json` を参照してください。
+
+`apps/web/public/_headers` はサイト全体にセキュリティヘッダーを設定します。検索エンジンは公式サイトとドキュメントの HTML ページをインデックスに登録できます。以下のリソースは検索結果に表示されないように `X-Robots-Tag: noindex` を返します。
+
+- `/api/search` は JSON を、`/__tsr/*` は内部キャッシュファイルを配信します。
+- 各言語の `.md` ファイルには `text/markdown; charset=utf-8` を、`llms.txt` と `llms-full.txt` には `text/plain; charset=utf-8` を使用します。
 
 **サイトマップの日付に Git 履歴を使う場合（任意）**
 
@@ -46,13 +51,37 @@ git fetch --unshallow && pnpm --filter @tenson/web build
 
 ### 3. Nginx でのセルフホスティング
 
+Nginx の `http` ブロックで `mime.types` を読み込み、同じブロックに以下の設定を追加します。この例ではドメインのルートでサイトを公開します。
+
 ```nginx
+map $uri $tenson_robots {
+    default "";
+    /api/search noindex;
+    ~^/__tsr/ noindex;
+    ~\.md$ noindex;
+    ~^/(en-US/|ja-JP/)?llms(-full)?\.txt$ noindex;
+}
+
 server {
     listen 80;
     server_name docs.example.com;
 
     root /var/www/tenson-web;
     index index.html;
+    charset utf-8;
+    charset_types application/json text/markdown text/plain;
+
+    add_header X-Robots-Tag $tenson_robots always;
+    add_header X-Content-Type-Options nosniff always;
+    add_header Referrer-Policy strict-origin-when-cross-origin always;
+    add_header X-Frame-Options DENY always;
+
+    location ~ \.(md|txt)$ {
+        types {
+            text/markdown md;
+            text/plain txt;
+        }
+    }
 
     location = /api/search {
         default_type application/json;
@@ -66,6 +95,8 @@ server {
 ```
 
 ## 本番の管理システム
+
+Admin、API、本番環境の Caddy プロキシはいずれも `X-Robots-Tag: noindex, nofollow` を返します。`OPENAPI_PUBLIC=true` で `/doc` と `/reference` への匿名アクセスを許可しても、両エンドポイントのインデックス登録は禁止されます。
 
 ### 1. マルチステージイメージ
 

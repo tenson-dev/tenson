@@ -15,6 +15,7 @@ import {
 } from "@/lib/shared";
 
 import { docUrls, useDocsSource } from "../support/docs";
+import { expectLlmsIndex, expectPageMarkdown } from "../support/llms";
 
 describe("apps/web localized docs, Markdown, search and navigation", () => {
   const getSource = useDocsSource();
@@ -111,43 +112,25 @@ describe("apps/web localized docs, Markdown, search and navigation", () => {
     const llmsTxtRes = await loadedSource.serveLlmsDocument(new Request(base + "llms.txt"));
     expect(llmsTxtRes.status).toBe(200);
     const llmsTxt = await llmsTxtRes.text();
-    expect(llmsTxt).toMatch(/^# Tenson\n\n> .+/u);
-    expect(llmsTxt).toContain(messages[locale === "zh-CN" ? "en-US" : locale].description);
-    expect(llmsTxt).toContain(`](${repositoryUrl})`);
-    for (const target of i18n.languages) {
-      for (const file of ["llms.txt", "llms-full.txt"]) {
-        expect(llmsTxt).toContain(`](${siteUrl}${withBasePath(prefix(target) + "/" + file)})`);
-      }
-    }
-    expect(llmsTxt.match(/^## .+/gmu)).toHaveLength(6);
-    const links = Array.from(llmsTxt.matchAll(/\]\(([^)]+\.md)\)/g), (match) => match[1]);
-    expect(links).toEqual(docUrls(locale).map((url) => siteUrl + withBasePath(url + ".md")));
-
     const llmsFullRes = await loadedSource.serveLlmsDocument(new Request(base + "llms-full.txt"));
     expect(llmsFullRes.status).toBe(200);
     const llmsFullTxt = await llmsFullRes.text();
-    const headingId = /^#{1,6} .+ \[#.+\]$/mu;
-    expect(headingId.test(llmsFullTxt)).toBe(false);
+    expectLlmsIndex(locale, llmsTxt, llmsFullTxt);
 
     for (const page of pages) {
       const mdPath = `${page.url}.md`;
       expect(llmsFiles).toContain(mdPath);
-      expect(llmsTxt).toContain(mdPath);
-      expect(llmsFullTxt).toContain(page.data.title);
 
       const mdRes = await loadedSource.serveLlmsDocument(
         new Request(`http://localhost:3002${withBasePath(mdPath)}`),
       );
       expect(mdRes.status, `expected 200 for ${mdPath}`).toBe(200);
       const markdown = await mdRes.text();
-      const heading = `# ${page.data.title} (${siteUrl}${withBasePath(page.url)})`;
-      expect(markdown.split("\n")[0]).toBe(heading);
-      expect(llmsFullTxt).toContain(heading);
+      expectPageMarkdown(page, markdown, llmsFullTxt);
       expect(
         extractMarkdownLinks(markdown).every((url) => URL.canParse(url)),
         mdPath,
       ).toBe(true);
-      expect(headingId.test(markdown), mdPath).toBe(false);
     }
 
     const notFoundRes = await loadedSource.serveLlmsDocument(

@@ -22,4 +22,5 @@ Social previews use three committed static 1200×630 trilingual Open Graph image
 - `apps/web` remains 100% static and zero-tracker, with build-time tests enforcing canonicals, `x-default` (`/en-US`), OG/Twitter tags, JSON-LD graphs, dynamic `robots.txt`, `sitemap.xml`, `llms.txt` absolute links, `_headers` directives, and DOM crawlability (link-based locale switcher and prerendered docs directory).
 - `apps/admin` (SSR HTML shell, `server.mjs`, `public/robots.txt`, `docker/caddy/Caddyfile.prod`) and `apps/api` stay blocked from search indexing by default in production deployments.
 - Cloudflare Pages deployments with default shallow clones omit `<lastmod>` cleanly; operators who want `<lastmod>` populated can unshallow Git history in their build command.
+- This supersedes ADR-0007’s build caching decision for `@tenson/web#build` only. Turborepo cannot detect changes in Git history when the source files stay the same. Rebuilding ensures that `<lastmod>` and `dateModified` reflect the history available at build time.
 - `GLOSSARY.md` is unchanged because SEO/GEO web protocols are generic standards outside Tenson's domain vocabulary.

@@ -32,7 +32,12 @@ pnpm --filter @tenson/web start
 
 在 Cloudflare Pages 连接仓库，将生产分支设为 `main`，从仓库根目录构建。设置 `NODE_VERSION=24`，构建命令为 `pnpm --filter @tenson/web build`，输出目录为 `apps/web/.output/public`。合入 `main` 后自动发布，无需等待版本标签。
 
-站点默认域名为 `https://tenson.dev`，无需提供公开演示地址。`apps/web/public/_headers` 为 `/api/search` 指定 JSON 类型，并为全站设置安全响应头。每个页面目录都有 `index.html`，本地预览配置见 `apps/web/serve.json`。
+站点默认域名为 `https://tenson.dev`，无需提供公开演示地址。每个页面目录都有 `index.html`，本地预览配置见 `apps/web/serve.json`。
+
+`apps/web/public/_headers` 为全站设置安全响应头。搜索引擎可索引官网和文档的 HTML 页面。以下资源返回 `X-Robots-Tag: noindex`，避免出现在搜索结果中。
+
+- `/api/search` 返回 JSON，`/__tsr/*` 提供内部缓存文件。
+- 各语言的 `.md` 文件使用 `text/markdown; charset=utf-8`，`llms.txt` 和 `llms-full.txt` 使用 `text/plain; charset=utf-8`。
 
 **为站点地图补全 Git 历史（可选）**
 
@@ -46,15 +51,37 @@ git fetch --unshallow && pnpm --filter @tenson/web build
 
 ### 3. 自建 Nginx 静态托管示例
 
-若部署在自有服务器，可使用如下最小 Nginx 配置：
+在 Nginx 的 `http` 块中加载 `mime.types`，再加入以下配置。示例将站点部署在域名根路径。
 
 ```nginx
+map $uri $tenson_robots {
+    default "";
+    /api/search noindex;
+    ~^/__tsr/ noindex;
+    ~\.md$ noindex;
+    ~^/(en-US/|ja-JP/)?llms(-full)?\.txt$ noindex;
+}
+
 server {
     listen 80;
     server_name docs.example.com;
 
     root /var/www/tenson-web;
     index index.html;
+    charset utf-8;
+    charset_types application/json text/markdown text/plain;
+
+    add_header X-Robots-Tag $tenson_robots always;
+    add_header X-Content-Type-Options nosniff always;
+    add_header Referrer-Policy strict-origin-when-cross-origin always;
+    add_header X-Frame-Options DENY always;
+
+    location ~ \.(md|txt)$ {
+        types {
+            text/markdown md;
+            text/plain txt;
+        }
+    }
 
     location = /api/search {
         default_type application/json;
@@ -68,6 +95,8 @@ server {
 ```
 
 ## 生产后台部署（`api` + `admin` + `caddy`）
+
+Admin、API 和生产环境的 Caddy 代理均返回 `X-Robots-Tag: noindex, nofollow`。即使设置 `OPENAPI_PUBLIC=true` 允许匿名访问 `/doc` 和 `/reference`，这两个地址仍禁止索引。
 
 ### 1. 双服务 `turbo prune` 多阶段生产镜像
 
