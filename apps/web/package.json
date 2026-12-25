@@ -40,7 +40,7 @@
     "fumadocs-core": "16.19.11",
     "fumadocs-mdx": "15.6.6",
     "fumadocs-ui": "npm:@fumadocs/base-ui@16.19.11",
-    "lucide-react": "^1.87.0",
+    "lucide-react": "^1.95.0",
     "react": "catalog:",
     "react-dom": "catalog:",
     "remark": "catalog:",
