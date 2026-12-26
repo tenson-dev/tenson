@@ -69,21 +69,96 @@ it("redacts before truncating at the serialized JSON byte boundary", () => {
   });
 });
 
+const source = {
+  knowledgeBaseId: 7,
+  knowledgeBaseName: "Source",
+  documentId: 8,
+  documentName: "Doc",
+  sectionId: null,
+  headingPath: ["Part"],
+  ordinal: 1,
+  location: { unit: "page", start: 1, end: 1 },
+  hybridScore: 0.9,
+  rerankScore: null,
+  rerankStatus: "disabled",
+  excerpt: "Excerpt",
+};
+
+function searchTool(hit: typeof source) {
+  return defineAgentTool({
+    ...config,
+    name: "search",
+    resultMetadataSchema: z.object({ sources: z.array(z.unknown()) }),
+    evidence: { retrievals: (metadata) => metadata.sources as (typeof source)[] },
+  }).server((_, ctx) => {
+    ctx.setResultMetadata?.({ sources: [hit] });
+    return { sources: [hit] };
+  });
+}
+
+it("strips NUL from PostgreSQL Run Evidence without changing tool inputs or original byte counts", async () => {
+  const scriptPath = "scripts/run.py\0.py";
+  const tools = [
+    defineAgentTool({
+      ...config,
+      name: "run",
+      inputSchema: z.object({ scriptPath: z.string() }),
+      evidence: { kind: "sandbox" },
+    }).server(({ scriptPath: path }) => ({ ok: !path.includes("\0"), errorCode: "FOR\0BIDDEN" })),
+    defineAgentTool({ ...config, name: "lookup" }).server(() => ({
+      error: "bad\0 input",
+      details: [{ "no\0te": "a\0b\0c", literal: "\\u0000" }],
+    })),
+    searchTool({
+      ...source,
+      documentName: "Do\0c",
+      headingPath: ["Pa\0rt"],
+      excerpt: "a\0b\0c",
+    }),
+  ];
+  const registry = new ToolRegistry({ id: "agent", tools });
+  const adapter = fakeText();
+  adapter.setResponses([
+    {
+      toolCalls: [
+        { name: "run", input: { scriptPath } },
+        { name: "lookup", input: { value: "s\0k-private" } },
+        { name: "search", input: { value: "query" } },
+      ],
+    },
+    { text: "done" },
+  ]);
+  const write = vi.fn(async () => {});
+  await chat({
+    adapter,
+    threadId: "thread",
+    stream: false,
+    context: auth,
+    messages: [{ role: "user", content: "test" }],
+    tools: registry.tools(auth),
+    middleware: [createEvidenceRecorder("run", write)(scope, registry)],
+  });
+  expect(write).toHaveBeenCalledWith(
+    [
+      expect.objectContaining({
+        argsSummary: { scriptPath: "scripts/run.py.py" },
+        argsOriginalBytes: Buffer.byteLength(JSON.stringify({ scriptPath })),
+        outputSummary: { ok: false },
+        errorCode: "FORBIDDEN",
+      }),
+      expect.objectContaining({
+        argsSummary: { value: "[REDACTED]" },
+        outputSummary: { error: "bad input", details: [{ note: "abc", literal: "\\u0000" }] },
+        errorMessage: "bad input",
+      }),
+      expect.objectContaining({ outputSummary: { sourceCount: 1 } }),
+    ],
+    [expect.objectContaining({ documentName: "Doc", headingPath: ["Part"], excerpt: "abc" })],
+  );
+});
+
 it("orders calls across phases, captures errors and cache hits, and isolates retrieval text from tool summaries", async () => {
-  const hit = {
-    knowledgeBaseId: 7,
-    knowledgeBaseName: "Source",
-    documentId: 8,
-    documentName: "Doc",
-    sectionId: null,
-    headingPath: ["Part"],
-    ordinal: 1,
-    location: { unit: "page", start: 1, end: 1 },
-    hybridScore: 0.9,
-    rerankScore: null,
-    rerankStatus: "disabled",
-    excerpt: "sk-private " + "😀".repeat(600),
-  };
+  const hit = { ...source, excerpt: "sk-private " + "😀".repeat(600) };
   const read = vi.fn(() => ({ secret: "hidden", note: "Bearer hidden", text: "界".repeat(4096) }));
   const tools = [
     defineAgentTool({ ...config, name: "lookup", cache: true }).server(read),
@@ -95,15 +170,7 @@ it("orders calls across phases, captures errors and cache hits, and isolates ret
       stdout: "private",
       stderr: "hidden",
     })),
-    defineAgentTool({
-      ...config,
-      name: "search",
-      resultMetadataSchema: z.object({ sources: z.array(z.unknown()) }),
-      evidence: { retrievals: (metadata) => metadata.sources as (typeof hit)[] },
-    }).server((_, ctx) => {
-      ctx.setResultMetadata?.({ sources: [hit] });
-      return { sources: [hit] };
-    }),
+    searchTool(hit),
   ];
   const registry = new ToolRegistry({ id: "agent", tools });
   const calls: (typeof schema.agentRunToolCalls.$inferInsert)[] = [];

@@ -16,6 +16,23 @@ export interface ToolEvidencePolicy {
 type WriteEvidence = (calls: ToolCall[], hits: Retrieval[]) => Promise<void>;
 
 const SUMMARY_BYTES = 4096;
+
+// PostgreSQL rejects NUL in text and in decoded jsonb keys and values. Clean only
+// the evidence copy, before redaction, so a split credential cannot bypass masking.
+function stripNul(text: string) {
+  return text.replaceAll("\0", "");
+}
+
+function cleanJson(value: unknown): unknown {
+  if (typeof value === "string") return stripNul(value);
+  if (Array.isArray(value)) return value.map(cleanJson);
+  if (value && typeof value === "object")
+    return Object.fromEntries(
+      Object.entries(value).map(([key, part]) => [stripNul(key), cleanJson(part)]),
+    );
+  return value;
+}
+
 function withoutBinary(key: string, value: unknown) {
   if (ArrayBuffer.isView(value) || value instanceof ArrayBuffer || value instanceof Blob)
     return REDACTED_VALUE;
@@ -40,8 +57,9 @@ export function evidenceSummary(value: unknown, original: unknown = value) {
   const originalBytes = Buffer.byteLength(
     original === value ? json : JSON.stringify(original ?? null),
   );
-  const safe = JSON.stringify(redactSensitiveData(JSON.parse(json)), (_, part: unknown) =>
-    typeof part === "string" ? redactChatText(part) : part,
+  const safe = JSON.stringify(
+    redactSensitiveData(cleanJson(JSON.parse(json))),
+    (_, part: unknown) => (typeof part === "string" ? redactChatText(part) : part),
   );
   if (Buffer.byteLength(safe) <= SUMMARY_BYTES)
     return { summary: JSON.parse(safe) as unknown, truncated: false, originalBytes };
@@ -109,10 +127,12 @@ function summarizeCall(
     outputSummary: response.summary,
     outputTruncated: response.truncated,
     outputOriginalBytes: response.originalBytes,
-    errorCode: failed && typeof code === "string" ? redactChatText(code) : null,
+    errorCode: failed && typeof code === "string" ? redactChatText(stripNul(code)) : null,
     errorMessage:
       failed && typeof message === "string" && kind !== "sandbox" && kind !== "delegation"
-        ? Array.from(redactChatText(message)).slice(0, 4096).join("")
+        ? Array.from(redactChatText(stripNul(message)))
+            .slice(0, 4096)
+            .join("")
         : null,
   };
 }
@@ -141,7 +161,7 @@ export function createEvidenceRecorder(runId: string, write: WriteEvidence) {
         const { sequence, toolCallId, toolName, outcome } = call;
         pending.delete(toolCallId);
         const { kind, riskLevel, retrievals } = registry.evidence(toolName);
-        const identity = { runId, toolCallId, ...scope };
+        const identity = { runId, toolCallId: stripNul(toolCallId), ...scope };
         const sources =
           retrievals && outcome?.ok && outcome.metadata ? retrievals(outcome.metadata) : [];
         for (const hit of sources) {
@@ -149,7 +169,14 @@ export function createEvidenceRecorder(runId: string, write: WriteEvidence) {
             ...hit,
             ...identity,
             sequence: ++hitSequence,
-            excerpt: Array.from(redactChatText(hit.excerpt)).slice(0, 500).join(""),
+            knowledgeBaseName: stripNul(hit.knowledgeBaseName),
+            documentName: stripNul(hit.documentName),
+            headingPath: hit.headingPath.map(stripNul),
+            location: cleanJson(hit.location),
+            rerankStatus: stripNul(hit.rerankStatus),
+            excerpt: Array.from(redactChatText(stripNul(hit.excerpt)))
+              .slice(0, 500)
+              .join(""),
           });
         }
         const summary = summarizeCall(call, kind, result, retrievals ? sources.length : undefined);
@@ -157,7 +184,7 @@ export function createEvidenceRecorder(runId: string, write: WriteEvidence) {
           ...identity,
           ...summary,
           sequence,
-          toolName,
+          toolName: stripNul(toolName),
           kind,
           riskLevel,
           status: status ?? summary.status,
