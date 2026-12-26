@@ -1,7 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { PERMISSIONS } from "@tenson/shared";
 
-import { AgentMcpConsole } from "../../../components/agent/mcp-console";
+import { AgentMcpConsole } from "../../../components/agent/mcp/mcp-console";
 import { getAdminDocumentTitle } from "../../../i18n/document-title";
 import { requirePermission } from "../../../lib/authz";
 

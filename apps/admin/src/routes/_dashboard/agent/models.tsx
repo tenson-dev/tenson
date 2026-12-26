@@ -1,7 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { PERMISSIONS } from "@tenson/shared";
 
-import { AgentModelsConsole } from "../../../components/agent/models-console";
+import { AgentModelsConsole } from "../../../components/agent/models/models-console";
 import { getAdminDocumentTitle } from "../../../i18n/document-title";
 import { requirePermission } from "../../../lib/authz";
 

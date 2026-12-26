@@ -13,7 +13,7 @@ import { Checkbox } from "@tenson/ui/components/checkbox";
 import { useState } from "react";
 import { useTranslations } from "use-intl";
 
-import { useRegisterAgentPageContext } from "../../../components/agent/page-context";
+import { useRegisterAgentPageContext } from "../../../components/agent/chat/page-context";
 import { Can } from "../../../components/can";
 import {
   AuditDiffSheet,

@@ -141,7 +141,7 @@ function QuickActions({
   );
 }
 
-const Copilot = lazy(() => import("./agent/copilot"));
+const Copilot = lazy(() => import("./agent/chat/copilot"));
 
 export function CommandMenu({
   copilotSessionId,

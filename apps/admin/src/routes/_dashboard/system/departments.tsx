@@ -16,7 +16,7 @@ import { useMemo, useState } from "react";
 import { useTranslations } from "use-intl";
 
 import { AdminDataTable } from "../../../components/admin-data-table";
-import { useRegisterAgentPageContext } from "../../../components/agent/page-context";
+import { useRegisterAgentPageContext } from "../../../components/agent/chat/page-context";
 import { Can } from "../../../components/can";
 import { ConfirmActionDialog } from "../../../components/confirm-action-dialog";
 import { useDepartmentTree } from "../../../components/department-filter-sidebar";

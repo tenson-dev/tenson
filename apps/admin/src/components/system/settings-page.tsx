@@ -11,10 +11,10 @@ import { useTranslations } from "use-intl";
 
 import { $api } from "../../lib/api";
 import { useHasPermission } from "../../lib/authz";
-import { AgentScenesForm } from "../agent/agent-scenes-form";
-import { ObservabilitySettingsForm } from "../agent/observability-settings";
-import { useRegisterAgentPageContext } from "../agent/page-context";
-import { SandboxSettingsForm } from "../agent/sandbox-settings";
+import { useRegisterAgentPageContext } from "../agent/chat/page-context";
+import { AgentScenesForm } from "../agent/models/agent-scenes-form";
+import { SandboxSettingsForm } from "../agent/sandbox/sandbox-settings";
+import { ObservabilitySettingsForm } from "../agent/settings/observability-settings";
 import { QueryErrorAlert } from "../query-error-alert";
 import { AdminPage } from "../server-data-table";
 import { SettingsGroupForm } from "./settings-group-form";

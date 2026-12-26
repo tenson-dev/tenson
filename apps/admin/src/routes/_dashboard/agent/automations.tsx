@@ -43,14 +43,17 @@ import { z } from "zod";
 import {
   AutomationEditorDialog,
   type AutomationPreset,
-} from "../../../components/agent/automation-form";
+} from "../../../components/agent/automations/automation-form";
 import {
   RuleCard,
   AutomationDetailSheet,
   type RuleAction,
-} from "../../../components/agent/automation-rule";
-import { weekdays, type Automation } from "../../../components/agent/automation-schedule";
-import { ScheduleLaunch } from "../../../components/agent/schedule-launch";
+} from "../../../components/agent/automations/automation-rule";
+import {
+  weekdays,
+  type Automation,
+} from "../../../components/agent/automations/automation-schedule";
+import { ScheduleLaunch } from "../../../components/agent/automations/schedule-launch";
 import { Can } from "../../../components/can";
 import { ConfirmActionDialog } from "../../../components/confirm-action-dialog";
 import { QueryErrorAlert } from "../../../components/query-error-alert";

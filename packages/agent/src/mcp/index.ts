@@ -9,8 +9,8 @@ import {
 } from "@tenson/shared";
 
 import { approvalSchema } from "../interrupts";
-import type { AgentAuditEvent } from "../server/approval";
-import type { AgentAuthContext, AgentToolEntry } from "../server/registry";
+import type { AgentAuditEvent } from "../server/interrupts/approval";
+import type { AgentAuthContext, AgentToolEntry } from "../server/tools/registry";
 
 export type RemoteMcpTransport = "http" | "sse";
 

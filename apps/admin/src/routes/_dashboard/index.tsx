@@ -11,8 +11,8 @@ import { toast } from "@tenson/ui/components/toast";
 import { cn } from "@tenson/ui/lib/utils";
 import { useTranslations } from "use-intl";
 
-import { useAgentCapabilitiesQuery } from "../../components/agent/capabilities";
-import { ChatSetup } from "../../components/agent/chat-setup";
+import { ChatSetup } from "../../components/agent/chat/chat-setup";
+import { useAgentCapabilitiesQuery } from "../../components/agent/shared/capabilities";
 import { Can } from "../../components/can";
 import { QueryErrorAlert } from "../../components/query-error-alert";
 import { getUserInitials } from "../../components/user-menu";

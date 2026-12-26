@@ -19,7 +19,7 @@ import { useTranslations } from "use-intl";
 import { $api } from "../lib/api";
 import type { NoticePublication } from "../lib/notice-inbox";
 import { sanitizeRedirectTarget } from "../lib/redirect";
-import { PersonalApprovalSheet, usePendingApprovals } from "./agent/approval-review";
+import { PersonalApprovalSheet, usePendingApprovals } from "./agent/approvals/approval-review";
 import { DictTag } from "./dict-tag";
 import { NoticeInboxDetailDialog, useMarkNoticeRead } from "./notice-inbox-reader";
 import { NoticeInboxAttribution, preloadNoticePreview } from "./notice-preview-dialog";

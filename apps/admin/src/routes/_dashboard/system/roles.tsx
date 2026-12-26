@@ -17,7 +17,7 @@ import { Button } from "@tenson/ui/components/button";
 import { useMemo, useState } from "react";
 import { useTranslations } from "use-intl";
 
-import { useRegisterAgentPageContext } from "../../../components/agent/page-context";
+import { useRegisterAgentPageContext } from "../../../components/agent/chat/page-context";
 import { Can } from "../../../components/can";
 import { ConfirmActionDialog } from "../../../components/confirm-action-dialog";
 import { DataTableDictionaryFilter } from "../../../components/data-table-dictionary-filter";

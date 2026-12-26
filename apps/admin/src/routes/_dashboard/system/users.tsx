@@ -22,7 +22,7 @@ import { useTranslations } from "use-intl";
 
 import { ApiKeysPanel } from "../../../components/account/api-keys-panel";
 import { preloadPhoneInput } from "../../../components/admin-form";
-import { useRegisterAgentPageContext } from "../../../components/agent/page-context";
+import { useRegisterAgentPageContext } from "../../../components/agent/chat/page-context";
 import { Can } from "../../../components/can";
 import { ConfirmActionDialog } from "../../../components/confirm-action-dialog";
 import { DataTableDictionaryFilter } from "../../../components/data-table-dictionary-filter";

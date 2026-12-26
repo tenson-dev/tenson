@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { knowledgeChunkStrategies } from "../agent-knowledge";
+import { knowledgeChunkStrategies } from "../agent/knowledge";
 import { defineSetting, defineSettingGroup } from "./registry";
 
 export const METERING_ENFORCEMENT_MODES = ["off", "observe", "enforce"] as const;

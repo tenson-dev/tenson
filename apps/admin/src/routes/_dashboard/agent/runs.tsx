@@ -12,17 +12,22 @@ import { Badge } from "@tenson/ui/components/badge";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@tenson/ui/components/tabs";
 import { useTranslations } from "use-intl";
 
-import { ApprovalInbox } from "../../../components/agent/approval-inbox";
-import { AutomationSource } from "../../../components/agent/automation-source";
-import { EvaluationDatasets } from "../../../components/agent/evaluation-datasets";
-import { QualityOverview } from "../../../components/agent/quality-overview";
+import { ApprovalInbox } from "../../../components/agent/approvals/approval-inbox";
+import { AutomationSource } from "../../../components/agent/automations/automation-source";
+import { EvaluationDatasets } from "../../../components/agent/evaluations/evaluation-datasets";
+import { QualityOverview } from "../../../components/agent/evaluations/quality-overview";
 import {
   AgentRunDetailSheet,
-  type AgentRunItem,
   getAgentRunStatusLabelKey,
   getAgentRunStatusVariant,
-} from "../../../components/agent/run-detail-sheet";
-import { formatAgentRunDuration } from "../../../components/agent/run-duration";
+} from "../../../components/agent/runs/run-detail-sheet";
+import { formatAgentRunDuration } from "../../../components/agent/runs/run-duration";
+import {
+  AGENT_RUN_STATUSES,
+  agentRunsTableSearch,
+  type AgentRunsSearch,
+} from "../../../components/agent/runs/run-search";
+import type { AgentRunItem } from "../../../components/agent/runs/run-types";
 import { LogDateRangeFilter } from "../../../components/logs/log-date-range-filter";
 import { AdminPage, ServerDataTable } from "../../../components/server-data-table";
 import { getAdminDocumentTitle } from "../../../i18n/document-title";
@@ -30,38 +35,6 @@ import { $api } from "../../../lib/api";
 import { requirePermission, useHasPermission } from "../../../lib/authz";
 import { useAdminDateTime } from "../../../lib/date";
 import { useAdminFormat } from "../../../lib/format";
-import {
-  booleanStringFilter,
-  defineTableSearch,
-  enumFilter,
-  isoDateFilter,
-  stringFilter,
-} from "../../../lib/table-search";
-
-const AGENT_RUN_STATUSES = ["running", "interrupted", "completed", "failed", "aborted"] as const;
-
-export const agentRunsTableSearch = defineTableSearch({
-  sortBy: ["startedAt", "finishedAt", "status"] as const,
-  defaultSortBy: "startedAt",
-  columnFilters: ["status", "hasInterrupts", "source"],
-  filters: {
-    view: enumFilter(["quality", "datasets", "approvals"] as const),
-    approvalStatus: enumFilter(["pending", "expired", "all"] as const),
-    interruptId: stringFilter,
-    runId: stringFilter,
-    agentId: stringFilter,
-    modelId: stringFilter,
-    source: enumFilter(["feedback", "rule", "judge"] as const),
-    keyword: stringFilter,
-    status: enumFilter(AGENT_RUN_STATUSES),
-    hasInterrupts: booleanStringFilter,
-    startAt: isoDateFilter,
-    endAt: isoDateFilter,
-    endBefore: isoDateFilter,
-  },
-});
-
-export type AgentRunsSearch = ReturnType<typeof agentRunsTableSearch.validateSearch>;
 
 export const Route = createFileRoute("/_dashboard/agent/runs")({
   validateSearch: agentRunsTableSearch.validateSearch,

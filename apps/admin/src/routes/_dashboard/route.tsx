@@ -35,8 +35,11 @@ import {
   useSidebarCollapsed,
   useSidebarCollapsedGroups,
 } from "../../components/admin-sidebar";
-import { AgentPageContextProvider } from "../../components/agent/page-context";
-import { ScheduleLaunch, type ScheduleRequest } from "../../components/agent/schedule-launch";
+import {
+  ScheduleLaunch,
+  type ScheduleRequest,
+} from "../../components/agent/automations/schedule-launch";
+import { AgentPageContextProvider } from "../../components/agent/chat/page-context";
 import { CommandMenu } from "../../components/command-menu";
 import { HeaderExportCenter } from "../../components/header-export-center";
 import { HeaderNoticeBell } from "../../components/header-notice-bell";

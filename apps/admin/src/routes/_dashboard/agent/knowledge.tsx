@@ -1,7 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { PERMISSIONS } from "@tenson/shared";
 
-import { KnowledgeConsole } from "../../../components/agent/knowledge-console";
+import { KnowledgeConsole } from "../../../components/agent/knowledge/knowledge-console";
 import { getAdminDocumentTitle } from "../../../i18n/document-title";
 import { requirePermission } from "../../../lib/authz";
 

@@ -10,7 +10,7 @@ import { DictBadge } from "@tenson/ui/blocks/dict-badge";
 import { useState } from "react";
 import { useTranslations } from "use-intl";
 
-import { useRegisterAgentPageContext } from "../../../components/agent/page-context";
+import { useRegisterAgentPageContext } from "../../../components/agent/chat/page-context";
 import { Can } from "../../../components/can";
 import { DataTableDictionaryFilter } from "../../../components/data-table-dictionary-filter";
 import { DictTag } from "../../../components/dict-tag";

@@ -18,7 +18,7 @@ import { useTranslations } from "use-intl";
 import { $api } from "../../lib/api";
 import { useConfirmAction } from "../../lib/confirm-action";
 import { INVALIDATE_SCOPES } from "../../lib/query-keys";
-import { useAgentCapabilitiesQuery } from "../agent/capabilities";
+import { useAgentCapabilitiesQuery } from "../agent/shared/capabilities";
 import { ConfirmActionDialog } from "../confirm-action-dialog";
 import { QueryErrorAlert } from "../query-error-alert";
 import { RefreshButton } from "../refresh-button";

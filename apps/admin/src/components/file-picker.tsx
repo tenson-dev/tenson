@@ -50,7 +50,7 @@ import { useAdminFormat } from "../lib/format";
 import { defineTableSearch, enumFilter, stringFilter } from "../lib/table-search";
 import { usePageBounds } from "../lib/use-page-bounds";
 import { AdminDataTable } from "./admin-data-table";
-import { PdfReadability } from "./agent/pdf-readability";
+import { PdfReadability } from "./agent/attachments/pdf-readability";
 import { Can } from "./can";
 import { type FileAccess, PreviewImage, storedPreview, useFilePreview } from "./file-preview";
 import { QueryErrorAlert } from "./query-error-alert";
