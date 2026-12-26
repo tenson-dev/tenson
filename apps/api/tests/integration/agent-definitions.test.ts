@@ -4,6 +4,7 @@ import { DATA_SCOPES, PERMISSIONS } from "@tenson/shared";
 import { afterAll, assert, beforeAll, expect, it } from "vitest";
 
 import { seedSystem } from "../../src/lib/seed";
+import { publishSettings, publishBindings } from "../support/agent-definition";
 import { agentTurn } from "../support/agent-turn";
 import {
   createTestSession,
@@ -20,6 +21,7 @@ let admin: TestSession;
 beforeAll(async () => {
   h = await createApiTestHarness({
     seed: true,
+    rateLimit: { mutation: { windowMs: 60_000, max: 150 } },
     agent: { adapter, sampleRate: 0, mcpAllowedHosts: ["127.0.0.1:1"] },
   });
   admin = await h.signIn("admin", "Admin123!");
@@ -39,13 +41,16 @@ it("keeps the seeded Copilot available and protects it from deletion", async () 
   expect(isBuiltin).toBe(true);
   expect(settings).toMatchObject({ status: "active" });
   const path = definitions + "/" + slug;
-  const revised = await admin.json(path, "PUT", { ...settings, systemPrompt: "Use short answers" });
-  expect(revised.status).toBe(200);
-  const expected = { ...builtin, systemPrompt: "Use short answers" };
-  expect(await revised.json()).toMatchObject(expected);
+  const revised = await publishSettings(admin, { systemPrompt: "Use short answers" });
+  const expected = await revised.json();
+  expect(expected).toMatchObject({
+    publishedVersion: { versionNumber: 2, config: { systemPrompt: "Use short answers" } },
+  });
   await seedSystem({ db: h.db });
   expect(await (await admin.request(definitions)).json()).toEqual([expected]);
-  expect((await admin.json(path, "PUT", { ...settings, status: "disabled" })).status).toBe(409);
+  expect((await admin.json(path, "PATCH", { status: "disabled" })).status).toBe(409);
+  expect((await admin.json(path, "PATCH", { name: "Renamed" })).status).toBe(409);
+  expect((await admin.json(path, "PATCH", { allowedRoleIds: [1] })).status).toBe(409);
   expect((await admin.request(definitions + "/copilot", { method: "DELETE" })).status).toBe(409);
   expect(await (await admin.request("/api/agents/available")).json()).toEqual([
     { slug: "copilot", name: "Copilot", description: "" },
@@ -81,21 +86,18 @@ it("creates a unique definition, replaces bindings and retires its historical sl
     description: "Daily report",
     contentMd: "Instructions",
     requiredPermissions: [],
-    agentIds: ["copilot", slug],
     status: "active",
   });
   expect(skill.status).toBe(201);
   const { id } = (await skill.json()) as { id: number };
-  expect(await (await admin.request(definitions)).json()).toContainEqual({
-    ...fields,
-    slug,
-    isBuiltin: false,
-    stopAfterWrite: null,
-    skillIds: [id],
-  });
+  await publishBindings(admin, "skillIds", ["report"], slug);
+  await publishBindings(admin, "skillIds", ["report"]);
   expect((await admin.json(path, "PUT", { ...fields, status: "disabled" })).status).toBe(200);
   expect(await (await admin.request("/api/agents/skills")).json()).toContainEqual(
-    expect.objectContaining({ id, agentIds: ["copilot"] }),
+    expect.objectContaining({
+      id,
+      boundAgents: [expect.objectContaining({ slug: "copilot", published: true })],
+    }),
   );
   expect((await admin.request(path, { method: "DELETE" })).status).toBe(200);
   const audits = (
@@ -177,7 +179,6 @@ it("intersects Role visibility, tool and skill permissions on every turn and iso
     description: "Secret",
     contentMd: "Private",
     requiredPermissions,
-    agentIds: [],
     status: "active",
   });
   const server = await admin.json("/api/agents/mcp-servers", "POST", {
@@ -185,8 +186,8 @@ it("intersects Role visibility, tool and skill permissions on every turn and iso
     name: "Restricted",
     url: "http://127.0.0.1:1/mcp",
     transport: "http",
+    status: "active",
     requiredPermissions,
-    agentIds: [],
   });
   expect(server.status).toBe(201);
   const skillIds = [((await skill.json()) as { id: number }).id];
@@ -253,7 +254,10 @@ it("intersects Role visibility, tool and skill permissions on every turn and iso
   expect(names).not.toContain("updateUserStatus");
   expect(names).not.toContain("readAttachment");
   expect(await (await admin.request("/api/agents/mcp-servers")).json()).toContainEqual(
-    expect.objectContaining({ slug: "restricted", agentIds: ["research"] }),
+    expect.objectContaining({
+      slug: "restricted",
+      boundAgents: [expect.objectContaining({ slug: "research", published: true })],
+    }),
   );
   expect(await (await analyst.request(base + "/threads")).json()).toMatchObject([
     { id: "custom-thread" },
@@ -399,13 +403,32 @@ it("checks both Role membership and governance before changing an Agent Definiti
     (await editor.json(definitions + "/copilot", "PUT", { ...fields, name: "Copilot" })).status,
   ).toBe(403);
   expect((await editor.json(definitions + "/copilot", "DELETE")).status).toBe(403);
+  for (const [path, body] of [
+    ["publish", {}],
+    ["rollback", { versionNumber: 1 }],
+    ["draft/load", { versionNumber: 1 }],
+  ] as const) {
+    expect((await editor.json(definitions + "/copilot/" + path, "POST", body)).status).toBe(403);
+  }
+  const ownPath = definitions + "/own";
+  expect((await admin.json(ownPath, "PUT", { ...allowed, tools: ["listRoles"] })).status).toBe(200);
+  expect((await admin.json(ownPath, "PUT", allowed)).status).toBe(200);
+  const drift = await editor.json(ownPath + "/rollback", "POST", { versionNumber: 2 });
+  expect(drift.status).toBe(409);
+  expect(await drift.json()).toMatchObject({ details: [{ field: "tools" }] });
+  expect((await editor.json(ownPath + "/draft/load", "POST", { versionNumber: 2 })).status).toBe(
+    200,
+  );
+  expect((await editor.json(ownPath + "/publish", "POST", {})).status).toBe(403);
+  expect((await editor.json(ownPath, "PUT", { ...allowed, mode: "draft" })).status).toBe(200);
+  expect((await editor.json(ownPath + "/publish", "POST", {})).status).toBe(200);
   const list = await (await editor.request(definitions)).json();
   expect(list).toContainEqual(expect.objectContaining({ slug: "own" }));
   expect(list).toContainEqual(expect.objectContaining({ slug: "mixed" }));
   expect(list).not.toContainEqual(expect.objectContaining({ slug: "peer" }));
 });
 
-it("checks the editor's Roles when adding or removing Skill and MCP Tool Source bindings", async () => {
+it("rejects direct Skill and MCP Tool Source binding writes for all Roles", async () => {
   const role = await admin.json("/api/roles", "POST", {
     name: "Binder",
     code: "binder",
@@ -437,9 +460,7 @@ it("checks the editor's Roles when adding or removing Skill and MCP Tool Source 
   const skills = "/api/agents/skills";
   const servers = "/api/agents/mcp-servers";
   const options = await editor.request(skills + "/options");
-  const { agents } = (await options.json()) as { agents: { slug: string }[] };
-  expect(agents).toContainEqual(expect.objectContaining({ slug: "copilot" }));
-  expect(agents).not.toContainEqual(expect.objectContaining({ slug: hidden }));
+  expect(await options.json()).not.toHaveProperty("agents");
   const skill = {
     name: "Guide",
     description: "Guide",
@@ -461,12 +482,209 @@ it("checks the editor's Roles when adding or removing Skill and MCP Tool Source 
   ] as const) {
     const path = endpoint + "/bound";
     const restricted = { ...body, slug: "bound", agentIds: [hidden] };
-    expect((await editor.json(endpoint, "POST", restricted)).status).toBe(403);
-    expect(
-      (await editor.json(endpoint, "POST", { ...restricted, agentIds: ["copilot"] })).status,
-    ).toBe(201);
-    expect((await editor.json(path, "PUT", { ...update, agentIds: [hidden] })).status).toBe(403);
-    expect((await admin.json(path, "PUT", { ...update, agentIds: [hidden] })).status).toBe(200);
-    expect((await editor.json(path, "PUT", { ...update, agentIds: [] })).status).toBe(403);
+    expect((await editor.json(endpoint, "POST", restricted)).status).toBe(400);
+    expect((await admin.json(endpoint, "POST", { ...body, slug: "bound" })).status).toBe(201);
+    expect((await editor.json(path, "PUT", { ...update, agentIds: [] })).status).toBe(400);
+    expect((await admin.json(path, "PUT", { ...update, agentIds: [hidden] })).status).toBe(400);
   }
+});
+
+it("isolates drafts, publishes forward and keeps operational controls across rollback", async () => {
+  const slug = "versioned";
+  const path = definitions + "/" + slug;
+  const events: { type: string; data: unknown }[] = [];
+  h.domainEventBus.subscribe("versions", ({ type }, data) => {
+    if (type.startsWith("agent.definition.")) events.push({ type, data });
+  });
+  const created = await admin.json(definitions, "POST", { ...fields, slug, mode: "draft" });
+  expect(created.status).toBe(201);
+  expect(await created.json()).toMatchObject({
+    publishedVersion: null,
+    draft: { systemPrompt: fields.systemPrompt },
+  });
+  expect((await admin.request("/api/agents/" + slug + "/skills")).status).toBe(404);
+  expect(events).toHaveLength(0);
+  const first = await admin.json(path + "/publish", "POST", { releaseNote: "Initial" });
+  expect(await first.json()).toMatchObject({
+    publishedVersion: { versionNumber: 1, releaseNote: "Initial" },
+    draft: null,
+  });
+  const second = { ...fields, tools: [], systemPrompt: fields.systemPrompt + "\nMore" };
+  const revised = await admin.json(path, "PUT", { ...second, mode: "draft" });
+  expect(await revised.json()).toMatchObject({
+    publishedVersion: { versionNumber: 1, config: { tools: fields.tools } },
+    draft: { tools: [] },
+  });
+  let prompt = "";
+  adapter.setResponses([
+    ({ request }) => {
+      prompt = JSON.stringify(request.systemPrompts);
+      return { text: "Published" };
+    },
+  ]);
+  await (
+    await admin.json(
+      "/api/agents/" + slug + "/chat",
+      "POST",
+      agentTurn("version-thread", "version-run"),
+    )
+  ).text();
+  expect(prompt).toContain(fields.systemPrompt);
+  expect(prompt).not.toContain("More");
+  expect(await (await admin.request(path + "/diff?from=1&to=draft")).json()).toMatchObject({
+    fields: [{ field: "tools", before: fields.tools, after: [] }],
+    systemPrompt: [
+      { kind: "unchanged", line: fields.systemPrompt },
+      { kind: "added", line: "More" },
+    ],
+  });
+  expect((await admin.json(path + "/draft", "DELETE")).status).toBe(200);
+  expect((await admin.json(path + "/publish", "POST", {})).status).toBe(409);
+  expect((await admin.json(path, "PUT", { ...second, releaseNote: "New" })).status).toBe(200);
+  const metadata = {
+    status: "disabled",
+    description: "Paused",
+    name: "Paused",
+    allowedRoleIds: [h.seeded!.superAdminRole.id],
+  };
+  expect((await admin.json(path, "PATCH", metadata)).status).toBe(200);
+  const rollback = await admin.json(path + "/rollback", "POST", {
+    versionNumber: 1,
+    releaseNote: "Restore",
+  });
+  expect(await rollback.json()).toMatchObject({
+    ...metadata,
+    publishedVersion: {
+      versionNumber: 3,
+      rolledBackFromVersion: 1,
+      releaseNote: "Restore",
+      config: { systemPrompt: fields.systemPrompt },
+    },
+  });
+  expect(await (await admin.request(path + "/versions")).json()).toMatchObject([
+    { versionNumber: 3 },
+    { versionNumber: 2 },
+    { versionNumber: 1 },
+  ]);
+  expect(await (await admin.request(path + "/versions/2")).json()).toMatchObject({
+    config: { systemPrompt: second.systemPrompt },
+  });
+  expect(events.map((e) => e.type)).toEqual([
+    "agent.definition.published",
+    "agent.definition.published",
+    "agent.definition.rolled_back",
+  ]);
+  expect(events[2]!.data).toEqual({
+    definitionId: expect.any(Number),
+    slug,
+    versionNumber: 3,
+    rolledBackFromVersion: 1,
+    actorId: expect.any(String),
+  });
+});
+
+it("consumes a draft only once and preserves unrelated draft work across a rollback", async () => {
+  const slug = "serialized";
+  const path = definitions + "/" + slug;
+  expect((await admin.json(definitions, "POST", { ...fields, slug, mode: "draft" })).status).toBe(
+    201,
+  );
+  const publish = () => admin.json(path + "/publish", "POST", {});
+  const outcomes = await Promise.all([publish(), publish()]);
+  expect(outcomes.map((r) => r.status).sort((a, b) => a - b)).toEqual([200, 409]);
+  expect((await admin.json(path, "PUT", { ...fields, systemPrompt: "Second" })).status).toBe(200);
+  expect(
+    (await admin.json(path, "PUT", { ...fields, mode: "draft", systemPrompt: "Pending" })).status,
+  ).toBe(200);
+  expect(
+    await (await admin.json(path + "/rollback", "POST", { versionNumber: 1 })).json(),
+  ).toMatchObject({
+    publishedVersion: { versionNumber: 3, config: { systemPrompt: fields.systemPrompt } },
+    draft: { systemPrompt: "Pending" },
+  });
+  expect(await (await publish()).json()).toMatchObject({
+    publishedVersion: { versionNumber: 4, config: { systemPrompt: "Pending" } },
+    draft: null,
+  });
+});
+
+it("reports all missing bindings without changing the pointer and loads the original labels for repair", async () => {
+  const slug = "repair";
+  const path = definitions + "/" + slug;
+  const skill = await admin.json("/api/agents/skills", "POST", {
+    slug,
+    name: "Checklist",
+    description: "Test",
+    contentMd: "Test",
+    requiredPermissions: [],
+    status: "active",
+  });
+  const server = await admin.json("/api/agents/mcp-servers", "POST", {
+    slug,
+    name: "Gateway",
+    transport: "http",
+    url: "http://127.0.0.1:1/mcp",
+    status: "active",
+  });
+  const id = async (response: Response) => ((await response.json()) as { id: number }).id;
+  const skillId = await id(skill);
+  const serverId = await id(server);
+  const config = { ...fields, skillIds: [skillId], mcpServerIds: [serverId] };
+  expect((await admin.json(definitions, "POST", { ...config, slug, mode: "draft" })).status).toBe(
+    201,
+  );
+  async function expectBindings(published: boolean, draft: boolean) {
+    for (const source of ["skills", "mcp-servers"]) {
+      const endpoint = "/api/agents/" + source;
+      const boundAgents = published || draft ? [{ slug, name: fields.name, published, draft }] : [];
+      expect(await (await admin.request(endpoint + "/" + slug)).json()).toMatchObject({
+        boundAgents,
+      });
+      expect(await (await admin.request(endpoint)).json()).toContainEqual(
+        expect.objectContaining({ slug, boundAgents }),
+      );
+    }
+  }
+  await expectBindings(false, true);
+  expect((await admin.json(path + "/publish", "POST", {})).status).toBe(200);
+  await expectBindings(true, false);
+  expect((await admin.json(path, "PUT", { ...config, mode: "draft" })).status).toBe(200);
+  await expectBindings(true, true);
+  expect((await admin.json(path, "PUT", fields)).status).toBe(200);
+  await expectBindings(false, false);
+  expect((await admin.json("/api/agents/skills/" + slug, "DELETE")).status).toBe(200);
+  expect(
+    (
+      await admin.json("/api/agents/mcp-servers/" + slug + "/status", "PATCH", {
+        status: "disabled",
+      })
+    ).status,
+  ).toBe(200);
+  const drift = await admin.json(path + "/rollback", "POST", { versionNumber: 1 });
+  expect(drift.status).toBe(409);
+  expect(await drift.json()).toMatchObject({
+    details: [
+      { field: "skillIds", reference: String(skillId) },
+      { field: "mcpServerIds", reference: String(serverId) },
+    ],
+  });
+  const loaded = await admin.json(path + "/draft/load", "POST", { versionNumber: 1 });
+  expect(await loaded.json()).toMatchObject({
+    publishedVersion: { versionNumber: 2 },
+    draft: {
+      skillIds: [skillId],
+      bindingSnapshots: {
+        skills: { [skillId]: "Checklist" },
+        mcpServers: { [serverId]: "Gateway" },
+      },
+    },
+  });
+  expect((await admin.json(path + "/publish", "POST", {})).status).toBe(400);
+  expect(await (await admin.json(path, "PUT", fields)).json()).toMatchObject({
+    draft: null,
+    publishedVersion: { versionNumber: 3 },
+  });
+  expect(await (await admin.request(path + "/diff?from=1&to=3")).json()).toMatchObject({
+    before: { skills: { [skillId]: "Checklist" } },
+  });
 });

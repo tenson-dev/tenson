@@ -246,6 +246,11 @@ export async function guardResume({
   const decidedAt = new Date();
   return {
     consume,
+    interruptIds: new Map(
+      records.flatMap(({ binding }) =>
+        "toolCallId" in binding ? [[binding.toolCallId, binding.interruptId] as const] : [],
+      ),
+    ),
     decidedAt,
     outcomes: claims.flatMap(({ interruptId, decision, editedArgs }) =>
       decision === "approved" || decision === "rejected"

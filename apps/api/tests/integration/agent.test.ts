@@ -423,7 +423,7 @@ it("stops the provider on explicit cancellation but never on another User's requ
   expect(await response.text()).not.toContain("never delivered");
 });
 
-it("isolates cancellation and replay when a User stops on another replica, deletes the thread and reuses the run ID", async ({
+it("retains a cancelled Agent Run and isolates cross-replica cancellation and replay when a User reuses the thread ID", async ({
   onTestFinished,
 }) => {
   const model = fakeText();
@@ -463,25 +463,44 @@ it("isolates cancellation and replay when a User stops on another replica, delet
       return { text: "Fresh answer" };
     },
   ]);
-  const turn = input("reused-thread", "reused-run");
-  const send = () => session.json(path, "POST", turn, { "X-Agent-Delivery": "durable" });
-  const replay = async () =>
-    (
-      await remote.request(`${path}?runId=${turn.runId}&offset=-1`, { headers: session.headers })
-    ).text();
-  const first = await send();
+  const turn = input("reused-thread", "cancelled-run");
+  const send = (body: typeof turn) =>
+    session.json(path, "POST", body, { "X-Agent-Delivery": "durable" });
+  const replay = (runId: string) =>
+    remote.request(`${path}?runId=${runId}&offset=-1`, { headers: session.headers });
+  const cancelOriginal = () =>
+    remote.json(`${path}?cancel=1`, "POST", turn, { cookie: session.cookie });
+  const originalRun = () =>
+    producer.db.select().from(schema.agentRuns).where(eq(schema.agentRuns.runId, turn.runId));
+  const first = await send(turn);
   expect(first.status).toBe(200);
   const signal = await started.promise;
   expect(signal.aborted).toBe(false);
-  const stopped = await remote.json(`${path}?cancel=1`, "POST", turn, { cookie: session.cookie });
-  expect(stopped.status).toBe(204);
+  expect((await cancelOriginal()).status).toBe(204);
   await expect.poll(() => signal.aborted, { timeout: 3000 }).toBe(true);
   expect(await first.text()).not.toContain("discarded");
-  expect(await replay()).toContain('"aborted"');
+  expect(await (await replay(turn.runId)).text()).toContain('"aborted"');
   expect((await session.json(`${threads}/${turn.threadId}`, "DELETE")).status).toBe(200);
-  const fresh = await (await send()).text();
+
+  // ADR-0040 detaches the original Agent Run but its primary key remains reserved.
+  const retained = await originalRun();
+  expect(retained).toMatchObject([
+    { threadId: null, originThreadId: turn.threadId, status: "aborted" },
+  ]);
+  const collision = await send(turn);
+  expect(collision.status).toBe(409);
+  expect(await collision.json()).toMatchObject({ code: "CONFLICT", reasonCode: "THREAD_BUSY" });
+
+  const next = input(turn.threadId, "fresh-run");
+  const response = await send(next);
+  expect(response.status).toBe(200);
+  expect((await cancelOriginal()).status).toBe(403);
+  const fresh = await response.text();
   expect(fresh).toContain("Fresh answer");
-  expect(await replay()).toBe(fresh);
+  expect(fresh).not.toContain('"aborted"');
+  expect(await (await replay(next.runId)).text()).toBe(fresh);
+  expect((await replay(turn.runId)).status).toBe(403);
+  expect(await originalRun()).toEqual(retained);
 });
 
 async function pending(session: TestSession, thread: string) {
@@ -540,6 +559,8 @@ it("streams a keyed resume before the provider finishes and rejects the identica
     .from(schema.agentInterrupts)
     .where(eq(schema.agentInterrupts.idempotencyKey, key));
   expect(claims).toMatchObject([{ interruptId: form, status: "resolved" }]);
+  const evidence = await (await session.request("/api/agent/runs/stream-form")).json();
+  expect(evidence).toMatchObject({ status: "completed", toolCalls: [{ interruptId: form }] });
   const replay = await submit();
   expect(replay.status).toBe(409);
   expect(replay.headers.has("Idempotency-In-Flight")).toBe(false);

@@ -41,6 +41,7 @@ import { ConfirmActionDialog } from "../confirm-action-dialog";
 import { QueryErrorAlert } from "../query-error-alert";
 import { rowActionIcons } from "../row-action-icons";
 import { AdminPage } from "../server-data-table";
+import { BoundAgents } from "./bound-agents";
 import { McpServerSheet, type AgentMcpServerItem } from "./mcp-server-sheet";
 
 const statuses = ["all", "active", "disabled"] as const;
@@ -51,7 +52,7 @@ export function AgentMcpConsole({ impersonated = false }: { impersonated?: boole
   const controls = useTranslations("agent.definitions");
   const canCreate = useHasPermission(PERMISSIONS.AGENT_MCP_CREATE);
   const canUpdate = useHasPermission(PERMISSIONS.AGENT_MCP_UPDATE);
-  const skills = useTranslations("agent.skills");
+
   const canTest = useHasPermission(PERMISSIONS.AGENT_MCP_TEST);
   const canDelete = useHasPermission(PERMISSIONS.AGENT_MCP_DELETE);
   const list = $api.useQuery("get", "/api/agents/mcp-servers", {}, { enabled: !impersonated });
@@ -101,7 +102,6 @@ export function AgentMcpConsole({ impersonated = false }: { impersonated?: boole
     );
   });
 
-  const names = new Map(options.data?.agents.map((agent) => [agent.slug, agent.name]));
   function serverCard(item: AgentMcpServerItem) {
     const active = item.status === "active";
     return (
@@ -183,13 +183,7 @@ export function AgentMcpConsole({ impersonated = false }: { impersonated?: boole
             </DictBadge>
           </div>
           <div className="flex flex-wrap items-center gap-1 text-xs text-muted-foreground group-data-disabled:opacity-65">
-            {item.agentIds.length
-              ? item.agentIds.map((slug) => (
-                  <Badge key={slug} variant="outline" className="max-w-full">
-                    <span className="truncate">{names.get(slug) ?? slug}</span>
-                  </Badge>
-                ))
-              : skills("noAgents")}
+            <BoundAgents agents={item.boundAgents} />
           </div>
         </div>
         <div className="flex min-h-11 items-center justify-between gap-2 rounded-b-xl border-t border-border/60 bg-muted/25 px-4 py-2">

@@ -553,6 +553,17 @@ it("keeps Session and API Key threads isolated in both directions, including aft
     ).toBe(403);
     expect((await other.json(`${threads}/${threadId}`, "DELETE")).status).toBe(404);
     expect((await owner.json(`${threads}/${threadId}`, "DELETE")).status).toBe(200);
+    const [saved] = await harness.db.select().from(runs).where(eq(runs.runId, body.runId));
+    expect(saved).toMatchObject({
+      threadId: null,
+      originThreadId: threadId,
+      authzSnapshot: {
+        authChannel: owner === keyed ? "api_key" : "session",
+        apiKeyScoped: owner === keyed,
+        apiKeyId: saved!.apiKeyId,
+      },
+    });
+    expect(JSON.stringify(saved!.authzSnapshot)).not.toContain(token);
   }
   expect(adapter.state.callCount).toBe(2);
   expect(await harness.db.$count(schema.sysAttachments)).toBe(0);

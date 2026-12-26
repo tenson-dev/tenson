@@ -13,6 +13,7 @@ import {
 } from "../../../lib/bullmq";
 import type { ApiRuntime } from "../../../lib/runtime";
 import type { SettingsReader } from "../../settings/reader";
+import { registeredFor, visibleTo } from "../definitions/access";
 import { createAgentMeter } from "../meter";
 import type { AgentModelSource } from "../models/runtime";
 import { loadAgentEvaluationPolicy } from "../policy";
@@ -81,19 +82,27 @@ export function createDatasetWorker(
       !(await db.$count(
         datasets,
         withDataScope(datasets, actor, eq(datasets.id, run.datasetId), isNull(datasets.deletedAt)),
+      )) ||
+      // Recheck operational access without requiring the frozen draft to still exist.
+      !(await db.$count(
+        schema.agentDefinitions,
+        and(
+          eq(schema.agentDefinitions.slug, run.agentSlug),
+          run.isDraft ? registeredFor(actor) : visibleTo(actor),
+        ),
       ))
     )
       return fail(id, "access");
     const evalPolicy = deps.settings ? await loadAgentEvaluationPolicy(deps.settings) : undefined;
     const passThreshold = evalPolicy?.passThreshold ?? 0.5;
-    const { config, systemPrompt, modelName } = await regressionTarget(db, actor, run);
+    const { config, systemPrompt } = regressionTarget(run);
     const { adapter, evaluator } = await models.loadRegressionModels(
       config,
       run.cases.some(needsJudge),
     );
     const [claimed] = await db
       .update(runs)
-      .set({ status: "running", startedAt: run.startedAt ?? new Date(), modelName })
+      .set({ status: "running", startedAt: run.startedAt ?? new Date() })
       .where(and(eq(runs.id, id), eq(runs.status, run.status)))
       .returning({ id: runs.id });
     if (!claimed) return;

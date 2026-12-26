@@ -27,6 +27,7 @@ import {
 } from "./protocol";
 import { defineAgentProfile, type AgentAuthContext, ToolRegistry } from "./registry";
 import { guardResume, ResumeError, type QueuedApproval } from "./resume-guard";
+import { runEvidence } from "./run-evidence";
 import {
   finishReservation,
   markApprovalDispatched,
@@ -255,10 +256,16 @@ export async function prepareTurn({
               options.policy?.attachmentReadTurnCharacters,
             );
           try {
+            const evidence = runEvidence(db, runId);
             const delegation =
               options.delegation &&
-              (await createDelegation(options.delegation, db, auth, options.meter, (entries) =>
-                recordDelegations(db, reservation, entries),
+              (await createDelegation(
+                options.delegation,
+                db,
+                auth,
+                options.meter,
+                (entries) => recordDelegations(db, reservation, entries),
+                evidence,
               ));
             const profile = {
               ...definition,
@@ -343,7 +350,7 @@ export async function prepareTurn({
               !resume && typeof messages[0]?.content === "string" ? messages[0].content : undefined;
 
             await db.transaction(async (tx) => {
-              await ensure(
+              const attribution = await ensure(
                 threadId,
                 // Run history is visible to reviewers who cannot read the automation prompt.
                 source.kind === "automation"
@@ -357,7 +364,8 @@ export async function prepareTurn({
                 tx,
                 {
                   ...reservation,
-                  automationId: auth.automationId,
+                  definitionVersion: options.definitionVersion,
+                  attribution,
                   automation: source.kind !== "http" ? source.automation : undefined,
                   traceId: agentRun.traceId,
                   spanId: agentRun.spanId,
@@ -478,7 +486,16 @@ export async function prepareTurn({
                   scheduleMemorySave: (save) => {
                     memorySave = save;
                   },
-                  cache,
+                  evidence: evidence(
+                    {
+                      agentSlug: agentId,
+                      definitionVersionNumber: options.definitionVersion.definitionVersionNumber,
+                      delegationPath: [],
+                    },
+                    runRegistry,
+                    batch?.interruptIds,
+                    cache,
+                  ),
                   evaluation,
                   inference: openInferenceMiddleware(span, profile.id, evaluation.skills),
                   source: skillSource(runRegistry.supportsSkillScripts(auth)),

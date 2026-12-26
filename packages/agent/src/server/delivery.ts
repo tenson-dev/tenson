@@ -61,8 +61,8 @@ type Run = Pick<RunRecord, "runId" | "startedAt">;
 type Owner = StoreOptions["owner"];
 type Respond = (response: Response) => void;
 
-// A User can delete a thread and reuse its run ID before Redis expires either
-// the replay log or the cancellation marker. Local Stop must use the same identity.
+// Replay logs and cancellation markers can outlive a deleted thread. Bind them
+// and local Stop to the same Agent Run, even when the thread ID is reused.
 function streamKey(
   prefix: string,
   { userId, apiKeyId, agentId }: Owner,

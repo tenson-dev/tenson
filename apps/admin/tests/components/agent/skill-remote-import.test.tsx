@@ -87,7 +87,7 @@ const installed: Skill = {
   fileCount: 3,
   bundleSha256: "a".repeat(64),
   isBuiltin: false,
-  agentIds: [],
+  boundAgents: [],
   requiredPermissions: [],
   status: "disabled",
   createdAt: "2026-12-18T08:30:00.000Z",
@@ -98,7 +98,7 @@ function catalog(items: Skill[]) {
   server.use(
     api.get("/api/agents/skills", ({ response }) => response(200).json(items)),
     api.get("/api/agents/skills/options", ({ response }) =>
-      response(200).json({ agents: [{ slug: "copilot", name: "Copilot" }], permissions: [] }),
+      response(200).json({ permissions: [] }),
     ),
   );
 }
@@ -118,7 +118,11 @@ it("keeps input and upload exclusive, confirms a duplicate and advances to confi
           messageKey: "errors.conflict",
         });
       }
-      return response(200).json({ ...installed, status: "active", agentIds: ["copilot"] });
+      return response(200).json({
+        ...installed,
+        status: "active",
+        boundAgents: [{ slug: "copilot", name: "Copilot", published: true, draft: false }],
+      });
     }),
   );
   renderConsole();
@@ -134,8 +138,8 @@ it("keeps input and upload exclusive, confirms a duplicate and advances to confi
   const confirmation = within(await screen.findByRole("alertdialog"));
   expect(requests).toEqual([{ source: installed.sourceRef }]);
   fireEvent.click(confirmation.getByRole("button", { name: labels.replace }));
-  const linked = await screen.findByRole("checkbox", { name: "Copilot" });
-  expect(linked.getAttribute("aria-checked")).toBe("true");
+  await screen.findByText("Configure", { selector: '[aria-current="step"]' });
+  expect(screen.queryByRole("checkbox", { name: "Copilot" })).toBeNull();
   expect(screen.getByText("Configure").getAttribute("aria-current")).toBe("step");
   expect(requests[1]).toEqual({ source: installed.sourceRef, overwrite: true });
   expect(screen.getByText("GitHub")).toBeDefined();
@@ -160,11 +164,10 @@ it("syncs from the card and settings without discarding unsaved governance", asy
   fireEvent.click(card.getByRole("button", { name: "Edit" }));
   const dialog = within(await screen.findByRole("dialog"));
   expect(dialog.getByText(installed.sourceRef!)).toBeDefined();
-  const link = dialog.getByRole("checkbox", { name: "Copilot" });
-  fireEvent.click(link);
+
   fireEvent.click(dialog.getByRole("button", { name: "Sync from source" }));
   expect(await card.findByText("3.0")).toBeDefined();
-  expect(link.getAttribute("aria-checked")).toBe("true");
+  expect(dialog.queryByRole("checkbox", { name: "Copilot" })).toBeNull();
 });
 it("shows upload progress and reports a conflict without offering overwrite to creators", async () => {
   const pending = Promise.withResolvers<void>();

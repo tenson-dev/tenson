@@ -39,7 +39,7 @@ export function approvalRows(db: DbSelectable) {
       interrupt: {
         interruptId: interrupts.interruptId,
         runId: interrupts.runId,
-        threadId: interrupts.threadId,
+        threadId: threads.id,
         toolName: interrupts.toolName,
         originalArgs: interrupts.originalArgs,
         editedArgs: interrupts.editedArgs,

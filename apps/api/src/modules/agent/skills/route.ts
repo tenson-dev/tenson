@@ -7,7 +7,7 @@ import {
   PERMISSIONS,
   validationMessage,
 } from "@tenson/shared";
-import { and, eq, getTableColumns, isNull } from "drizzle-orm";
+import { and, eq, getTableColumns } from "drizzle-orm";
 
 import { DomainError } from "../../../lib/errors";
 import {
@@ -20,7 +20,7 @@ import type { ApiRuntime } from "../../../lib/runtime";
 import { requireAuthzContext } from "../../../middlewares/auth";
 import { permissionCatalogItemSchema } from "../../roles/schema";
 import { createRoleService } from "../../roles/service";
-import { registeredFor, resolveAgent, agentSlug, agentIds } from "../definitions/access";
+import { loadBindings, resolveAgent, agentSlug, boundAgents } from "../definitions/access";
 import { chatPolicy } from "../route";
 import { readConfig } from "../sandbox/config";
 import { bindSkills, builtinSkill, builtinSkills } from "./builtins";
@@ -60,7 +60,6 @@ const definition = z.strictObject({
     .min(1, validationMessage("validation.skillContentRequired"))
     .max(32_768, validationMessage("validation.skillContentMax")),
   requiredPermissions: z.array(z.enum(ALL_PERMISSION_CODES)).max(ALL_PERMISSION_CODES.length),
-  agentIds,
   status: z.enum(["active", "disabled"]),
 });
 const document = definition.extend({ slug });
@@ -70,6 +69,7 @@ const skill = document
     id: z.int().positive().nullable(),
     slug: z.string(),
     isBuiltin: z.boolean(),
+    boundAgents,
     version: z.string().nullable(),
     license: z.string().nullable(),
     compatibility: z.string().nullable(),
@@ -87,13 +87,12 @@ const options = createRoute({
   method: "get",
   path: "/api/agents/skills/options",
   tags,
-  summary: "List binding and Permission choices for Skill editors",
+  summary: "List Permission choices for Skill editors",
   responses: {
     200: jsonResponse(
       "Skill options",
       z
         .object({
-          agents: z.array(z.object({ slug: agentSlug, name: z.string() })),
           permissions: z.array(permissionCatalogItemSchema),
         })
         .openapi("AgentSkillOptions"),
@@ -180,6 +179,14 @@ const list = createRoute({
   summary: "List visible built-in and installed Agent Skills",
   responses: { 200: jsonResponse("Procedures", z.array(skill)), ...errors },
 });
+const detail = createRoute({
+  method: "get",
+  path: "/api/agents/skills/{slug}",
+  tags,
+  summary: "Read an Agent Skill and its Agent Definition bindings",
+  request: { params: readParams },
+  responses: { 200: jsonResponse("Agent Skill", skill), ...errors },
+});
 const skillRuntime = createRoute({
   method: "get",
   path: "/api/agents/skills/runtime",
@@ -260,7 +267,7 @@ const patch = createRoute({
     params,
     body: requiredJsonBody(
       definition
-        .pick({ status: true, agentIds: true, requiredPermissions: true })
+        .pick({ status: true, requiredPermissions: true })
         .partial()
         .refine(
           (value) => Object.keys(value).length > 0,
@@ -286,6 +293,7 @@ export const skillRouteContracts = [
   fileContent,
   download,
   options,
+  detail,
   create,
   importFile,
   importSource,
@@ -296,13 +304,17 @@ export const skillRouteContracts = [
 ];
 const table = schema.agentSkills;
 const { contentMd: _content, ...columns } = getTableColumns(table);
-function dto({
-  contentMd: _body,
-  ...row
-}: Omit<typeof table.$inferSelect, "contentMd"> & { contentMd?: string }) {
+function dto(
+  {
+    contentMd: _body,
+    ...row
+  }: Omit<typeof table.$inferSelect, "contentMd"> & { contentMd?: string },
+  references: z.output<typeof boundAgents>,
+) {
   return skill.parse({
     ...row,
     isBuiltin: false,
+    boundAgents: references,
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
   });
@@ -342,6 +354,13 @@ export function createSkillRoute(runtime: ApiRuntime, sourceOptions: SkillSource
     blockImpersonation: true,
     audit: { action: PERMISSIONS.AGENT_SKILL_DELETE, omitRequestBody: true },
   });
+  async function saved(actor: Parameters<typeof loadBindings>[1], row: typeof table.$inferSelect) {
+    const bindings = await loadBindings(db, actor);
+    return dto(
+      row,
+      bindings((config) => config.skillIds.includes(row.id)),
+    );
+  }
   router.openapi({ ...catalog, middleware: runtime.protect(chatPolicy) }, async (c) => {
     const actor = requireAuthzContext(c);
     const agent = await resolveAgent(db, actor, c.req.valid("param").agentId);
@@ -351,26 +370,27 @@ export function createSkillRoute(runtime: ApiRuntime, sourceOptions: SkillSource
       200,
     );
   });
-  router.openapi({ ...list, middleware: listPolicy }, async (c) => {
-    const actor = requireAuthzContext(c);
+  async function visibleSkills(actor: Parameters<typeof loadBindings>[1], slug?: string) {
     const rows = await db
       .select(columns)
       .from(table)
-      .where(storedSkillFilter(actor.permissions, builtinSkills))
+      .where(
+        and(
+          storedSkillFilter(actor.permissions, builtinSkills),
+          slug === undefined ? undefined : eq(table.slug, slug),
+        ),
+      )
       .orderBy(table.slug);
-    const items = rows.map(dto);
-    const agents = schema.agentDefinitions;
-    const bindings = await db
-      .select({
-        slug: agents.slug,
-        tools: agents.tools,
-        departmentAuditSkill: agents.departmentAuditSkill,
-      })
-      .from(agents)
-      .where(isNull(agents.deletedAt))
-      .orderBy(agents.slug);
+    const bindings = await loadBindings(db, actor);
+    const items = rows.map((row) =>
+      dto(
+        row,
+        bindings((config) => config.skillIds.includes(row.id)),
+      ),
+    );
     for (const builtin of builtinSkills) {
-      if (!builtin.allowed(actor.permissions)) continue;
+      if ((slug !== undefined && builtin.slug !== slug) || !builtin.allowed(actor.permissions))
+        continue;
       const { file, metadata } = await builtin.read();
       items.unshift(
         skill.parse({
@@ -380,9 +400,7 @@ export function createSkillRoute(runtime: ApiRuntime, sourceOptions: SkillSource
           name: metadata.name,
           description: metadata.description,
           requiredPermissions: builtin.requiredPermissions,
-          agentIds: bindings
-            .filter((agent) => builtin.bound(agent, "chat"))
-            .map((item) => item.slug),
+          boundAgents: bindings((config) => builtin.bound(config, "chat")),
           status: "active",
           version: metadata.metadata?.version ?? null,
           license: metadata.license ?? null,
@@ -397,8 +415,11 @@ export function createSkillRoute(runtime: ApiRuntime, sourceOptions: SkillSource
         }),
       );
     }
-    return c.json(items, 200);
-  });
+    return items;
+  }
+  router.openapi({ ...list, middleware: listPolicy }, async (c) =>
+    c.json(await visibleSkills(requireAuthzContext(c)), 200),
+  );
   router.openapi({ ...skillRuntime, middleware: listPolicy }, async (c) =>
     c.json({ sandboxEnabled: (await readConfig(db)).mode !== "disabled" }, 200),
   );
@@ -427,7 +448,7 @@ export function createSkillRoute(runtime: ApiRuntime, sourceOptions: SkillSource
     const { slug } = c.req.valid("param");
     return exportSkill(slug, await readSkillFiles(db, requireAuthzContext(c).permissions, slug));
   });
-  // Editors need binding choices without access to prompts or Role management.
+
   router.openapi(
     {
       ...options,
@@ -437,16 +458,11 @@ export function createSkillRoute(runtime: ApiRuntime, sourceOptions: SkillSource
       }),
     },
     async (c) => {
-      const definitions = schema.agentDefinitions;
-      const [agents, permissions] = await Promise.all([
-        db
-          .select({ slug: definitions.slug, name: definitions.name })
-          .from(definitions)
-          .where(registeredFor(requireAuthzContext(c)))
-          .orderBy(definitions.name),
-        createRoleService(db, runtime.authzService).listPermissions(),
-      ]);
-      return c.json({ agents, permissions }, 200);
+      const permissions = await createRoleService(
+        runtime.db,
+        runtime.authzService,
+      ).listPermissions();
+      return c.json({ permissions }, 200);
     },
   );
   router.openapi(
@@ -470,15 +486,20 @@ export function createSkillRoute(runtime: ApiRuntime, sourceOptions: SkillSource
         sourceKind: "upload" as const,
         sourceRef: null,
       };
-      if (overwrite) return c.json(dto(await replace(db, actor, bundle.slug, {}, bundle)), 200);
+      if (overwrite)
+        return c.json(await saved(actor, await replace(db, actor, bundle.slug, {}, bundle)), 200);
       const row = await install(db, actor, bundle, {
-        agentIds: [],
         status: "disabled",
         requiredPermissions: [],
       });
-      return c.json(dto(row), 201);
+      return c.json(await saved(actor, row), 201);
     },
   );
+  router.openapi({ ...detail, middleware: listPolicy }, async (c) => {
+    const [item] = await visibleSkills(requireAuthzContext(c), c.req.valid("param").slug);
+    if (!item) throw DomainError.notFound("errors.notFound");
+    return c.json(item, 200);
+  });
   router.openapi({ ...importSource, middleware: runtime.protect(createPolicy) }, async (c) => {
     const { source, overwrite } = c.req.valid("json");
     const actor = requireAuthzContext(c);
@@ -488,11 +509,12 @@ export function createSkillRoute(runtime: ApiRuntime, sourceOptions: SkillSource
     )
       throw DomainError.forbidden("errors.forbidden");
     const bundle = await fetchSkillBundle(source, c.req.raw.signal, sourceOptions);
-    if (overwrite) return c.json(dto(await replace(db, actor, bundle.slug, {}, bundle)), 200);
+    if (overwrite)
+      return c.json(await saved(actor, await replace(db, actor, bundle.slug, {}, bundle)), 200);
     return c.json(
-      dto(
+      await saved(
+        actor,
         await install(db, actor, bundle, {
-          agentIds: [],
           status: "disabled",
           requiredPermissions: [],
         }),
@@ -511,30 +533,29 @@ export function createSkillRoute(runtime: ApiRuntime, sourceOptions: SkillSource
     if (!current.sourceRef) throw DomainError.badRequest("errors.skillNoSource");
     const bundle = await fetchSkillBundle(current.sourceRef, c.req.raw.signal, sourceOptions);
     if (bundle.slug !== slug) throw DomainError.badRequest("errors.skillSourceMismatch");
-    return c.json(dto(await replace(db, actor, slug, {}, bundle, current)), 200);
+    return c.json(await saved(actor, await replace(db, actor, slug, {}, bundle, current)), 200);
   });
   router.openapi({ ...create, middleware: runtime.protect(createPolicy) }, async (c) => {
     const body = c.req.valid("json");
-    const { agentIds, status, requiredPermissions } = body;
+    const { status, requiredPermissions } = body;
     const row = await install(db, requireAuthzContext(c), inlineBundle(body), {
-      agentIds,
       status,
       requiredPermissions,
     });
-    return c.json({ ...dto(row), contentMd: row.contentMd }, 201);
+    return c.json({ ...(await saved(requireAuthzContext(c), row)), contentMd: row.contentMd }, 201);
   });
   router.openapi({ ...update, middleware: updatePolicy }, async (c) => {
     const body = c.req.valid("json");
-    const { agentIds, status, requiredPermissions } = body;
+    const { status, requiredPermissions } = body;
     const bundle = inlineBundle({ ...body, slug: c.req.valid("param").slug });
     const row = await replace(
       db,
       requireAuthzContext(c),
       bundle.slug,
-      { agentIds, status, requiredPermissions },
+      { status, requiredPermissions },
       bundle,
     );
-    return c.json({ ...dto(row), contentMd: row.contentMd }, 200);
+    return c.json({ ...(await saved(requireAuthzContext(c), row)), contentMd: row.contentMd }, 200);
   });
   router.openapi({ ...patch, middleware: updatePolicy }, async (c) => {
     const row = await replace(
@@ -543,7 +564,7 @@ export function createSkillRoute(runtime: ApiRuntime, sourceOptions: SkillSource
       c.req.valid("param").slug,
       c.req.valid("json"),
     );
-    return c.json(dto(row), 200);
+    return c.json(await saved(requireAuthzContext(c), row), 200);
   });
   router.openapi({ ...remove, middleware: deletePolicy }, async (c) => {
     await removeSkill(db, requireAuthzContext(c), c.req.valid("param").slug);

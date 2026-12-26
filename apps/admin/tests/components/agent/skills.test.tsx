@@ -133,7 +133,7 @@ const installed: Skill = {
   fileCount: 3,
   bundleSha256: "a".repeat(64),
   isBuiltin: false,
-  agentIds: [],
+  boundAgents: [],
   requiredPermissions: [],
   status: "disabled",
   createdAt: "2026-12-18T08:30:00.000Z",
@@ -149,17 +149,13 @@ const builtin: Skill = {
   hasScripts: false,
   fileCount: 1,
   status: "active",
-  agentIds: ["copilot"],
+  boundAgents: [{ slug: "copilot", name: "Copilot", published: true, draft: false }],
   version: null,
   createdAt: null,
   updatedAt: null,
 };
 const options = api.get("/api/agents/skills/options", ({ response }) =>
   response(200).json({
-    agents: [
-      { slug: "copilot", name: "Copilot" },
-      { slug: "finance", name: "Finance" },
-    ],
     permissions: PERMISSION_CATALOG_FIXTURE,
   }),
 );
@@ -196,7 +192,7 @@ describe("Agent Skills Management Console (/agent/skills)", () => {
     await waitFor(() => expect(screen.queryByText(item.name)).toBeNull());
   });
 
-  it("binds multiple agents, enables a skill and grants only held Permissions from collapsed settings", async () => {
+  it("keeps bindings read-only, enables a skill and grants only held Permissions from collapsed settings", async () => {
     let payload: unknown;
     server.use(
       options,
@@ -206,7 +202,6 @@ describe("Agent Skills Management Console (/agent/skills)", () => {
         return response(200).json({
           ...installed,
           status: "active",
-          agentIds: ["copilot", "finance"],
           requiredPermissions: [PERMISSIONS.SYSTEM_USER_EXPORT],
         });
       }),
@@ -214,8 +209,8 @@ describe("Agent Skills Management Console (/agent/skills)", () => {
     renderConsole();
     fireEvent.click(await screen.findByRole("button", { name: commonLabels.edit }));
     const sheet = within(await screen.findByRole("dialog"));
-    fireEvent.click(sheet.getByRole("checkbox", { name: "Copilot" }));
-    fireEvent.click(sheet.getByRole("checkbox", { name: "Finance" }));
+    expect(sheet.queryByRole("checkbox", { name: "Copilot" })).toBeNull();
+
     fireEvent.click(sheet.getByRole("switch"));
     expect(sheet.queryByRole("searchbox")).toBeNull();
     fireEvent.click(sheet.getByRole("button", { name: /Required Permissions/ }));
@@ -228,7 +223,6 @@ describe("Agent Skills Management Console (/agent/skills)", () => {
     fireEvent.click(sheet.getByRole("button", { name: commonLabels.save }));
     await waitFor(() =>
       expect(payload).toEqual({
-        agentIds: ["copilot", "finance"],
         status: "active",
         requiredPermissions: [PERMISSIONS.SYSTEM_USER_EXPORT],
       }),
@@ -258,9 +252,7 @@ describe("Agent Skills Management Console (/agent/skills)", () => {
     expect(uploaded?.has("overwrite")).toBe(false);
     const preview = within(screen.getByRole("dialog"));
     expect(await preview.findByText(labels.archivedScripts)).toBeDefined();
-    expect(preview.getByRole("checkbox", { name: "Finance" }).getAttribute("aria-checked")).toBe(
-      "false",
-    );
+    expect(preview.queryByRole("checkbox", { name: "Finance" })).toBeNull();
     fireEvent.click(preview.getByRole("button", { name: "Cancel" }));
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     expect(
@@ -270,7 +262,11 @@ describe("Agent Skills Management Console (/agent/skills)", () => {
 
   it("asks for confirmation before replacing an active skill from a file picker", async () => {
     const forms: FormData[] = [];
-    const active: Skill = { ...installed, status: "active", agentIds: ["finance"] };
+    const active: Skill = {
+      ...installed,
+      status: "active",
+      boundAgents: [{ slug: "finance", name: "Finance", published: false, draft: true }],
+    };
     server.use(
       options,
       api.get("/api/agents/skills", ({ response }) => response(200).json([active])),
@@ -293,9 +289,11 @@ describe("Agent Skills Management Console (/agent/skills)", () => {
     const confirmation = within(await screen.findByRole("alertdialog"));
     expect(forms).toHaveLength(1);
     fireEvent.click(confirmation.getByRole("button", { name: "Replace skill" }));
-    const linked = await screen.findByRole("checkbox", { name: "Finance" });
+    await waitFor(() => expect(forms).toHaveLength(2));
+    await within(screen.getByRole("dialog")).findByRole("switch");
+    expect(screen.getByText("Finance")).toBeDefined();
     expect(forms[1]?.get("overwrite")).toBe("true");
-    expect(linked.getAttribute("aria-checked")).toBe("true");
+    expect(screen.queryByRole("checkbox", { name: "Finance" })).toBeNull();
     expect(
       within(screen.getByRole("dialog")).getByRole("switch").getAttribute("aria-checked"),
     ).toBe("true");

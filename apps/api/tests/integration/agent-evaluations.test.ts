@@ -7,6 +7,7 @@ import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, expect, it, vi } from "vitest";
 
 import { parseWorkerEnv } from "../../src/env";
+import { createBullMQQueue, QUEUE_NAMES } from "../../src/lib/bullmq";
 import * as network from "../../src/lib/ssrf";
 import {
   detail,
@@ -14,8 +15,10 @@ import {
   lowScores,
   comparison,
   dataset,
+  datasetList,
   run,
 } from "../../src/modules/agent/evaluations/schema";
+import { publishSettings, privateDefinition } from "../support/agent-definition";
 import { agentTurn } from "../support/agent-turn";
 import {
   createApiTestHarness,
@@ -142,6 +145,22 @@ it("persists all score sources before Phoenix retries without retaining private 
   turn.messages[0]!.content = "private-conversation-marker";
   const response = await admin.json("/api/agents/copilot/chat", "POST", turn);
   expect(await response.text()).toContain("RUN_FINISHED");
+  const [definition] = await h.db
+    .select()
+    .from(schema.agentDefinitions)
+    .where(eq(schema.agentDefinitions.slug, "copilot"));
+  const attribution = {
+    definitionVersionId: definition!.publishedVersionId,
+    definitionVersionNumber: 1,
+  };
+  expect(attribution.definitionVersionId).toEqual(expect.any(Number));
+  const [executed] = await h.db
+    .select()
+    .from(schema.agentRuns)
+    .where(eq(schema.agentRuns.runId, turn.runId));
+  expect(executed).toMatchObject({ definitionId: definition!.id, ...attribution });
+  // Feedback may arrive after publication. It belongs to the original run.
+  await publishSettings(admin, { systemPrompt: "Next published instructions" });
   expect(
     (
       await admin.json("/api/agents/copilot/feedback", "POST", {
@@ -167,6 +186,7 @@ it("persists all score sources before Phoenix retries without retaining private 
   expect(feedback[0]).toBe(feedback[1]);
   const saved = await rows();
   expect(saved).toHaveLength(4);
+  for (const score of saved) expect(score).toMatchObject(attribution);
   expect(
     saved.every((row) => row.userId === h.seeded!.superAdminUserId && row.modelId === primary),
   ).toBe(true);
@@ -184,11 +204,15 @@ it("persists all score sources before Phoenix retries without retaining private 
     avgJudgeScore: 0.5,
   });
   expect(stats.trend[0]?.totalCount).toBe(4);
+  expect(stats.byVersion).toMatchObject([
+    { agentId: "copilot", definitionVersionNumber: 1, totalCount: 4, avgJudgeScore: 0.5 },
+  ]);
   const raw = await (await admin.request(path + "/low-scores?agentId=copilot")).json();
   expect(JSON.stringify(raw)).not.toContain("private-conversation-marker");
   expect(JSON.stringify(raw)).not.toContain("sk-private");
   const low = lowScores.parse(raw);
   expect(low.total).toBe(2);
+  expect(low.items.map((item) => item.definitionVersionNumber)).toEqual([1, 1]);
   expect(low.items.map((item) => item.name).sort()).toEqual(["feedback", "tool_selection"]);
   expect(saved.filter((row) => row.source === "judge").map((row) => row.evaluatorModel)).toEqual([
     "judge",
@@ -253,6 +277,9 @@ it("applies Department and self Data Scope to all groups, triage and pagination 
     const stats = overview.parse(await (await user.session.request(path + "/overview")).json());
     expect(stats.summary.feedbackCount).toBe(count);
     expect(stats.byAgent).toMatchObject([{ agentId: "test", totalCount: count }]);
+    expect(stats.byVersion).toMatchObject([
+      { agentId: "test", definitionVersionNumber: null, totalCount: count },
+    ]);
     expect(stats.byModel).toMatchObject([{ modelId: candidate, totalCount: count }]);
     const low = lowScores.parse(
       await (await user.session.request(path + "/low-scores?pageSize=1&source=feedback")).json(),
@@ -269,6 +296,176 @@ it("applies Department and self Data Scope to all groups, triage and pagination 
   const session = createTestSession(h.app, imp.headers.getSetCookie());
   for (const route of ["/overview", "/low-scores"])
     expect((await session.request(path + route)).status).toBe(403);
+});
+
+it("freezes unpublished drafts, historical versions and the published default before workers run", async ({
+  onTestFinished,
+}) => {
+  const queue = createBullMQQueue(h.redis, QUEUE_NAMES.AGENT_EVAL_DATASET_RUNS);
+  await queue.pause();
+  onTestFinished(async () => {
+    await queue.resume();
+    await queue.close();
+  });
+  const agentSlug = "eval-versions";
+  const definitions = "/api/agents/definitions";
+  const definition = definitions + "/" + agentSlug;
+  const fields = {
+    name: "Version comparison",
+    description: "",
+    status: "active",
+    allowedRoleIds: [],
+    tools: [],
+    departmentAuditSkill: false,
+    knowledgeBaseIds: [],
+    skillIds: [],
+    mcpServerIds: [],
+    delegateAgentSlugs: [],
+    maxDelegationDepth: 2,
+    maxDelegationsPerRun: 5,
+    modelConfig: null,
+  };
+  const modelConfig = { modelId: candidate, api: "chat-completions", reasoningEffort: null };
+  expect(
+    (
+      await admin.json(definitions, "POST", {
+        ...fields,
+        slug: agentSlug,
+        mode: "draft",
+        systemPrompt: "Initial draft",
+      })
+    ).status,
+  ).toBe(201);
+  const created = dataset.parse(
+    await (
+      await admin.json(datasets, "POST", {
+        name: "Version comparison",
+        agentSlug,
+        cases: [{ id: "test", name: "Test", prompt: "Snapshot test" }],
+      })
+    ).json(),
+  );
+  const url = datasets + "/" + created.id + "/runs";
+  const options = async () =>
+    datasetList
+      .parse(await (await admin.request(datasets)).json())
+      .agents.find((item) => item.slug === agentSlug);
+  expect(await options()).toMatchObject({
+    hasDraft: true,
+    versionNumbers: [],
+    publishedVersionNumber: null,
+  });
+  async function enqueue(input: { target?: "draft"; versionNumber?: number; modelId?: string }) {
+    const response = await admin.json(url, "POST", { agentSlug, ...input });
+    expect(response.status).toBe(202);
+    const json = await response.json();
+    expect(json).not.toHaveProperty("promptSnapshot");
+    expect(json).not.toHaveProperty("configSnapshot");
+    return run.parse(json);
+  }
+  expect((await admin.json(url, "POST", { agentSlug })).status).toBe(404);
+  expect(
+    (await admin.json(url, "POST", { agentSlug, target: "draft", versionNumber: 1 })).status,
+  ).toBe(400);
+  const initial = await enqueue({ target: "draft" });
+  expect(initial).toMatchObject({
+    isDraft: true,
+    baseVersionNumber: null,
+    definitionVersionNumber: null,
+  });
+  const save = async (systemPrompt: string, mode: "publish" | "draft", useCandidate: boolean) => {
+    expect(
+      (
+        await admin.json(definition, "PUT", {
+          ...fields,
+          systemPrompt,
+          mode,
+          modelConfig: useCandidate ? modelConfig : null,
+        })
+      ).status,
+    ).toBe(200);
+  };
+  await save("Published one", "publish", true);
+  await save("Published two", "publish", false);
+  expect((await admin.json(url, "POST", { agentSlug, target: "draft" })).status).toBe(404);
+  expect((await admin.json(url, "POST", { agentSlug, versionNumber: 3 })).status).toBe(404);
+  await save("Pending changes", "draft", true);
+  expect(await options()).toMatchObject({
+    hasDraft: true,
+    versionNumbers: [2, 1],
+    publishedVersionNumber: 2,
+  });
+  const v1 = await enqueue({ versionNumber: 1 });
+  const v2 = await enqueue({});
+  const draft = await enqueue({ target: "draft" });
+  const override = await enqueue({ target: "draft", modelId: primary });
+  await save("Replaced after enqueue", "draft", false);
+  expect((await admin.json(definition + "/publish", "POST", {})).status).toBe(200);
+
+  const frozen = await h.db
+    .select()
+    .from(schema.agentEvalRuns)
+    .where(eq(schema.agentEvalRuns.datasetId, created.id));
+  const [first] = await h.db
+    .select({ id: schema.agentDefinitionVersions.id })
+    .from(schema.agentDefinitionVersions)
+    .where(eq(schema.agentDefinitionVersions.systemPrompt, "Published one"));
+  expect(frozen.find((r) => r.id === v1.id)).toMatchObject({
+    definitionVersionId: first!.id,
+    promptSnapshot: "Published one",
+  });
+  expect(frozen.find((r) => r.id === draft.id)).toMatchObject({
+    definitionVersionId: null,
+    promptSnapshot: "Pending changes",
+    configSnapshot: { modelConfig, modelName: "candidate", bindingCounts: { tools: 0, skills: 0 } },
+  });
+  expect(JSON.stringify(frozen.map((r) => r.configSnapshot))).not.toContain("key-candidate");
+  const start = calls.length;
+  await queue.resume();
+  await expect
+    .poll(
+      async () => {
+        const history = run.array().parse(await (await admin.request(url)).json());
+        return history.filter((r) => r.status === "completed").length;
+      },
+      { timeout: 15000 },
+    )
+    .toBe(5);
+  const batch = calls.slice(start);
+  expect(batch).toHaveLength(5);
+  for (const [record, prompt, model] of [
+    [initial, "Initial draft", "primary"],
+    [v1, "Published one", "candidate"],
+    [v2, "Published two", "primary"],
+    [draft, "Pending changes", "candidate"],
+    [override, "Pending changes", "primary"],
+  ] as const) {
+    expect(
+      batch.some((call) => call.model === model && JSON.stringify(call.messages).includes(prompt)),
+    ).toBe(true);
+    const result = detail.parse(await (await admin.request(path + "/runs/" + record.id)).json());
+    expect(result).toMatchObject({
+      modelName: model,
+      definitionVersionNumber: record.definitionVersionNumber,
+      baseVersionNumber: record.baseVersionNumber,
+      isDraft: record.isDraft,
+    });
+  }
+  const compare = async (left: string, right: string) =>
+    comparison.parse(
+      await (
+        await admin.request(path + "/runs/compare?baseRunId=" + left + "&targetRunId=" + right)
+      ).json(),
+    );
+  const published = { isDraft: false, baseVersionNumber: null };
+  expect(await compare(v1.id, v2.id)).toMatchObject({
+    base: { ...published, definitionVersionNumber: 1 },
+    target: { ...published, definitionVersionNumber: 2 },
+  });
+  expect(await compare(v2.id, draft.id)).toMatchObject({
+    base: { ...published, definitionVersionNumber: 2 },
+    target: { isDraft: true, baseVersionNumber: 2, definitionVersionNumber: null },
+  });
 });
 
 it("runs isolated, metered Evaluation Dataset batches, compares stable case IDs and archives the dataset", async () => {
@@ -301,10 +498,7 @@ it("runs isolated, metered Evaluation Dataset batches, compares stable case IDs 
     (await admin.json(url + "/runs", "POST", { agentSlug: "copilot", modelId: "missing" })).status,
   ).toBe(400);
   expect((await admin.json(url + "/runs", "POST", { agentSlug: "missing" })).status).toBe(404);
-  await h.db
-    .update(schema.agentDefinitions)
-    .set({ systemPrompt: "Synthetic case instructions" })
-    .where(eq(schema.agentDefinitions.slug, "copilot"));
+  await publishSettings(admin, { systemPrompt: "Synthetic case instructions" });
   const before = calls.length;
   const count = await h.db.$count(schema.agentRuns);
   async function execute(modelId?: string) {
@@ -586,13 +780,7 @@ it("keeps failed cases out of the pass count and scopes dataset history, detail 
 
   // Keep every row in the reviewer's own Data Scope to isolate Role visibility.
   const slug = "private-evaluation";
-  await h.db.insert(schema.agentDefinitions).values({
-    slug,
-    name: "Private",
-    status: "active",
-    tools: [],
-    allowedRoleIds: [h.seeded!.superAdminRole.id],
-  });
+  await privateDefinition(admin, slug, h.seeded!.superAdminRole.id);
   const scope = { createdBy: user.id, deptId: h.seeded!.rootDepartment.id, cases: created.cases };
   const shared = crypto.randomUUID();
   const restricted = crypto.randomUUID();
@@ -617,6 +805,13 @@ it("keeps failed cases out of the pass count and scopes dataset history, detail 
   ]);
   expect(await (await reader.request(datasets)).json()).toMatchObject({ items: [{ id: shared }] });
   expect((await reader.request(datasets + "/" + restricted + "/runs")).status).toBe(404);
+  await publishSettings(admin, { mode: "draft", systemPrompt: "Restricted draft" }, slug);
+  for (const target of [{ target: "draft" }, { versionNumber: 1 }]) {
+    expect(
+      (await reader.json(datasets + "/" + shared + "/runs", "POST", { agentSlug: slug, ...target }))
+        .status,
+    ).toBe(404);
+  }
   expect(await (await reader.request(datasets + "/" + shared + "/runs")).json()).toMatchObject([
     { id: visibleRun },
   ]);

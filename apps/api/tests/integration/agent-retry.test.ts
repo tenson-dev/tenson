@@ -141,7 +141,12 @@ it("regenerates the latest assistant reply with parentRunId provenance, Redis re
   const byId = new Map(runs.map((r) => [r.runId, r]));
   expect(byId.get("regen-run-1")?.status).toBe("completed");
   expect(byId.get("regen-run-2")?.status).toBe("completed");
-  expect(byId.get("regen-run-2")?.parentRunId).toBe("regen-run-1");
+  expect(byId.get("regen-run-2")).toMatchObject({
+    parentRunId: "regen-run-1",
+    originThreadId: threadId,
+    definitionVersionNumber: 1,
+    authzSnapshot: { authChannel: "session", userId: h.seeded!.superAdminUserId },
+  });
 
   // AI Metering recorded the regenerated run.
   await expect

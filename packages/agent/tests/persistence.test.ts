@@ -48,6 +48,7 @@ function makeStore(onError?: StoreOptions["onError"], storage?: Partial<StoreOpt
   });
 }
 let store: ReturnType<typeof createChatPersistence>;
+let definitionVersion: NonNullable<StoreOptions["definitionVersion"]>;
 beforeAll(async () => {
   [postgres, cache] = await Promise.all([
     new PostgreSqlContainer("pgvector/pgvector:pg17").start(),
@@ -60,6 +61,24 @@ beforeAll(async () => {
   await db
     .insert(schema.sysUsers)
     .values({ id: "alice", username: "alice", name: "Alice", email: "alice@example.com" });
+  const [definition] = await db
+    .insert(schema.agentDefinitions)
+    .values({ slug: "assistant", name: "Assistant" })
+    .returning();
+  const [version] = await db
+    .insert(schema.agentDefinitionVersions)
+    .values({
+      definitionId: definition!.id,
+      versionNumber: 1,
+      tools: [],
+      bindingSnapshots: { models: {}, skills: {}, mcpServers: {}, knowledgeBases: {} },
+    })
+    .returning();
+  definitionVersion = {
+    definitionId: definition!.id,
+    definitionVersionId: version!.id,
+    definitionVersionNumber: version!.versionNumber,
+  };
   // The TanStack conformance suite observes listener failures through a console.error spy.
   store = makeStore((cause) => console.error(cause));
 }, 120_000);
@@ -79,6 +98,7 @@ it("finishes a reserved Agent Run when the stream cannot start and releases the 
 }) => {
   const threadId = "failed-stream";
   const runtime = createAgentRuntime({
+    definitionVersion,
     db: createDb(pool),
     redis,
     prefix: "test:",
@@ -246,6 +266,7 @@ it("retries an interrupted resume only if the User's write has not passed the gu
   });
   const onError = vi.fn();
   const runtime = createAgentRuntime({
+    definitionVersion,
     db: createDb(pool),
     redis,
     prefix: "test:",
@@ -311,7 +332,9 @@ it.each(["failed", "aborted", "expired"] as const)(
         resume,
       });
       const run = { threadId, runId: threadId + id, startedAt: 1 };
-      await db.transaction((tx) => reserveRun(tx, run, batch));
+      await db.transaction(async (tx) =>
+        reserveRun(tx, { ...run, attribution: await store.ensure(threadId, undefined, tx) }, batch),
+      );
       return { run, batch };
     }
     async function interrupt(runId: string) {
@@ -458,6 +481,7 @@ it("streams a conversation turn cleanly when memory is omitted from loadRun", as
   const adapter = fakeText();
   adapter.setResponses([{ text: "Hello without memory!" }]);
   const runtime = createAgentRuntime({
+    definitionVersion,
     db: createDb(pool),
     redis,
     prefix: "test:",
@@ -525,6 +549,7 @@ it("reuses a metered summary between Agent Runs without replacing the transcript
     answer,
   ]);
   const runtime = createAgentRuntime({
+    definitionVersion,
     db: createDb(pool),
     redis,
     prefix: "test:",
@@ -637,6 +662,7 @@ it("releases the thread before Agent Memory extraction and cancels pending saves
     },
   );
   const runtime = createAgentRuntime({
+    definitionVersion,
     db,
     redis,
     prefix: "test:",
@@ -736,6 +762,7 @@ it("does not recall or save personal Agent Memory for a background Agent Run", a
     embeddingModel: models(auth).embeddingModel,
   });
   const runtime = createAgentRuntime({
+    definitionVersion,
     db,
     redis,
     prefix: "test:",

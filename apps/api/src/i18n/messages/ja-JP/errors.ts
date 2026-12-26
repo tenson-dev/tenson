@@ -202,6 +202,8 @@ export default {
   revokeUserWithCurrentSession:
     "現在使用しているセッションを含むユーザーのセッションは強制終了できません。",
   auditLogNotFound: "監査ログが見つかりません。",
+  agentDefinitionResourceDisabled: "参照先のリソースは無効です。",
+  agentDefinitionDrift: "参照先または権限が変わりました。下書きに読み込んで修正してください。",
   agentDelegationCycle: "委任関係が循環しています。",
   agentDelegationUnavailable: "委任先には有効なエージェントを選択してください。",
   approvalExpired: "承認期限が切れています。",

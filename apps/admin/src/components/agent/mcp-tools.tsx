@@ -143,7 +143,6 @@ export function McpTools({
             transport: server.transport,
             url: server.url,
             requiredPermissions: server.requiredPermissions,
-            agentIds: server.agentIds,
             timeoutMs: server.timeoutMs,
             status: enable ? "active" : server.status,
             resourcePolicy: resources,

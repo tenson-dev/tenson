@@ -31,10 +31,8 @@ type Approval = ApiComponents["schemas"]["AgentApproval"];
 const filters = ["pending", "expired", "all"] as const;
 export function ApprovalInbox({
   controls,
-  impersonated,
 }: {
   controls: ReturnType<typeof agentRunsTableSearch.createControls>;
-  impersonated: boolean;
 }) {
   const t = useTranslations("agent.runs.inbox");
   const runs = useTranslations("agent.runs");
@@ -176,7 +174,6 @@ export function ApprovalInbox({
               <Review
                 key={detail.data.interruptId}
                 item={detail.data}
-                impersonated={impersonated}
                 close={() => updateSearch({ interruptId: undefined })}
                 openRun={() => updateSearch({ interruptId: undefined, runId: detail.data.runId })}
               />
@@ -185,6 +182,7 @@ export function ApprovalInbox({
         </Sheet>
       )}
       <AgentRunDetailSheet
+        onSelectRun={(id) => updateSearch({ runId: id })}
         open={!!runId}
         runId={runId ?? null}
         onOpenChange={(open) => {

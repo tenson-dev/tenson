@@ -94,13 +94,15 @@ export function createEvaluations(
     const { agentRuns: runs, agentThreads: threads, agentEvaluations: evaluations } = schema;
     const [context] = await db
       .select({
+        definitionVersionId: runs.definitionVersionId,
+        definitionVersionNumber: runs.definitionVersionNumber,
         userId: threads.userId,
         deptId: threads.deptId,
         modelId: sql<string | null>`${runs.details}->>'modelId'`,
         modelName: sql<string | null>`${runs.details}->>'modelName'`,
       })
       .from(runs)
-      .innerJoin(threads, eq(threads.id, runs.threadId))
+      .leftJoin(threads, eq(threads.id, runs.threadId))
       .where(eq(runs.runId, score.runId));
     const { name, value, subjectId, agentId, threadId, runId, tags, comment } = score;
     const source =

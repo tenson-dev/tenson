@@ -5,6 +5,7 @@ import { DATA_SCOPES, PERMISSIONS } from "@tenson/shared";
 import { strToU8, zipSync } from "fflate";
 import { afterAll, beforeAll, expect, it } from "vitest";
 
+import { publishBindings } from "../support/agent-definition";
 import {
   TEST_BASE_URL,
   createApiTestHarness,
@@ -157,7 +158,7 @@ it("installs anonymous Markdown and ZIP sources disabled and unbound", async () 
     expect(await response.json()).toMatchObject({
       slug,
       status: "disabled",
-      agentIds: [],
+      boundAgents: [],
       requiredPermissions: [],
       sourceKind: "url",
       sourceRef: source,
@@ -242,7 +243,6 @@ it("keeps governance on overwrite and sync, redacts audit records and rejects a 
   const source = origin + "/rolling.zip?ref=PRIVATE_SOURCE";
   const governance = {
     status: "active",
-    agentIds: ["copilot"],
     requiredPermissions: [PERMISSIONS.SYSTEM_USER_LIST],
   };
   const path = skills + "/rolling";
@@ -251,6 +251,7 @@ it("keeps governance on overwrite and sync, redacts audit records and rejects a 
   const initial = (await created.json()) as { id: number; bundleSha256: string };
   expect((await owner.json(path, "PATCH", governance)).status).toBe(200);
   expect((await owner.json(install, "POST", { source })).status).toBe(409);
+  await publishBindings(owner, "skillIds", ["rolling"]);
   release = "2";
   const overwritten = await owner.json(install, "POST", { source, overwrite: true });
   expect(overwritten.status).toBe(200);
@@ -351,7 +352,6 @@ it("rejects built-in and inline skills without a remote source", async () => {
         description: "Local instructions",
         contentMd: "Use this",
         status: "disabled",
-        agentIds: [],
         requiredPermissions: [],
       })
     ).status,

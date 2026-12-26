@@ -63,6 +63,14 @@ it("shows the owner's redacted pending approvals with the same deadline as the A
   expect(JSON.stringify(detail)).not.toContain("private-value");
   expect(await (await admin.request("/api/agent/runs/inbox")).json()).toMatchObject({
     interrupts: [{ expiresAt: detail.expiresAt, notifiedAt: null }],
+    toolCalls: [
+      {
+        interruptId: id,
+        riskLevel: "write",
+        status: "interrupted",
+        argsSummary: { content: "token=[REDACTED]" },
+      },
+    ],
   });
 });
 
@@ -102,6 +110,12 @@ it("validates edits and resumes one write when two approval requests race", asyn
       },
     ],
   });
+  const calls = schema.agentRunToolCalls;
+  const evidence = await h.db.select().from(calls).where(eq(calls.interruptId, id));
+  expect(evidence).toHaveLength(2);
+  expect(evidence).toContainEqual(
+    expect.objectContaining({ status: "completed", argsSummary: editedArgs }),
+  );
   expect((await submit()).status).toBe(409);
 });
 

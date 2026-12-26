@@ -51,7 +51,7 @@ export function PersonalApprovalSheet({ item, close }: { item: Approval; close: 
           <SheetTitle className="wrap-anywhere">{item.toolName}</SheetTitle>
           <SheetDescription>{item.agentId}</SheetDescription>
         </SheetHeader>
-        <Review item={item} impersonated={false} close={close} />
+        <Review item={item} close={close} />
       </SheetContent>
     </Sheet>
   );
@@ -87,12 +87,10 @@ function ArgumentChanges({ original, edited }: { original: unknown; edited: unkn
 
 export function Review({
   item,
-  impersonated,
   close,
   openRun,
 }: {
   item: Approval;
-  impersonated: boolean;
   close: () => void;
   openRun?: () => void;
 }) {
@@ -116,7 +114,7 @@ export function Review({
   const expired =
     item.status === "expired" ||
     (item.status === "pending" && minutes !== undefined && minutes <= 0);
-  const disabled = impersonated || expired || action.pending || !pending || now === undefined;
+  const disabled = expired || action.pending || !pending || now === undefined;
   const original = JSON.stringify(item.originalArgs, null, 2);
   const form = useAdminForm({
     defaultValues: { args: original, reason: "", decision: "approve" as Decision["decision"] },
@@ -177,9 +175,6 @@ export function Review({
             </Button>
           )}
         </div>
-        {impersonated && (
-          <output className="block text-sm text-muted-foreground">{t("readonly")}</output>
-        )}
         <form.AppField name="args">
           {(field) => (
             <field.Control label={t("args")}>

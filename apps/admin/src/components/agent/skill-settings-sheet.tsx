@@ -94,7 +94,6 @@ export function SkillSettingsSheet({
   const action = useDialogFormAction(onClose);
   const form = useAdminForm({
     defaultValues: {
-      agentIds: item.agentIds,
       enabled: item.status === "active",
       requiredPermissions: item.requiredPermissions,
     },
@@ -104,7 +103,6 @@ export function SkillSettingsSheet({
           api.PATCH("/api/agents/skills/{slug}", {
             params: { path: { slug: item.slug } },
             body: {
-              agentIds: value.agentIds,
               status: value.enabled ? "active" : "disabled",
               requiredPermissions: value.requiredPermissions,
             },
@@ -145,14 +143,6 @@ export function SkillSettingsSheet({
             </Button>
           </section>
         )}
-        <form.AppField name="agentIds">
-          {(field) => (
-            <field.CheckboxGroup
-              label={t("agents")}
-              items={options.agents.map((agent) => ({ value: agent.slug, label: agent.name }))}
-            />
-          )}
-        </form.AppField>
         <form.AppField name="enabled">
           {(field) => <field.Switch label={t("enable")} />}
         </form.AppField>

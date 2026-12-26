@@ -73,21 +73,57 @@ const builtin: Definition = {
   name: "Copilot",
   isBuiltin: true,
   description: "",
-  systemPrompt: "",
   status: "active",
-  tools: [],
-  skillIds: [],
-  mcpServerIds: [],
-  knowledgeBaseIds: [],
   allowedRoleIds: [],
-  delegateAgentSlugs: [],
-  maxDelegationDepth: 2,
-  maxDelegationsPerRun: 5,
-  stopAfterWrite: null,
-  codeModeEnabled: false,
-  departmentAuditSkill: false,
-  modelConfig: null,
+  draft: null,
+  publishedVersion: {
+    versionNumber: 1,
+    createdAt: "2026-01-01T00:00:00Z",
+    releaseNote: "",
+    createdBy: null,
+    rolledBackFromVersion: null,
+    config: {
+      modelName: null,
+      bindingSnapshots: { models: {}, skills: {}, mcpServers: {}, knowledgeBases: {} },
+      systemPrompt: "",
+      tools: [],
+      skillIds: [],
+      mcpServerIds: [],
+      knowledgeBaseIds: [],
+      delegateAgentSlugs: [],
+      maxDelegationDepth: 2,
+      maxDelegationsPerRun: 5,
+      stopAfterWrite: null,
+      codeModeEnabled: false,
+      departmentAuditSkill: false,
+      modelConfig: null,
+    },
+  },
 };
+function published({
+  slug,
+  isBuiltin,
+  name,
+  description,
+  status,
+  allowedRoleIds,
+  ...config
+}: Omit<Definition, "publishedVersion" | "draft"> &
+  Partial<ApiComponents["schemas"]["AgentDefinitionConfig"]>): Definition {
+  return {
+    slug,
+    isBuiltin,
+    name,
+    description,
+    status,
+    allowedRoleIds,
+    draft: null,
+    publishedVersion: {
+      ...builtin.publishedVersion!,
+      config: { ...builtin.publishedVersion!.config, ...config },
+    },
+  };
+}
 const common = en.system.common;
 
 it("creates an Agent with scoped resources, disables it and confirms deletion while protecting Copilot", async () => {
@@ -118,23 +154,23 @@ it("creates an Agent with scoped resources, disables it and confirms deletion wh
       }),
     ),
     api.post("/api/agents/definitions", async ({ request, response }) => {
-      const created = {
+      const created = published({
         codeModeEnabled: false,
         stopAfterWrite: null,
         ...(await request.json()),
         isBuiltin: false,
-      };
+      });
       rows = [...rows, created];
       return response(201).json(created);
     }),
     api.put("/api/agents/definitions/{slug}", async ({ params, request, response }) => {
-      const updated = {
+      const updated = published({
         codeModeEnabled: false,
         stopAfterWrite: null,
         ...(await request.json()),
         slug: params.slug,
         isBuiltin: false,
-      };
+      });
       rows = [builtin, updated];
       return response(200).json(updated);
     }),
@@ -147,7 +183,7 @@ it("creates an Agent with scoped resources, disables it and confirms deletion wh
   const copilotCard = await screen.findByRole("article", { name: "Copilot" });
   expect(within(copilotCard).getByText(en.agent.definitions.noResources)).toBeTruthy();
   expect(within(copilotCard).queryByRole("switch")).toBeNull();
-  expect(screen.queryByRole("button", { name: "Actions for Copilot" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "Edit Copilot" })).toBeNull();
   fireEvent.click(screen.getByRole("button", { name: "Create agent" }));
   const sheet = within(await screen.findByRole("dialog"));
   fireEvent.change(sheet.getByLabelText(/Slug/), { target: { value: "ops" } });
@@ -173,9 +209,9 @@ it("creates an Agent with scoped resources, disables it and confirms deletion wh
     "Copilot",
   ])
     fireEvent.click(sheet.getByRole("checkbox", { name }));
-  fireEvent.click(sheet.getByRole("button", { name: common.save }));
+  fireEvent.click(sheet.getByRole("button", { name: en.agent.definitions.publish }));
   await screen.findByText("Operations");
-  expect(rows[1]).toMatchObject({
+  expect({ ...rows[1], ...rows[1]?.publishedVersion?.config }).toMatchObject({
     slug: "ops",
     modelConfig: { modelId: "model-a", api: "responses", reasoningEffort: "high" },
     tools: ["listRoles"],
@@ -197,7 +233,7 @@ it("creates an Agent with scoped resources, disables it and confirms deletion wh
   const edit = within(await screen.findByRole("dialog"));
   expect((edit.getByLabelText(/Slug/) as HTMLInputElement).disabled).toBe(true);
   fireEvent.click(edit.getByRole("radio", { name: en.agent.skills.statusDisabled }));
-  fireEvent.click(edit.getByRole("button", { name: common.save }));
+  fireEvent.click(edit.getByRole("button", { name: en.agent.definitions.publish }));
   await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
   await waitFor(() =>
     expect(screen.getByRole("article", { name: "Operations" }).hasAttribute("data-disabled")).toBe(
@@ -241,17 +277,17 @@ it("preserves the ordered fallback models and timeout when promoting a backup to
       }),
     ),
     api.put("/api/agents/definitions/{slug}", async ({ request, response, params }) => {
-      saved = {
+      saved = published({
         codeModeEnabled: false,
         stopAfterWrite: null,
         ...(await request.json()),
         slug: params.slug,
         isBuiltin: true,
-      };
+      });
       return response(200).json(saved);
     }),
   );
-  renderConsole();
+  renderConsole({ authz: makeAuthz({ isSuperAdmin: true }) });
   await user.click(await screen.findByRole("button", { name: "Edit Copilot" }));
   const sheet = within(await screen.findByRole("dialog"));
   const select = async (name: string, option: string) => {
@@ -280,9 +316,9 @@ it("preserves the ordered fallback models and timeout when promoting a backup to
   expect(sheet.getByText(en.agent.sandbox.off)).toBeTruthy();
   await user.click(sheet.getByRole("switch", { name: en.agent.sandbox.codeMode }));
   await user.click(sheet.getByRole("switch", { name: en.agent.definitions.departmentAuditSkill }));
-  await user.click(sheet.getByRole("button", { name: common.save }));
+  await user.click(sheet.getByRole("button", { name: en.agent.definitions.publish }));
   await waitFor(() =>
-    expect(saved).toMatchObject({
+    expect(saved?.publishedVersion?.config).toMatchObject({
       modelConfig: {
         modelId: "Gamma",
         fallbackModelIds: ["Beta", "Alpha"],
@@ -322,7 +358,7 @@ it("keeps a list-only operator in read-only mode", async () => {
   expect(screen.queryByRole("button", { name: "New agent" })).toBeNull();
   expect(screen.queryByRole("button", { name: "Edit Copilot" })).toBeNull();
   expect(screen.queryByRole("switch")).toBeNull();
-  expect(screen.queryByRole("button", { name: "Actions for Copilot" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "Edit Copilot" })).toBeNull();
 });
 
 it("toggles a custom agent status from the card and filters by status tab and search", async () => {
@@ -359,16 +395,10 @@ it("toggles a custom agent status from the card and filters by status tab and se
         departmentAuditSkill: false,
       }),
     ),
-    api.put("/api/agents/definitions/{slug}", async ({ params, request, response }) => {
+    api.patch("/api/agents/definitions/{slug}", async ({ params, request, response }) => {
       const body = await request.json();
-      updates.push({ slug: params.slug, status: body.status });
-      const updated = {
-        codeModeEnabled: false,
-        stopAfterWrite: null,
-        ...body,
-        slug: params.slug,
-        isBuiltin: false,
-      };
+      updates.push({ slug: params.slug, status: body.status! });
+      const updated = { ...rows[1]!, ...body };
       rows = [builtin, updated];
       return response(200).json(updated);
     }),
@@ -397,7 +427,7 @@ it("edits Copilot delegation without selecting itself or silently discarding an 
   let saved: Definition | undefined;
   server.use(
     api.get("/api/agents/definitions", ({ response }) =>
-      response(200).json([saved ?? { ...builtin, delegateAgentSlugs: ["old"] }]),
+      response(200).json([saved ?? published({ ...builtin, delegateAgentSlugs: ["old"] })]),
     ),
     api.get("/api/agents/definitions/options", ({ response }) =>
       response(200).json({
@@ -418,24 +448,166 @@ it("edits Copilot delegation without selecting itself or silently discarding an 
       }),
     ),
     api.put("/api/agents/definitions/{slug}", async ({ request, response, params }) => {
-      saved = {
+      saved = published({
         codeModeEnabled: false,
         stopAfterWrite: null,
         ...(await request.json()),
         slug: params.slug,
         isBuiltin: true,
-      };
+      });
       return response(200).json(saved);
     }),
   );
-  renderConsole();
+  renderConsole({ authz: makeAuthz({ isSuperAdmin: true }) });
   fireEvent.click(await screen.findByRole("button", { name: "Edit Copilot" }));
   const sheet = within(await screen.findByRole("dialog"));
   expect(sheet.queryByRole("checkbox", { name: "Copilot" })).toBeNull();
-  const submit = sheet.getByRole<HTMLButtonElement>("button", { name: common.save });
+  const submit = sheet.getByRole<HTMLButtonElement>("button", {
+    name: en.agent.definitions.publish,
+  });
   expect(submit.disabled).toBe(true);
   fireEvent.click(sheet.getByRole("checkbox", { name: /old is unavailable/ }));
   fireEvent.click(sheet.getByRole("checkbox", { name: "Reports" }));
   fireEvent.click(submit);
-  await waitFor(() => expect(saved).toEqual({ ...builtin, delegateAgentSlugs: ["report"] }));
+  await waitFor(() =>
+    expect(saved?.publishedVersion?.config.delegateAgentSlugs).toEqual(["report"]),
+  );
+});
+
+const emptyOptions: ApiComponents["schemas"]["AgentDefinitionOptions"] = {
+  agents: [],
+  tools: [],
+  roles: [],
+  skills: [],
+  knowledgeBases: [],
+  mcpServers: [],
+  models: [],
+  reasoningEfforts: {},
+  codeModeEnabled: true,
+  sandboxEnabled: false,
+  departmentAuditSkill: false,
+};
+
+it("distinguishes a draft-only agent’s disabled card from its status on first publication", async () => {
+  const draft = {
+    ...builtin,
+    slug: "ops",
+    name: "Operations",
+    isBuiltin: false,
+    publishedVersion: null,
+    draft: builtin.publishedVersion!.config,
+  };
+  server.use(
+    api.get("/api/agents/definitions", ({ response }) => response(200).json([draft])),
+    api.get("/api/agents/definitions/options", ({ response }) => response(200).json(emptyOptions)),
+  );
+  renderConsole();
+  const card = within(await screen.findByRole("article", { name: "Operations" }));
+  expect(card.getByRole("switch", { checked: false }).hasAttribute("disabled")).toBe(true);
+  fireEvent.click(await card.findByRole("button", { name: "Edit Operations" }));
+  const sheet = within(await screen.findByRole("dialog"));
+  expect(sheet.getByRole("radio", { name: "Active", checked: true })).toBeTruthy();
+  expect(sheet.getByText(/stays disabled until first publication/)).toBeTruthy();
+});
+
+it("marks the new version as published while the open history refreshes after a rollback", async () => {
+  const v1 = builtin.publishedVersion!;
+  const v2 = { ...v1, versionNumber: 2 };
+  const v3 = { ...v1, versionNumber: 3, rolledBackFromVersion: 1 };
+  let versions = [v2, v1];
+  const definition = () => ({ ...builtin, publishedVersion: versions[0]! });
+  // Let the list refresh first, then history. The options request keeps the sheet open until both are visible.
+  const historyRefresh = Promise.withResolvers<void>();
+  const optionsRefresh = Promise.withResolvers<void>();
+  server.use(
+    api.get("/api/agents/definitions", ({ response }) => response(200).json([definition()])),
+    api.get("/api/agents/definitions/options", async ({ response }) => {
+      if (versions[0] === v3) await optionsRefresh.promise;
+      return response(200).json(emptyOptions);
+    }),
+    api.get("/api/agents/definitions/{slug}/versions", async ({ response }) => {
+      if (versions[0] === v3) await historyRefresh.promise;
+      return response(200).json(versions);
+    }),
+    api.get("/api/agents/definitions/{slug}/diff", ({ response }) =>
+      response(200).json({
+        before: v1.config.bindingSnapshots,
+        after: v2.config.bindingSnapshots,
+        fields: [],
+        systemPrompt: [],
+      }),
+    ),
+    api.post("/api/agents/definitions/{slug}/rollback", async ({ request, response }) => {
+      expect(await request.json()).toEqual({ versionNumber: 1, releaseNote: "" });
+      versions = [v3, v2, v1];
+      return response(200).json(definition());
+    }),
+  );
+  renderConsole({ authz: makeAuthz({ isSuperAdmin: true }) });
+  fireEvent.click(await screen.findByRole("button", { name: "Actions for Copilot" }));
+  fireEvent.click(await screen.findByRole("menuitem", { name: "Version history" }));
+  const sheet = within(await screen.findByRole("dialog"));
+  expect(await sheet.findByPlaceholderText("Reason for rollback (optional)")).toBeTruthy();
+  fireEvent.click(sheet.getByRole("button", { name: "Roll back to v1" }));
+  try {
+    await sheet.findByRole("button", { name: "Roll back to v2" });
+    historyRefresh.resolve();
+    const published = await sheet.findByText("Published");
+    expect(published.closest("li")?.textContent).toContain("v3");
+    expect(sheet.queryByRole("button", { name: "Roll back to v3" })).toBeNull();
+  } finally {
+    historyRefresh.resolve();
+    optionsRefresh.resolve();
+  }
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+});
+
+it("shows a historical binding and prompt diff, then opens the intact draft after rollback drift", async () => {
+  const v1 = builtin.publishedVersion!;
+  const v2 = { ...v1, versionNumber: 2, releaseNote: "Retire checklist" };
+  const draft = {
+    ...v1.config,
+    systemPrompt: "Follow the checklist",
+    skillIds: [7],
+    bindingSnapshots: { ...v1.config.bindingSnapshots, skills: { 7: "Checklist" } },
+  };
+  let current = { ...builtin, publishedVersion: v2 };
+  server.use(
+    api.get("/api/agents/definitions", ({ response }) => response(200).json([current])),
+    api.get("/api/agents/definitions/options", ({ response }) => response(200).json(emptyOptions)),
+    api.get("/api/agents/definitions/{slug}/versions", ({ response }) =>
+      response(200).json([v2, v1]),
+    ),
+    api.get("/api/agents/definitions/{slug}/diff", ({ response }) =>
+      response(200).json({
+        before: draft.bindingSnapshots,
+        after: v2.config.bindingSnapshots,
+        fields: [{ field: "skillIds", before: [7], after: [] }],
+        systemPrompt: [{ kind: "removed", line: draft.systemPrompt }],
+      }),
+    ),
+    api.post("/api/agents/definitions/{slug}/rollback", async ({ request, response }) => {
+      expect(await request.json()).toMatchObject({ versionNumber: 1 });
+      return response(409).json({
+        code: "CONFLICT",
+        message: "Drift",
+        details: [{ field: "skillIds", reference: "7", reason: "Skill removed" }],
+      });
+    }),
+    api.post("/api/agents/definitions/{slug}/draft/load", async ({ request, response }) => {
+      expect(await request.json()).toEqual({ versionNumber: 1 });
+      current = { ...current, draft };
+      return response(200).json(current);
+    }),
+  );
+  renderConsole({ authz: makeAuthz({ isSuperAdmin: true }) });
+  fireEvent.click(await screen.findByRole("button", { name: "Actions for Copilot" }));
+  fireEvent.click(await screen.findByRole("menuitem", { name: "Version history" }));
+  expect(await screen.findByText("Checklist")).toBeTruthy();
+  expect(await screen.findByText("- Follow the checklist")).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Roll back to v1" }));
+  expect(await screen.findByText(/Skill removed/)).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Load draft to repair" }));
+  expect(await screen.findByDisplayValue(draft.systemPrompt)).toBeTruthy();
+  expect(screen.getByText(/Checklist/)).toBeTruthy();
 });

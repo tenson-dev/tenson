@@ -4,6 +4,7 @@ import { DATA_SCOPES, PERMISSIONS } from "@tenson/shared";
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, expect, it } from "vitest";
 
+import { executeExpiredAgentHistoryCleanup } from "../../src/modules/agent/cleanup";
 import { agentTurn } from "../support/agent-turn";
 import {
   type ApiTestHarness,
@@ -11,10 +12,12 @@ import {
   createTestSession,
   type TestSession,
 } from "../support/harness";
+import { createInMemoryObjectStorageClient } from "../support/in-memory-object-storage";
 
 const threadsPath = "/api/agents/copilot/threads";
 const chatPath = "/api/agents/copilot/chat";
 const adapter = fakeText();
+const storage = createInMemoryObjectStorageClient();
 let h: ApiTestHarness;
 let admin: TestSession;
 let alice: TestSession;
@@ -25,6 +28,7 @@ let bobId: string;
 beforeAll(async () => {
   h = await createApiTestHarness({
     seed: true,
+    objectStorage: storage,
     agent: {
       adapter,
       sampleRate: 0,
@@ -375,4 +379,153 @@ it("exports redacted Markdown with Time Zone formatting, source summaries, isola
   expect(impRes.status).toBe(200);
   const impersonated = createTestSession(h.app, impRes.headers.getSetCookie());
   expect((await impersonated.request(`${threadsPath}/th-export/export`)).status).toBe(403);
+});
+
+it.each(["manual", "archived"])(
+  "separates %s conversation deletion from Run Evidence retention",
+  async (mode) => {
+    const {
+      agentThreads: threads,
+      agentRuns: runs,
+      agentInterrupts: interrupts,
+      agentMessages: messages,
+      agentRunToolCalls: calls,
+      agentRunRetrievals: hits,
+    } = schema;
+    const id = "retention-" + mode;
+    const key = "agent/results/" + id;
+    const owner = { userId: aliceId, deptId: h.seeded!.rootDepartment.id };
+    const now = Date.now();
+    await h.db
+      .insert(threads)
+      .values({ ...owner, id, agentId: "copilot", archivedAt: new Date(0) });
+    await storage.putObject({ key, body: "private", contentType: "application/json" });
+    await h.db.insert(messages).values({
+      threadId: id,
+      namespace: "transcript",
+      key: id,
+      revision: "1",
+      blobs: { "0": key },
+      value: [],
+    });
+    await h.db.insert(runs).values({
+      ...owner,
+      originThreadId: id,
+      threadId: id,
+      runId: id,
+      agentSlug: "copilot",
+      threadTitleSnapshot: "Title",
+      status: "running",
+      startedAt: now - 1000,
+    });
+    const cleanup = () =>
+      executeExpiredAgentHistoryCleanup({
+        db: h.db,
+        settings: h.settings,
+        objectStorage: storage,
+        locale: "en-US",
+        signal: new AbortController().signal,
+        payload: { dryRun: false, runsRetentionDays: 30, archivedThreadsRetentionDays: 1 },
+      });
+    const remove = () => alice.json(threadsPath + "/" + id, "DELETE");
+    for (const status of ["running", "interrupted"]) {
+      await h.db.update(runs).set({ status }).where(eq(runs.runId, id));
+      expect((await remove()).status).toBe(409);
+      await cleanup();
+      expect(storage.objects.has(key)).toBe(true);
+      expect(await h.db.$count(threads, eq(threads.id, id))).toBe(1);
+    }
+    await h.db.update(runs).set({ status: "completed", finishedAt: now }).where(eq(runs.runId, id));
+    await h.db.insert(interrupts).values({
+      threadId: id,
+      runId: id,
+      interruptId: id,
+      status: "resolved",
+      requestedAt: now,
+      resolvedAt: now,
+      payload: {},
+    });
+    const identity = {
+      runId: id,
+      sequence: 1,
+      toolCallId: id,
+      agentSlug: "copilot",
+      definitionVersionNumber: 1,
+    };
+    await h.db.insert(calls).values({
+      ...identity,
+      toolName: "lookup",
+      kind: "builtin",
+      durationMs: 1,
+      status: "completed",
+      interruptId: id,
+    });
+    await h.db.insert(hits).values({
+      ...identity,
+      knowledgeBaseId: 1,
+      knowledgeBaseName: "Source",
+      documentId: 1,
+      documentName: "Doc",
+      headingPath: [],
+      ordinal: 1,
+      location: { unit: "page", start: 1, end: 1 },
+      hybridScore: 0.7,
+      rerankStatus: "disabled",
+      excerpt: "excerpt",
+    });
+    if (mode === "manual") expect((await remove()).status).toBe(200);
+    else await cleanup();
+    expect(storage.objects.has(key)).toBe(false);
+    expect(await h.db.$count(messages, eq(messages.threadId, id))).toBe(0);
+    expect(await h.db.$count(threads, eq(threads.id, id))).toBe(0);
+    expect(await h.db.select().from(runs).where(eq(runs.runId, id))).toMatchObject([
+      { threadId: null, originThreadId: id },
+    ]);
+    const counts = () =>
+      Promise.all([
+        h.db.$count(runs, eq(runs.runId, id)),
+        h.db.$count(interrupts, eq(interrupts.runId, id)),
+        h.db.$count(calls, eq(calls.runId, id)),
+        h.db.$count(hits, eq(hits.runId, id)),
+      ]);
+    expect(await counts()).toEqual([1, 1, 1, 1]);
+    await h.db.update(runs).set({ startedAt: 0, finishedAt: 1 }).where(eq(runs.runId, id));
+    await cleanup();
+    expect(await counts()).toEqual([0, 0, 0, 0]);
+  },
+);
+
+it("records cache hits under the published version and executing Authorization Snapshot", async () => {
+  const id = "cached-read";
+  const lookup = { name: "getDepartmentTree", input: {} };
+  adapter.setResponses([
+    { toolCalls: [{ name: "__lazy__tool__discovery__", input: { toolNames: [lookup.name] } }] },
+    { toolCalls: [{ id: "first", ...lookup }] },
+    { toolCalls: [{ id: "second", ...lookup }] },
+    { text: "done" },
+  ]);
+  expect(await (await admin.json(chatPath, "POST", agentTurn(id, id))).text()).toContain(
+    "RUN_FINISHED",
+  );
+  const detail = await (await admin.request("/api/agent/runs/" + id)).json();
+  expect(detail).toMatchObject({
+    definitionVersionNumber: 1,
+    definitionVersionId: expect.any(Number),
+    definitionId: expect.any(Number),
+    authzSnapshot: {
+      userId: h.seeded!.superAdminUserId,
+      authChannel: "session",
+      isSuperAdmin: true,
+      permissionCount: expect.any(Number),
+    },
+    toolCalls: expect.arrayContaining([
+      expect.objectContaining({
+        toolCallId: "first",
+        kind: "builtin",
+        riskLevel: "read",
+        fromCache: false,
+      }),
+      expect.objectContaining({ toolCallId: "second", fromCache: true }),
+    ]),
+  });
 });

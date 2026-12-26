@@ -15,6 +15,7 @@ import { approvalSchema } from "../interrupts";
 import type { GuardViolation } from "./evaluators/rules";
 import type { AgentForm } from "./forms";
 import type { AgentRun } from "./observability/score-bridge";
+import type { ToolEvidencePolicy } from "./run-evidence";
 
 export type AgentAuthContext = AuthzSnapshot & {
   automationId?: number;
@@ -41,6 +42,7 @@ export interface ToolSkillBinding {
 }
 
 export interface AgentToolPolicy {
+  evidence?: ToolEvidencePolicy;
   permission: PermissionCode;
   riskLevel: "read" | "write" | "destructive";
   auditAction?: string;
@@ -92,6 +94,7 @@ export function defineAgentTool<
     auditAction,
     modes,
     skillBinding,
+    evidence,
     promptGuidance,
     ...config
   } = options;
@@ -112,6 +115,7 @@ export function defineAgentTool<
         cache,
         modes,
         skillBinding,
+        evidence,
         promptGuidance,
         tool: definition.server<AgentAuthContext>(execute),
       };
@@ -123,6 +127,7 @@ export function defineAgentTool<
         additionalPermissions,
         modes: modes ?? (["chat"] as const),
         skillBinding,
+        evidence,
         promptGuidance,
         tool: definition.client(),
       };
@@ -178,6 +183,18 @@ export class ToolRegistry {
     return (this.profile.subagents ?? [])
       .filter(({ permission }) => auth.permissions.includes(permission))
       .map(({ agent }) => agent);
+  }
+  evidence(name: string): ToolEvidencePolicy & {
+    kind: NonNullable<ToolEvidencePolicy["kind"]>;
+    riskLevel: AgentToolPolicy["riskLevel"] | null;
+  } {
+    const entry = this.profile.tools.find((item) => item.tool.name === name);
+    if (entry) return { kind: "builtin", riskLevel: entry.riskLevel, ...entry.evidence };
+    if (name === "load_skill" || name === "read_resource")
+      return { kind: "skill", riskLevel: "read" };
+    if (this.profile.subagents?.some(({ agent }) => agent.name === name))
+      return { kind: "delegation", riskLevel: "read" };
+    return { kind: "builtin", riskLevel: name === DISCOVERY_TOOL_NAME ? "read" : null };
   }
   cachedTools(auth: AgentAuthContext) {
     return this.profile.tools

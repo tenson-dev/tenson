@@ -29,7 +29,7 @@ import {
   sanitizeSentryUrl,
 } from "@tenson/shared";
 import { DEFAULT_LOCALE, type Locale } from "@tenson/shared/i18n";
-import { and, asc, eq, gt, isNotNull, or, sql } from "drizzle-orm";
+import { and, inArray, asc, eq, gt, isNotNull, or, sql } from "drizzle-orm";
 
 import { truncateText } from "../../../lib/async-utils";
 import { DomainError, extractPgErrorCode, localizeError } from "../../../lib/errors";
@@ -41,7 +41,7 @@ import {
 } from "../../../lib/ssrf";
 import { recordAuditDiff } from "../../../middlewares/audit";
 import { assertPermissionsWithinActorScope } from "../../authz/governance";
-import { assertRegisteredAgents, resolveAgent } from "../definitions/access";
+import { checkBoundRoles, loadBindings, mcpBinding, resolveAgent } from "../definitions/access";
 import {
   accessToken,
   scopeWhere,
@@ -134,7 +134,10 @@ function decryptAuthHeaders(
   return Object.keys(result).length > 0 ? result : undefined;
 }
 
-function toDto(row: AgentMcpServerRow): McpServerItemDto {
+function toDto(
+  row: AgentMcpServerRow,
+  boundAgents: McpServerItemDto["boundAgents"],
+): McpServerItemDto {
   return {
     id: row.id,
     slug: row.slug,
@@ -149,7 +152,7 @@ function toDto(row: AgentMcpServerRow): McpServerItemDto {
     customHeaders: row.customHeaders,
     authHeaderNames: [...row.authHeaderNames],
     requiredPermissions: [...row.requiredPermissions],
-    agentIds: row.agentIds,
+    boundAgents,
     resourcePolicy: row.resourcePolicy,
     promptPolicy: row.promptPolicy,
     toolPolicy: row.toolPolicy.map((item) => ({
@@ -200,7 +203,6 @@ function toAuditSnapshot(row: AgentMcpServerRow) {
     customHeaders: row.customHeaders,
     authHeaderNames: [...row.authHeaderNames],
     requiredPermissions: [...row.requiredPermissions],
-    agentIds: [...row.agentIds],
     resourcePolicy: row.resourcePolicy.map(({ uri, enabled }) => ({ uri, enabled })),
     promptPolicy: row.promptPolicy.map(({ name, enabled }) => ({ name, enabled })),
     toolPolicy: row.toolPolicy.map((entry) => ({
@@ -286,8 +288,7 @@ export function createMcpServerService(options: McpServerServiceOptions) {
   }
 
   function checkedServer(actor: AuthzSnapshot, existing: AgentMcpServerRow) {
-    // A concurrent binding change may introduce an Agent Definition outside the checked set.
-    return and(eq(table.id, existing.id), eq(table.agentIds, existing.agentIds), scopeWhere(actor));
+    return and(eq(table.id, existing.id), scopeWhere(actor));
   }
 
   async function connection(row: AgentMcpServerRow, userId: string, signal?: AbortSignal) {
@@ -334,14 +335,19 @@ export function createMcpServerService(options: McpServerServiceOptions) {
     };
   }
   async function promptServers(actor: AuthzSnapshot, agentId: string, slug?: string) {
-    await resolveAgent(db, actor, agentId);
+    const definition = await resolveAgent(db, actor, agentId);
     const rows = await db
       .select()
       .from(table)
       .where(
-        and(eq(table.status, "active"), scopeWhere(actor), slug ? eq(table.slug, slug) : undefined),
+        and(
+          eq(table.status, "active"),
+          inArray(table.id, definition.mcpServerIds),
+          scopeWhere(actor),
+          slug ? eq(table.slug, slug) : undefined,
+        ),
       );
-    return rows.filter((row) => row.agentIds.includes(agentId));
+    return rows;
   }
   return {
     async prompts(actor: AuthzSnapshot, agentId: string, signal: AbortSignal) {
@@ -422,7 +428,13 @@ export function createMcpServerService(options: McpServerServiceOptions) {
         .from(table)
         .where(and(scopeWhere(actor), slug === undefined ? undefined : eq(table.slug, slug)))
         .orderBy(asc(table.createdAt), asc(table.slug));
-      return rows.map(toDto);
+      const bindings = await loadBindings(db, actor);
+      return rows.map((row) =>
+        toDto(
+          row,
+          bindings((config) => config.mcpServerIds.includes(row.id)),
+        ),
+      );
     },
 
     async create(actor: AuthzSnapshot, body: CreateMcpServerBody): Promise<McpServerItemDto> {
@@ -434,7 +446,6 @@ export function createMcpServerService(options: McpServerServiceOptions) {
 
       try {
         const created = await db.transaction(async (tx) => {
-          await assertRegisteredAgents(tx, body.agentIds, actor);
           const [inserted] = await tx
             .insert(table)
             .values({
@@ -448,7 +459,6 @@ export function createMcpServerService(options: McpServerServiceOptions) {
               authMode: oauth.config ? "oauth2" : metadata.authMode,
               oauthConfig: oauth.config,
               requiredPermissions,
-              agentIds: body.agentIds,
               toolPolicy: [],
               timeoutMs: body.timeoutMs,
               status: body.status,
@@ -482,7 +492,7 @@ export function createMcpServerService(options: McpServerServiceOptions) {
         });
 
         recordAuditDiff({ before: null, after: toAuditSnapshot(created) });
-        return toDto(created);
+        return toDto(created, []);
       } catch (error) {
         if (extractPgErrorCode(error) === "23505") {
           throw DomainError.conflict("errors.mcpServerSlugExists", { slug: body.slug });
@@ -527,7 +537,6 @@ export function createMcpServerService(options: McpServerServiceOptions) {
             : null;
 
       const [updated] = await db.transaction(async (tx) => {
-        await assertRegisteredAgents(tx, body.agentIds, actor, existing.agentIds);
         const rows = await tx
           .update(table)
           .set({
@@ -547,7 +556,6 @@ export function createMcpServerService(options: McpServerServiceOptions) {
               fieldCryptoKeyRing,
             ),
             requiredPermissions,
-            agentIds: body.agentIds,
             resourcePolicy: body.resourcePolicy && [
               ...new Map(body.resourcePolicy.map((r) => [r.uri, r])).values(),
             ],
@@ -568,6 +576,7 @@ export function createMcpServerService(options: McpServerServiceOptions) {
             ),
           )
           .returning();
+        if (rows.length) await checkBoundRoles(tx, actor, "mcpServerIds", existing.id);
         if (rows.length && resetOAuth && existing.oauthConfig)
           await tx
             .delete(schema.agentMcpUserTokens)
@@ -577,31 +586,39 @@ export function createMcpServerService(options: McpServerServiceOptions) {
 
       if (!updated) throw DomainError.notFound("errors.mcpServerNotFound");
       recordAuditDiff({ before: toAuditSnapshot(existing), after: toAuditSnapshot(updated) });
-      return toDto(updated);
+      return toDto(
+        updated,
+        (await loadBindings(db, actor))((config) => config.mcpServerIds.includes(updated.id)),
+      );
     },
 
     async changeStatus(actor: AuthzSnapshot, slug: string, status: AgentMcpServerRow["status"]) {
       const existing = await findAccessibleBySlug(actor, slug);
       if (!existing) throw DomainError.notFound("errors.mcpServerNotFound");
       const [updated] = await db.transaction(async (tx) => {
-        await assertRegisteredAgents(tx, [], actor, existing.agentIds);
-        return tx
+        const rows = await tx
           .update(table)
           .set({ status, updatedAt: new Date() })
           .where(checkedServer(actor, existing))
           .returning();
+        if (rows.length) await checkBoundRoles(tx, actor, "mcpServerIds", existing.id);
+        return rows;
       });
       if (!updated) throw DomainError.notFound("errors.mcpServerNotFound");
       recordAuditDiff({ before: toAuditSnapshot(existing), after: toAuditSnapshot(updated) });
-      return toDto(updated);
+      return toDto(
+        updated,
+        (await loadBindings(db, actor))((config) => config.mcpServerIds.includes(updated.id)),
+      );
     },
 
     async remove(actor: AuthzSnapshot, slug: string): Promise<{ deleted: true }> {
       const existing = await findAccessibleBySlug(actor, slug);
       if (!existing) throw DomainError.notFound("errors.mcpServerNotFound");
       const [deleted] = await db.transaction(async (tx) => {
-        await assertRegisteredAgents(tx, [], actor, existing.agentIds);
-        return tx.delete(table).where(checkedServer(actor, existing)).returning();
+        const rows = await tx.delete(table).where(checkedServer(actor, existing)).returning();
+        if (rows.length) await checkBoundRoles(tx, actor, "mcpServerIds", existing.id);
+        return rows;
       });
       if (!deleted) throw DomainError.notFound("errors.mcpServerNotFound");
       recordAuditDiff({ before: toAuditSnapshot(deleted), after: null });
@@ -713,14 +730,13 @@ export function createMcpServerService(options: McpServerServiceOptions) {
       const activeRows = await db
         .select()
         .from(table)
-        .where(eq(table.status, "active"))
+        .where(and(eq(table.status, "active"), mcpBinding(db, auth, activeAgentId)))
         .orderBy(asc(table.slug));
 
       const configs: McpServerRuntimeConfig[] = [];
       const authNeeded: string[] = [];
       const rejectedBySlug = new Map<string, () => boolean>();
       for (const row of activeRows) {
-        if (!row.agentIds.includes(activeAgentId)) continue;
         if (!hasPermissions(auth.permissions, auth.isSuperAdmin, row.requiredPermissions, "ALL")) {
           continue;
         }
@@ -789,18 +805,13 @@ export function createMcpServerService(options: McpServerServiceOptions) {
           const [current] = await db
             .select({
               status: table.status,
-              agentIds: table.agentIds,
               requiredPermissions: table.requiredPermissions,
               toolPolicy: table.toolPolicy,
             })
             .from(table)
-            .where(eq(table.slug, slug))
+            .where(and(eq(table.slug, slug), mcpBinding(db, approvalAuth, activeAgentId)))
             .limit(1);
-          if (
-            !current ||
-            current.status !== "active" ||
-            !current.agentIds.includes(activeAgentId)
-          ) {
+          if (!current || current.status !== "active") {
             return false;
           }
           if (

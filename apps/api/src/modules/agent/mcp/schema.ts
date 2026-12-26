@@ -8,7 +8,7 @@ import {
 } from "@tenson/shared";
 import { z } from "zod";
 
-import { agentIds, agentSlug } from "../definitions/access";
+import { boundAgents, agentSlug } from "../definitions/access";
 const SLUG_REGEX = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const permissionCodeSchema = z.enum(ALL_PERMISSION_CODES as [PermissionCode, ...PermissionCode[]]);
 
@@ -48,7 +48,7 @@ export const prompt = capability.extend({
     .optional(),
 });
 export const resolvePromptBody = z.strictObject({
-  slug: agentIds.element,
+  slug: agentSlug,
   name: prompt.shape.name,
   arguments: z.record(z.string(), z.string().max(8192)),
 });
@@ -56,7 +56,7 @@ export type ResolvePromptBody = z.output<typeof resolvePromptBody>;
 export const promptCatalog = z
   .object({
     prompts: z.array(
-      prompt.omit({ enabled: true, discoveredAt: true }).extend({ slug: agentIds.element }),
+      prompt.omit({ enabled: true, discoveredAt: true }).extend({ slug: agentSlug }),
     ),
     authNeeded: z.array(z.object({ slug: z.string(), name: z.string() })),
   })
@@ -156,7 +156,7 @@ export const mcpServerItemSchema = z
     customHeaders: z.record(z.string(), z.string()),
     authHeaderNames: z.array(z.string()),
     requiredPermissions: z.array(permissionCodeSchema),
-    agentIds,
+    boundAgents,
     resourcePolicy: z.array(resource),
     promptPolicy: z.array(prompt),
     toolPolicy: z.array(mcpToolPolicyEntrySchema),
@@ -183,7 +183,6 @@ const exportedServer = mcpServerItemSchema
     customHeaders: true,
     timeoutMs: true,
     requiredPermissions: true,
-    agentIds: true,
   })
   .extend({
     toolPolicy: z.array(
@@ -214,7 +213,6 @@ export const createMcpServerBodySchema = z
     url: mcpUrlSchema,
     ...connectionHeaders,
     requiredPermissions: z.array(permissionCodeSchema).max(64).default([]),
-    agentIds: agentIds.default(["copilot"]),
     status: mcpStatusSchema.default("disabled"),
     timeoutMs: mcpTimeoutMsSchema.default(10_000),
   })
@@ -231,7 +229,6 @@ export const updateMcpServerBodySchema = z
     clearAuthSecret: z.boolean().optional(),
     clearAuthHeaders: z.boolean().optional(),
     requiredPermissions: z.array(permissionCodeSchema).max(64),
-    agentIds: agentIds.default(["copilot"]),
     resourcePolicy: z.array(resource).max(200).optional(),
     promptPolicy: z.array(prompt).max(200).optional(),
     toolPolicy: z.array(mcpToolPolicyEntrySchema).max(200),

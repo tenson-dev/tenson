@@ -4,6 +4,7 @@ import { DATA_SCOPES, PERMISSIONS } from "@tenson/shared";
 import { strToU8, unzipSync, zipSync } from "fflate";
 import { afterAll, beforeAll, expect, it } from "vitest";
 
+import { publishBindings } from "../support/agent-definition";
 import { agentTurn } from "../support/agent-turn";
 import {
   TEST_BASE_URL,
@@ -52,11 +53,11 @@ beforeAll(async () => {
     (
       await owner.json(base + "/" + slug, "PATCH", {
         status: "active",
-        agentIds: ["copilot"],
         requiredPermissions: [PERMISSIONS.SYSTEM_USER_LIST],
       })
     ).status,
   ).toBe(200);
+  await publishBindings(owner, "skillIds", [slug]);
 });
 afterAll(async () => {
   await h?.dispose();
@@ -132,6 +133,12 @@ it("activates the Skill in chat before reading resources, without exposing execu
   expect(results[0]).toContain("references/guide.md");
   expect(results[1]).toContain("部门指引");
   expect(stream).toContain("read_resource");
+  expect(await (await owner.request("/api/agent/runs/review-run")).json()).toMatchObject({
+    toolCalls: [
+      { kind: "skill", toolName: "load_skill", sequence: 1 },
+      { kind: "skill", toolName: "read_resource", sequence: 2 },
+    ],
+  });
   expect(JSON.stringify(results)).not.toContain("ARCHIVED_ONLY");
 });
 

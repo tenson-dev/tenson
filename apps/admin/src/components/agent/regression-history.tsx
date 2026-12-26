@@ -16,6 +16,7 @@ import { useAdminDateTime } from "../../lib/date";
 import { useAdminFormat } from "../../lib/format";
 import { AdminDataTable } from "../admin-data-table";
 import { QueryErrorAlert } from "../query-error-alert";
+import { EvaluationVersion } from "./evaluation-version";
 
 type Run = ApiComponents["schemas"]["EvaluationRun"];
 type Item = ApiComponents["schemas"]["EvaluationRunItem"];
@@ -66,6 +67,9 @@ function RunItems({ runId }: { runId: string }) {
   const failure = query.data.errorMessage;
   return (
     <>
+      <div className="flex flex-wrap items-center gap-2 text-sm font-medium">
+        {query.data.agentSlug} <EvaluationVersion run={query.data} />
+      </div>
       {failure && (
         <p role="alert" className="text-sm text-destructive">
           {t(
@@ -125,8 +129,8 @@ function Comparison({ baseRunId, targetRunId }: { baseRunId: string; targetRunId
   const { base, target, deltas, items } = query.data;
   const heading = (label: string, run: Run) => (
     <div className="grid gap-1">
-      <span>
-        {label} · {run.agentSlug} · {run.modelName}
+      <span className="flex flex-wrap items-center gap-2">
+        {label} · {run.agentSlug} <EvaluationVersion run={run} /> {run.modelName}
       </span>
       <span className="text-xs font-normal">{date(run.createdAt)}</span>
     </div>
@@ -256,7 +260,15 @@ export function RegressionHistory({ id }: { id: string }) {
       header: t("date"),
       cell: ({ row }) => date(row.original.createdAt),
     },
-    { accessorKey: "agentSlug", header: t("agent") },
+    {
+      accessorKey: "agentSlug",
+      header: t("agent"),
+      cell: ({ row }) => (
+        <span className="inline-flex items-center gap-2">
+          {row.original.agentSlug} <EvaluationVersion run={row.original} />
+        </span>
+      ),
+    },
     {
       accessorKey: "modelName",
       header: t("model"),

@@ -58,6 +58,7 @@ export {
 export { optimize } from "./compaction";
 export {
   createChatPersistence,
+  purgeLockedThreads,
   findFeedbackTarget,
   threadOwner,
   type StoreOptions,

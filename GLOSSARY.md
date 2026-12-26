@@ -220,7 +220,11 @@ A durable fact or preference extracted from a **User**'s own messages and retain
 _Avoid_: Chat history, prompt cache, user profile notes
 
 **Agent Definition**:
-The managed identity of an agent, addressed by an immutable slug. It sets the instructions, optional chat **Model Assignment**, enabled status, visible **Roles**, built-in tools, **Agent Skills**, **MCP Tool Sources** and **Knowledge Bases**. A definition cannot grant **Permissions** to its caller.
+The managed identity of an agent, addressed by an immutable slug. It owns operational metadata—display name, description, enabled status, and visible **Roles**—and points to its currently published **Agent Definition Version** plus at most one unpublished working draft. A definition cannot grant **Permissions** to its caller.
+
+**Agent Definition Version**:
+An immutable, sequentially numbered snapshot of an **Agent Definition**'s behavioral configuration—instructions, optional chat **Model Assignment**, built-in tools, delegation settings, and bound **Agent Skills**, **MCP Tool Sources**, and **Knowledge Bases**—created on publish or rollback (which publishes a new version from a historical snapshot). Live runs execute only the published version, while an unpublished draft remains isolated for editing and pre-release evaluation.
+_Avoid_: Prompt version, config snapshot
 
 **Knowledge Base**:
 A collection of indexed documents owned by a **Department**. Its role policy narrows **Data Scope**. Indexing and retrieval use the global knowledge **Model Assignment** and **System Settings**.
@@ -273,15 +277,19 @@ An ongoing approval from the owner of one **Agent Automation** for a previously 
 The current **User**'s pending, unexpired approval requests and historical **Notices**. Resolving a request removes it from the pending count. Failures and automatic pauses always produce a private **Notice**. Success delivery follows the owner's settings and is skipped for test runs.
 
 **Agent Run**:
-One server-side execution of an agent loop within a thread (`agent_runs`), linked to any human-in-the-loop approval or form interrupts (`agent_interrupts`) and OpenTelemetry `traceId`. The operational console (`/agent/runs`) exposes run and approval metadata within **Data Scope** without revealing raw conversation transcripts or duplicating the compliance **Audit Log**.
+One server-side execution of an agent loop within a thread (`agent_runs`), linked to its immutable **Run Evidence**, any human-in-the-loop approval or form interrupts (`agent_interrupts`), and OpenTelemetry `traceId`. The operational console (`/agent/runs`) exposes run metadata, **Run Evidence**, and single-run redacted exports within **Data Scope** without revealing raw conversation transcripts or duplicating the compliance **Audit Log**.
 _Avoid_: AI log, execution trace table
+
+**Run Evidence**:
+The immutable, redacted execution record captured during an **Agent Run**—linking the active **Agent Definition Version**, **Authorization Snapshot** summary, ordered tool calls, **Knowledge Base** retrieval citations, delegated sub-agent traces, and approval outcomes—retained independently of thread deletion for incident review and compliance export without exposing conversation transcripts.
+_Avoid_: Flight recorder, transcript dump, debug trace
 
 **Code Sandbox**:
 The isolated boundary for code and scripts executed during an **Agent Run**, optionally provided by self-hosted containers. Output artifacts are managed as **Files**.
 _Avoid_: Code runner, script engine, execution environment
 
 **Evaluation Dataset**:
-A named set of synthetic prompts, keyword rules and optional reference answers for comparing an **Agent Definition** across offline runs. Offline runs use **AI Metering** and have no access to conversation history or business tools.
+A named set of synthetic prompts, keyword rules and optional reference answers for comparing an **Agent Definition** across offline runs against either a pinned **Agent Definition Version** or its current unpublished draft (frozen at enqueue time). Offline runs use **AI Metering** and have no access to conversation history or business tools.
 
 **AI Metering**:
 Usage accounting and quota enforcement scoped strictly to AI consumption (`ai.requests`, `ai.tokens`, `eval.judge`) under `/agent/metering`. Non-AI controls—such as **API Key** request throttling, **Export Job** row caps, and file storage limits—belong to standard rate limiting and **System Settings** rather than metering ledgers.

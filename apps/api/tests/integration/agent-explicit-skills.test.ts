@@ -3,6 +3,7 @@ import { DATA_SCOPES, PERMISSIONS } from "@tenson/shared";
 import { afterAll, beforeAll, expect, it } from "vitest";
 
 import { departmentAudit } from "../../src/modules/agent/skills/builtins";
+import { publishBindings } from "../support/agent-definition";
 import { agentTurn } from "../support/agent-turn";
 import {
   type ApiTestHarness,
@@ -88,7 +89,6 @@ beforeAll(async () => {
         description: "General review checklist",
         contentMd: "ALWAYS_INCLUDE_PUBLIC_CHECKLIST_TOKEN",
         requiredPermissions: [PERMISSIONS.AGENT_CHAT],
-        agentIds: ["copilot"],
         status: "active",
       })
     ).status,
@@ -101,7 +101,6 @@ beforeAll(async () => {
         description: "Admin-only operation guide",
         contentMd: "SECRET_ADMIN_SOP_TOKEN",
         requiredPermissions: [PERMISSIONS.SYSTEM_USER_DELETE],
-        agentIds: ["copilot"],
         status: "active",
       })
     ).status,
@@ -114,11 +113,11 @@ beforeAll(async () => {
         description: "Turned off guide",
         contentMd: "DISABLED_SOP_TOKEN",
         requiredPermissions: [PERMISSIONS.AGENT_CHAT],
-        agentIds: ["copilot"],
         status: "disabled",
       })
     ).status,
   ).toBe(201);
+  await publishBindings(admin, "skillIds", ["public-checklist", "privileged-ops"]);
 });
 
 afterAll(async () => h?.dispose());

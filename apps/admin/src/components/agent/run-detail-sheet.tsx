@@ -24,18 +24,21 @@ import {
   TableRow,
 } from "@tenson/ui/components/table";
 import { toast } from "@tenson/ui/components/toast";
+import { cn } from "@tenson/ui/lib/utils";
 import { useTranslations } from "use-intl";
 
 import { $api } from "../../lib/api";
 import { useHasPermission } from "../../lib/authz";
 import { useAdminDateTime } from "../../lib/date";
 import { useAdminFormat } from "../../lib/format";
+import { Can } from "../can";
 import { buildFieldDiffRows } from "../logs/audit-diff-sheet";
 import { QueryErrorAlert } from "../query-error-alert";
 import { AutomationSource } from "./automation-source";
 import { DelegationList } from "./delegation-trace";
 import { protocolLabels } from "./model-protocols";
 import { formatAgentRunDuration } from "./run-duration";
+import { RunAuthorization, RunExport, RunTimeline } from "./run-evidence";
 import { SandboxSummaries } from "./sandbox-card";
 
 export type AgentRunItem = ApiComponents["schemas"]["AgentRunItem"];
@@ -98,11 +101,17 @@ function getInterruptDecisionVariant(decision: string | null) {
 
 export interface AgentRunDetailSheetProps {
   runId: string | null;
+  onSelectRun: (runId: string) => void;
   open: boolean;
   onOpenChange: (open: boolean) => void;
 }
 
-export function AgentRunDetailSheet({ runId, open, onOpenChange }: AgentRunDetailSheetProps) {
+export function AgentRunDetailSheet({
+  runId,
+  open,
+  onOpenChange,
+  onSelectRun,
+}: AgentRunDetailSheetProps) {
   const t = useTranslations("agent.runs");
   const auto = useTranslations("agent.automations");
   const tCopilot = useTranslations("shell.copilot");
@@ -134,8 +143,10 @@ export function AgentRunDetailSheet({ runId, open, onOpenChange }: AgentRunDetai
 
   function renderInterruptKindLabel(kind: string | null): string {
     switch (kind) {
+      case "tool_approval":
       case "tool-approval":
         return t("interruptKindToolApproval");
+      case "form":
       case "generic":
         return t("interruptKindGeneric");
       case "client-tool-execution":
@@ -175,7 +186,7 @@ export function AgentRunDetailSheet({ runId, open, onOpenChange }: AgentRunDetai
 
   return (
     <Sheet onOpenChange={onOpenChange} open={open}>
-      <SheetContent className="w-full sm:max-w-2xl" side="right">
+      <SheetContent className="data-[side=right]:sm:max-w-2xl" side="right">
         <SheetHeader>
           <SheetTitle className="flex flex-wrap items-center gap-2">
             <span>{t("detailTitle")}</span>
@@ -184,8 +195,17 @@ export function AgentRunDetailSheet({ runId, open, onOpenChange }: AgentRunDetai
                 {t(getAgentRunStatusLabelKey(detail.status))}
               </DictBadge>
             ) : null}
+            {detail && detail.definitionVersionNumber !== null && (
+              <DictBadge variant="secondary">{`v${detail.definitionVersionNumber}`}</DictBadge>
+            )}
+            {detail?.threadDeleted && <DictBadge variant="secondary">{t("deleted")}</DictBadge>}
           </SheetTitle>
           <SheetDescription>{t("detailDescription")}</SheetDescription>
+          {detail && (
+            <Can permission={PERMISSIONS.AGENT_RUN_EXPORT}>
+              <RunExport runId={detail.runId} />
+            </Can>
+          )}
         </SheetHeader>
 
         <SheetBody className="space-y-5 text-xs">
@@ -201,6 +221,30 @@ export function AgentRunDetailSheet({ runId, open, onOpenChange }: AgentRunDetai
             />
           ) : detail ? (
             <>
+              {detail.chain.length > 1 && (
+                <nav aria-label={t("chain")} className="space-y-2">
+                  <h3 className="text-sm font-medium">{t("chain")}</h3>
+                  <ol className="flex flex-wrap gap-2">
+                    {detail.chain.map((item, index) => (
+                      <li key={item.runId}>
+                        <Button
+                          type="button"
+                          variant={item.isCurrent ? "secondary" : "outline"}
+                          size="xs"
+                          aria-current={item.isCurrent ? "step" : undefined}
+                          title={item.runId}
+                          onClick={() => onSelectRun(item.runId)}
+                        >
+                          {index + 1}.{" "}
+                          {item.isCurrent
+                            ? t("current")
+                            : t(getAgentRunStatusLabelKey(item.status))}
+                        </Button>
+                      </li>
+                    ))}
+                  </ol>
+                </nav>
+              )}
               {detail.triggerType && (
                 <section className="space-y-2 rounded-lg border border-border/70 bg-muted/20 p-3.5">
                   <h3 className="text-[11px] font-medium text-muted-foreground">
@@ -245,7 +289,11 @@ export function AgentRunDetailSheet({ runId, open, onOpenChange }: AgentRunDetai
                       {detail.model.modelName ? (
                         <dd className="font-medium">{detail.model.modelName}</dd>
                       ) : null}
-                      <dd className="font-mono select-all">{detail.model.modelId}</dd>
+                      {detail.model.modelId && detail.model.modelId !== detail.model.modelName && (
+                        <dd className="font-mono text-muted-foreground select-all">
+                          {detail.model.modelId}
+                        </dd>
+                      )}
                     </div>
                     {detail.model.api ? (
                       <div className="break-all">
@@ -276,35 +324,6 @@ export function AgentRunDetailSheet({ runId, open, onOpenChange }: AgentRunDetai
                     ) : null}
                   </>
                 ) : null}
-                {detail.parentRunId ? (
-                  <div className="sm:col-span-2">
-                    <dt className="text-[11px] text-muted-foreground">{t("fieldParentRunId")}</dt>
-                    <dd className="mt-0.5">
-                      <code className="font-mono text-[11px] break-all text-muted-foreground select-all">
-                        {detail.parentRunId}
-                      </code>
-                    </dd>
-                  </div>
-                ) : null}
-
-                <div>
-                  <dt className="text-[11px] text-muted-foreground">{t("fieldActor")}</dt>
-                  <dd className="mt-0.5 flex flex-wrap items-center gap-1.5">
-                    <span>{detail.userName ?? detail.username ?? detail.userId}</span>
-                    {detail.username ? (
-                      <span className="text-muted-foreground">@{detail.username}</span>
-                    ) : null}
-                    {detail.userArchived ? (
-                      <DictBadge variant="secondary">{t("archivedUser")}</DictBadge>
-                    ) : null}
-                  </dd>
-                </div>
-
-                <div>
-                  <dt className="text-[11px] text-muted-foreground">{t("fieldDepartment")}</dt>
-                  <dd className="mt-0.5">{detail.deptName ?? "—"}</dd>
-                </div>
-
                 <div>
                   <dt className="text-[11px] text-muted-foreground">{t("fieldStartedAt")}</dt>
                   <dd className="mt-0.5">{formatDateTime(detail.startedAt)}</dd>
@@ -364,6 +383,8 @@ export function AgentRunDetailSheet({ runId, open, onOpenChange }: AgentRunDetai
                 </div>
               </dl>
 
+              <RunAuthorization detail={detail} />
+              <RunTimeline detail={detail} />
               <SandboxSummaries items={detail.sandboxExecutions} />
               {detail.delegations?.length ? <DelegationList entries={detail.delegations} /> : null}
               <section className="space-y-3">
@@ -378,6 +399,9 @@ export function AgentRunDetailSheet({ runId, open, onOpenChange }: AgentRunDetai
                 ) : (
                   <div className="space-y-3">
                     {detail.interrupts.map((interrupt) => {
+                      const linkedCall = detail.toolCalls.find(
+                        (call) => call.interruptId === interrupt.interruptId,
+                      );
                       const hasEditedArgs = interrupt.editedArgs !== null;
                       const diffRows = hasEditedArgs
                         ? buildFieldDiffRows(interrupt.originalArgs, interrupt.editedArgs)
@@ -389,6 +413,7 @@ export function AgentRunDetailSheet({ runId, open, onOpenChange }: AgentRunDetai
                       return (
                         <article
                           className="space-y-3 rounded-lg border border-border/70 bg-card p-3.5"
+                          id={`interrupt-${interrupt.interruptId}`}
                           key={interrupt.interruptId}
                         >
                           <div className="flex flex-wrap items-start justify-between gap-2">
@@ -397,7 +422,8 @@ export function AgentRunDetailSheet({ runId, open, onOpenChange }: AgentRunDetai
                                 <span className="font-medium text-foreground">
                                   {renderInterruptKindLabel(interrupt.kind)}
                                 </span>
-                                {interrupt.toolName ? (
+                                {interrupt.toolName &&
+                                interrupt.toolName !== linkedCall?.toolName ? (
                                   <code className="rounded bg-muted px-1.5 py-0.5 font-mono text-[11px]">
                                     {interrupt.toolName}
                                   </code>
@@ -556,17 +582,18 @@ export function AgentRunDetailSheet({ runId, open, onOpenChange }: AgentRunDetai
                                         key={row.key}
                                       >
                                         <TableCell className="px-2.5 py-2 align-top font-mono font-medium">
-                                          <div className="flex items-center gap-1.5">
-                                            <span>{row.key}</span>
+                                          <div className="flex flex-wrap items-center gap-1.5">
+                                            <span className="wrap-anywhere">{row.key}</span>
                                             {row.kind !== "unchanged" ? (
                                               <span
-                                                className={
+                                                className={cn(
+                                                  "shrink-0 rounded px-1 text-[10px] whitespace-nowrap",
                                                   row.kind === "added"
-                                                    ? "rounded bg-emerald-500/15 px-1 text-[10px] text-emerald-700 dark:text-emerald-300"
+                                                    ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
                                                     : row.kind === "removed"
-                                                      ? "rounded bg-destructive/15 px-1 text-[10px] text-destructive"
-                                                      : "rounded bg-amber-500/15 px-1 text-[10px] text-amber-700 dark:text-amber-300"
-                                                }
+                                                      ? "bg-destructive/15 text-destructive"
+                                                      : "bg-amber-500/15 text-amber-700 dark:text-amber-300",
+                                                )}
                                               >
                                                 {row.kind === "added"
                                                   ? t("argsTagAdded")
@@ -577,10 +604,10 @@ export function AgentRunDetailSheet({ runId, open, onOpenChange }: AgentRunDetai
                                             ) : null}
                                           </div>
                                         </TableCell>
-                                        <TableCell className="max-w-[200px] px-2.5 py-2 align-top font-mono break-all whitespace-pre-wrap text-muted-foreground">
+                                        <TableCell className="max-w-[200px] min-w-32 px-2.5 py-2 align-top font-mono wrap-anywhere whitespace-pre-wrap text-muted-foreground">
                                           {row.before}
                                         </TableCell>
-                                        <TableCell className="max-w-[200px] px-2.5 py-2 align-top font-mono break-all whitespace-pre-wrap text-foreground">
+                                        <TableCell className="max-w-[200px] min-w-32 px-2.5 py-2 align-top font-mono wrap-anywhere whitespace-pre-wrap text-foreground">
                                           {row.after}
                                         </TableCell>
                                       </TableRow>
@@ -589,7 +616,8 @@ export function AgentRunDetailSheet({ runId, open, onOpenChange }: AgentRunDetai
                                 </Table>
                               </div>
                             </div>
-                          ) : interrupt.originalArgs !== null ? (
+                          ) : interrupt.originalArgs !== null &&
+                            (linkedCall?.argsSummary == null || linkedCall.argsTruncated) ? (
                             <div className="space-y-1.5">
                               <span className="font-medium text-foreground">
                                 {t("argsOriginalTitle")}

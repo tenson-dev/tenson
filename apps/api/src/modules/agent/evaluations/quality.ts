@@ -45,7 +45,7 @@ export async function getOverview(
   const date = sql<string>`to_char(${e.createdAt} at time zone ${timezone}, 'YYYY-MM-DD')`.as(
     "day",
   );
-  const [[summary], trend, byAgent, byModel] = await Promise.all([
+  const [[summary], trend, byAgent, byVersion, byModel] = await Promise.all([
     db
       .select({
         ...metrics,
@@ -68,13 +68,19 @@ export async function getOverview(
       .groupBy(e.agentId)
       .orderBy(e.agentId),
     db
+      .select({ agentId: e.agentId, definitionVersionNumber: e.definitionVersionNumber, ...group })
+      .from(e)
+      .where(where)
+      .groupBy(e.agentId, e.definitionVersionNumber)
+      .orderBy(e.agentId, desc(e.definitionVersionNumber)),
+    db
       .select({ modelId: e.modelId, modelName: sql<string | null>`max(${e.modelName})`, ...group })
       .from(e)
       .where(where)
       .groupBy(e.modelId)
       .orderBy(e.modelId),
   ]);
-  return { summary: summary!, trend, byAgent, byModel };
+  return { summary: summary!, trend, byAgent, byVersion, byModel };
 }
 
 export async function listLowScores(
@@ -99,6 +105,7 @@ export async function listLowScores(
         id: e.id,
         runId: e.runId,
         agentId: e.agentId,
+        definitionVersionNumber: e.definitionVersionNumber,
         modelId: e.modelId,
         modelName: e.modelName,
         source: e.source,

@@ -206,6 +206,9 @@ export default {
   revokeUserWithCurrentSession:
     "You cannot revoke a user’s sessions when they include the current session.",
   auditLogNotFound: "Audit log entry not found.",
+  agentDefinitionResourceDisabled: "The referenced resource is disabled.",
+  agentDefinitionDrift:
+    "References or permissions changed. Load the version as a draft to repair it.",
   agentDelegationCycle: "Delegation would create a cycle.",
   agentDelegationUnavailable: "Select only active agents for delegation.",
   approvalExpired: "This approval has expired.",

@@ -4,7 +4,7 @@ import { and, eq } from "drizzle-orm";
 
 import { DomainError } from "../../../lib/errors";
 import type { ApiRuntime } from "../../../lib/runtime";
-import { visibleTo } from "../definitions/access";
+import { publishedAgents, visibleTo } from "../definitions/access";
 import { chatConfig } from "../definitions/service";
 import { loadAgentCapabilities } from "../models/scenes";
 
@@ -33,7 +33,7 @@ export async function agentAutomationOptions(db: DbSelectable, actor: AuthzSnaps
 export async function requireAutomationModel(
   db: DbSelectable,
   runtime: Pick<ApiRuntime, "settings" | "modelAccess">,
-  definition: typeof definitions.$inferSelect,
+  definition: Awaited<ReturnType<typeof authorizeAutomation>>,
 ) {
   const capabilities = await loadAgentCapabilities(
     db,
@@ -52,9 +52,7 @@ export async function authorizeAutomation(
 ) {
   if (!actor.permissions.includes(PERMISSIONS.AGENT_CHAT))
     throw DomainError.forbidden("errors.forbidden");
-  const [definition] = await db
-    .select()
-    .from(definitions)
+  const [definition] = await publishedAgents(db)
     .where(and(eq(definitions.slug, agentSlug), visibleTo(actor)))
     .for("share");
   if (!definition) throw DomainError.forbidden("validation.agentAutomationSlug");

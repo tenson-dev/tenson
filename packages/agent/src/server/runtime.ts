@@ -28,7 +28,7 @@ import {
 } from "./protocol";
 import type { AgentAuthContext, AgentProfile, AgentToolEntry } from "./registry";
 import type { QueuedApproval } from "./resume-guard";
-import { recoverExpiredRuns } from "./runs";
+import { authorizationSummary, recoverExpiredRuns } from "./runs";
 import type { BoundSkill } from "./skills";
 import { prepareTurn, type TurnSource } from "./turn-executor";
 
@@ -72,9 +72,13 @@ export interface RuntimePolicy {
   readonly judgeMaxChars?: number;
 }
 
-export interface RuntimeOptions extends Omit<StoreOptions, "owner" | "traceId" | "onApproval"> {
+export interface RuntimeOptions extends Omit<
+  StoreOptions,
+  "owner" | "traceId" | "onApproval" | "authzSnapshot"
+> {
   onApproval?: (id: string, delay: number) => Promise<void>;
   agentId: string;
+  definitionVersion: NonNullable<StoreOptions["definitionVersion"]>;
   policy?: RuntimePolicy;
   delegation?: DelegationOptions;
   builtinSkills?: readonly BoundSkill[];
@@ -128,6 +132,7 @@ export function createAgentRuntime(
         void options.onApproval?.(id, delay).catch(onStoreError);
       },
       owner,
+      authzSnapshot: authorizationSummary(auth),
       traceId,
     });
     return { owner, store };

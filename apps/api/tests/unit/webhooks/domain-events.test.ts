@@ -19,9 +19,9 @@ const custom = defineDomainEvent({
 });
 
 describe("Domain Events", () => {
-  it("registers 11 translated core events and reserves webhook.test", () => {
+  it("registers 13 translated core events and reserves webhook.test", () => {
     const registry = new DomainEventRegistry(coreDomainEvents);
-    expect(registry.list()).toHaveLength(11);
+    expect(registry.list()).toHaveLength(13);
     for (const locale of ["zh-CN", "en-US", "ja-JP"] as const) {
       const t = createApiTranslator(locale);
       for (const { labelKey, descriptionKey } of coreDomainEvents) {
@@ -32,7 +32,7 @@ describe("Domain Events", () => {
     registry.register(custom);
     expect(registry.get(custom.type)).toBe(custom);
     expect(() => registry.register(custom)).toThrow(/Duplicate/);
-    for (const type of ["webhook.test", "bad", "sample.", "sample.foo.bar", "sample.Upper"]) {
+    for (const type of ["webhook.test", "bad", "sample.", "sample..bar", "sample.Upper"]) {
       expect(() => registry.register({ ...custom, type })).toThrow(/Invalid/);
     }
   });

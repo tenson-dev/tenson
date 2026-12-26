@@ -6,12 +6,48 @@ import { and, desc, eq, inArray, lt, sql, type SQL } from "drizzle-orm";
 import type { PgUpdateSetSource } from "drizzle-orm/pg-core";
 
 import { finishDelivery, THREAD_LEASE_SECONDS, ThreadBusyError, threadLocks } from "./delivery";
+import { redactChatText } from "./middleware";
 import type { ModelFailure } from "./model-fallback";
 import type { StoreOptions } from "./persistence";
 import type { ResolvedAgentModel } from "./protocol";
+import type { AgentAuthContext } from "./registry";
 import type { guardResume } from "./resume-guard";
 
 const runs = schema.agentRuns;
+
+export function authorizationSummary(auth: AgentAuthContext) {
+  const { userId, deptId, deptName, isSuperAdmin, roleCodes, apiKeyId, automationId } = auth;
+  return {
+    userId,
+    deptId,
+    deptName: deptName === null ? null : redactChatText(deptName),
+    isSuperAdmin,
+    roleCodes,
+    dataScopes: auth.dataScopes.map(({ roleCode, dataScope, customDeptIds }) => ({
+      roleCode,
+      dataScope,
+      customDeptCount: customDeptIds.length,
+    })),
+    authChannel: automationId !== undefined ? "automation" : apiKeyId ? "api_key" : "session",
+    apiKeyId: apiKeyId ?? null,
+    automationId: automationId ?? null,
+    apiKeyScoped: apiKeyId !== undefined,
+    permissionCount: auth.permissions.length,
+  };
+}
+
+type Attribution = Pick<
+  typeof runs.$inferInsert,
+  | "agentSlug"
+  | "originThreadId"
+  | "threadTitleSnapshot"
+  | "userId"
+  | "deptId"
+  | "apiKeyId"
+  | "authzSnapshot"
+  | "automationId"
+>;
+
 function record({
   runId,
   threadId,
@@ -20,6 +56,7 @@ function record({
   finishedAt,
   details,
 }: typeof runs.$inferSelect): RunRecord {
+  if (threadId === null) throw new Error("Detached run cannot resume");
   if (!isRunStatus(status)) throw new Error("Invalid run status");
   return {
     ...(details as Partial<RunRecord>),
@@ -32,8 +69,8 @@ function record({
 }
 
 export function createRunStore(
-  { db, redis, prefix, traceId }: StoreOptions,
-  ensure: (id: string) => Promise<void>,
+  { db, redis, prefix, traceId, definitionVersion }: StoreOptions,
+  ensure: (id: string, title: undefined, tx: DatabaseTransaction) => Promise<Attribution>,
   owner: SQL,
 ): RunStore {
   const owned = inArray(
@@ -68,20 +105,23 @@ export function createRunStore(
         await index(existing);
         return existing;
       }
-      await ensure(threadId);
-      const [row] = await db
-        .insert(runs)
-        .values({
-          runId,
-          threadId,
-          startedAt,
-          status,
-          traceId,
-          parentRunId: details.parentRunId,
-          details,
-        })
-        .onConflictDoNothing()
-        .returning();
+      const [row] = await db.transaction(async (tx) =>
+        tx
+          .insert(runs)
+          .values({
+            ...(await ensure(threadId, undefined, tx)),
+            ...definitionVersion,
+            runId,
+            threadId,
+            startedAt,
+            status,
+            traceId,
+            parentRunId: details.parentRunId,
+            details,
+          })
+          .onConflictDoNothing()
+          .returning(),
+      );
       const result = row ? record(row) : await get(runId);
       if (!result) throw new Error("Run not available to this owner");
       await index(result);
@@ -142,6 +182,8 @@ type Batch = Awaited<ReturnType<typeof guardResume>>;
 export async function reserveRun(
   tx: DatabaseTransaction,
   {
+    definitionVersion,
+    attribution,
     spanId,
     automation,
     resolvedModel,
@@ -149,10 +191,12 @@ export async function reserveRun(
     parentRunId,
     ...run
   }: Reservation &
+    Pick<StoreOptions, "definitionVersion"> &
     Pick<
       typeof runs.$inferInsert,
-      "automationId" | "traceId" | "parentRunId" | "submittedMessageId" | "requestFingerprint"
+      "traceId" | "parentRunId" | "submittedMessageId" | "requestFingerprint"
     > & {
+      attribution: Attribution;
       spanId?: string;
       automation?: AutomationRunContext;
       resolvedModel?: ResolvedAgentModel;
@@ -164,6 +208,8 @@ export async function reserveRun(
     .insert(runs)
     .values({
       ...run,
+      ...attribution,
+      ...definitionVersion,
       status: "running",
       parentRunId: batch?.interruptedRunId ?? parentRunId,
       details: {
@@ -205,7 +251,7 @@ async function updateRun(
   // crashed producer leaves only running reservations visible to the Worker.
   return db.transaction(async (tx) => {
     const row = await write(tx);
-    if (!row?.parentRunId) return row;
+    if (!row?.parentRunId || row.threadId === null) return row;
     const { claimAt } = row.details as { claimAt?: string };
     // The first authorized dispatch consumes retry eligibility for the whole batch.
     if (!claimAt) return row;
@@ -306,7 +352,7 @@ function candidates({ db }: RecoveryOptions, threadId?: string, expiredOnly = tr
   return db
     .select({
       owner: { userId: threads.userId, agentId: threads.agentId, apiKeyId: threads.apiKeyId },
-      run: { threadId: runs.threadId, runId: runs.runId, startedAt: runs.startedAt },
+      run: { threadId: threads.id, runId: runs.runId, startedAt: runs.startedAt },
     })
     .from(runs)
     .innerJoin(threads, eq(threads.id, runs.threadId))

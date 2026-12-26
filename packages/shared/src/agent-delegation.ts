@@ -13,6 +13,9 @@ export const delegationsPerRun = z.int(limitError).min(1, limitError).max(20, li
 export const delegationTrace = z.object({
   slug: z.string().max(64).nullable(),
   name: z.string().max(128).nullable(),
+  definitionVersionId: z.int().positive().optional(),
+  definitionVersionNumber: z.int().positive().optional(),
+  modelId: z.string().optional(),
   parentSlug: z.string().max(64),
   depth: z.int().positive(),
   status: z.enum(["completed", "blocked", "failed"]),

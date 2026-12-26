@@ -136,7 +136,7 @@ describe("@tenson/db standalone production migration CLI", () => {
     const pool = createDbPool(databaseUrl, { max: 1 });
     try {
       const { rows } = await pool.query(
-        "INSERT INTO agent_definitions (slug, name, tools) VALUES ('report', 'Report', '{}') RETURNING delegate_agent_slugs, max_delegation_depth, max_delegations_per_run",
+        "WITH d AS (INSERT INTO agent_definitions (slug, name) VALUES ('report', 'Report') RETURNING id) INSERT INTO agent_definition_versions (definition_id,version_number,tools,binding_snapshots) SELECT id,1,'{}','{}' FROM d RETURNING delegate_agent_slugs, max_delegation_depth, max_delegations_per_run",
       );
       expect(rows).toEqual([
         { delegate_agent_slugs: [], max_delegation_depth: 2, max_delegations_per_run: 5 },
@@ -149,11 +149,103 @@ describe("@tenson/db standalone production migration CLI", () => {
       ]) {
         await expect(
           pool.query(
-            "UPDATE agent_definitions SET max_delegation_depth=$1, max_delegations_per_run=$2 WHERE slug='report'",
+            "UPDATE agent_definition_versions SET max_delegation_depth=$1, max_delegations_per_run=$2 WHERE definition_id=(SELECT id FROM agent_definitions WHERE slug='report')",
             [depth, count],
           ),
         ).rejects.toMatchObject({ code: "23514" });
       }
+    } finally {
+      await pool.end();
+    }
+  });
+
+  it("upgrades 0003 bindings and preserves run attribution after thread deletion", async () => {
+    const admin = createDbPool(databaseUrl, { max: 1 });
+    try {
+      await admin.query("CREATE DATABASE version_upgrade");
+    } finally {
+      await admin.end();
+    }
+    const pool = createDbPool(new URL("/version_upgrade", databaseUrl).href, { max: 1 });
+    const migrations = resolveMigrationsFolder();
+    const apply = async (file: string) =>
+      pool.query(await readFile(resolve(migrations, file), "utf8"));
+    try {
+      for (const file of [
+        "0000_initial.sql",
+        "0001_knowledge_sections.sql",
+        "0002_colorful_champions.sql",
+        "0003_careless_rictor.sql",
+      ])
+        await apply(file);
+      await pool.query(`
+     INSERT INTO sys_users (id, username, name, email) VALUES ('owner','owner','Owner','owner@example.test');
+     INSERT INTO sys_departments (name,path) VALUES ('Knowledge','1');
+     INSERT INTO agent_model_connections (id,name,provider,base_url,account_id,gateway_id)
+       VALUES ('gateway','Gateway','custom','https://example.test/v1','','');
+     INSERT INTO agent_models (id,connection_id,name,display_name,type,enabled)
+       VALUES ('main','gateway','chat-main','Assistant','llm',true),
+              ('backup','gateway','chat-secondary','','llm',true);
+     INSERT INTO agent_definitions (slug,name,tools,system_prompt,model_id,api,fallback_model_ids)
+       VALUES ('test','Test','{}','Instructions','main','responses','{backup}');
+     INSERT INTO agent_knowledge_bases (name,description,dept_id,created_by,updated_by)
+       SELECT 'Manual','',id,'owner','owner' FROM sys_departments WHERE name='Knowledge';
+     INSERT INTO agent_definition_knowledge_bases (definition_id,knowledge_base_id)
+       SELECT d.id,b.id FROM agent_definitions d CROSS JOIN agent_knowledge_bases b WHERE d.slug='test';
+     INSERT INTO agent_skills (slug,name,description,content_md,source_kind,bundle_sha256,has_scripts,file_count,required_permissions,agent_ids)
+       VALUES ('guide','Guide','','Steps','inline','abc',false,1,'{}','{copilot,test}');
+     INSERT INTO agent_mcp_servers (slug,name,transport,url,agent_ids) VALUES ('tools','Tools','http','https://example.test','{test}');
+     INSERT INTO agent_threads (id,agent_id,user_id,title) VALUES ('thread','test','owner','Title');
+     INSERT INTO agent_runs (run_id,thread_id,status,started_at) VALUES ('run','thread','completed',1);
+     INSERT INTO agent_interrupts (interrupt_id,thread_id,run_id,status,requested_at,payload) VALUES ('interrupt','thread','run','resolved',1,'{}');
+    `);
+      await apply("0004_optimal_amazoness.sql");
+      const db = createDb(pool);
+      const { agentDefinitions: d, agentDefinitionVersions: v } = schema;
+      const rows = await db
+        .select({ slug: d.slug, version: v })
+        .from(d)
+        .innerJoin(v, eq(d.publishedVersionId, v.id))
+        .orderBy(d.slug);
+      expect(rows).toMatchObject([
+        {
+          slug: "copilot",
+          version: { versionNumber: 1, skillIds: [1], mcpServerIds: [], knowledgeBaseIds: [] },
+        },
+        {
+          slug: "test",
+          version: {
+            versionNumber: 1,
+            systemPrompt: "Instructions",
+            modelId: "main",
+            modelName: "chat-main",
+            fallbackModelIds: ["backup"],
+            skillIds: [1],
+            mcpServerIds: [1],
+            knowledgeBaseIds: [1],
+            bindingSnapshots: {
+              models: { main: "Assistant", backup: "chat-secondary" },
+              skills: { "1": "Guide" },
+              mcpServers: { "1": "Tools" },
+              knowledgeBases: { "1": "Manual" },
+            },
+          },
+        },
+      ]);
+      await pool.query("DELETE FROM agent_threads");
+      expect(await db.select().from(schema.agentRuns)).toMatchObject([
+        {
+          threadId: null,
+          agentSlug: "test",
+          originThreadId: "thread",
+          threadTitleSnapshot: "Title",
+          userId: "owner",
+          definitionVersionId: null,
+        },
+      ]);
+      expect(await db.select().from(schema.agentInterrupts)).toMatchObject([
+        { threadId: null, runId: "run" },
+      ]);
     } finally {
       await pool.end();
     }
@@ -266,7 +358,7 @@ describe("@tenson/db standalone production migration CLI", () => {
         VALUES ('owner', 'owner', 'Owner', 'owner@example.test', false);
       `);
       const definitions = await pool.query(
-        "SELECT slug, tools FROM agent_definitions WHERE is_builtin",
+        "SELECT slug, tools FROM agent_definitions d JOIN agent_definition_versions v ON v.id=d.published_version_id WHERE is_builtin",
       );
       expect(definitions.rows).toEqual([
         {
@@ -280,7 +372,7 @@ describe("@tenson/db standalone production migration CLI", () => {
         },
       ]);
       await pool.query(`
-        INSERT INTO agent_definitions (slug, name, tools) VALUES ('reports','Reports','{}');
+        INSERT INTO agent_definitions (slug, name) VALUES ('reports','Reports');
         INSERT INTO agent_automations (name, user_id, agent_slug, cron_expression, timezone, prompt, delivery)
         VALUES ('Daily', 'owner', 'reports', '0 9 * * *', 'UTC', 'Briefing',
           '{"notice":{"enabled":true,"title":"Report"},"email":{"enabled":true}}');

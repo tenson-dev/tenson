@@ -37,44 +37,61 @@ export async function seedSystem(options: SeedSystemOptions): Promise<SeedSystem
     includeDemoModules: options.includeDemoModules,
   });
 
-  await options.db
-    .insert(schema.agentDefinitions)
-    .values({
-      slug: "copilot",
-      name: "Copilot",
-      status: "active",
-      isBuiltin: true,
-      departmentAuditSkill: true,
-      tools: [
-        "countMyConversations",
-        "openUsers",
-        "requestUserStatus",
-        "updateUserStatus",
-        "listScheduledJobs",
-        "listFailedJobLogs",
-        "listNotices",
-        "getNoticeDetail",
-        "triggerScheduledJobRun",
-        "createNoticeDraft",
-        "listMyAutomations",
-        "createMyAutomation",
-        "updateMyAutomationStatus",
-        "updateNoticeDraft",
-        "countBannedUsers",
-        "exportBannedUsers",
-        "getDepartmentTree",
-        "listRoles",
-        "getRole",
-        "compareRoles",
-        "searchAuditLogs",
-        "searchLoginLogs",
-        "getSystemSettings",
-        "listAttachments",
-        "readAttachment",
-        "reviewDepartmentAudit",
-      ],
-    })
-    .onConflictDoNothing({ target: schema.agentDefinitions.slug });
+  await options.db.transaction(async (tx) => {
+    const [copilot] = await tx
+      .insert(schema.agentDefinitions)
+      .values({
+        slug: "copilot",
+        name: "Copilot",
+        status: "active",
+        isBuiltin: true,
+      })
+      .onConflictDoNothing({ target: schema.agentDefinitions.slug })
+      .returning();
+    // Re-seeding must leave published edits and a pending draft untouched.
+    if (!copilot) return;
+    const [version] = await tx
+      .insert(schema.agentDefinitionVersions)
+      .values({
+        definitionId: copilot.id,
+        versionNumber: 1,
+        bindingSnapshots: { skills: {}, mcpServers: {}, knowledgeBases: {}, models: {} },
+        departmentAuditSkill: true,
+        tools: [
+          "countMyConversations",
+          "openUsers",
+          "requestUserStatus",
+          "updateUserStatus",
+          "listScheduledJobs",
+          "listFailedJobLogs",
+          "listNotices",
+          "getNoticeDetail",
+          "triggerScheduledJobRun",
+          "createNoticeDraft",
+          "listMyAutomations",
+          "createMyAutomation",
+          "updateMyAutomationStatus",
+          "updateNoticeDraft",
+          "countBannedUsers",
+          "exportBannedUsers",
+          "getDepartmentTree",
+          "listRoles",
+          "getRole",
+          "compareRoles",
+          "searchAuditLogs",
+          "searchLoginLogs",
+          "getSystemSettings",
+          "listAttachments",
+          "readAttachment",
+          "reviewDepartmentAudit",
+        ],
+      })
+      .returning();
+    await tx
+      .update(schema.agentDefinitions)
+      .set({ publishedVersionId: version!.id })
+      .where(eq(schema.agentDefinitions.id, copilot.id));
+  });
 
   await options.db
     .insert(schema.sysExportBizTypes)

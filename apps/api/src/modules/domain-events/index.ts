@@ -13,7 +13,7 @@ export interface DomainEventDefinition {
 
 export function defineDomainEvent<const D extends DomainEventDefinition>(definition: D): D {
   if (
-    !/^[a-z][a-z0-9_]*\.[a-z][a-z0-9_]*$/.test(definition.type) ||
+    !/^[a-z][a-z0-9_]*(?:\.[a-z][a-z0-9_]*)+$/.test(definition.type) ||
     definition.type === "webhook.test"
   ) {
     throw new Error(`Invalid Domain Event type: ${definition.type}`);
