@@ -1,4 +1,5 @@
 import {
+  Audit01Icon,
   Delete02Icon,
   FileClockIcon,
   Key01Icon,
@@ -20,6 +21,7 @@ const actionIcon = (icon: IconSvgElement) => (
 export const rowActionIcons = {
   changeParent: actionIcon(Structure01Icon),
   delete: actionIcon(Delete02Icon),
+  diagnose: actionIcon(Audit01Icon),
   disable: actionIcon(UserBlock01Icon),
   edit: actionIcon(PencilEdit02Icon),
   enable: actionIcon(UserCheck01Icon),

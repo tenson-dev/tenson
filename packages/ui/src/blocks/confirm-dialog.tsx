@@ -58,7 +58,9 @@ export function ConfirmDialog({
           <AlertDialogTitle>{title}</AlertDialogTitle>
           {description ? (
             <ScrollArea className="min-h-0 w-full self-stretch">
-              <AlertDialogDescription>{description}</AlertDialogDescription>
+              <AlertDialogDescription className="whitespace-pre-line">
+                {description}
+              </AlertDialogDescription>
             </ScrollArea>
           ) : null}
         </AlertDialogHeader>

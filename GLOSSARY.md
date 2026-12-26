@@ -56,6 +56,10 @@ _Avoid_: Privilege, right, menu item, ACL
 A cached, derived view of a **User**'s effective **Permissions**, **Department** hierarchy position, and unioned **Data Scope** rules, invalidated immediately when roles or assignments change without ending the **Session**.
 _Avoid_: Permission cache, session claims
 
+**Access Diagnosis**:
+A read-only, live explanation of a **User**'s effective **Permissions**, **Role** provenance (including disabled **Roles**), unioned **Data Scope** coverage, and hypothetical access verdicts—optionally narrowed by an active **API Key**—bounded by the inspecting administrator's own **Data Scope** and credential privacy rules.
+_Avoid_: Diagnostic Snapshot, permission debugger, ACL check, permission cache
+
 ### Organization & Data Isolation
 
 **Department**:

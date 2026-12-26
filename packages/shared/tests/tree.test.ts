@@ -26,6 +26,7 @@ describe("@tenson/shared tree & ltree utilities", () => {
     ]);
 
     expect(tree.map((node) => node.id)).toEqual([1, 4, 5]);
+    expect(tree.map((node) => node.parentId)).toEqual([null, null, null]);
     expect(tree[0]?.children[0]?.children[0]?.name).toBe("华东研发");
     expect(collectSubtreeValues(tree[0]!, (node) => node.id)).toEqual([1, 2, 3]);
     expect(collectSubtreeValues(tree[2]!, (node) => node.id)).toEqual([5]);

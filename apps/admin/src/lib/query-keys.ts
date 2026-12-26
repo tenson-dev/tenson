@@ -126,6 +126,7 @@ export const INVALIDATE_SCOPES = {
   apiKeys: [
     ["get", "/api/me/api-keys"],
     ["get", "/api/users/{id}/api-keys"],
+    ["get", "/api/authz/diagnosis"],
   ],
   identities: [["get", "/api/me/identities"]],
   userImportHistory: [["get", "/api/users/import/jobs"]],
@@ -135,6 +136,9 @@ export const INVALIDATE_SCOPES = {
     AUTHZ_QUERY_KEY,
     ["get", "/api/roles"],
     ["get", "/api/monitor/online"],
+    ["get", "/api/roles/options"],
+    ["get", "/api/departments"],
+    ["get", "/api/authz/diagnosis"],
   ],
   departments: [
     ["get", "/api/agent/automations/options"],
@@ -144,6 +148,8 @@ export const INVALIDATE_SCOPES = {
     ["get", "/api/users"],
     ["get", "/api/roles"],
     ["get", "/api/monitor/online"],
+    ["get", "/api/roles/options"],
+    ["get", "/api/authz/diagnosis"],
   ],
   roles: [
     ["get", "/api/agent/automations/options"],
@@ -153,6 +159,8 @@ export const INVALIDATE_SCOPES = {
     ["get", "/api/roles/options"],
     AUTHZ_QUERY_KEY,
     ["get", "/api/users"],
+    ["get", "/api/departments"],
+    ["get", "/api/authz/diagnosis"],
   ],
   dictionaryLookup: [DICT_LOOKUP_QUERY_KEY],
   dictionaryTypes: [["get", "/api/dictionaries"], DICT_LOOKUP_QUERY_KEY],
