@@ -310,6 +310,19 @@ function openNewChat() {
   fireEvent.click(screen.getByRole("button"));
 }
 
+it.each(["drawer", "message input"])("dismisses Copilot on Escape from the %s", async (target) => {
+  openNewChat();
+  fireEvent.click(await screen.findByText(labels.open));
+  const input = await screen.findByRole("textbox", { name: labels.message });
+  const dialog = screen.getByRole("dialog");
+  expect(document.activeElement).toBe(dialog);
+  expect(sessionStorage.getItem("copilot.open.session")).toBe("1");
+  if (target === "message input") input.focus();
+  fireEvent.keyDown(document.activeElement!, { key: "Escape" });
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  expect(sessionStorage.getItem("copilot.open.session")).toBeNull();
+});
+
 it("keeps memory management out of the Copilot drawer and does not fetch memories", async () => {
   openNewChat();
   fireEvent.click(await screen.findByText(labels.open));

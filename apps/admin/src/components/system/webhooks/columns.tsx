@@ -86,7 +86,7 @@ export function useWebhookColumns({
     {
       accessorKey: "enabled",
       header: t("webhooksDeliveriesStatus"),
-      size: 76,
+      size: 104,
       enableSorting: false,
       cell: ({ row }) => (
         <DictBadge variant={row.original.enabled ? "success" : "secondary"}>
@@ -97,21 +97,21 @@ export function useWebhookColumns({
     {
       accessorKey: "healthStatus",
       header: t("webhooksHealth"),
-      size: 88,
+      size: 112,
       enableSorting: false,
       cell: ({ row }) => <SubscriptionHealth status={row.original.healthStatus} />,
     },
     {
       accessorKey: "deadLetterCount24h",
       header: t("webhooksDeadLetters24h"),
-      size: 96,
+      size: 200,
       enableSorting: false,
       cell: ({ row }) => formatNumber(row.original.deadLetterCount24h),
     },
     {
       accessorKey: "secretPrefix",
       header: t("webhooksSecretPrefix"),
-      size: 108,
+      size: 152,
       enableSorting: false,
       cell: ({ row }) => (
         <code className="font-mono text-xs text-muted-foreground">
@@ -122,7 +122,7 @@ export function useWebhookColumns({
     {
       accessorKey: "consecutiveFailures",
       header: t("webhooksConsecutiveFailures"),
-      size: 84,
+      size: 168,
       enableSorting: false,
       cell: ({ row }) => (
         <span

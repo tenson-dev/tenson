@@ -45,7 +45,11 @@ export function ChatDrawer({
         if (!open) onClose();
       }}
     >
-      <SheetContent className="data-[side=right]:w-full data-[side=right]:sm:max-w-xl">
+      {/* 会话内容异步加载，初始焦点固定在抽屉本身，避免随首个可交互控件变化。 */}
+      <SheetContent
+        initialFocus="content"
+        className="outline-none data-[side=right]:w-full data-[side=right]:sm:max-w-xl"
+      >
         <SheetHeader className="gap-3 px-6 py-4 pr-14">
           <div className="flex items-start gap-3">
             <span

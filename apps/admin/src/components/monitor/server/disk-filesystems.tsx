@@ -110,7 +110,7 @@ export function DiskFilesystems({
 
       <div className="overflow-hidden rounded-lg border border-border/70">
         <ScrollArea className="max-h-[420px]">
-          <Table className="text-xs">
+          <Table density="compact">
             <TableHeader className="sticky top-0 z-10 bg-muted/80 backdrop-blur-xs">
               <TableRow className="border-border/70 text-[11px] text-muted-foreground hover:bg-transparent">
                 <TableHead className="h-9 px-3 py-2 text-muted-foreground">
@@ -128,7 +128,7 @@ export function DiskFilesystems({
                 <TableHead className="h-9 px-3 py-2 text-right whitespace-nowrap text-muted-foreground">
                   {t("available")}
                 </TableHead>
-                <TableHead className="h-9 w-44 px-3 py-2 whitespace-nowrap text-muted-foreground">
+                <TableHead className="h-9 w-36 px-3 py-2 whitespace-nowrap text-muted-foreground">
                   {t("usage")}
                 </TableHead>
               </TableRow>
@@ -139,13 +139,13 @@ export function DiskFilesystems({
                 return (
                   <TableRow className="hover:bg-muted/30" key={`${disk.mount}:${disk.fs}`}>
                     <TableCell
-                      className="max-w-[260px] truncate px-3 py-2.5 font-mono font-medium"
+                      className="max-w-48 truncate px-3 py-2.5 font-mono font-medium"
                       title={disk.mount}
                     >
                       {disk.mount}
                     </TableCell>
                     <TableCell
-                      className="max-w-[200px] truncate px-3 py-2.5 font-mono text-muted-foreground"
+                      className="max-w-40 truncate px-3 py-2.5 font-mono text-muted-foreground"
                       title={disk.fs}
                     >
                       {disk.fs}
@@ -167,18 +167,18 @@ export function DiskFilesystems({
                       })}
                       className="px-3 py-2.5 whitespace-nowrap"
                     >
-                      <div className="flex items-center gap-2.5">
+                      <div className="flex items-center gap-2">
                         <Progress
                           aria-label={t("diskUsageMount", { mount: disk.mount })}
                           className={cn(
-                            "w-24 shrink-0 [&_[data-slot=progress-track]]:h-1.5",
+                            "w-16 shrink-0 [&_[data-slot=progress-track]]:h-1.5",
                             resolveProgressIndicatorClass(diskSeverity),
                           )}
                           value={Math.min(100, disk.usagePercent)}
                         />
                         <span
                           className={cn(
-                            "w-12 text-right font-mono font-medium tabular-nums",
+                            "min-w-12 shrink-0 text-right font-mono font-medium tabular-nums",
                             resolveSeverityTextClass(diskSeverity),
                           )}
                         >

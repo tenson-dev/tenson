@@ -209,6 +209,12 @@ export function useServerCharts(
           }),
       },
       grid: { left: 12, right: 16, top: 38, bottom: 24, containLabel: true },
+      // 双栏卡片变窄时按图表实际宽度收紧五个类目的标签，提示框仍使用完整类目名。
+      media: [
+        { query: { maxWidth: 399 }, option: { xAxis: { axisLabel: { width: 56 } } } },
+        { query: { maxWidth: 349 }, option: { xAxis: { axisLabel: { width: 44 } } } },
+        { option: { xAxis: { axisLabel: { width: 68 } } } },
+      ],
       xAxis: {
         type: "category",
         data: [t("rss"), t("heapTotal"), t("heapUsed"), t("externalMemory"), t("arrayBuffers")],
@@ -217,7 +223,6 @@ export function useServerCharts(
           fontSize: 11,
           interval: 0,
           overflow: "truncate",
-          width: 132,
         },
         axisTick: { show: false },
         axisLine: { lineStyle: { color: chartPalette.splitLine } },
