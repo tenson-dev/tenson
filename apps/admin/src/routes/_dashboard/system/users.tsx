@@ -1,5 +1,5 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { createFileRoute, useNavigate, useRouter } from "@tanstack/react-router";
+import { createFileRoute, useLocation, useNavigate, useRouter } from "@tanstack/react-router";
 import type { ApiPaths } from "@tenson/api-client";
 import {
   DICT_CODES,
@@ -477,6 +477,7 @@ function UsersPage() {
   const [creation, setCreation] = useState<"user" | "service" | null>(null);
   const [keyTarget, setKeyTarget] = useState<UserItem | null>(null);
   const [importOpen, setImportOpen] = useState(false);
+  const importLink = useLocation({ select: (location) => location.hash === "imports" });
   const selectionRef = useRef<ServerTableSelectionHandle>(null);
   const removeSelectedUser = (id: string) => selectionRef.current?.removeRow(id);
   const [createDefaultDeptId, setCreateDefaultDeptId] = useState<number | null>(null);
@@ -566,7 +567,15 @@ function UsersPage() {
         </DialogContent>
       </Dialog>
 
-      <UserImportDialog onOpenChange={setImportOpen} open={importOpen} />
+      <Can permission={PERMISSIONS.SYSTEM_USER_IMPORT}>
+        <UserImportDialog
+          open={importOpen || importLink}
+          onOpenChange={(open) => {
+            setImportOpen(open);
+            if (!open && importLink) void navigate({ hash: "", search: true, replace: true });
+          }}
+        />
+      </Can>
 
       <EditUserDialog
         assignableRoles={

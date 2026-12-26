@@ -241,7 +241,6 @@ export default {
   previousBatch: "上一批",
   protected: "受保护",
   protectedReadOnlyNamespace: "系统只读保护",
-  queueBoard: "队列看板（超级管理员）",
   readOnly: "只读",
   redacted: "脱敏",
   redisVersionUptime: "Redis 版本 / 运行时长",

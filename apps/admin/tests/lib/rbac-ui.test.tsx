@@ -45,6 +45,11 @@ function makeAuthz(overrides: Partial<AuthzMe> = {}): AuthzMe {
 }
 
 describe("RBAC menu derivation, filtering, <Can>, and /403 route permission guard", () => {
+  it("keeps queue operations out of the read-only menu's grant subtree", () => {
+    const operate = PERMISSION_CATALOG.find((entry) => entry.code === "monitor:queue:operate");
+    expect(operate).toMatchObject({ type: PERMISSION_TYPES.ACTION, parentCode: "monitor" });
+  });
+
   it("derives ADMIN_MENU_TREE from PERMISSION_CATALOG with complete keyword and icon coverage", () => {
     const dirOrder = new Map(
       PERMISSION_CATALOG.filter((entry) => entry.type === PERMISSION_TYPES.DIR).map((entry) => [
@@ -303,11 +308,13 @@ describe("RBAC menu derivation, filtering, <Can>, and /403 route permission guar
       "/monitor/cache",
       "/monitor/jobs",
       "/monitor/job-logs",
+      "/monitor/queues",
     ]);
     expect(monitorChildren.map((child) => child.section)).toEqual([
       "runtime",
       "runtime",
       "runtime",
+      "jobs",
       "jobs",
       "jobs",
     ]);

@@ -43,7 +43,7 @@ describe("Cookie Session write origins", () => {
         })),
     );
     expect(writes).toContainEqual({ method: "PATCH", path: profile });
-    writes.push({ method: "PUT", path: "/api/monitor/queues/api/queues/scheduled-jobs/pause" });
+    expect(writes).toContainEqual({ method: "POST", path: "/api/monitor/queues/1/pause" });
     for (const { method, path } of writes) {
       const response = await admin.request(path, { method, headers: { origin: otherOrigin } });
       expect(response.status, `${method} ${path}`).toBe(403);

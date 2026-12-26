@@ -419,12 +419,6 @@ importers:
       '@aws-sdk/s3-request-presigner':
         specifier: 'catalog:'
         version: 3.1195.0
-      '@bull-board/api':
-        specifier: ^9.15.0
-        version: 9.15.0(@bull-board/ui@9.15.0(bullmq@6.9.0(ioredis@6.2.0(supports-color@10.2.2))(pg@8.23.1))(typescript@6.0.3))(bullmq@6.9.0(ioredis@6.2.0(supports-color@10.2.2))(pg@8.23.1))(typescript@6.0.3)
-      '@bull-board/hono':
-        specifier: ^9.15.0
-        version: 9.15.0(bullmq@6.9.0(ioredis@6.2.0(supports-color@10.2.2))(pg@8.23.1))(hono@4.13.27)(typescript@6.0.3)
       '@hono/node-server':
         specifier: ^2.1.13
         version: 2.1.13(hono@4.13.27)
@@ -1404,26 +1398,6 @@ packages:
 
   '@borewit/text-codec@0.2.3':
     resolution: {integrity: sha512-49CycTz1aAZmvFcwkeFyhud1HUmRIB5Tabf7ALV+VA4Iu85MTfz2cUwzPagMFAdVBvrWdkCxG67I30tUwwpKsw==}
-
-  '@bull-board/api@9.15.0':
-    resolution: {integrity: sha512-5cUhHGik63598HKJS+DKDERY1bcmrrn2nQvOc9ixB70WCU28kkS8likmex9hUrMSOxChsKD4oISDBef542Ts7g==}
-    peerDependencies:
-      '@bull-board/ui': 9.15.0
-      bull: ^4.16.5
-      bullmq: ^5.56.0 || ^6.0.0
-    peerDependenciesMeta:
-      bull:
-        optional: true
-      bullmq:
-        optional: true
-
-  '@bull-board/hono@9.15.0':
-    resolution: {integrity: sha512-NUt45SiY+OX7eYw5+a3tOy8LDvOBgJAv4vtNz5vIYbyINNUVO2r+TNeZOSITDXv3GfcvRykdY3aLCWlb2EjjWQ==}
-    peerDependencies:
-      hono: ^4
-
-  '@bull-board/ui@9.15.0':
-    resolution: {integrity: sha512-IHXlWSzPaNJzUlxCPvdl0id9731c1lejLJ+6kt6yVusuWCafe2NM2Bp+cGIiYx4IuAXT3WvRph/MhCiPhxtxFw==}
 
   '@cfworker/json-schema@4.1.8':
     resolution: {integrity: sha512-VwbbNDbsYFimYnp9xSdm37HwWj8EAomlWWdPB37wzxUF6CREMB5jXvJB2+/EwLiOVmbyotefzWekLWCwVhMM8Q==}
@@ -5380,11 +5354,6 @@ packages:
   echarts@6.1.0:
     resolution: {integrity: sha512-q0yaFPggC9FUdsWH4blavRWFmxdrIodbkoKNAjJudAI6CA9gNPxHtV2RcZNEepZVlk4yvBYkOkbk6HIVpIyHZA==}
 
-  ejs@6.0.1:
-    resolution: {integrity: sha512-UaaM14yby8U3k02ihS1Bmj5Kz2d7CCQM1scxpgs4Mhkq8F1wR2gl3+Ts4h5Ne4Mnt7M9m4Dw7jsuMr3+xO4vZA==}
-    engines: {node: '>=0.12.18'}
-    hasBin: true
-
   electron-to-chromium@1.5.501:
     resolution: {integrity: sha512-UVcdnFm1UW3UZBBL/Nsi7mLqdxGqUbzW0rO0WsdEqwJr4vnFWrs93MBig2neS0TnQ5MUCwg3y91FhM/+oZE4hg==}
 
@@ -6448,9 +6417,6 @@ packages:
   lodash.uniq@4.5.0:
     resolution: {integrity: sha512-xfBaXQd9ryd9dlSDvnvI0lvxfLJlYAZzXomUYzLKtUeOQvOP5piqAWuGtrhWeqaXK9hhoM/iyJc5AV+XfsX3HQ==}
 
-  lodash@4.18.1:
-    resolution: {integrity: sha512-dMInicTPVE8d1e5otfwmmjlxkZoUpiVLwyeTdUsi/Caj/gfzzblBcCE5sRHV/AsjuCmxWrte2TNGSYuCeCq+0Q==}
-
   log-symbols@4.1.0:
     resolution: {integrity: sha512-8XPvpAA8uyhfteu8pIvQxpJZ7SYYdpUivZpGy6sFsBuKRY/7rQGavedeB8aK+Zkyq6upMFVL/9AW6vOYzfRyLg==}
     engines: {node: '>=10'}
@@ -7506,9 +7472,6 @@ packages:
     resolution: {integrity: sha512-1qny3OExCf0UvUV/5wpYKf2YwPcOqXzkwKKSmKHiE6ZMQs5heeE/c8eXK+PNllPvmjgAbfnsbpkGZWy8cBpn9w==}
     engines: {node: '>=4'}
 
-  redis-info@3.1.0:
-    resolution: {integrity: sha512-ER4L9Sh/vm63DkIE0bkSjxluQlioBiBgf5w1UuldaW/3vPcecdljVDisZhmnCMvsxHNiARTTDDHGg9cGwTfrKg==}
-
   reflect-metadata@0.2.2:
     resolution: {integrity: sha512-urBwgfrvVP/eAyXx4hluJivBKzuEbSQs9rKWCrCkbSxNv8mxPcUZKeuoF3Uy4mJl3Lwprp6yy5/39VWigZ4K6Q==}
 
@@ -8210,14 +8173,6 @@ packages:
   v8flags@4.0.1:
     resolution: {integrity: sha512-fcRLaS4H/hrZk9hYwbdRM35D0U8IYMfEClhXxCivOojl+yTRAZH3Zy2sSy6qVCiGbV9YAtPssP6jaChqC9vPCg==}
     engines: {node: '>= 10.13.0'}
-
-  valibot@1.6.0:
-    resolution: {integrity: sha512-r8Cpu38zehdfONp8KbtWDDAFR3S3sklmSm0hAn61yC5WUKJvMr4LTds+c3kQqkjw4bKliHlo29doqZk0mbiTXQ==}
-    peerDependencies:
-      typescript: '>=5'
-    peerDependenciesMeta:
-      typescript:
-        optional: true
 
   validate-npm-package-name@7.0.2:
     resolution: {integrity: sha512-hVDIBwsRruT73PbK7uP5ebUt+ezEtCmzZz3F59BSr2F6OVFnJ/6h8liuvdLrQ88Xmnk6/+xGGuq+pG9WwTuy3A==}
@@ -8958,35 +8913,6 @@ snapshots:
       '@types/react': 19.3.4
 
   '@borewit/text-codec@0.2.3': {}
-
-  '@bull-board/api@9.15.0(@bull-board/ui@9.15.0(bullmq@6.9.0(ioredis@6.2.0(supports-color@10.2.2))(pg@8.23.1))(typescript@6.0.3))(bullmq@6.9.0(ioredis@6.2.0(supports-color@10.2.2))(pg@8.23.1))(typescript@6.0.3)':
-    dependencies:
-      '@bull-board/ui': 9.15.0(bullmq@6.9.0(ioredis@6.2.0(supports-color@10.2.2))(pg@8.23.1))(typescript@6.0.3)
-      redis-info: 3.1.0
-      valibot: 1.6.0(typescript@6.0.3)
-    optionalDependencies:
-      bullmq: 6.9.0(ioredis@6.2.0(supports-color@10.2.2))(pg@8.23.1)
-    transitivePeerDependencies:
-      - typescript
-
-  '@bull-board/hono@9.15.0(bullmq@6.9.0(ioredis@6.2.0(supports-color@10.2.2))(pg@8.23.1))(hono@4.13.27)(typescript@6.0.3)':
-    dependencies:
-      '@bull-board/api': 9.15.0(@bull-board/ui@9.15.0(bullmq@6.9.0(ioredis@6.2.0(supports-color@10.2.2))(pg@8.23.1))(typescript@6.0.3))(bullmq@6.9.0(ioredis@6.2.0(supports-color@10.2.2))(pg@8.23.1))(typescript@6.0.3)
-      '@bull-board/ui': 9.15.0(bullmq@6.9.0(ioredis@6.2.0(supports-color@10.2.2))(pg@8.23.1))(typescript@6.0.3)
-      ejs: 6.0.1
-      hono: 4.13.27
-    transitivePeerDependencies:
-      - bull
-      - bullmq
-      - typescript
-
-  '@bull-board/ui@9.15.0(bullmq@6.9.0(ioredis@6.2.0(supports-color@10.2.2))(pg@8.23.1))(typescript@6.0.3)':
-    dependencies:
-      '@bull-board/api': 9.15.0(@bull-board/ui@9.15.0(bullmq@6.9.0(ioredis@6.2.0(supports-color@10.2.2))(pg@8.23.1))(typescript@6.0.3))(bullmq@6.9.0(ioredis@6.2.0(supports-color@10.2.2))(pg@8.23.1))(typescript@6.0.3)
-    transitivePeerDependencies:
-      - bull
-      - bullmq
-      - typescript
 
   '@cfworker/json-schema@4.1.8': {}
 
@@ -12424,8 +12350,6 @@ snapshots:
       tslib: 2.3.0
       zrender: 6.1.0
 
-  ejs@6.0.1: {}
-
   electron-to-chromium@1.5.501: {}
 
   emoji-regex@10.6.0: {}
@@ -13507,8 +13431,6 @@ snapshots:
   lodash.union@4.6.0: {}
 
   lodash.uniq@4.5.0: {}
-
-  lodash@4.18.1: {}
 
   log-symbols@4.1.0:
     dependencies:
@@ -14897,10 +14819,6 @@ snapshots:
 
   redis-errors@1.2.0: {}
 
-  redis-info@3.1.0:
-    dependencies:
-      lodash: 4.18.1
-
   reflect-metadata@0.2.2: {}
 
   regex-recursion@6.0.2:
@@ -15708,10 +15626,6 @@ snapshots:
   uuid@8.3.2: {}
 
   v8flags@4.0.1: {}
-
-  valibot@1.6.0(typescript@6.0.3):
-    optionalDependencies:
-      typescript: 6.0.3
 
   validate-npm-package-name@7.0.2: {}
 

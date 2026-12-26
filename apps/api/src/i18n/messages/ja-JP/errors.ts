@@ -1,4 +1,8 @@
 export default {
+  queueRetryDenied: "このキューは担当モジュールが管理しているため、ここでは再試行できません。",
+  queuePauseDenied: "このキューは一時停止または再開できません。",
+  queueJobNotFound: "キューのジョブが見つかりません。",
+  queueJobNotFailed: "失敗したジョブのみ再試行できます。",
   skillUnsafePath: "スキルに安全でないパス、重複ファイル、またはリンクが含まれています。",
   skillBundleLimit:
     "上限を超えています。アップロードは 10 MiB、展開後は 256 ファイル、各 5 MiB、合計 20 MiB までです。",

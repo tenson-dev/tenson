@@ -115,6 +115,12 @@ describe("Spec 05-01 — Sensitive data redaction & phone normalization/masking"
     });
   });
 
+  it("redacts a credential immediately after an error prefix in a stack trace", () => {
+    expect(redactSensitiveText("Error: password=private\n    at worker")).toBe(
+      `Error: password=${REDACTED_VALUE}\n    at worker`,
+    );
+  });
+
   it("redacts inline credentials, JSON sensitive fields, Bearer tokens, and URI passwords in free-form text", () => {
     const raw =
       'Failed connect redis://:redis_secret@127.0.0.1:6379 postgres://admin:pg_pass@db/app {"password": "json_secret", "name": "ok"} Authorization: Bearer tok.123.xyz api_key=key_999';

@@ -248,7 +248,6 @@ export default {
   previousBatch: "前のバッチ",
   protected: "保護対象",
   protectedReadOnlyNamespace: "保護された読み取り専用の名前空間",
-  queueBoard: "キューダッシュボード（スーパー管理者）",
   readOnly: "読み取り専用",
   redacted: "マスキング済み",
   redisVersionUptime: "Redis バージョン / 稼働時間",

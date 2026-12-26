@@ -19,7 +19,6 @@ import {
   JobFormDialog,
   type ScheduledJobItem,
 } from "../../../components/monitor/job-form-dialog";
-import { QueueBoardLink } from "../../../components/monitor/queue-board-link";
 import { rowActionIcons } from "../../../components/row-action-icons";
 import { AdminPage, ServerDataTable } from "../../../components/server-data-table";
 import { getAdminDocumentTitle } from "../../../i18n/document-title";
@@ -334,23 +333,20 @@ function ScheduledJobsPage() {
   return (
     <AdminPage
       actions={
-        <>
-          <QueueBoardLink />
-          {!impersonated && (
-            <Can permission={PERMISSIONS.MONITOR_JOB_CREATE}>
-              <Button
-                onClick={() => {
-                  setEditingJob(null);
-                  setDialogOpen(true);
-                }}
-                size="sm"
-                type="button"
-              >
-                {t("addScheduledJob")}
-              </Button>
-            </Can>
-          )}
-        </>
+        !impersonated && (
+          <Can permission={PERMISSIONS.MONITOR_JOB_CREATE}>
+            <Button
+              onClick={() => {
+                setEditingJob(null);
+                setDialogOpen(true);
+              }}
+              size="sm"
+              type="button"
+            >
+              {t("addScheduledJob")}
+            </Button>
+          </Can>
+        )
       }
       description={t("scheduledJobsDescription")}
       title={t("scheduledJobs")}

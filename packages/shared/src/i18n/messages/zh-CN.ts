@@ -116,6 +116,8 @@ export default {
     [PERMISSIONS.MONITOR_JOB_DELETE]: "删除定时任务",
     [PERMISSIONS.MONITOR_JOB_RUN]: "立即执行定时任务",
     [PERMISSIONS.MONITOR_JOB_LOG_LIST]: "任务日志",
+    [PERMISSIONS.MONITOR_QUEUE_LIST]: "队列监控",
+    [PERMISSIONS.MONITOR_QUEUE_OPERATE]: "重试任务与暂停或恢复队列",
   } satisfies Record<PermissionCode, string>,
   auditModules: {
     "me:": "个人中心",
@@ -135,7 +137,7 @@ export default {
     "monitor:online:": "在线用户",
     "monitor:cache:": "缓存监控",
     "monitor:job:": "定时任务",
-    "monitor:queue:": "队列看板",
+    "monitor:queue:": "队列监控",
   } satisfies Record<AuditActionModuleValue, string>,
   cronPresets: Object.fromEntries(
     CRON_PRESETS.map(({ expression, label, description }) => [expression, { label, description }]),
