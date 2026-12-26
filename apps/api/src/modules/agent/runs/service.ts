@@ -6,7 +6,7 @@ import {
   delegationTrace,
   type AuthzSnapshot,
 } from "@tenson/shared";
-import { and, asc, desc, eq, gte, isNotNull, isNull, lt, lte, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gte, inArray, isNotNull, isNull, lt, lte, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 
 import { DomainError } from "../../../lib/errors";
@@ -32,6 +32,7 @@ const {
   sysUsers: users,
 } = schema;
 
+const parent = alias(runs, "agent_run_parent");
 const ownerUser = alias(users, "agent_run_owner_user");
 const approverUser = alias(users, "agent_interrupt_approver_user");
 
@@ -165,7 +166,9 @@ export function createAgentRunsService(
       AgentRunItemDto["deliveryResults"]
     >`coalesce(${runs.details}->'deliveryResults', '[]'::jsonb)`,
     runId: runs.runId,
-    parentRunId: runs.parentRunId,
+    parentRunId: parent.runId,
+    definitionVersionNumber: runs.definitionVersionNumber,
+    threadDeleted: sql<boolean>`${runs.threadId} is null`,
     threadId: runs.originThreadId,
     threadTitle: runs.threadTitleSnapshot,
     agentId: runs.agentSlug,
@@ -186,27 +189,37 @@ export function createAgentRunsService(
     cancelledInterruptCount: sql<number>`COALESCE(${interruptSummary.cancelledInterruptCount}, 0)::int`,
   };
 
-  function selectRuns(detail = false) {
-    return db
-      .select({
-        ...runSelection,
-        ...(detail && {
-          definitionId: runs.definitionId,
-          definitionVersionId: runs.definitionVersionId,
-          definitionVersionNumber: runs.definitionVersionNumber,
-          authzSnapshot: runs.authzSnapshot,
-          sandboxExecutions: runs.sandboxExecutions,
-          delegations: sql<unknown>`${runs.details}->'delegations'`,
-          model: sql<unknown>`jsonb_strip_nulls(jsonb_build_object(
+  function selectRuns(actor: AuthzSnapshot, detail = false) {
+    return (
+      db
+        .select({
+          ...runSelection,
+          ...(detail && {
+            definitionId: runs.definitionId,
+            definitionVersionId: runs.definitionVersionId,
+            authzSnapshot: runs.authzSnapshot,
+            sandboxExecutions: runs.sandboxExecutions,
+            delegations: sql<unknown>`${runs.details}->'delegations'`,
+            model: sql<unknown>`jsonb_strip_nulls(jsonb_build_object(
         'modelId',${runs.details}->'modelId', 'modelName',${runs.details}->'modelName',
         'connectionId',${runs.details}->'connectionId','api',${runs.details}->'api',
         'fallbacks',${runs.details}->'fallbacks'))`,
-        }),
-      })
-      .from(runs)
-      .leftJoin(ownerUser, eq(runs.userId, ownerUser.id))
-      .leftJoin(departments, eq(runs.deptId, departments.id))
-      .leftJoin(interruptSummary, eq(runs.runId, interruptSummary.runId));
+          }),
+        })
+        .from(runs)
+        // A visible resume must not disclose the identifier of an out-of-scope parent.
+        .leftJoin(
+          parent,
+          withDataScope(
+            { deptId: parent.deptId, createdBy: parent.userId },
+            actor,
+            eq(parent.runId, runs.parentRunId),
+          ),
+        )
+        .leftJoin(ownerUser, eq(runs.userId, ownerUser.id))
+        .leftJoin(departments, eq(runs.deptId, departments.id))
+        .leftJoin(interruptSummary, eq(runs.runId, interruptSummary.runId))
+    );
   }
 
   function toRunItemDto(row: Awaited<ReturnType<typeof selectRuns>>[number]): AgentRunItemDto {
@@ -214,6 +227,8 @@ export function createAgentRunsService(
     return {
       runId: row.runId,
       parentRunId: row.parentRunId,
+      threadDeleted: row.threadDeleted,
+      definitionVersionNumber: row.definitionVersionNumber,
       automationId: row.automationId,
       automationName: row.automationName,
       triggerType: row.triggerType,
@@ -271,6 +286,146 @@ export function createAgentRunsService(
     );
   }
 
+  async function readInterrupts(runIds: string[]) {
+    const interruptRows = await db
+      .select({
+        interruptId: interrupts.interruptId,
+        runId: interrupts.runId,
+        kind: interrupts.kind,
+        toolCallId: interrupts.toolCallId,
+        toolName: interrupts.toolName,
+        status: interrupts.status,
+        originalArgs: interrupts.originalArgs,
+        editedArgs: interrupts.editedArgs,
+        decision: interrupts.decision,
+        decisionReason: interrupts.decisionReason,
+        approverId: interrupts.approverId,
+        approverName: approverUser.name,
+        approverUsername: approverUser.username,
+        approverArchived: sql<boolean>`${approverUser.deletedAt} IS NOT NULL`,
+        requestedAt: interrupts.requestedAt,
+        resolvedAt: interrupts.resolvedAt,
+        expiresAt: interrupts.expiresAt,
+        notifiedAt: interrupts.notifiedAt,
+        decidedAt: interrupts.decidedAt,
+      })
+      .from(interrupts)
+      .leftJoin(approverUser, eq(interrupts.approverId, approverUser.id))
+      .where(inArray(interrupts.runId, runIds))
+      .orderBy(asc(interrupts.requestedAt), asc(interrupts.interruptId));
+
+    const formattedInterrupts: AgentInterruptItemDto[] = interruptRows.map((item) => ({
+      interruptId: item.interruptId,
+      runId: item.runId,
+      kind: item.kind,
+      toolCallId: item.toolCallId,
+      toolName: item.toolName,
+      status: item.status,
+      originalArgs: redactArguments(item.originalArgs),
+      editedArgs: redactArguments(item.editedArgs),
+      decision: item.decision,
+      decisionReason: item.decisionReason && redactChatText(item.decisionReason),
+      approverId: item.approverId,
+      approverName: item.approverName,
+      approverUsername: item.approverUsername,
+      approverArchived: Boolean(item.approverArchived),
+      requestedAt: toIsoDateTime(item.requestedAt),
+      resolvedAt: item.resolvedAt !== null ? toIsoDateTime(item.resolvedAt) : null,
+      expiresAt: item.expiresAt?.toISOString() ?? null,
+      notifiedAt: item.notifiedAt?.toISOString() ?? null,
+      decidedAt: item.decidedAt !== null ? item.decidedAt.toISOString() : null,
+    }));
+
+    return Map.groupBy(formattedInterrupts, (item) => item.runId);
+  }
+
+  async function readTurn(
+    runId: string,
+    actor: AuthzSnapshot,
+    includeChain: boolean,
+    automationId?: number,
+  ): Promise<AgentRunDetailDto[]> {
+    const scope = { deptId: runs.deptId, createdBy: runs.userId };
+    // Retry/edit also sets parentRunId. Follow only interrupt → resume edges,
+    // using the immutable thread identity even after deletion. UNION visits each
+    // node once. A Department change may hide an intermediate run, so scope
+    // the starting point and every returned row independently.
+    const primary = db
+      .select({ runId: runs.runId })
+      .from(runs)
+      .where(
+        withDataScope(
+          scope,
+          actor,
+          eq(runs.runId, runId),
+          automationId ? eq(runs.automationId, automationId) : undefined,
+        ),
+      );
+    const linked = sql`(with recursive turn as (
+      select run_id, parent_run_id, origin_thread_id, status, details->>'retryAction' as retry
+      from ${runs} where run_id in ${primary}
+      union
+      select r.run_id, r.parent_run_id, r.origin_thread_id, r.status, r.details->>'retryAction'
+      from ${runs} r join turn t on r.origin_thread_id=t.origin_thread_id and (
+        (r.run_id=t.parent_run_id and r.status='interrupted' and t.retry is null)
+        or (r.parent_run_id=t.run_id and t.status='interrupted' and r.details->>'retryAction' is null)
+      )
+    ) select run_id from turn)`;
+    const members = await db
+      .select({
+        runId: runs.runId,
+        parentRunId: runs.parentRunId,
+        status: runs.status,
+        startedAt: runs.startedAt,
+        finishedAt: runs.finishedAt,
+        definitionVersionNumber: runs.definitionVersionNumber,
+      })
+      .from(runs)
+      .where(withDataScope(scope, actor, inArray(runs.runId, linked)))
+      .orderBy(runs.startedAt, runs.runId);
+    if (!members.length) throw DomainError.notFound("errors.agentRunNotFound");
+    const ids = new Set(members.map((row) => row.runId));
+    const visibleParent = (id: string | null) => (id && ids.has(id) ? id : null);
+    const chain = members.map((row) => ({
+      ...row,
+      parentRunId: visibleParent(row.parentRunId),
+      isCurrent: row.runId === runId,
+      status: normalizeRunStatus(row.status),
+      startedAt: toIsoDateTime(row.startedAt),
+      finishedAt: row.finishedAt === null ? null : toIsoDateTime(row.finishedAt),
+    }));
+    const runIds = includeChain ? [...ids] : [runId];
+    const [rows, byRun, evidence] = await Promise.all([
+      selectRuns(actor, true)
+        .where(inArray(runs.runId, runIds))
+        .orderBy(runs.startedAt, runs.runId),
+      readInterrupts(runIds),
+      readRunEvidence(db, runIds, actor),
+    ]);
+    if (!rows.some((row) => row.runId === runId))
+      throw DomainError.notFound("errors.agentRunNotFound");
+    return rows.map((row) => {
+      const delegations = delegationTrace.array().safeParse(row.delegations);
+      const model = runModelSchema.safeParse(row.model);
+      return {
+        ...toRunItemDto(row),
+        definitionId: row.definitionId ?? null,
+        definitionVersionId: row.definitionVersionId ?? null,
+        chain,
+        authzSnapshot: authorizationSummarySchema.nullable().parse(row.authzSnapshot),
+        ...evidence(row.runId),
+        sandboxExecutions: sandboxExecution.array().parse(row.sandboxExecutions),
+        ...(delegations.success && { delegations: delegations.data }),
+        ...(model.success && { model: model.data }),
+        traceUrl: buildPhoenixTraceUrl(
+          typeof options.phoenixUrl === "function" ? options.phoenixUrl() : options.phoenixUrl,
+          row.traceId,
+        ),
+        interrupts: byRun.get(row.runId) ?? [],
+      };
+    });
+  }
+
   return {
     async listRuns(
       input: ListAgentRunsQuery,
@@ -297,7 +452,7 @@ export function createAgentRunsService(
 
       const [total, rows] = await Promise.all([
         db.$count(matchingRuns),
-        selectRuns()
+        selectRuns(actor)
           .where(whereClause)
           .orderBy(order(sortColumn), desc(runs.startedAt), desc(runs.runId))
           .limit(input.pageSize)
@@ -312,93 +467,12 @@ export function createAgentRunsService(
       };
     },
 
-    async getRunById(
-      runId: string,
-      actor: AuthzSnapshot,
-      automationId?: number,
-    ): Promise<AgentRunDetailDto> {
-      const [row] = await selectRuns(true)
-        .where(
-          withDataScope(
-            { deptId: runs.deptId, createdBy: runs.userId },
-            actor,
-            eq(runs.runId, runId),
-            automationId ? eq(runs.automationId, automationId) : undefined,
-          ),
-        )
-        .limit(1);
-
-      if (!row) {
-        throw DomainError.notFound("errors.agentRunNotFound");
-      }
-
-      const interruptRows = await db
-        .select({
-          interruptId: interrupts.interruptId,
-          runId: interrupts.runId,
-          kind: interrupts.kind,
-          toolCallId: interrupts.toolCallId,
-          toolName: interrupts.toolName,
-          status: interrupts.status,
-          originalArgs: interrupts.originalArgs,
-          editedArgs: interrupts.editedArgs,
-          decision: interrupts.decision,
-          decisionReason: interrupts.decisionReason,
-          approverId: interrupts.approverId,
-          approverName: approverUser.name,
-          approverUsername: approverUser.username,
-          approverArchived: sql<boolean>`${approverUser.deletedAt} IS NOT NULL`,
-          requestedAt: interrupts.requestedAt,
-          resolvedAt: interrupts.resolvedAt,
-          expiresAt: interrupts.expiresAt,
-          notifiedAt: interrupts.notifiedAt,
-          decidedAt: interrupts.decidedAt,
-        })
-        .from(interrupts)
-        .leftJoin(approverUser, eq(interrupts.approverId, approverUser.id))
-        .where(eq(interrupts.runId, row.runId))
-        .orderBy(asc(interrupts.requestedAt), asc(interrupts.interruptId));
-
-      const formattedInterrupts: AgentInterruptItemDto[] = interruptRows.map((item) => ({
-        interruptId: item.interruptId,
-        runId: item.runId,
-        kind: item.kind,
-        toolCallId: item.toolCallId,
-        toolName: item.toolName,
-        status: item.status,
-        originalArgs: redactArguments(item.originalArgs),
-        editedArgs: redactArguments(item.editedArgs),
-        decision: item.decision,
-        decisionReason: item.decisionReason && redactChatText(item.decisionReason),
-        approverId: item.approverId,
-        approverName: item.approverName,
-        approverUsername: item.approverUsername,
-        approverArchived: Boolean(item.approverArchived),
-        requestedAt: toIsoDateTime(item.requestedAt),
-        resolvedAt: item.resolvedAt !== null ? toIsoDateTime(item.resolvedAt) : null,
-        expiresAt: item.expiresAt?.toISOString() ?? null,
-        notifiedAt: item.notifiedAt?.toISOString() ?? null,
-        decidedAt: item.decidedAt !== null ? item.decidedAt.toISOString() : null,
-      }));
-
-      const delegations = delegationTrace.array().safeParse(row.delegations);
-      const model = runModelSchema.safeParse(row.model);
-      return {
-        ...toRunItemDto(row),
-        definitionId: row.definitionId,
-        definitionVersionId: row.definitionVersionId,
-        definitionVersionNumber: row.definitionVersionNumber,
-        authzSnapshot: authorizationSummarySchema.nullable().parse(row.authzSnapshot),
-        ...(await readRunEvidence(db, row.runId, actor)),
-        sandboxExecutions: sandboxExecution.array().parse(row.sandboxExecutions),
-        ...(delegations.success && { delegations: delegations.data }),
-        ...(model.success && { model: model.data }),
-        traceUrl: buildPhoenixTraceUrl(
-          typeof options.phoenixUrl === "function" ? options.phoenixUrl() : options.phoenixUrl,
-          row.traceId,
-        ),
-        interrupts: formattedInterrupts,
-      };
+    async getRunById(runId: string, actor: AuthzSnapshot, automationId?: number) {
+      const [detail] = await readTurn(runId, actor, false, automationId);
+      return detail!;
+    },
+    exportRuns(runId: string, actor: AuthzSnapshot) {
+      return readTurn(runId, actor, true);
     },
   };
 }

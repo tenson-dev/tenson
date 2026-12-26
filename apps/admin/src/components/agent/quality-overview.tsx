@@ -324,6 +324,7 @@ export function QualityOverview({
         }
       />
       <AgentRunDetailSheet
+        onSelectRun={setRun}
         runId={run}
         open={!!run}
         onOpenChange={(open) => {

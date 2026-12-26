@@ -33,6 +33,7 @@ const AGENT_PERMISSIONS = {
   AGENT_AUTOMATION_DELETE: "agent:automation:delete",
   AGENT_AUTOMATION_RUN: "agent:automation:run",
   AGENT_RUN_LIST: "agent:run:list",
+  AGENT_RUN_EXPORT: "agent:run:export",
   AGENT_EVALUATION_LIST: "agent:evaluation:list",
   AGENT_EVALUATION_CREATE: "agent:evaluation:create",
   AGENT_EVALUATION_UPDATE: "agent:evaluation:update",
@@ -313,6 +314,14 @@ export const agentPermissionModule = definePermissionModule({
       icon: "activity",
       sortOrder: 70,
       menuKeywordKey: "kwAgentRuns",
+    },
+    {
+      code: AGENT_PERMISSIONS.AGENT_RUN_EXPORT,
+      parentCode: AGENT_PERMISSIONS.AGENT_RUN_LIST,
+      type: PERMISSION_TYPES.ACTION,
+      routeKey: null,
+      icon: null,
+      sortOrder: 60,
     },
     {
       code: AGENT_PERMISSIONS.AGENT_EVALUATION_LIST,

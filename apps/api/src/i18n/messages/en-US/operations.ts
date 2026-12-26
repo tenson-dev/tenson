@@ -23,6 +23,17 @@ export default {
     body: "Main document",
     supplements: "Supporting materials",
   },
+  runReport: {
+    title: "Run Evidence",
+    count: "{count} runs",
+    auth: "Authorization Snapshot",
+    tools: "Tool calls",
+    cached: "Cache hit",
+    sources: "Knowledge Base citations",
+    masked: "[REDACTED] You cannot view this excerpt.",
+    approvals: "HITL approvals",
+    diff: "Argument diff (− original, + edited)",
+  },
   agentThreadExport: {
     untitled: "Untitled conversation",
     exportedAt: "Exported at",

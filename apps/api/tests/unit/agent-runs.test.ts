@@ -1,6 +1,10 @@
+import { hash } from "node:crypto";
+
 import { describe, expect, it } from "vitest";
 
 import { maskRetrieval } from "../../src/modules/agent/runs/evidence";
+import { buildRunBundle, renderRunReport } from "../../src/modules/agent/runs/export";
+import type { AgentRunDetailDto } from "../../src/modules/agent/runs/schema";
 import { buildEpochMsDateRange, buildPhoenixTraceUrl } from "../../src/modules/agent/runs/service";
 
 describe("agent runs service helpers", () => {
@@ -73,3 +77,116 @@ it.each([
     if (excerptRedacted) expect(JSON.stringify(result)).not.toContain("restricted");
   },
 );
+
+describe("Run Evidence attachments", () => {
+  const startedAt = "2026-12-18T00:00:00.000Z";
+  const detail: AgentRunDetailDto = {
+    runId: "pause",
+    threadTitle: "do not export",
+    threadId: "thread",
+    threadDeleted: true,
+    parentRunId: null,
+    agentId: "copilot",
+    userId: "u",
+    userName: null,
+    username: null,
+    userArchived: false,
+    deptId: null,
+    deptName: null,
+    automationId: null,
+    automationName: null,
+    triggerType: null,
+    skipDelivery: false,
+    deliveryResults: [],
+    status: "interrupted",
+    startedAt,
+    finishedAt: null,
+    durationMs: null,
+    traceId: null,
+    traceUrl: "private URL",
+    definitionId: 1,
+    definitionVersionId: 2,
+    definitionVersionNumber: 2,
+    interruptCount: 0,
+    pendingInterruptCount: 0,
+    approvedInterruptCount: 0,
+    rejectedInterruptCount: 0,
+    cancelledInterruptCount: 0,
+    chain: [],
+    interrupts: [],
+    retrievals: [],
+    sandboxExecutions: [],
+    authzSnapshot: {
+      userId: "u",
+      deptName: null,
+      deptId: null,
+      roleCodes: ["audit"],
+      isSuperAdmin: false,
+      dataScopes: [],
+      authChannel: "api_key",
+      automationId: null,
+      apiKeyScoped: true,
+      apiKeyId: "private key ID",
+      permissionCount: 3,
+    },
+    toolCalls: [
+      {
+        agentSlug: "reader",
+        definitionVersionNumber: 4,
+        delegationPath: ["review", "reader"],
+        toolCallId: "call",
+        sequence: 1,
+        toolName: "lookup\n# forged heading",
+        kind: "mcp",
+        riskLevel: "read",
+        status: "completed",
+        durationMs: 14,
+        fromCache: true,
+        argsSummary: { password: "private password" },
+        argsTruncated: false,
+        argsOriginalBytes: 28,
+        outputSummary: { nested: { token: "private token" } },
+        outputTruncated: true,
+        outputOriginalBytes: 5000,
+        interruptId: null,
+        errorCode: null,
+        errorMessage: null,
+      },
+    ],
+  };
+
+  it("hashes only the final allowlisted, redacted runs", () => {
+    const bundle = buildRunBundle(detail.runId, [detail]);
+    const json = JSON.stringify(bundle.runs);
+    expect(bundle.meta.sha256).toBe(hash("sha256", json));
+    expect(bundle.meta.sha256).toBe(
+      buildRunBundle(detail.runId, [{ ...detail, threadTitle: "changed" }]).meta.sha256,
+    );
+    expect(bundle.runs[0]).toMatchObject({
+      authzSnapshot: { scopeNarrowed: true },
+      toolCalls: [
+        {
+          argsSummary: { password: "[REDACTED]" },
+          outputSummary: { nested: { token: "[REDACTED]" } },
+        },
+      ],
+    });
+    expect(json).not.toMatch(/private|threadTitle|traceUrl|apiKeyId/);
+  });
+
+  it("keeps untrusted text inside Markdown literals and preserves nested execution markers", () => {
+    const report = renderRunReport(buildRunBundle(detail.runId, [detail]), "en-US");
+    for (const text of [
+      "Authorization Snapshot",
+      "audit",
+      "review",
+      "reader",
+      "v4",
+      "Cache hit",
+      "5000",
+      "[REDACTED]",
+    ])
+      expect(report).toContain(text);
+    expect(report).not.toMatch(/private|^# forged/m);
+  });
+});

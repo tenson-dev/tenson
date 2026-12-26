@@ -1,6 +1,6 @@
 import { schema, type Database } from "@tenson/db";
 import type { AuthzSnapshot } from "@tenson/shared";
-import { and, eq, inArray } from "drizzle-orm";
+import { and, inArray } from "drizzle-orm";
 
 import { knowledgeScope } from "../knowledge/access";
 import { retrievalSchema, toolCallSchema } from "./schema";
@@ -22,10 +22,10 @@ export function maskRetrieval(
 
 // The caller must first authorize this Run via Data Scope. Source access is evaluated
 // independently at read time, including when a Knowledge Base has since been deleted.
-export async function readRunEvidence(db: Database, runId: string, actor: AuthzSnapshot) {
+export async function readRunEvidence(db: Database, runIds: string[], actor: AuthzSnapshot) {
   const [tools, rows] = await Promise.all([
-    db.select().from(calls).where(eq(calls.runId, runId)).orderBy(calls.sequence),
-    db.select().from(hits).where(eq(hits.runId, runId)).orderBy(hits.sequence),
+    db.select().from(calls).where(inArray(calls.runId, runIds)).orderBy(calls.sequence),
+    db.select().from(hits).where(inArray(hits.runId, runIds)).orderBy(hits.sequence),
   ]);
   const ids = [...new Set(rows.map((r) => r.knowledgeBaseId))];
   const allowed =
@@ -36,8 +36,10 @@ export async function readRunEvidence(db: Database, runId: string, actor: AuthzS
           .from(bases)
           .where(and(inArray(bases.id, ids), knowledgeScope(actor)));
   const accessible = new Set(allowed.map((r) => r.id));
-  return {
-    toolCalls: toolCallSchema.array().parse(tools),
-    retrievals: rows.map((row) => maskRetrieval(row, actor, accessible)),
-  };
+  const callsByRun = Map.groupBy(tools, (row) => row.runId);
+  const hitsByRun = Map.groupBy(rows, (row) => row.runId);
+  return (runId: string) => ({
+    toolCalls: toolCallSchema.array().parse(callsByRun.get(runId) ?? []),
+    retrievals: (hitsByRun.get(runId) ?? []).map((row) => maskRetrieval(row, actor, accessible)),
+  });
 }

@@ -8,6 +8,8 @@ export const SAMPLE_RUN_ITEM: AgentRunItem = {
   deliveryResults: [],
   runId: "run_01",
   parentRunId: null,
+  definitionVersionNumber: 4,
+  threadDeleted: false,
   threadId: "thread_01",
   threadTitle: "Department cleanup review",
   agentId: "copilot",
@@ -31,6 +33,12 @@ export const SAMPLE_RUN_ITEM: AgentRunItem = {
 
 export const SAMPLE_RUN_DETAIL: AgentRunDetail = {
   ...SAMPLE_RUN_ITEM,
+  definitionId: 1,
+  definitionVersionId: 4,
+  authzSnapshot: null,
+  chain: [{ ...SAMPLE_RUN_ITEM, isCurrent: true }],
+  toolCalls: [],
+  retrievals: [],
   automationId: 42,
   automationName: "Daily report",
   triggerType: "manual",

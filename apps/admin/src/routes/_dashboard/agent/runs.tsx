@@ -7,6 +7,7 @@ import {
   DataTableFacetedFilter,
 } from "@tenson/ui/blocks/data-table";
 import { DictBadge } from "@tenson/ui/blocks/dict-badge";
+import { Alert, AlertDescription } from "@tenson/ui/components/alert";
 import { Badge } from "@tenson/ui/components/badge";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@tenson/ui/components/tabs";
 import { useTranslations } from "use-intl";
@@ -90,10 +91,15 @@ export function AgentRunsConsole({ impersonated, rawSearch, onNavigate }: Consol
   const t = useTranslations("agent.runs");
   const labels = useTranslations("agent.evaluations");
   const canList = useHasPermission(PERMISSIONS.AGENT_EVALUATION_LIST);
-  const view =
-    (impersonated && rawSearch.view !== "approvals") || (rawSearch.view === "datasets" && !canList)
-      ? "runs"
-      : (rawSearch.view ?? "runs");
+  if (impersonated)
+    return (
+      <AdminPage title={t("title")}>
+        <Alert>
+          <AlertDescription>{t("impersonationBlocked")}</AlertDescription>
+        </Alert>
+      </AdminPage>
+    );
+  const view = rawSearch.view === "datasets" && !canList ? "runs" : (rawSearch.view ?? "runs");
   return (
     <AdminPage title={t("title")} description={view === "runs" ? t("description") : undefined}>
       <Tabs
@@ -109,17 +115,12 @@ export function AgentRunsConsole({ impersonated, rawSearch, onNavigate }: Consol
             {t("inbox.title")}
             <PendingCount />
           </TabsTrigger>
-          {!impersonated && <TabsTrigger value="quality">{labels("quality")}</TabsTrigger>}
-          {!impersonated && canList && (
-            <TabsTrigger value="datasets">{labels("datasets")}</TabsTrigger>
-          )}
+          <TabsTrigger value="quality">{labels("quality")}</TabsTrigger>
+          {canList && <TabsTrigger value="datasets">{labels("datasets")}</TabsTrigger>}
         </TabsList>
         <TabsContent value="approvals">
           {view === "approvals" && (
-            <ApprovalInbox
-              impersonated={!!impersonated}
-              controls={agentRunsTableSearch.createControls(rawSearch, onNavigate)}
-            />
+            <ApprovalInbox controls={agentRunsTableSearch.createControls(rawSearch, onNavigate)} />
           )}
         </TabsContent>
         <TabsContent value="runs">
@@ -198,11 +199,17 @@ function RunList({ rawSearch, onNavigate }: ConsoleProps) {
             >
               {item.triggerType ? item.threadId : item.threadTitle.trim() || t("untitledThread")}
             </button>
-            <div
-              className="truncate font-mono text-[11px] text-muted-foreground"
-              title={item.runId}
-            >
-              {item.runId}
+            <div className="flex items-center gap-1.5">
+              {item.definitionVersionNumber !== null && (
+                <Badge variant="secondary">{`v${item.definitionVersionNumber}`}</Badge>
+              )}
+              {item.threadDeleted && <Badge variant="outline">{t("deleted")}</Badge>}
+              <div
+                className="truncate font-mono text-[11px] text-muted-foreground"
+                title={item.runId}
+              >
+                {item.runId}
+              </div>
             </div>
           </div>
         );
@@ -351,6 +358,7 @@ function RunList({ rawSearch, onNavigate }: ConsoleProps) {
       />
 
       <AgentRunDetailSheet
+        onSelectRun={openRunDetail}
         onOpenChange={(open) => {
           if (!open) updateSearch({ runId: undefined });
         }}

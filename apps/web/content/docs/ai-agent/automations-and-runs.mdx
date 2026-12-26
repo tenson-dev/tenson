@@ -64,6 +64,14 @@ icon: CalendarClock
 </Step>
 </Steps>
 
+## 导出运行证据
+
+模拟登录期间无法查看或导出运行记录。详情按运行展示定义版本、授权快照、工具调用和知识库引用。删除对话后，运行证据仍保留到运行记录清理时。引用位置可见，摘录按查看者当前的知识库访问权限遮蔽。
+
+同时拥有 `agent:run:list` 和 `agent:run:export` 时，可在详情中导出 JSON 或 Markdown。也可以请求 `GET /api/agent/runs/{runId}/export?format=json`，将格式改为 `markdown` 即可获取报告。导出按时间串联同一轮审批中断与恢复中数据范围内可见的运行，每次导出都会写入审计日志。
+
+校验 JSON 时，按原有顺序对 `runs` 执行 `JSON.stringify(runs)`，计算其 UTF-8 字节的 SHA-256 十六进制摘要，与 `meta.sha256` 比较。
+
 ## 自动化为什么暂停
 
 失败会触发站内通知。权限失效或连续失败达到阈值时，计划自动暂停。`agent.automation.maxConsecutiveFailures` 默认值为 5。重新启用前核对模型分配和所有者权限。

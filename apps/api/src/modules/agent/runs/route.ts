@@ -1,11 +1,15 @@
-import { createRoute } from "@hono/zod-openapi";
+import { createRoute, z } from "@hono/zod-openapi";
 import { PERMISSIONS } from "@tenson/shared";
 
 import { getRequestPreferences } from "../../../lib/i18n";
 import { createOpenAPIApp, errorResponses, jsonResponse } from "../../../lib/openapi";
 import type { ApiRuntime } from "../../../lib/runtime";
+import { recordAuditDiff } from "../../../middlewares/audit";
 import { requireAuthzContext } from "../../../middlewares/auth";
+import { buildAttachmentContentDisposition } from "../../storage/s3";
+import { buildRunBundle, renderRunReport } from "./export";
 import {
+  runBundleSchema,
   agentRunDetailSchema,
   agentRunIdParamSchema,
   listAgentRunsQuerySchema,
@@ -31,7 +35,7 @@ const getAgentRunDetailRoute = createRoute({
   method: "get",
   path: "/api/agent/runs/{runId}",
   tags,
-  summary: "Get operational metadata and ordered HITL interrupts for one Agent Run",
+  summary: "Get Run Evidence and the visible HITL chain for one Agent Run",
   request: {
     params: agentRunIdParamSchema,
     query: listAgentRunsQuerySchema.pick({ automationId: true }),
@@ -42,7 +46,27 @@ const getAgentRunDetailRoute = createRoute({
   },
 });
 
-export const agentRunsRouteContracts = [listAgentRunsRoute, getAgentRunDetailRoute];
+const exportRunRoute = createRoute({
+  method: "get",
+  path: "/api/agent/runs/{runId}/export",
+  tags,
+  summary: "Download redacted Run Evidence for a visible HITL chain",
+  request: {
+    params: agentRunIdParamSchema,
+    query: z.object({ format: z.enum(["json", "markdown"]) }),
+  },
+  responses: {
+    200: {
+      description: "Run Evidence attachment",
+      content: {
+        "application/json": { schema: runBundleSchema },
+        "text/markdown": { schema: z.string() },
+      },
+    },
+    ...errorResponses(400, 401, 403, 404, 429),
+  },
+});
+export const agentRunsRouteContracts = [listAgentRunsRoute, getAgentRunDetailRoute, exportRunRoute];
 
 export function createAgentRunsRoute(
   runtime: ApiRuntime,
@@ -82,5 +106,34 @@ export function createAgentRunsRoute(
     },
   );
 
+  router.openapi(
+    {
+      ...exportRunRoute,
+      middleware: runtime.protect({
+        permission: [PERMISSIONS.AGENT_RUN_LIST, PERMISSIONS.AGENT_RUN_EXPORT],
+        blockImpersonation: true,
+        rateTier: "sensitive",
+        audit: { action: PERMISSIONS.AGENT_RUN_EXPORT, omitRequestBody: true },
+      }),
+    },
+    async (c) => {
+      const { runId } = c.req.valid("param");
+      const { format } = c.req.valid("query");
+      const report = buildRunBundle(runId, await service.exportRuns(runId, requireAuthzContext(c)));
+      recordAuditDiff({
+        meta: { primaryRunId: runId, format, chainedRunCount: report.meta.chainedRunCount },
+      });
+      c.header("Cache-Control", "no-store");
+      const ext = format === "json" ? "json" : "md";
+      c.header(
+        "Content-Disposition",
+        buildAttachmentContentDisposition(`tenson-run-evidence-${runId}.${ext}`),
+      );
+      if (format === "json") return c.json(report, 200);
+      return c.body(renderRunReport(report, getRequestPreferences(c).locale), 200, {
+        "Content-Type": "text/markdown; charset=utf-8",
+      });
+    },
+  );
   return router;
 }

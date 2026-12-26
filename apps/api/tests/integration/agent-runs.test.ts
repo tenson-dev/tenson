@@ -1,68 +1,21 @@
+import { hash } from "node:crypto";
+
 import { schema } from "@tenson/db";
 import { DATA_SCOPES, PERMISSIONS } from "@tenson/shared";
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
+import type {
+  AgentRunDetailDto as AgentRunDetail,
+  ListAgentRunsResponseDto as AgentRunListResponse,
+  RunBundle,
+} from "../../src/modules/agent/runs/schema";
 import {
   createApiTestHarness,
   createTestSession,
   type ApiTestHarness,
   type TestSession,
 } from "../support/harness";
-
-interface AgentRunItem {
-  runId: string;
-  parentRunId: string | null;
-  threadId: string;
-  threadTitle: string;
-  agentId: string;
-  status: string;
-  userId: string;
-  userName: string | null;
-  username: string | null;
-  userArchived: boolean;
-  deptId: number | null;
-  deptName: string | null;
-  startedAt: string;
-  finishedAt: string | null;
-  durationMs: number | null;
-  traceId: string | null;
-  interruptCount: number;
-  pendingInterruptCount: number;
-  approvedInterruptCount: number;
-  rejectedInterruptCount: number;
-  cancelledInterruptCount: number;
-}
-
-interface AgentRunListResponse {
-  items: AgentRunItem[];
-  total: number;
-  page: number;
-  pageSize: number;
-}
-
-interface AgentRunDetail extends AgentRunItem {
-  traceUrl: string | null;
-  interrupts: Array<{
-    interruptId: string;
-    runId: string;
-    kind: string | null;
-    toolCallId: string | null;
-    toolName: string | null;
-    status: string;
-    originalArgs: unknown;
-    editedArgs: unknown;
-    decision: string | null;
-    decisionReason: string | null;
-    approverId: string | null;
-    approverName: string | null;
-    approverUsername: string | null;
-    approverArchived: boolean;
-    requestedAt: string;
-    resolvedAt: string | null;
-    decidedAt: string | null;
-  }>;
-}
 
 const SECRET_CANARY_USER_MSG = "CANARY_PRIVATE_USER_TRANSCRIPT_9d4e7f";
 const SECRET_CANARY_ASSISTANT_MSG = "CANARY_PRIVATE_ASSISTANT_REPLY_3a8c1b";
@@ -123,12 +76,14 @@ beforeAll(async () => {
   const deptRoleId = await createRole("runs_dept_mgr", DATA_SCOPES.DEPT, [
     PERMISSIONS.AGENT_CHAT,
     PERMISSIONS.AGENT_RUN_LIST,
+    PERMISSIONS.AGENT_RUN_EXPORT,
   ]);
   const selfRoleId = await createRole("runs_self_only", DATA_SCOPES.SELF, [
     PERMISSIONS.AGENT_RUN_LIST,
   ]);
-  const chatOnlyRoleId = await createRole("runs_no_perm", DATA_SCOPES.ALL, [
+  const exportOnlyRoleId = await createRole("runs_no_perm", DATA_SCOPES.ALL, [
     PERMISSIONS.AGENT_CHAT,
+    PERMISSIONS.AGENT_RUN_EXPORT,
   ]);
 
   const deptUser = await h.createUser({
@@ -174,7 +129,7 @@ beforeAll(async () => {
     deptId: deptAId,
   });
   expect(
-    (await admin.json(`/api/users/${noPerm.id}`, "PATCH", { roleIds: [chatOnlyRoleId] })).status,
+    (await admin.json(`/api/users/${noPerm.id}`, "PATCH", { roleIds: [exportOnlyRoleId] })).status,
   ).toBe(200);
   noPermUser = await h.signIn("nina_chat", "Password123!");
 
@@ -363,6 +318,8 @@ describe("Agent Runs & HITL Approvals API (/api/agent/runs)", () => {
 
     const alphaItem = allBody.items.find((item) => item.runId === "run-alpha-1")!;
     expect(alphaItem).toMatchObject({
+      threadDeleted: false,
+      definitionVersionNumber: null,
       threadId: "thread-alpha-1",
       threadTitle: "Quarterly access review",
       agentId: "copilot",
@@ -504,7 +461,11 @@ it("blocks Impersonation even with agent:run:list", async () => {
   const session = await admin.json(`/api/users/${deptAUserId}/impersonate`, "POST", {});
   expect(session.status).toBe(200);
   const actor = createTestSession(h.app, session.headers.getSetCookie());
-  for (const path of ["/api/agent/runs", "/api/agent/runs/run-alpha-1"])
+  for (const path of [
+    "/api/agent/runs",
+    "/api/agent/runs/run-alpha-1",
+    "/api/agent/runs/run-alpha-1/export?format=json",
+  ])
     expect((await actor.request(path)).status).toBe(403);
 });
 
@@ -519,6 +480,7 @@ it("keeps the original title, Data Scope and resolved approvals when the owner d
   expect((await selfUser.request(path)).status).toBe(404);
   expect(await (await deptAManager.request(path)).json()).toMatchObject({
     threadId: id,
+    threadDeleted: true,
     threadTitle: "Quarterly access review",
     userId: deptAUserId,
     deptId: deptAId,
@@ -526,7 +488,7 @@ it("keeps the original title, Data Scope and resolved approvals when the owner d
   });
   expect(
     await (await deptAManager.request("/api/agent/runs?keyword=Quarterly")).json(),
-  ).toMatchObject({ total: 1, items: [{ runId: "run-alpha-1" }] });
+  ).toMatchObject({ total: 1, items: [{ runId: "run-alpha-1", threadDeleted: true }] });
   expect(await h.db.$count(schema.agentMessages, eq(schema.agentMessages.threadId, id))).toBe(0);
   expect(
     await h.db
@@ -534,4 +496,248 @@ it("keeps the original title, Data Scope and resolved approvals when the owner d
       .from(schema.agentInterrupts)
       .where(eq(schema.agentInterrupts.runId, "run-alpha-1")),
   ).toMatchObject([{ threadId: null }, { threadId: null }]);
+});
+
+it("requires both list and export and hides inaccessible primary runs", async () => {
+  const url = "/api/agent/runs/run-self-1/export?format=json";
+  expect((await h.app.request(url)).status).toBe(401);
+  expect((await selfUser.request(url)).status).toBe(403);
+  expect((await noPermUser.request(url)).status).toBe(403);
+  expect(
+    (await deptAManager.request("/api/agent/runs/run-beta-1/export?format=markdown")).status,
+  ).toBe(404);
+  expect((await deptAManager.request("/api/agent/runs/run-self-1/export?format=csv")).status).toBe(
+    400,
+  );
+});
+
+it("projects a scoped HITL chain, rechecks Knowledge Base access per export and audits both formats", async () => {
+  const snapshot = {
+    userId: deptAUserId,
+    deptId: deptAId,
+    deptName: "Original",
+    roleCodes: ["operator"],
+    isSuperAdmin: false,
+    dataScopes: [{ roleCode: "operator", dataScope: DATA_SCOPES.DEPT, customDeptCount: 0 }],
+    authChannel: "api_key",
+    apiKeyId: "credential-identifier",
+    apiKeyScoped: true,
+    permissionCount: 12,
+    automationId: null,
+  };
+  const base = {
+    originThreadId: "deleted-thread",
+    threadTitleSnapshot: "private title",
+    agentSlug: "copilot",
+    userId: deptAUserId,
+    deptId: deptAId,
+    status: "interrupted",
+    definitionVersionNumber: 3,
+    authzSnapshot: snapshot,
+  };
+  await h.db.insert(schema.agentRuns).values([
+    { ...base, runId: "paused", startedAt: 100 },
+    { ...base, runId: "hidden", startedAt: 200, parentRunId: "paused", deptId: deptBId },
+    { ...base, runId: "middle", startedAt: 300, parentRunId: "hidden" },
+    {
+      ...base,
+      runId: "resumed",
+      startedAt: 400,
+      parentRunId: "middle",
+      status: "completed",
+      definitionVersionNumber: 4,
+    },
+    { ...base, runId: "unrelated", startedAt: 500 },
+    {
+      ...base,
+      runId: "retry",
+      startedAt: 600,
+      parentRunId: "paused",
+      details: { retryAction: "edit" },
+    },
+  ]);
+  const [kb] = await h.db
+    .insert(schema.agentKnowledgeBases)
+    .values({
+      name: "Handbook",
+      description: "",
+      deptId: deptAId,
+      createdBy: deptAUserId,
+      updatedBy: deptAUserId,
+    })
+    .returning();
+  const identity = {
+    agentSlug: "reader",
+    definitionVersionNumber: 7,
+    delegationPath: ["research", "reader"],
+    toolCallId: "read",
+  };
+  const tool = {
+    ...identity,
+    toolName: "search",
+    kind: "builtin" as const,
+    status: "completed",
+    durationMs: 10,
+    riskLevel: "read",
+    argsSummary: { query: "policy" },
+    outputSummary: { sourceCount: 1 },
+    outputTruncated: true,
+    outputOriginalBytes: 7000,
+    fromCache: true,
+  };
+  const hit = {
+    ...identity,
+    knowledgeBaseId: kb!.id,
+    knowledgeBaseName: kb!.name,
+    documentId: 2,
+    documentName: "Policy",
+    headingPath: ["Access"],
+    ordinal: 1,
+    location: { unit: "page", start: 1, end: 2 },
+    hybridScore: 0.83,
+    rerankScore: 0.92,
+    rerankStatus: "applied",
+  };
+  const ids = ["paused", "middle", "resumed"];
+  await h.db.insert(schema.agentRunToolCalls).values([
+    {
+      ...tool,
+      runId: "middle",
+      sequence: 2,
+      toolCallId: "write",
+      toolName: "update",
+      status: "interrupted",
+      interruptId: "approve",
+    },
+    ...ids.map((runId) => ({ ...tool, runId, sequence: 1 })),
+  ]);
+  await h.db
+    .insert(schema.agentRunRetrievals)
+    .values([
+      { ...hit, sequence: 2, runId: "middle", excerpt: "sensitive-extra" },
+      ...ids.map((runId) => ({ ...hit, sequence: 1, runId, excerpt: "sensitive-" + runId })),
+    ]);
+  await h.db.insert(schema.agentInterrupts).values({
+    runId: "middle",
+    interruptId: "approve",
+    status: "resolved",
+    requestedAt: 310,
+    resolvedAt: 350,
+    kind: "tool-approval",
+    payload: { private: "raw payload" },
+    toolName: "update",
+    toolCallId: "write",
+    decision: "approved",
+    approverId: deptAUserId,
+    originalArgs: { value: "before", password: "raw secret" },
+    editedArgs: { value: "after", password: "raw secret" },
+  });
+  const path = "/api/agent/runs/middle";
+  const read = async (session: TestSession) =>
+    (await (await session.request(path)).json()) as AgentRunDetail;
+  const listing = await deptAManager.request("/api/agent/runs?keyword=middle");
+  expect(await listing.json()).toMatchObject({
+    items: [
+      { runId: "middle", parentRunId: null, threadDeleted: true, definitionVersionNumber: 3 },
+    ],
+  });
+  const detail = await read(deptAManager);
+  expect(detail).toMatchObject({
+    threadDeleted: true,
+    definitionVersionNumber: 3,
+    authzSnapshot: snapshot,
+    chain: [
+      { runId: "paused", isCurrent: false },
+      { runId: "middle", parentRunId: null, isCurrent: true },
+      { runId: "resumed", parentRunId: "middle", definitionVersionNumber: 4 },
+    ],
+    toolCalls: [
+      { ...tool, sequence: 1 },
+      { sequence: 2, interruptId: "approve" },
+    ],
+    retrievals: [
+      { ...hit, excerpt: "sensitive-middle", excerptRedacted: false },
+      { sequence: 2, excerpt: "sensitive-extra" },
+    ],
+  });
+  expect((await read(admin)).chain.map((row) => row.runId)).toEqual([
+    "paused",
+    "hidden",
+    "middle",
+    "resumed",
+  ]);
+  await h.db
+    .update(schema.agentKnowledgeBases)
+    .set({ allowedRoleIds: [999999] })
+    .where(eq(schema.agentKnowledgeBases.id, kb!.id));
+  expect((await read(deptAManager)).retrievals[0]).toMatchObject({
+    ...hit,
+    excerpt: null,
+    excerptRedacted: true,
+  });
+  expect((await read(admin)).retrievals[0]?.excerpt).toBe("sensitive-middle");
+
+  for (const format of ["json", "markdown"]) {
+    const res = await deptAManager.request(path + "/export?format=" + format);
+    expect(res.status).toBe(200);
+    expect(res.headers.get("cache-control")).toBe("no-store");
+    expect(res.headers.get("content-disposition")).toContain(
+      "tenson-run-evidence-middle." + (format === "json" ? "json" : "md"),
+    );
+    const body = await res.text();
+    for (const secret of [
+      "sensitive-",
+      "credential-identifier",
+      "hidden",
+      "raw secret",
+      "raw payload",
+      "private title",
+      "unrelated",
+      SECRET_CANARY_USER_MSG,
+      SECRET_CANARY_ASSISTANT_MSG,
+    ])
+      expect(body).not.toContain(secret);
+    if (format === "json") {
+      const bundle = JSON.parse(body) as RunBundle;
+      expect(bundle.meta).toMatchObject({
+        schemaVersion: 1,
+        primaryRunId: "middle",
+        chainedRunCount: 3,
+        sha256: hash("sha256", JSON.stringify(bundle.runs)),
+      });
+      expect(bundle.runs.map((run) => run.runId)).toEqual(ids);
+      for (const run of bundle.runs) {
+        expect(run.authzSnapshot?.scopeNarrowed).toBe(true);
+        expect(run.retrievals[0]).toMatchObject({
+          documentName: "Policy",
+          excerpt: null,
+          excerptRedacted: true,
+        });
+      }
+    } else {
+      expect(res.headers.get("content-type")).toContain("text/markdown");
+      for (const text of [
+        ...ids,
+        "v7",
+        "research",
+        "approved",
+        "before",
+        "after",
+        "[REDACTED]",
+        "Policy",
+        "outputTruncated",
+      ])
+        expect(body).toContain(text);
+    }
+    const audits = await h.db
+      .select()
+      .from(schema.sysAuditLogs)
+      .where(eq(schema.sysAuditLogs.path, path + "/export"));
+    expect(audits.find((row) => row.payload?.meta?.format === format)).toMatchObject({
+      action: PERMISSIONS.AGENT_RUN_EXPORT,
+      statusCode: 200,
+      userId: deptAUserId,
+      payload: { meta: { primaryRunId: "middle", format, chainedRunCount: 3 } },
+    });
+  }
 });

@@ -9,6 +9,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Dataset } from "@/components/agent/evaluation-forms";
 import en from "@/i18n/messages/en-US";
 import { type AuthzMe, AuthzProvider } from "@/lib/authz";
+import * as transfer from "@/lib/file-transfer";
 import {
   AgentRunsConsole,
   type AgentRunsSearch,
@@ -227,6 +228,7 @@ describe("Agent Runs & Approvals Console (/agent/runs)", () => {
     expect(await within(dialog).findByText("updateUserStatus")).toBeDefined();
     expect(within(dialog).queryByRole("link", { name: labels.viewAuditLog })).toBeNull();
     expect(within(dialog).queryByRole("link", { name: labels.openPhoenixTrace })).toBeNull();
+    expect(within(dialog).queryByRole("button", { name: /Export/ })).toBeNull();
   });
 
   it("opens the Run detail Sheet when clicking a non-interactive table row cell", async () => {
@@ -610,13 +612,163 @@ it("filters approvals and sends reviewed arguments and a reason from the drawer"
   await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
 });
 
-it("keeps the approval inbox read-only during impersonation", async () => {
-  mockInbox();
-  render(<ConsoleHarness impersonated />);
-  fireEvent.click(await screen.findByRole("tab", { name: /Approval inbox/ }));
-  fireEvent.click(await screen.findByText("createNoticeDraft"));
-  const drawer = within(await screen.findByRole("dialog"));
-  expect(await drawer.findByText("Approvals are read-only during impersonation.")).toBeTruthy();
-  for (const name of ["Approve", "Reject"])
-    expect(drawer.getByRole("button", { name }).hasAttribute("disabled")).toBe(true);
+it("blocks the console before mounting any queries during Impersonation", async () => {
+  const requests = vi.fn();
+  server.events.on("request:start", requests);
+  try {
+    render(<ConsoleHarness impersonated />);
+    expect((await screen.findByRole("alert")).textContent).toContain(labels.impersonationBlocked);
+    expect(screen.queryByRole("tab")).toBeNull();
+    expect(requests).not.toHaveBeenCalled();
+  } finally {
+    server.events.removeListener("request:start", requests);
+  }
+});
+
+it("reviews ordered Run Evidence, follows a resume and downloads the selected chain", async () => {
+  const download = vi.spyOn(transfer, "triggerBrowserBlobDownload").mockImplementation(() => {});
+  const item = { ...SAMPLE_RUN_ITEM, threadDeleted: true };
+  const first = { ...SAMPLE_RUN_DETAIL, ...item, status: "interrupted" as const };
+  const second = {
+    ...SAMPLE_RUN_DETAIL,
+    runId: "run_02",
+    parentRunId: first.runId,
+    definitionVersionNumber: 5,
+  };
+  const call = {
+    sequence: 1,
+    toolCallId: "kb",
+    agentSlug: "reader",
+    delegationPath: ["research", "reader"],
+    definitionVersionNumber: 3,
+    toolName: "lookup",
+    kind: "builtin" as const,
+    riskLevel: "read",
+    status: "completed",
+    durationMs: 23,
+    fromCache: true,
+    interruptId: null,
+    argsSummary: { query: "policy" },
+    argsTruncated: false,
+    argsOriginalBytes: 24,
+    outputSummary: "preview",
+    outputTruncated: true,
+    outputOriginalBytes: 8192,
+    errorCode: null,
+    errorMessage: null,
+  };
+  const requests: string[] = [];
+  server.use(
+    api.get("/api/agent/runs", ({ response }) =>
+      response(200).json({ items: [item], total: 1, page: 1, pageSize: 20 }),
+    ),
+    api.get("/api/agent/runs/{runId}", ({ params, response }) =>
+      response(200).json({
+        ...(params.runId === first.runId ? first : second),
+        chain: [first, second].map((run) => ({ ...run, isCurrent: params.runId === run.runId })),
+        authzSnapshot: {
+          userId: item.userId,
+          deptId: 10,
+          deptName: "Historic department",
+          isSuperAdmin: false,
+          roleCodes: ["operator"],
+          dataScopes: [{ roleCode: "operator", dataScope: "SELF", customDeptCount: 0 }],
+          authChannel: "api_key",
+          apiKeyId: "private-key-id",
+          apiKeyScoped: true,
+          automationId: null,
+          permissionCount: 11,
+        },
+        toolCalls: [
+          call,
+          {
+            ...call,
+            sequence: 2,
+            toolName: "writeReview",
+            toolCallId: "tc_01",
+            interruptId: "int_01",
+            fromCache: false,
+            delegationPath: [],
+            outputSummary: null,
+          },
+        ],
+        retrievals: [
+          {
+            sequence: 1,
+            toolCallId: "kb",
+            agentSlug: "reader",
+            delegationPath: call.delegationPath,
+            definitionVersionNumber: 3,
+            knowledgeBaseId: 1,
+            knowledgeBaseName: "Policies",
+            documentId: 2,
+            documentName: "Manual",
+            headingPath: ["Escalations"],
+            ordinal: 2,
+            location: { unit: "page", start: 1, end: 2 },
+            hybridScore: 0.72,
+            rerankScore: 0.9,
+            rerankStatus: "applied",
+            excerpt: "hidden text",
+            excerptRedacted: true,
+          },
+        ],
+      }),
+    ),
+    api.get("/api/agent/runs/{runId}/export", ({ request, params }) => {
+      const format = new URL(request.url).searchParams.get("format");
+      requests.push(params.runId + "/" + format);
+      return new Response("evidence", {
+        headers: { "Content-Disposition": 'attachment; filename="review.txt"' },
+      });
+    }),
+  );
+  render(
+    <ConsoleHarness
+      authz={makeAuthz({ permissions: [PERMISSIONS.AGENT_RUN_LIST, PERMISSIONS.AGENT_RUN_EXPORT] })}
+    />,
+  );
+  await screen.findByText(labels.deleted);
+  expect(screen.getByText("v4")).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: item.threadTitle }));
+  const sheet = within(await screen.findByRole("dialog"));
+  await sheet.findByText(labels.snapshot);
+  for (const label of [
+    "operator",
+    "Historic department",
+    en.dataScopes.SELF,
+    labels.narrowed,
+    labels.timeline,
+    labels.cached,
+    "v3",
+    "Manual",
+    labels.masked,
+  ])
+    expect(sheet.getByText(label)).toBeTruthy();
+  expect(sheet.getByText(/research → reader/)).toBeTruthy();
+  expect(sheet.getByText(/Escalations/)).toBeTruthy();
+  expect(sheet.getByRole("link", { name: "Tool call 1" }).getAttribute("href")).toBe("#tool-1");
+  expect(sheet.queryByText("hidden text")).toBeNull();
+  expect(
+    sheet.getByText("lookup").compareDocumentPosition(sheet.getByText("writeReview")) &
+      Node.DOCUMENT_POSITION_FOLLOWING,
+  ).toBeTruthy();
+  expect(sheet.getByRole("link", { name: "int_01" }).getAttribute("href")).toBe(
+    "#interrupt-int_01",
+  );
+  const output = sheet.getByText(labels.truncated).closest("summary")!;
+  expect(output.textContent).toContain("8.00 KB");
+  fireEvent.click(output);
+  expect(sheet.getByText("preview")).toBeTruthy();
+  fireEvent.click(sheet.getByRole("button", { name: /2\. Completed/ }));
+  expect(await sheet.findByText(second.runId)).toBeTruthy();
+  expect(sheet.getByText("v5")).toBeTruthy();
+  for (const name of ["Export JSON", "Export Markdown"]) {
+    fireEvent.click(sheet.getByRole("button", { name }));
+    await waitFor(() =>
+      expect(sheet.getByRole("button", { name }).hasAttribute("disabled")).toBe(false),
+    );
+  }
+  expect(requests).toEqual(["run_02/json", "run_02/markdown"]);
+  expect(download).toHaveBeenCalledWith(expect.anything(), "review.txt");
 });

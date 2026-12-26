@@ -19,6 +19,17 @@ export default {
   },
   knowledge: { name: "知识库", document: "文档" },
   attachmentExample: { name: "附件示例", body: "正文", supplements: "补充材料" },
+  runReport: {
+    title: "运行证据",
+    count: "共 {count} 次运行",
+    auth: "授权快照",
+    tools: "工具调用",
+    cached: "命中缓存",
+    sources: "知识库引用",
+    masked: "[REDACTED] 无权查看此摘录。",
+    approvals: "人工审批",
+    diff: "参数差异（− 原始，+ 编辑后）",
+  },
   agentThreadExport: {
     untitled: "未命名对话",
     exportedAt: "导出时间",

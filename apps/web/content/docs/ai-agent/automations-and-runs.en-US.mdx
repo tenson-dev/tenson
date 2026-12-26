@@ -64,6 +64,14 @@ Read `GET /api/agent/runs/{runId}`. For approved writes compare original and fin
 </Step>
 </Steps>
 
+## Export Run Evidence
+
+Impersonation blocks access to Agent Runs and exports. Each run shows the Agent Definition Version, Authorization Snapshot, tool calls and Knowledge Base citations. Deleting a thread leaves evidence until run retention cleanup. Citation locations stay visible, while access to excerpts depends on the viewer’s current Knowledge Base access.
+
+With both `agent:run:list` and `agent:run:export`, download JSON or Markdown from run details. For API access, use `GET /api/agent/runs/{runId}/export?format=json` or set the format to `markdown`. The export follows approval interruptions and resumes within one turn, in chronological order, limited to your Data Scope. Each export creates an Audit Log entry.
+
+To verify JSON, preserve the original order and compute the hexadecimal SHA-256 digest of the UTF-8 bytes of `JSON.stringify(runs)`. Compare it with `meta.sha256`.
+
 ## Why automations pause
 
 Failures generate notices. Lost permissions or repeated failures pause the schedule. `agent.automation.maxConsecutiveFailures` defaults to 5. Check model assignments and owner permissions before resuming.

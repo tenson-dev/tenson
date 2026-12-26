@@ -19,6 +19,17 @@ export default {
   },
   knowledge: { name: "ナレッジベース", document: "ドキュメント" },
   attachmentExample: { name: "添付ファイルのサンプル", body: "本文", supplements: "補足資料" },
+  runReport: {
+    title: "実行証跡",
+    count: "実行 {count} 件",
+    auth: "認可スナップショット",
+    tools: "ツール呼び出し",
+    cached: "キャッシュヒット",
+    sources: "ナレッジベースの引用",
+    masked: "[REDACTED] この抜粋を表示する権限がありません。",
+    approvals: "人による承認",
+    diff: "引数の差分（− 元の値、+ 編集後）",
+  },
   agentThreadExport: {
     untitled: "無題の会話",
     exportedAt: "エクスポート日時",
