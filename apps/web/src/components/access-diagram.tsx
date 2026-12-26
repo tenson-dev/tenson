@@ -20,13 +20,13 @@ const layers = [
   {
     label: "RBAC",
     key: "rbac",
-    page: "org-rbac-datascope",
+    page: "platform/rbac-and-data-scope",
     x: 631,
     y: 173,
     pin: [536, 246],
     line: "M536 246H565L607 204H666",
     hash: {
-      "zh-CN": "代码即权限与静态路由",
+      "zh-CN": "权限目录与静态路由",
       "en-US": "permissions-and-static-routes",
       "ja-JP": "権限と静的ルート",
     },
@@ -34,13 +34,13 @@ const layers = [
   {
     label: "DATA SCOPE",
     key: "scope",
-    page: "org-rbac-datascope",
+    page: "platform/rbac-and-data-scope",
     x: 91,
     y: 408,
     pin: [193, 362],
     line: "M193 362H159L128 393H55",
     hash: {
-      "zh-CN": "五级-data-scope-行级隔离",
+      "zh-CN": "五级数据范围",
       "en-US": "five-data-scopes",
       "ja-JP": "5-種類のデータ範囲",
     },

@@ -177,7 +177,7 @@ GHCR から v0.1.0 の公開イメージを取得します。`linux/amd64` と `
 - `ghcr.io/tenson-dev/tenson-api:0.1.0`
 - `ghcr.io/tenson-dev/tenson-admin:0.1.0`
 
-新規にデプロイする場合は、リポジトリのルートで設定テンプレートをコピーします。既存の環境を更新する場合は、先に[アップグレードと移行](https://tenson.dev/ja-JP/docs/upgrade-and-migrations)（[リポジトリ版](./apps/web/content/docs/upgrade-and-migrations.ja-JP.mdx)）を確認してください。
+新規にデプロイする場合は、リポジトリのルートで設定テンプレートをコピーします。既存の環境を更新する場合は、先に[アップグレードと移行](https://tenson.dev/ja-JP/docs/deployment/operations)（[リポジトリ版](./apps/web/content/docs/deployment/operations.ja-JP.mdx)）を確認してください。
 
 ```bash
 cp .env.production.example .env.production
@@ -197,7 +197,7 @@ pnpm prod:up
 
 起動後に `APP_URL` からログインし、`/livez` と `/readyz` の応答を確認します。
 
-[デプロイガイド](https://tenson.dev/ja-JP/docs/deployment)（[リポジトリ版](./apps/web/content/docs/deployment.ja-JP.mdx)）では、ソースからのビルド、[Helm](./ops/helm/tenson) を使った Kubernetes へのデプロイ、[バックアップ](./ops/backup.sh)と[復元](./ops/restore.sh)、任意で導入できる[サンドボックスゲートウェイ](./services/sandbox-gateway/README.md)を解説しています。
+[デプロイガイド](https://tenson.dev/ja-JP/docs/deployment)（[リポジトリ版](./apps/web/content/docs/deployment/index.ja-JP.mdx)）ではイメージ選択と初期化手順を解説しています。クラスター構成は [Kubernetes と Helm](https://tenson.dev/ja-JP/docs/deployment/kubernetes)（[Helm チャート](./ops/helm/tenson)）、[バックアップ](./ops/backup.sh)と[復元](./ops/restore.sh)は[運用ガイド](https://tenson.dev/ja-JP/docs/deployment/operations)を参照してください。任意の[サンドボックスゲートウェイ](./services/sandbox-gateway/README.md)は個別にデプロイします。
 
 ## ドキュメント・ロードマップ・設計判断
 
@@ -206,7 +206,7 @@ pnpm prod:up
 - [ドメイン用語集](./GLOSSARY.md) · [デザインシステム](./DESIGN.md)
 
 <details>
-<summary>アーキテクチャ決定記録（ADR-0001 ～ ADR-0037、全 36 件）</summary>
+<summary>アーキテクチャ決定記録（ADR-0001 ～ ADR-0038、全 37 件）</summary>
 
 - [ADR-0001](./docs/adr/0001-standalone-api-and-admin-boundary.md) · 管理画面と独立した API の同一オリジン構成
 - [ADR-0002](./docs/adr/0002-openapi-static-codegen-over-rpc.md) · RPC に代わる OpenAPI からの静的コード生成
@@ -244,6 +244,7 @@ pnpm prod:up
 - [ADR-0035](./docs/adr/0035-domain-event-registry-and-webhook-ops.md) · コードファーストのドメインイベント登録簿と送信 Webhook 運用
 - [ADR-0036](./docs/adr/0036-native-queue-ops-and-storage-prefix-ownership.md) · 秘匿化されたネイティブ BullMQ キュー運用と宣言的ストレージプレフィックス所有権
 - [ADR-0037](./docs/adr/0037-squash-merge-conventional-commits-and-changelog.md) · Squash Merge 専用マージ方針、Conventional Commits、変更履歴生成フロー
+- [ADR-0038](./docs/adr/0038-public-docs-ia-and-writing-standards.md) · 公開ドキュメントの情報設計と執筆基準
 
 </details>
 

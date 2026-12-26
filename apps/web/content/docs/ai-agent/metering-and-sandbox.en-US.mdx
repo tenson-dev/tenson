@@ -1,0 +1,80 @@
+---
+title: AI metering, quotas and code sandbox
+description: Limit model usage by user, department and agent and distinguish quota errors from sandbox limits.
+icon: ChartColumn
+---
+
+AI metering tracks model requests and tokens. The code sandbox restricts script inputs, resources and outputs independently. Even with quota remaining, users need permission to execute code.
+
+## Choose a metric
+
+| Metric        | Counts                                                       |
+| ------------- | ------------------------------------------------------------ |
+| `ai.requests` | Model calls, potentially several per turn                    |
+| `ai.tokens`   | Tokens reported by regular models, including memory requests |
+| `eval.judge`  | Tokens consumed by the evaluation model                      |
+
+Viewing `/agent/metering` requires `agent:metering:list`. Department trends apply data scope before grouping by UTC day. Query `GET /api/metering/usage` for usage and `GET /api/metering/quotas` for rules.
+
+<ImageZoom
+  src="/docs/showcase-agent-metering.png"
+  width={3200}
+  height={1920}
+  alt="Thirty days of AI usage by department above quota rules for four scopes"
+  caption="Identify the department driving usage, then check all quotas matching the request."
+/>
+
+## How quotas apply
+
+`agent.metering.enforcementMode` defaults to `enforce` for recording and enforcement. Use `observe` to record only or `off` to pause metering.
+
+All matching global, department, user and agent rules must pass. Without matching rules, usage cannot block requests. Raising a limit preserves usage to date.
+
+| Rejection | Check                                                    |
+| --------- | -------------------------------------------------------- |
+| HTTP 429  | Rolling 60-second or 24-hour window and `Retry-After`    |
+| HTTP 402  | Monthly usage or budget, reset at 00:00 UTC on the first |
+
+If the department has exhausted its monthly budget, increasing an individual's remaining allowance cannot restore access.
+
+## Estimate costs
+
+Enter microdollars per million tokens. For USD 2.50 per million, enter `2500000`. Set input and output rates for language models and input only for embedding models.
+
+Price changes affect future estimates. Monthly budgets use provider-reported costs, so check those separately. Manage storage and export limits in [system settings](/en-US/docs/platform/dicts-and-settings).
+
+## Enable the code sandbox
+
+<Steps>
+<Step>
+
+## 1. Prepare an isolated service
+
+The sandbox starts disabled. Connect a remote service or deploy the [container gateway](https://github.com/tenson-dev/tenson/tree/main/services/sandbox-gateway) separately. Explicitly allow private hosts in `AI_SANDBOX_ALLOWED_HOSTS`.
+
+The gateway exposes `POST /probe` and `POST /run`. Each run uses an isolated offline environment with CPU, memory, disk, time and output limits.
+
+</Step>
+<Step>
+
+## 2. Grant execution permission
+
+Configure the gateway URL, token and resource limits in agent settings and test connectivity. Enable execution for the agent and grant users `agent:code:execute`. Impersonation blocks execution.
+
+</Step>
+<Step>
+
+## 3. Check inputs and outputs
+
+The sandbox mounts only downloadable attachments from the user's current thread, read-only. Python or JavaScript writes artifacts to `outputs/`. Downloads require content checks and any enabled scans to pass.
+
+</Step>
+</Steps>
+
+<Callout type="warning">
+
+Keep the service token out of script environments. Replace or clear it when changing endpoints to prevent sending credentials to a new service.
+
+</Callout>
+
+Run details retain execution summaries and file IDs. For timeouts, identify whether the model request or script expired before checking its limit.

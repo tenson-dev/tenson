@@ -1,0 +1,79 @@
+---
+title: Agent definitions, knowledge bases, skills and MCP
+description: Limit agent visibility and tools by role and connect documents, skills and remote MCP services.
+icon: Bot
+---
+
+A policy assistant needs to search manuals and cite sources. Add a query tool only if it also needs live records. Identify the material and actions required before granting access.
+
+## Agent definitions
+
+Set a stable ID, instructions, model and resources at `/agent/definitions`. Creation requires `agent:definition:create` and editing requires `agent:definition:update`.
+
+| Setting       | Effect on runs                                                          |
+| ------------- | ----------------------------------------------------------------------- |
+| ID            | Fixed at creation for run history and delegation                        |
+| Visible roles | Leave empty to let all users with chat permission use the enabled agent |
+| Chat model    | Uses the [global assignment](/en-US/docs/ai-agent) unless specified     |
+| Resources     | Restricted further by the caller's effective permissions at runtime     |
+
+<Callout>
+
+Adding a tool makes it a candidate. Each call still checks the user's permissions and data scope for the target record.
+
+</Callout>
+
+## How knowledge bases supply citations
+
+<Steps>
+<Step>
+
+## 1. Limit document visibility
+
+A department owns each knowledge base. Allowed roles can narrow access further. Assign an embedding model, then import accessible standalone files. Each document references its original under the usual file rules.
+
+</Step>
+<Step>
+
+## 2. Wait for indexing
+
+The default `structure` strategy preserves heading paths and parent sections. A short chunk match can retrieve its whole section, keeping a table value in context.
+
+`KNOWLEDGE_FTS=builtin` enables built-in keyword search. Match API and Worker settings and reindex existing documents after changing tokenization.
+
+</Step>
+<Step>
+
+## 3. Check retrieval
+
+Search for a distinctive phrase and verify the text and page before attaching the knowledge base. For missing context, inspect sectioning and chunking. For no hits, check index status and access first.
+
+</Step>
+</Steps>
+
+### Scanned PDFs
+
+External knowledge parsers process PDFs only. Set `KNOWLEDGE_PARSER_PROVIDER`, `KNOWLEDGE_PARSER_URL` and the required `KNOWLEDGE_PARSER_API_KEY`. Send files only to trusted services.
+
+| Parser mode | Use                                                                 |
+| ----------- | ------------------------------------------------------------------- |
+| `fallback`  | Default. Read the text layer first and recognize pages missing text |
+| `always`    | Send every PDF to the configured external parser                    |
+
+`ocr_required` means some pages need OCR. For `parser_unavailable`, check service availability, timeouts and returned page numbers. Chat attachments use [separate rules](/en-US/docs/ai-agent/chat-and-memory).
+
+## Skills and MCP tool sources
+
+Skills are Markdown procedures loaded according to permissions. Use `/agent/skills` to require a time zone check before generating reports, for example. Naming a tool grants no permission to call it.
+
+Register remote sources at `/agent/mcp` using Streamable HTTP or SSE. Allow private hosts explicitly in `AI_MCP_ALLOWED_HOSTS`. The platform never starts local `stdio` commands.
+
+- Use `agent:mcp:test` to check connectivity and the returned tool list.
+- Use `agent:mcp:update` to review arguments, read/write risks and permissions. Enable only verified tools.
+- Review newly added upstream tools separately. A connection test never enables calls automatically.
+
+## Delegate read-only work
+
+Delegate retrieval to another enabled agent. Cycles are forbidden. Configure 1–5 levels of depth and 1–20 delegations per run.
+
+Subagents only read within the initiator's data scope. Usage counts toward that user and department. Check status and duration in [run history](/en-US/docs/ai-agent/automations-and-runs).

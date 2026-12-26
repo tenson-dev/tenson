@@ -1,0 +1,81 @@
+---
+title: 下游定制与上游同步
+description: 区分运行期品牌配置与源码改动，把业务扩展放在独立模块中，并在同步上游时保护本地规则。
+icon: Wrench
+---
+
+下游项目可以增加自己的数据表、表单、智能体工具和外部渠道。把业务行为放在独立目录里，只在共享注册入口声明关联，能减少每次合并时需要重新检查的代码。
+
+## 定制品牌
+
+| 目标                   | 修改位置                      | 生效方式                           |
+| ---------------------- | ----------------------------- | ---------------------------------- |
+| 后台名称               | 系统设置 `sys.name`           | 保存后通过公开字段 `siteName` 读取 |
+| 标志、主题与登录页外观 | 品牌外观设置                  | 后台按配置渲染                     |
+| 官网项目名             | `apps/web/src/lib/shared.ts`  | 重新构建静态站点                   |
+| API 文档标题           | `apps/api/src/lib/openapi.ts` | 重新构建 API                       |
+
+后台名称和公开官网分别维护。调整生产镜像或 Compose 项目名时，先确认数据卷归属，以免连接到空环境。
+
+## 本地启用示例
+
+在开发用 `.env` 中同时设置以下选项。前者控制 API 和权限种子，后者控制管理后台。
+
+```dotenv
+ENABLE_DEMO_MODULES=true
+VITE_ENABLE_DEMO_MODULES=true
+```
+
+运行 `pnpm db:migrate` 和 `pnpm db:seed`，重启开发服务。可通过 `/examples/attachments` 查看[附件规则](/docs/platform/files-and-attachments)。两项默认关闭，修改前端变量后需要重新构建已发布的后台。
+
+## 扩展业务模块
+
+用[脚手架](/docs/guides/scaffolding)生成基础目录，再按职责增加业务规则。
+
+- 模块权限放在 `packages/shared/src/permissions/`，表结构放在 `packages/db/src/schema/`。
+- API 规则和工具放在 `apps/api/src/modules/<module>/`，通过 `apps/api/src/app-routes.ts` 注册接口。
+- 自定义智能体工具和表单由模块提供，在 `apps/api/src/modules/agent/custom-tools.ts` 的 `customToolProviders` 中注册。
+
+如果只需要调整执行步骤，可维护[智能体技能](/docs/ai-agent/orchestration)。接入已有的远程工具时，用 MCP 工具源限定可调用的工具和使用者。
+
+## 同步上游
+
+<Steps>
+<Step>
+
+## 1. 配置远端
+
+下游仓库首次建立跟踪关系时执行一次。若已配置 `upstream`，用 `git remote -v` 核对地址。
+
+```bash
+git remote add upstream https://github.com/tenson-dev/tenson.git
+```
+
+</Step>
+<Step>
+
+## 2. 在独立分支合并
+
+从准备接收变更的下游分支开始，确保工作树已保存且没有待处理的改动。
+
+```bash
+git fetch upstream
+git switch -c chore/sync-upstream
+git merge upstream/main
+```
+
+</Step>
+<Step>
+
+## 3. 核对注册与数据变更
+
+对照本地模块检查权限目录、路由和三语词条。重新运行 `pnpm openapi:sync`，检查生成客户端的差异。若双方都新增了迁移，在数据库副本上验证顺序和结果。
+
+</Step>
+</Steps>
+
+<Callout type="warning">
+
+准备上线前，请按[升级与恢复指南](/docs/deployment/operations)核对目标版本、迁移脚本和备份。源码合并成功不能证明旧库可以直接升级。
+
+</Callout>

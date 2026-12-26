@@ -1,0 +1,109 @@
+---
+title: Production deployment with Docker Compose
+description: Pull release images or build from source, migrate the database and serve Admin and the API over HTTPS with Caddy.
+icon: Server
+---
+
+For a first deployment on one host, install Docker Compose, point the Admin domain at the host and open ports 80 and 443 for Caddy. Choose external S3 or bundled RustFS. Run all commands from the repository root in the same Bash session.
+
+For an existing installation, read [Upgrades and migrations](/en-US/docs/deployment/operations) first. Keep the original Compose project name and volumes.
+
+<Steps>
+<Step>
+
+## 1. Prepare production configuration
+
+```bash
+cp .env.production.example .env.production
+chmod 600 .env.production
+```
+
+| Setting                                                  | Requirement                                                                   |
+| -------------------------------------------------------- | ----------------------------------------------------------------------------- |
+| `APP_DOMAIN`, `APP_URL`                                  | Same site, for example `admin.example.com` and `https://admin.example.com`    |
+| `POSTGRES_PASSWORD`, `REDIS_PASSWORD`                    | Two independent URL-safe passwords                                            |
+| `AUTH_SECRET`, `FIELD_ENCRYPTION_KEY`, `BLIND_INDEX_KEY` | Run `openssl rand -hex 32` separately for each and store the results securely |
+| `S3_ENDPOINT`, `S3_REGION`, `S3_BUCKET`                  | Endpoint, region and bucket accessible to the API and Worker                  |
+| `S3_ACCESS_KEY`, `S3_SECRET_KEY`                         | Credentials for object reads, writes and `HeadBucket`                         |
+
+If browsers cannot reach the internal endpoint, set `S3_PUBLIC_ENDPOINT` for signed download URLs. For bundled RustFS, enable `COMPOSE_PROFILES=rustfs`, set `S3_ENDPOINT` to `http://rustfs:9000` and use a separate HTTPS domain pointing to Caddy for public access.
+
+</Step>
+<Step>
+
+## 2. Validate configuration and prepare images
+
+```bash
+tenson_compose() { docker compose --env-file .env.production -f docker-compose.prod.yml "$@"; }
+tenson_compose config --quiet
+```
+
+The API, Worker and migrations share one image. Use a separate Admin image from the same release.
+
+<Tabs items={["Pull release images", "Build from source"]}>
+<Tab value="Pull release images">
+
+In `.env.production`, set `API_IMAGE` and `ADMIN_IMAGE` to the full image names and tags for the [target release](https://github.com/tenson-dev/tenson/releases), then run `tenson_compose pull api admin`.
+
+</Tab>
+<Tab value="Build from source">
+
+Run `tenson_compose build api admin` from the source tree for the target release.
+
+</Tab>
+</Tabs>
+
+</Step>
+<Step>
+
+## 3. Migrate the database and seed permissions
+
+<Callout type="warning">
+
+API and Worker startup skips migrations. Run `migrate` separately and wait for success before running `seed`. Every production `seed` requires `SEED_SUPER_ADMIN_PASSWORD`.
+
+</Callout>
+
+Run `tenson_compose run --rm migrate` to start PostgreSQL and migrate. For external PostgreSQL 17, enable `ltree` and `vector` beforehand or grant the migration user permission to create extensions.
+
+In a private terminal, enter the super admin email and a strong password when prompted. The first seed creates the root department, permission catalog and super admin with default username `admin`. Later runs sync the catalog and preserve existing passwords.
+
+```bash
+read -r -p 'Super admin email: ' SEED_SUPER_ADMIN_EMAIL
+read -r -s -p 'Super admin password: ' SEED_SUPER_ADMIN_PASSWORD
+export SEED_SUPER_ADMIN_EMAIL SEED_SUPER_ADMIN_PASSWORD
+tenson_compose run --rm --no-deps \
+  --env SEED_SUPER_ADMIN_EMAIL --env SEED_SUPER_ADMIN_PASSWORD \
+  api node --conditions=production apps/api/dist/scripts/seed.js
+unset SEED_SUPER_ADMIN_EMAIL SEED_SUPER_ADMIN_PASSWORD
+```
+
+</Step>
+<Step>
+
+## 4. Start services and verify HTTPS
+
+After seeding succeeds, start Admin, API, Worker and Caddy. Replace the example hostname with your `APP_DOMAIN`.
+
+```bash
+tenson_compose up -d
+tenson_compose ps
+curl -fsS https://admin.example.com/readyz
+```
+
+Caddy obtains certificates and proxies same-origin requests. Wait for a valid certificate and HTTP 200 from `/readyz` before routing traffic. For 503, check PostgreSQL, Redis, bucket permissions and API shutdown status.
+
+</Step>
+</Steps>
+
+<Callout type="warning">
+
+On `SIGTERM` the API returns 503 for readiness, waits for load balancer removal and closes connections. Keep `SHUTDOWN_GRACE_PERIOD` (35 seconds) longer than `SHUTDOWN_TIMEOUT_MS` (30000 ms), and that timeout longer than `SHUTDOWN_DRAIN_DELAY_MS` (2000 ms).
+
+</Callout>
+
+## Operations
+
+- [Upgrades, backups and recovery](/en-US/docs/deployment/operations)
+- [Multiple replicas](/en-US/docs/deployment/kubernetes)
+- [Host the website and docs separately](/en-US/docs/deployment/static-docs)

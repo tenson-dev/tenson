@@ -1,0 +1,88 @@
+---
+title: Module scaffolding with Plop CLI
+description: Generate a module with permissions, data scope and a trilingual UI, then sync the database and client.
+icon: Blocks
+---
+
+One definition generates standard lists, forms and read/write endpoints. The generator writes to the current working tree and updates registrations. Decide on a module name, permission prefix and record ownership first.
+
+<Steps>
+<Step>
+
+## 1. Choose a field source
+
+Start the interactive generator at the repository root.
+
+```bash
+pnpm gen:module
+```
+
+For a new table, supply field names, types and constraints. To reuse Drizzle columns, select an existing definition in `packages/db/src/schema/`.
+
+<Callout>
+
+Before enabling data scope, check that the table represents the owning department and creator. A department handling a case cannot substitute for the `deptId` used for authorization.
+
+</Callout>
+
+</Step>
+<Step>
+
+## 2. Declare the module and permissions
+
+Alternatively, supply arguments directly. Use this command to create `projects` in place of the interactive flow.
+
+```bash
+pnpm gen:module \
+  --name projects \
+  --label 项目 --labelEn Project --labelJa プロジェクト \
+  --group system --permissionPrefix system:project \
+  --enableDataScope true \
+  --fields "name:string:required:searchable,code:string:required:unique" \
+  --fieldLabels '{"name":{"zh-CN":"项目名称","en-US":"Project name","ja-JP":"プロジェクト名"},"code":{"zh-CN":"项目编码","en-US":"Project code","ja-JP":"プロジェクトコード"}}'
+```
+
+`searchable` makes names searchable and `unique` prevents duplicate codes. Built-in groups include three translations. For custom groups also supply `--groupLabel`, `--groupLabelEn` and `--groupLabelJa`.
+
+| Generation option                  | Adds                                                                            |
+| ---------------------------------- | ------------------------------------------------------------------------------- |
+| `--attachments "body,supplements"` | Two attachment fields, form bindings and record-level downloads                 |
+| `--with-export`                    | Export permission and column definitions                                        |
+| `--with-import`                    | Import permission, template and form                                            |
+| `--with-agent-tools`               | Read-only list and detail tools, plus an export job tool when export is enabled |
+
+</Step>
+<Step>
+
+## 3. Inspect generated files
+
+<Files>
+  <Folder name="packages" defaultOpen>
+    <File name="shared/src/permissions/projects.ts" />
+    <File name="db/src/schema/projects.ts" />
+  </Folder>
+  <Folder name="apps" defaultOpen>
+    <File name="api/src/modules/projects/" />
+    <File name="admin/src/routes/" />
+  </Folder>
+</Files>
+
+Review permission prefixes, route registration and data scope for lists and writes. For new tables run `pnpm db:generate`, review the SQL, then run `pnpm db:migrate`. Unchanged existing tables need no new migration.
+
+</Step>
+<Step>
+
+## 4. Sync permissions and the client
+
+```bash
+pnpm db:seed
+pnpm openapi:sync
+pnpm i18n:check
+```
+
+Role management now offers the permissions and Admin uses regenerated client types. Grant permissions by responsibility and check that a regular user sees only authorized rows.
+
+</Step>
+</Steps>
+
+For custom rules, see [Downstream customization](/en-US/docs/guides/downstream-customization) and [Data scope](/en-US/docs/platform/rbac-and-data-scope).

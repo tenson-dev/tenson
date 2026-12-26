@@ -1,0 +1,68 @@
+---
+title: 環境変数早見表
+description: 開発と本番のテンプレートを比較し、必須の認証情報、ポート、任意のサービスを確認します。
+icon: Settings
+---
+
+開発時は `.env.example` を `.env` にコピーします。本番 Compose では `.env.production.example` から `.env.production` を作成します。両テンプレートの主な項目を用途別に示します。
+
+## オリジンとプロセス
+
+| 変数                                  | 用途と制約                                                                 |
+| ------------------------------------- | -------------------------------------------------------------------------- |
+| `APP_URL`                             | 必須。管理画面のオリジン。開発は `http://localhost:3000`、本番は公開 HTTPS |
+| `APP_DOMAIN`                          | 本番 Caddy のホスト名。スキームは省略                                      |
+| `ADMIN_PORT`、`API_PORT`              | ローカルポートは順に 3000、3001                                            |
+| `CADDY_HTTP_PORT`、`CADDY_HTTPS_PORT` | 本番の公開ポートは既定で 80、443                                           |
+| `ENABLE_EMBEDDED_WORKERS`             | 真偽値。開発は `true`、本番は既定で `false` とし Worker を別途起動         |
+| `SHUTDOWN_DRAIN_DELAY_MS`             | 切り離しの待機時間。開発 0、本番 2000 ミリ秒                               |
+| `SHUTDOWN_TIMEOUT_MS`                 | プロセス終了期限。既定は 30000 ミリ秒                                      |
+| `SHUTDOWN_GRACE_PERIOD`               | 本番コンテナの終了猶予 `35s`。プロセスの期限より長く指定                   |
+
+## データと認証情報
+
+| 変数                                  | 用途と制約                                                       |
+| ------------------------------------- | ---------------------------------------------------------------- |
+| `POSTGRES_PASSWORD`、`REDIS_PASSWORD` | 本番必須。URL に使えるパスワードを個別に生成                     |
+| `DATABASE_URL`、`REDIS_URL`           | 接続 URL。開発は 5432 と 6379、本番 Compose はサービス名から生成 |
+| `AUTH_SECRET`                         | セッションと再設定用の秘密値。32 文字以上                        |
+| `FIELD_ENCRYPTION_KEY`                | 本番必須。32 バイトの鍵を 16 進表記                              |
+| `BLIND_INDEX_KEY`                     | 本番必須。フィールド鍵とは別に生成                               |
+| `S3_ENDPOINT`                         | API と Worker のストレージ URL。本番必須                         |
+| `S3_PUBLIC_ENDPOINT`                  | 署名付き URL の公開オリジン。省略時は `S3_ENDPOINT`              |
+| `S3_ACCESS_KEY`、`S3_SECRET_KEY`      | 非公開バケットの読み書き用認証情報。本番必須                     |
+| `S3_REGION`、`S3_BUCKET`              | テンプレート値は `us-east-1` と `tenson-uploads`                 |
+| `S3_FORCE_PATH_STYLE`                 | パス形式の真偽値。既定は `true`。サービスに合わせて調整          |
+
+## ログインとメール
+
+| 変数                     | 用途と制約                                                          |
+| ------------------------ | ------------------------------------------------------------------- |
+| `TRUSTED_ORIGINS`        | 追加で信頼するオリジン。カンマ区切り、既定は空                      |
+| `CORS_ALLOWED_ORIGINS`   | クロスオリジンの読み取り許可リスト。既定は空                        |
+| `OIDC_PROVIDERS`         | 認証プロバイダーの JSON 配列。開発時は `[]`                         |
+| `CAPTCHA_PROVIDER`       | 既定は `none`。`turnstile` または `altcha` も指定可能               |
+| `MAIL_PROVIDER`          | 開発は `smtp`、本番の既定は `none`。`resend` も選択可能             |
+| `MAIL_FROM`              | メール有効時の差出人アドレス                                        |
+| `SMTP_HOST`、`SMTP_PORT` | ローカル Mailpit は `127.0.0.1:11025`、本番テンプレートはポート 587 |
+| `RESEND_API_KEY`         | Resend 選択時に必須                                                 |
+
+## モデルと監視
+
+| 変数                                               | 用途と制約                                                                 |
+| -------------------------------------------------- | -------------------------------------------------------------------------- |
+| `AI_MODEL_ALLOWED_HOSTS`                           | モデルサービスの許可ホスト。既定は空                                       |
+| `AI_MCP_ALLOWED_HOSTS`、`AI_SANDBOX_ALLOWED_HOSTS` | MCP とサンドボックスの個別の許可ホスト。既定は空                           |
+| `OLLAMA_BASE_URL`                                  | 開発は `http://127.0.0.1:11434`、本番テンプレートは `host.docker.internal` |
+| `KNOWLEDGE_FTS`                                    | 全文検索方式。既定は `builtin`                                             |
+| `KNOWLEDGE_PARSER_URL`、`KNOWLEDGE_PARSER_API_KEY` | 外部解析サービスの URL と認証情報。既定は空                                |
+| `METRICS_TOKEN`                                    | 本番の指標収集トークン。テンプレートでは空                                 |
+| `OTEL_EXPORTER_OTLP_ENDPOINT`                      | OTLP 収集先（任意）                                                        |
+
+<Callout type="warning">
+
+開発用の鍵は流用せず、本番用に個別に生成し安全に保管します。`VITE_*` はフロントエンドに組み込まれるため認証情報を入れないでください。
+
+</Callout>
+
+[本番デプロイ](/ja-JP/docs/deployment) · [静的サイトの環境変数](/ja-JP/docs/deployment/static-docs)

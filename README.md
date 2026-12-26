@@ -177,7 +177,7 @@ v0.1.0 在 GHCR 发布 `linux/amd64` 和 `linux/arm64` 双架构镜像。Worker 
 - `ghcr.io/tenson-dev/tenson-api:0.1.0`
 - `ghcr.io/tenson-dev/tenson-admin:0.1.0`
 
-首次部署时，在仓库根目录复制配置模板。已有实例请先阅读[版本升级与数据库迁移](https://tenson.dev/docs/upgrade-and-migrations)（[仓库版](./apps/web/content/docs/upgrade-and-migrations.mdx)）。
+首次部署时，在仓库根目录复制配置模板。已有实例请先阅读[版本升级与数据库迁移](https://tenson.dev/docs/deployment/operations)（[仓库版](./apps/web/content/docs/deployment/operations.mdx)）。
 
 ```bash
 cp .env.production.example .env.production
@@ -197,7 +197,7 @@ pnpm prod:up
 
 启动后访问 `APP_URL`，检查 `/livez` 和 `/readyz`。
 
-[部署指南](https://tenson.dev/docs/deployment)（[仓库版](./apps/web/content/docs/deployment.mdx)）涵盖源码构建、Kubernetes 与 [Helm](./ops/helm/tenson)、[备份](./ops/backup.sh)与[恢复](./ops/restore.sh)，以及可选的[沙箱网关](./services/sandbox-gateway/README.md)。
+[部署指南](https://tenson.dev/docs/deployment)（[仓库版](./apps/web/content/docs/deployment/index.mdx)）介绍镜像选择和初始化步骤。集群部署见 [Kubernetes 与 Helm](https://tenson.dev/docs/deployment/kubernetes)，[备份](./ops/backup.sh)与[恢复](./ops/restore.sh)见[运维指南](https://tenson.dev/docs/deployment/operations)。可选的[沙箱网关](./services/sandbox-gateway/README.md)需要独立部署。
 
 ## 文档、路线图与架构决策
 
@@ -206,7 +206,7 @@ pnpm prod:up
 - [领域术语表](./GLOSSARY.md) · [设计系统](./DESIGN.md)
 
 <details>
-<summary>架构决策记录（ADR-0001 至 ADR-0037，共 36 份）</summary>
+<summary>架构决策记录（ADR-0001 至 ADR-0038，共 37 份）</summary>
 
 - [ADR-0001](./docs/adr/0001-standalone-api-and-admin-boundary.md) · 独立 API 与 Admin 同源边界
 - [ADR-0002](./docs/adr/0002-openapi-static-codegen-over-rpc.md) · 采用 OpenAPI 静态代码生成而非 RPC
@@ -244,6 +244,7 @@ pnpm prod:up
 - [ADR-0035](./docs/adr/0035-domain-event-registry-and-webhook-ops.md) · 代码优先的领域事件注册表与出站 Webhook 运维
 - [ADR-0036](./docs/adr/0036-native-queue-ops-and-storage-prefix-ownership.md) · 脱敏原生 BullMQ 队列运维与声明式存储前缀归属
 - [ADR-0037](./docs/adr/0037-squash-merge-conventional-commits-and-changelog.md) · 仅 Squash Merge、Conventional Commits 与更新日志生成流程
+- [ADR-0038](./docs/adr/0038-public-docs-ia-and-writing-standards.md) · 公开文档信息架构与编写规范
 
 </details>
 

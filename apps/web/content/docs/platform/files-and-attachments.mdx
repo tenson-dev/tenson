@@ -1,0 +1,76 @@
+---
+title: 文件与附件管理
+description: 选择可复用的独立文件或随记录留存的业务附件，接入直传、扫描与记录级授权。
+icon: HardDrive
+---
+
+一份合同原件可以被多条记录引用。上传时选择的来源决定最后一条引用解除后是否保留原件，引用的数量决定能否主动删除。
+
+## 先选文件来源
+
+| 来源                         | 申请时的 `bizType`   | 解除最后一条引用后   |
+| ---------------------------- | -------------------- | -------------------- |
+| 文件管理中的独立文件         | `standalone`         | 仍可复用，需另行删除 |
+| 从业务表单直接上传的业务附件 | `general_attachment` | 进入清理流程         |
+
+附件引用保存记录、字段、文件和顺序。复用原件只创建引用，不复制文件，也不改变上传者。取消尚未保存的表单不会创建引用。
+
+## 私有桶直传
+
+API 和 Worker 使用 `S3_ENDPOINT`。浏览器使用签名地址，设置 `S3_PUBLIC_ENDPOINT` 后可从外部访问。跨来源部署时，桶需允许 `APP_URL` 发起 `PUT`、`GET`，并允许 `Content-Type` 和 `If-None-Match`。
+
+<Steps>
+<Step>
+
+## 1. 申请上传地址
+
+`POST /api/files/presign-upload` 校验用途、扩展名、类型和大小，并预留容量。上传需要 `system:file:upload`，独立文件还需要 `system:file:list`。
+
+</Step>
+<Step>
+
+## 2. 直接写入存储
+
+向返回的签名地址发送 `PUT`，请求体为原始文件字节，按签名要求发送 `Content-Type` 和 `If-None-Match: *`。代理必须保留原始主机、路径和查询参数。
+
+</Step>
+<Step>
+
+## 3. 确认并等待放行
+
+调用 `POST /api/files/{id}/confirm`。服务端核对大小、类型和文件签名。启用 ClamAV 时，API 和 Worker 需使用相同的 `CLAMAV_HOST`、`CLAMAV_PORT`，默认端口为 3310。
+
+用 `GET /api/files/{id}/upload-status` 查询状态。`pending_scan` 表示等待扫描，`quarantined` 表示已隔离。只有 `ready` 的文件可以预览、下载或关联。
+
+</Step>
+</Steps>
+
+## 在业务表单中接入
+
+生成模块时可用 `--attachments "body,supplements"` 创建两个字段。按业务限制每个字段的数量、类型、大小和可用来源。表单按显示顺序提交文件 ID。
+
+例如，以下是附件示例模块的创建请求体。`body` 绑定一个文件，`supplements` 保留两个文件的指定顺序。
+
+```json
+{ "recordNo": "DOC-001", "body": [11], "supplements": [13, 12] }
+```
+
+记录和引用必须在同一事务中保存。编辑时只提交变更字段及其原值，避免覆盖他人刚保存的顺序。删除记录时同时解除引用。
+
+## 文件和记录分别授权
+
+- 复用独立文件时，检查文件列表和下载权限、文件数据范围及目标记录的写入权限。
+- 从已保存的记录下载时，检查记录可见性、实际字段引用和 `system:file:download`。能读记录不会扩大文件列表的数据范围。
+- 文件详情只显示可读记录。关联状态包含不可见的记录，因此“已关联”与空的可见记录列表可以同时出现。
+
+<Callout type="warning">
+
+只要还存在一条引用，`DELETE /api/files/{id}` 就不能删除原件。先解除业务关联，再处理独立文件。
+
+</Callout>
+
+## 存储容量限制
+
+`sys.storage.maxBytes` 按字节限制总容量，默认 `0` 表示不限。未到期的上传占用预留容量。文件离开列表后，后台清理完成才释放容量。
+
+若已删除文件仍占用额度，检查 [Worker 和清理任务](/docs/platform/jobs-and-webhooks)。需要在本地启用附件示例时，参见[下游定制](/docs/guides/downstream-customization)。

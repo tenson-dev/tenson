@@ -1,122 +1,118 @@
 ---
 title: 项目概览
-description: Tenson 是采用 MIT 许可的单租户企业后台与 AI 智能体开发底座。了解技术栈、权限模型、业务扩展和部署方式。
+description: 用 Tenson 搭建可自托管的企业后台，让 AI 智能体在用户已有的权限和数据范围内处理业务。
 icon: BookOpen
 ---
 
-**Tenson** 是可自部署的开源 TypeScript 开发底座，用于构建单租户企业后台和 AI 智能体。团队可以复用部门管理、RBAC、五种数据范围和审计日志。智能体在当前用户的权限和数据范围内访问业务记录。
+Tenson 是采用 MIT 许可的开源 TypeScript 开发底座，适用于单租户企业后台。你可以直接复用部门、角色、审计日志和定时任务，在独立模块中实现业务规则。
 
 ## 选择起点
 
-- **首次部署**　[部署与托管指南](/docs/deployment) → [认证与会话治理](/docs/auth-and-sessions) → [组织树与 RBAC](/docs/org-rbac-datascope)
-- **配置智能体**　[配置 AI 智能体](/docs/ai-agent) → [智能体定义与委派](/docs/agent-definitions) → [我的自动化](/docs/agent-automations)
-- **开发业务模块**　[快速开始](/docs/getting-started) → [代码生成脚手架（Plop CLI）](/docs/scaffolding) → [下游团队定制与上游同步](/docs/downstream-customization)
+<Cards>
+<Card title="首次部署">
 
-## 技术栈总览
+用 [Docker Compose](/docs/deployment) 初始化数据库，通过 HTTPS 访问后台。
 
-| 分层                      | 技术选型                                                   | 职责                                                                                                      |
-| ------------------------- | ---------------------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
-| 后端 API (`apps/api`)     | Hono + `@hono/zod-openapi` + Zod v4 + Redis 7              | 独立 REST API、参数/响应校验、双层审计、限流防重、多副本 SSE 总线与系统监控                               |
-| 身份认证（`apps/api`）    | Hono OpenAPI + Node.js 24 原生 Argon2id + PostgreSQL 17    | Hono 处理登录、登出、限流和人机验证。API 签发 HttpOnly Session Cookie，以 PostgreSQL 校验会话和即时吊销。 |
-| 数据层 (`packages/db`)    | Drizzle ORM + PostgreSQL 17 (`ltree` / `jsonb` / `vector`) | 关系建模、组织树 GiST 索引、AES-256-GCM 字段加解密/盲索引与 `buildDataScopeFilter`                        |
-| AI Agent                  | `@tenson/agent` · `@tenson/metering`                       | 模型调用、知识库检索、工具审批、评估与配额                                                                |
-| Worker                    | BullMQ · Redis · S3                                        | 异步导入导出、定时任务、自动化与 Webhook 投递                                                             |
-| 后台工作台 (`apps/admin`) | TanStack Start + React 19 + Tailwind CSS v4 + shadcn/ui    | 企业后台管理界面、静态路由权限守卫与强类型 API 调用                                                       |
-| 官网与文档 (`apps/web`)   | Fumadocs + TanStack Start + Fumadocs MDX                   | 静态预渲染官网、中英日三语静态全文检索与 `/llms.txt` AI 文档输出                                          |
-| 工程质量                  | pnpm 11 Catalog + Turborepo + Oxlint + Oxfmt + Vitest      | 统一依赖版本、类型感知 Lint、格式化与共享 Testcontainers 集成测试                                         |
+</Card>
+<Card title="配置 AI 智能体">
 
-## Monorepo 目录结构
+[接入对话模型](/docs/ai-agent)，为智能体选择工具和知识库。
 
-```text
-tenson/
-├── apps/
-│   ├── admin/               # TanStack Start 后台工作台 (:3000)
-│   ├── api/                 # 独立 Hono OpenAPI 认证与业务 API (:3001)
-│   └── web/                 # Fumadocs 项目官网与三语文档站 (:3002)
-├── packages/
-│   ├── shared/              # Zod v4 校验、错误码、PERMISSION_CATALOG、敏感脱敏与 Tiptap AST 校验
-│   ├── db/                  # Drizzle Schema、迁移、ltree 工具、AES-256-GCM 加解密与 Data Scope
-│   ├── api-client/          # 基于 OpenAPI 3.1 静态生成的强类型前端 SDK
-│   ├── agent/          # 智能体运行时、工具与记忆
-│   ├── metering/       # 用量记录与配额
-│   └── ui/                  # apps/admin 专用的 shadcn/ui 与 Tiptap 3 共享组件库
-├── docker/                  # PostgreSQL 初始化脚本与生产 Caddyfile
-└── GLOSSARY.md              # 项目统一领域术语表
-```
+</Card>
+<Card title="开发业务模块">
+
+用[代码生成器](/docs/guides/scaffolding)创建数据表、API 和管理页面。
+
+</Card>
+</Cards>
+
+## 智能体如何参与业务
+
+以停用用户为例。智能体可以整理待变更的信息。需要人工审批时，操作人可以核对目标用户和停用原因，再决定是否执行。
+
+<ImageZoom
+  src="/docs/showcase-agent-hitl.png"
+  width={3200}
+  height={1920}
+  alt="智能体工作台展示用户状态变更表单、停用原因和审批选项"
+  caption="工作台保留对话上下文，操作人可在同一处批准或拒绝变更。"
+/>
+
+## 技术栈
+
+| 层次       | 主要技术                            | 职责                               |
+| ---------- | ----------------------------------- | ---------------------------------- |
+| 管理后台   | React、TanStack Start               | 页面路由、表单和数据表格           |
+| API        | Hono、Zod、OpenAPI                  | 会话验证、权限检查和接口契约       |
+| 数据存储   | PostgreSQL、Drizzle ORM             | 业务记录、部门树和向量检索         |
+| 后台任务   | Redis、BullMQ                       | 定时任务、异步导出和出站 Webhook   |
+| 智能体     | `@tenson/agent`、`@tenson/metering` | 工具调用、审批和 AI 计量           |
+| 官网与文档 | Fumadocs、TanStack Start            | 静态页面、三语搜索和 Markdown 副本 |
+
+## 仓库结构
+
+应用入口在 `apps/`，可复用的能力在 `packages/`。部署文件和业务代码分开维护。
+
+<Files>
+  <Folder name="apps" defaultOpen>
+    <File name="admin/ · 管理后台" />
+    <File name="api/ · API 与 Worker" />
+    <File name="web/ · 官网与文档" />
+  </Folder>
+  <Folder name="packages" defaultOpen>
+    <File name="shared/ · 契约与权限目录" />
+    <File name="db/ · 数据表与迁移" />
+    <File name="api-client/ · 生成的 API 客户端" />
+    <File name="ui/ · 后台组件" />
+    <File name="agent/ · 智能体运行时" />
+    <File name="metering/ · 用量与配额" />
+  </Folder>
+  <Folder name="docker">
+    <File name="api.Dockerfile" />
+    <File name="admin.Dockerfile" />
+    <File name="caddy/Caddyfile.prod" />
+  </Folder>
+  <File name="docker-compose.prod.yml" />
+</Files>
 
 ## 常见问题
 
-### Tenson 使用哪些技术？
+### 开发一个模块需要哪些技术？
 
-后台使用 TanStack Start 和 React，REST API 使用 Hono。Drizzle ORM 负责访问 PostgreSQL，BullMQ 通过 Redis 管理后台任务。
+用 TypeScript 编写前后端代码，用 Drizzle 定义数据表，Hono 提供 API，React 渲染管理页面。
 
-### 一套部署能隔离多个租户吗？
+### 能用部门隔离多个租户吗？
 
-当前版本只支持单租户。部门和角色用于划分同一组织内的数据访问范围。多租户隔离计划在独立版本中提供。
+当前版本只支持单租户。部门用来划分同一组织内的数据范围，不能提供租户间的隔离。
 
 ### 给智能体添加工具会扩大用户权限吗？
 
-不会。RBAC 决定用户能执行哪些操作，数据范围（Data Scope）决定能读写哪些记录。工具需要审批时，用户还要确认本次操作。详见[运行与审批](/docs/agent-runs)。
+不会。调用工具时仍要检查用户能否执行该操作、能否访问目标记录。[人工审批](/docs/ai-agent/automations-and-runs)也不能授予额外权限。
 
-### 如何添加自己的业务模块？
+### 如何保留自己的业务逻辑，方便以后同步上游？
 
-在下游项目根目录运行 `pnpm gen:module`，在生成的模块中维护业务规则，让核心代码保持业务无关。参见[下游团队定制与上游同步](/docs/downstream-customization)。
+在下游项目根目录运行 `pnpm gen:module`，把业务规则放在独立模块中。参见[下游定制与上游同步](/docs/guides/downstream-customization)。
 
-### 如何部署到自己的服务器？
+### 自托管后台需要同时部署官网吗？
 
-用 Docker Compose 启动后台、API、Worker 和配套服务，由 Caddy 提供 HTTPS 入口。官网与文档可单独静态托管。参见[部署与托管指南](/docs/deployment)。
+不需要。生产编排由 Caddy 提供后台和 API 的 HTTPS 入口，官网与文档可以独立静态托管。
 
-## 下一步阅读
+## 下一步
 
 <Cards>
 <Card title="快速上手">
 
-- [快速开始](/docs/getting-started)
-- [系统架构](/docs/architecture)
+按[快速开始](/docs/getting-started)在本地启动服务。
 
 </Card>
-<Card title="身份与安全边界">
+<Card title="系统架构">
 
-- [认证与会话治理](/docs/auth-and-sessions)
-- [组织树与 RBAC](/docs/org-rbac-datascope)
-- [审计日志与字段加密](/docs/audit-and-crypto)
-- [接口安全、限流与幂等](/docs/api-security)
+查看[各服务如何协作](/docs/architecture)。
 
 </Card>
-<Card title="AI 智能体">
+<Card title="访问控制">
 
-- [配置 AI 智能体](/docs/ai-agent)
-- [对话工作台与个人记忆](/docs/agent-chat)
-- [智能体定义与委派](/docs/agent-definitions)
-- [知识库与检索](/docs/agent-knowledge)
-- [智能体技能](/docs/agent-skills)
-- [MCP 工具源](/docs/agent-mcp)
-- [我的自动化](/docs/agent-automations)
-- [运行与审批](/docs/agent-runs)
-- [配额与用量](/docs/agent-metering)
-
-</Card>
-<Card title="核心业务与运维引擎">
-
-- [数据字典与系统参数](/docs/dicts-and-configs)
-- [通知公告与富文本](/docs/notices-and-richtext)
-- [实时推送（SSE）](/docs/realtime-sse)
-- [系统与缓存监控](/docs/system-monitor)
-- [定时任务与 BullMQ](/docs/async-jobs-and-scheduler)
-- [文件与附件管理](/docs/files-and-attachments)
-- [Excel 导入与导出](/docs/excel-import-export)
-
-</Card>
-<Card title="前端与工程门禁">
-
-- [前端工程与共享组件](/docs/frontend-and-ui)
-- [国际化与时区](/docs/i18n-and-timezone)
-- [API 契约、术语与门禁](/docs/api-and-conventions)
-- [可观测性与异常告警](/docs/observability)
-- [代码生成脚手架（Plop CLI）](/docs/scaffolding)
-- [下游团队定制与上游同步](/docs/downstream-customization)
-- [部署与托管指南](/docs/deployment)
-- [版本升级与数据库迁移](/docs/upgrade-and-migrations)
+了解[角色和数据范围](/docs/platform/rbac-and-data-scope)怎样限制读写。
 
 </Card>
 </Cards>

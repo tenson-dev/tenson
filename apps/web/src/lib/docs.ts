@@ -22,7 +22,18 @@ export const docs = defineDocs({
           if (
             node.type === "mdxJsxFlowElement" &&
             node.name &&
-            ["Callout", "Steps", "Step", "Cards", "Requirements", "Topology"].includes(node.name)
+            [
+              "Callout",
+              "Steps",
+              "Step",
+              "Cards",
+              "Requirements",
+              "Topology",
+              "Tabs",
+              "Accordions",
+              "Files",
+              "TypeTable",
+            ].includes(node.name)
           ) {
             return "children-only";
           }

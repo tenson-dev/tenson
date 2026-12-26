@@ -1,0 +1,78 @@
+---
+title: API security, audit logs and field encryption
+description: Configure trusted origins, decide when to retry writes and trace sensitive changes using audit logs and key versions.
+icon: Lock
+---
+
+After a write times out, check whether the request arrived, the transaction committed and the user still has access. Request IDs, idempotency keys and audit logs help answer different parts of that investigation.
+
+## Trusted origins and cross-origin reads
+
+Set `APP_URL` to the public HTTPS origin users visit. Preserve the incoming Origin header when proxying API requests through Admin.
+
+| Setting                | Controls                                                                                  |
+| ---------------------- | ----------------------------------------------------------------------------------------- |
+| `TRUSTED_ORIGINS`      | Additional origins allowed to send credentials or write sessions when origin checks apply |
+| `CORS_ALLOWED_ORIGINS` | Cross-origin clients allowed to read responses                                            |
+| `TRUSTED_PROXIES`      | Trusted proxies allowed to supply forwarding information                                  |
+
+Allowing browser reads grants no write access. Cross-origin clients must also meet [authentication and session requirements](/en-US/docs/platform/auth-and-sessions).
+
+## Writes and Idempotency-Key
+
+Generate one key per intended submission. Reuse it for identical retries after a network failure. Generate a new one when input changes or the user starts another submission.
+
+Use 1–128 visible ASCII characters without spaces, as in this header.
+
+```text
+Idempotency-Key: 00000000-0000-4000-8000-000000000001
+```
+
+The server scopes submissions by caller, method, path and query string. It compares raw body bytes with a default limit of 256 KiB.
+
+| Result                                          | Action                                     |
+| ----------------------------------------------- | ------------------------------------------ |
+| `409` with `Idempotency-In-Flight: true`        | Wait for the original request to finish    |
+| Different body under the same key returns `409` | Check the payload before retrying          |
+| `Idempotency-Replayed: true`                    | Response replayed from a completed request |
+| `429`                                           | Check `Retry-After` and applicable limits  |
+
+<Callout type="warning">
+
+Replayable results last 300 seconds by default. Binary responses and server failures are excluded from normal success caching. Check the record before resubmitting outside that window.
+
+</Callout>
+
+## Trace a change
+
+1. Save the `X-Request-Id` response header to find matching [request logs](/en-US/docs/deployment/observability).
+2. Check actor, target, time and redacted changes in the audit log. For impersonation, check the original operator too.
+3. For agents, compare approved parameters and actual results in [run details](/en-US/docs/ai-agent/automations-and-runs). For sign-in failures, check login logs.
+
+## Log retention
+
+| System setting               | Default days |
+| ---------------------------- | ------------ |
+| `sys.log.auditRetentionDays` | 180          |
+| `sys.log.loginRetentionDays` | 90           |
+| `sys.log.jobRetentionDays`   | 30           |
+
+Set retention to `0` to keep logs indefinitely. `sys.log.coldArchiveEnabled` defaults to disabled. Enabling it archives logs before cleanup. Plan separate bucket permissions and retention for archives.
+
+## Field encryption and blind indexes
+
+Protected values such as phone numbers use record-bound ciphertext. Queries use a blind index within data scope to find candidates, then decrypt and verify the original value. An index hit alone cannot confirm a match.
+
+Field and blind index keys have independent versions. Keep `FIELD_ENCRYPTION_LEGACY_KEYS` to read older ciphertext during rotation. The version of `BLIND_INDEX_SECONDARY_KEY` must differ from the primary index key's version.
+
+Preview affected records from a source checkout configured with the target database and matching keys.
+
+```bash
+pnpm --filter @tenson/api db:reencrypt --dry-run
+```
+
+<Callout type="warning">
+
+Before switching, align key settings across API and Worker instances. Old ciphertext and backups still need their original keys. Follow [Backup and recovery](/en-US/docs/deployment/operations) to retain the versions needed after restoration.
+
+</Callout>

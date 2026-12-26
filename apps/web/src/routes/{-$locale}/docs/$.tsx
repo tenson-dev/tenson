@@ -21,6 +21,7 @@ import { alternates, canonicalLink, type Locale, openGraphMeta, prefix } from "@
 import { messages } from "@/i18n/messages";
 import { routeLocale, useSite } from "@/i18n/site";
 import { withBasePath } from "@/lib/base-path";
+import { docGroups } from "@/lib/doc-groups";
 import { docs, type DocStatus } from "@/lib/docs";
 import { absoluteUrl, appName } from "@/lib/shared";
 import type { DocNavigation } from "@/lib/source";
@@ -221,7 +222,6 @@ function Content({
                 <span>{navigation.group}</span>
               </>
             )}
-            <code>/ {path}</code>
           </nav>
           {status && <DocStatusBadge status={status} />}
           <div className="doc-action-group">
@@ -263,7 +263,14 @@ function Page() {
         collapsible: true,
         components: { Separator: ({ item }) => <p className="doc-category">{item.name}</p> },
       }}
-      tree={pageTree}
+      tree={{
+        ...pageTree,
+        // 侧栏将目录标题和入口页分开显示，让两类分组都保留完整的文章标题。
+        children: docGroups(pageTree).flatMap(({ name, pages }) => [
+          { type: "separator" as const, name },
+          ...pages,
+        ]),
+      }}
       containerProps={{ className: "doc-shell" }}
     >
       <Suspense fallback={<DocsLoadingSkeleton />}>

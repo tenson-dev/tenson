@@ -1,0 +1,81 @@
+---
+title: OpenAPI contracts and the frontend SDK
+description: Generate OpenAPI 3.1 from Hono routes and use the typed client to fetch data and diagnose errors.
+icon: CodeXml
+---
+
+Tenson describes requests and responses with Hono and Zod. Admin consumes generated TypeScript types. Regenerate the client whenever parameters or response fields change.
+
+## Inspect the API
+
+Run `pnpm dev` locally to access both endpoints.
+
+| Endpoint                                  | Purpose                                                 |
+| ----------------------------------------- | ------------------------------------------------------- |
+| [Scalar](http://localhost:3001/reference) | Inspect parameters, authentication and sample responses |
+| [OpenAPI JSON](http://localhost:3001/doc) | Fetch the machine-readable definition                   |
+
+<Callout type="warning">
+
+In production, `/doc` and `/reference` require a super admin session by default. Setting `OPENAPI_PUBLIC=true` makes both public. Business endpoints retain their own authorization policies.
+
+</Callout>
+
+<Steps>
+<Step>
+
+## 1. Define the contract
+
+Declare paths, methods, request schemas and permitted response fields with `@hono/zod-openapi` in your module. Register routes in `apps/api/src/app-routes.ts`. Keep internal query fields on the server.
+
+For example, `GET /api/users` requires `system:user:list`. The route checks permission and the query combines [data scope](/en-US/docs/platform/rbac-and-data-scope) with request filters.
+
+</Step>
+<Step>
+
+## 2. Regenerate the SDK
+
+Run this from the repository root. Static export runs independently of PostgreSQL, Redis and background jobs.
+
+```bash
+pnpm openapi:sync
+```
+
+Review changes in `packages/api-client/src/generated/`. Import `ApiPaths` and `ApiComponents` from `@tenson/api-client` to extract endpoint types.
+
+</Step>
+<Step>
+
+## 3. Fetch data in the browser
+
+This same-origin browser example reads the signed-in user's details. `fetchClient` includes credentials by default. `apiQuery` integrates with TanStack Query.
+
+```ts
+import { createApiClient } from "@tenson/api-client";
+
+const { fetchClient } = createApiClient();
+const { data, error } = await fetchClient.GET("/api/me");
+if (error) throw new Error(error.message);
+console.log(data);
+```
+
+In Admin modules, import `apiFetchClient` and `$api` from `apps/admin/src/lib/api.ts` to keep language, time zone and session state in sync.
+
+</Step>
+</Steps>
+
+## Handle errors
+
+Branch on `code` and display the localized `message`. Use the optional `requestId` to correlate logs. Each endpoint defines its own `details` structure.
+
+For `UNAUTHORIZED`, restore authentication. For `FORBIDDEN`, check permissions. On write conflicts, use the [idempotency rules](/en-US/docs/platform/security-and-audit) to check the original submission.
+
+## Check contract synchronization
+
+```bash
+pnpm openapi:check
+```
+
+The command regenerates the client and checks the generated directory with Git. For intended changes, review request fields, response statuses and callers, then version the generated files alongside the API change.
+
+See [Glossary and error codes](/en-US/docs/reference/glossary-and-errors) for the full list.

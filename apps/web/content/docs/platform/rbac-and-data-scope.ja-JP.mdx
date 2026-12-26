@@ -1,0 +1,105 @@
+---
+title: 部門ツリー、RBAC とデータ範囲
+description: ロールで操作を許可し、データ範囲で読み書きできるレコードを制限します。
+icon: ShieldCheck
+---
+
+同じ一覧を開いても、ユーザーによって表示されるレコードは異なります。ロールベースのアクセス制御（RBAC）が一覧取得の可否を、データ範囲が取得できる行を決めます。
+
+## リクエストの認可
+
+管理画面のセッションで `GET /api/users` を呼び出す例を見てみます。
+
+1. **セッション**で呼び出し元を特定します。無効な場合は API が拒否します。
+2. **認可スナップショット**には有効な権限、所属部門のパス、各ロールのデータ範囲が含まれます。
+3. **権限チェック**で `system:user:list` を確認します。権限がなければ API は `403` を返します。
+4. **データ範囲のフィルター**を SQL の `WHERE` 句に加え、一覧の検索条件との共通部分を取得します。
+
+別の部門 ID を指定しても、閲覧できるレコードに限られます。
+
+## 部門ツリーと ltree
+
+PostgreSQL の `ltree` は部門階層をパスで表します。たとえば `1.12.48` は `1.12` の下位部門です。`path <@ '1.12'::ltree` は部門 `1.12` 自身とすべての下位部門に一致します。
+
+自部門や下位部門を移動先の親には指定できません。サーバーは同一トランザクションで循環を検査し、配下の全パスを更新します。移動によって部門単位で閲覧できるレコードが変わることがあります。
+
+## 5 種類のデータ範囲
+
+ロールごとにルールを 1 つ設定します。有効なロールが複数ある場合は各範囲の和集合を使います。
+
+| ルール                        | 対象レコード                                   |
+| ----------------------------- | ---------------------------------------------- |
+| すべて `ALL`                  | 部門や作成者の制限なし                         |
+| 指定部門 `CUSTOM`             | 選択した部門のみ。下位部門は自動的に含まれない |
+| 自部門 `DEPT`                 | 所属部門のレコード                             |
+| 自部門と配下 `DEPT_AND_CHILD` | 所属部門またはその下位部門のレコード           |
+| 本人のみ `SELF`               | 本人が作成したレコード                         |
+
+自部門と本人のみのルールを両方持つ場合、現部門の同僚が作成したレコードと、本人が異動前に作成したレコードを閲覧できます。
+
+<Callout type="warning">
+
+一般ユーザーに有効なルールがない場合や、部門未選択の `CUSTOM` だけがある場合、結果は 0 件です。スーパー管理者には権限とデータ範囲のチェックが適用されません。
+
+</Callout>
+
+<ImageZoom
+  src="/docs/showcase-dark-governance.png"
+  width={3200}
+  height={1920}
+  alt="ダークモードのロール一覧でデータ範囲の列に並ぶ 5 種類のルール"
+  caption="各ロールのデータ範囲を確認し、ユーザーの有効なロールすべての範囲を合わせます。"
+/>
+
+## 業務モジュールへの認可の組み込み
+
+ルートに権限を宣言し、クエリにデータ範囲を適用します。ユーザー一覧の認可部分を抜粋します。
+
+```ts
+// apps/api/src/modules/users/route.ts
+import { PERMISSIONS } from "@tenson/shared";
+import { requireAuthzContext } from "../../middlewares/auth";
+
+router.openapi(
+  {
+    ...listUsersRoute,
+    middleware: runtime.protect({ permission: PERMISSIONS.SYSTEM_USER_LIST }),
+  },
+  async (c) => {
+    const query = c.req.valid("query");
+    const actor = requireAuthzContext(c);
+    const result = await service.list(query, actor);
+    return c.json(result, 200);
+  },
+);
+```
+
+認証後に `runtime.protect` が `system:user:list` を検査します。許可されるのは一覧の取得操作です。各行にはさらにデータ範囲の条件が適用されます。
+
+認可スナップショット `actor` を `buildDataScopeFilter` に渡します。ここでは閲覧可能で未削除のユーザー ID だけを取得します。
+
+```ts
+// apps/api/src/modules/users/query.ts
+import { buildDataScopeFilter, schema, USER_DATA_SCOPE_COLS } from "@tenson/db";
+import { and, isNull } from "drizzle-orm";
+
+const scope = buildDataScopeFilter(USER_DATA_SCOPE_COLS, actor);
+const rows = await db
+  .select({ id: schema.sysUsers.id })
+  .from(schema.sysUsers)
+  .where(and(isNull(schema.sysUsers.deletedAt), scope));
+```
+
+新しい業務テーブルでは、そのテーブルの `{ deptId, createdBy }` 列を `USER_DATA_SCOPE_COLS` の代わりに使います。更新や削除でも対象 ID とデータ範囲の条件を組み合わせます。
+
+## 権限と静的ルート
+
+`@tenson/shared` の `PERMISSIONS` が権限コードを、`PERMISSION_CATALOG` がコアの権限カタログを定義します。権限の追加後に[シード処理](/ja-JP/docs/deployment#3-db-移行と権限の初期化)で同期し、ロールに付与します。
+
+管理画面は権限に応じて静的ルートやボタンを表示します。API を直接呼び出してもサーバーが同じ権限を確認します。
+
+## 認可スナップショットの更新
+
+認可スナップショットは Redis に保存されます。ロールの権限、ユーザーのロール、部門のサブツリーを変更すると、コミット後に対象分が無効になります。ロールバック時は無効になりません。
+
+セッションは継続します。次に必要になった時点で PostgreSQL から再取得するため、再ログインは不要です。

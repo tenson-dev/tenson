@@ -6,9 +6,9 @@ import { useSite } from "@/i18n/site";
 import { useSelectionTrack, useSwitchPanel } from "./selection-motion";
 
 const examples = [
-  { key: "knowledge", icon: BookOpenText, guide: "agent-knowledge" },
-  { key: "write", icon: ShieldCheck, guide: "agent-runs" },
-  { key: "schedule", icon: Clock3, guide: "agent-automations" },
+  { key: "knowledge", icon: BookOpenText, guide: "ai-agent/orchestration" },
+  { key: "write", icon: ShieldCheck, guide: "ai-agent/automations-and-runs" },
+  { key: "schedule", icon: Clock3, guide: "ai-agent/automations-and-runs" },
 ] as const;
 
 export function AgentExamples() {
@@ -42,7 +42,7 @@ export function AgentExamples() {
               {t.setup}
               <ArrowRight aria-hidden />
             </Link>
-            <Link to={base + "/docs/agent-metering"} className="more">
+            <Link to={base + "/docs/ai-agent/metering-and-sandbox"} className="more">
               {t.quota}
               <ArrowRight aria-hidden />
             </Link>

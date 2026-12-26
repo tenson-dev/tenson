@@ -1,0 +1,11 @@
+{
+  "title": "AI エージェント",
+  "defaultOpen": true,
+  "pages": [
+    "index",
+    "chat-and-memory",
+    "orchestration",
+    "automations-and-runs",
+    "metering-and-sandbox"
+  ]
+}

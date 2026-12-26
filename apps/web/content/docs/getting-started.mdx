@@ -1,121 +1,108 @@
 ---
 title: 快速开始
-description: 在本地启动管理后台、API 和文档站。
+description: 在本地初始化 PostgreSQL 和对象存储，启动管理后台与 API，验证首次登录。
 icon: Rocket
 ---
+
+要开发后台业务，请从仓库根目录启动基础设施、API 和管理后台。只编辑官网与文档时，安装依赖后直接运行 `pnpm dev:web`。
 
 ## 环境要求
 
 <Requirements>
 
-- **Node.js** 24 LTS，≥ 24.10.0
-- **pnpm** 11.25.0
-- **Docker** 含 Docker Compose
-- **FFmpeg** 本地 Worker 处理音视频及相关集成测试和浏览器测试需要 `ffmpeg` 和 `ffprobe`。发行镜像已包含这两个命令。
+- Node.js 24.10.0 或更新版本，pnpm 11.25.0。
+- 带 Compose 的 Docker，用于 PostgreSQL、Redis、RustFS 和 Mailpit。
+- 本地 Worker 处理音视频时还需在可执行路径中提供 `ffmpeg` 和 `ffprobe`。
 
 </Requirements>
-
-用 `corepack enable` 启用项目指定的 pnpm 版本。
 
 <Steps>
 <Step>
 
-## 1. 准备环境变量与依赖
+## 1. 准备开发配置
 
-从 [Tenson 源码仓库](https://github.com/tenson-dev/tenson) 获取代码后，在项目根目录复制环境变量模板并安装工作区依赖：
+获取 [Tenson 源码](https://github.com/tenson-dev/tenson) 后，在新工作目录执行以下命令。已有 `.env` 时保留原文件，按模板补齐缺项。
 
 ```bash
 cp .env.example .env
 pnpm install
 ```
 
-默认 `.env.example` 已提供本地开箱即用的 PostgreSQL、Redis、RustFS 与开发密钥配置：
+模板将 `APP_URL` 设为 `http://localhost:3000`。修改端口时，同时核对浏览器访问来源和对象存储桶允许的来源。
 
-- `APP_URL=http://localhost:3000`（本地由 Vite 同源代理 `/api` 至 `http://localhost:3001`）
-- `AUTH_SECRET` 用于派生会话和密码重置凭证摘要。
-- `ADMIN_PORT=3000`、`API_PORT=3001`
-- `CAPTCHA_PROVIDER=none`
+<Callout type="warning">
 
-`pnpm infra:up` 会同时启动本地 [Mailpit 收件箱](http://127.0.0.1:18025) 接收开发邮件（SMTP `127.0.0.1:11025`）。
-
-</Step>
-<Step>
-
-## 2. 启动基础设施并初始化数据库
-
-拉起本地 Docker 基础设施（PostgreSQL 17 + `ltree` 和 `vector` 扩展、Redis 7、RustFS 对象存储及默认存储桶），再执行 Drizzle 迁移与幂等种子脚本：
-
-```bash
-pnpm infra:up
-pnpm db:migrate
-pnpm db:seed
-```
-
-`pnpm db:seed` 具有完全幂等性，会按顺序完成三项初始化：
-
-1. 创建根 **Department**（默认总部门）。
-2. 将 `@tenson/shared` 中的 `PERMISSION_CATALOG` 同步至 `sys_permissions`，并确保内置 `super_admin` 角色存在。
-3. 创建默认 **Super Admin** 用户（如已存在则跳过）：
-   - **用户名**：`admin`（可通过 `SEED_SUPER_ADMIN_USERNAME` 覆盖）
-   - **邮箱**：`admin@example.com`（可通过 `SEED_SUPER_ADMIN_EMAIL` 覆盖）
-   - **密码**：本地开发默认为 `Aa123456!`。生产环境执行种子脚本时须显式提供 `SEED_SUPER_ADMIN_PASSWORD`。
-
-<Callout>
-
-升级已有本地数据库时，先阅读[版本升级与数据库迁移](/docs/upgrade-and-migrations)。
+模板中的密码和密钥仅供本地使用。对外提供服务前，按[生产部署指南](/docs/deployment)生成独立密钥。
 
 </Callout>
 
 </Step>
 <Step>
 
-## 3. 启动本地开发服务
+## 2. 初始化数据库
 
-日常开发后台业务时，启动 API 与 Admin 工作台：
+```bash
+pnpm infra:up
+docker compose ps
+```
+
+等 PostgreSQL 和 Redis 就绪，再应用迁移。开发数据库镜像提供 `ltree` 和 `vector` 扩展，RustFS 初始化任务负责准备私有桶。
+
+```bash
+pnpm db:migrate
+pnpm db:seed
+```
+
+种子脚本创建根部门，同步权限目录，并在首次初始化时创建超级管理员。重跑不会重置已有密码。升级旧库前请先阅读[迁移与恢复](/docs/deployment/operations)。
+
+</Step>
+<Step>
+
+## 3. 启动应用
+
+<Tabs items={["后台开发", "同时预览官网"]}>
+<Tab value="后台开发">
 
 ```bash
 pnpm dev
 ```
 
-需要编辑或预览项目官网与文档站时，可单独启动 `apps/web`（不依赖 Docker、数据库或 Redis）：
+启动 API 和管理后台。开发模板默认由 API 进程处理后台任务。
+
+</Tab>
+<Tab value="同时预览官网">
 
 ```bash
-pnpm dev:web
+pnpm dev:all
 ```
 
-如需同时启动全部三个应用，运行 `pnpm dev:all`。
+另可在 [3002 端口](http://localhost:3002) 预览官网与文档。
 
-### 本地服务入口速查
-
-| 服务                          | 本地地址                                                           | 说明                                                               |
-| ----------------------------- | ------------------------------------------------------------------ | ------------------------------------------------------------------ |
-| 后台工作台 (`apps/admin`)     | [http://localhost:3000](http://localhost:3000)                     | 日常访问入口，同源代理 `/api`、`/doc`、`/reference`                |
-| 后端服务 (`apps/api`)         | [http://localhost:3001/readyz](http://localhost:3001/readyz)       | 独立 Hono REST API 与健康检查入口                                  |
-| Scalar 交互式 API 文档        | [http://localhost:3001/reference](http://localhost:3001/reference) | 基于 OpenAPI 3.1 `/doc` 渲染的实时接口调试界面                     |
-| 项目官网与文档站 (`apps/web`) | [http://localhost:3002](http://localhost:3002)                     | Fumadocs 首页 `/`、文档 `/docs`、搜索 `/api/search` 与 `/llms.txt` |
+</Tab>
+</Tabs>
 
 </Step>
 <Step>
 
-## 4. 验证环境健康状态
+## 4. 检查就绪状态
 
-启动后检查 API、代码质量、测试和 OpenAPI 契约。`pnpm test` 包含真实容器测试，需要 Docker。只运行普通组可用 `pnpm test:unit`，无需先构建应用。其他入口见 [API 契约、术语与门禁](/docs/api-and-conventions)。
+在另一个终端检查 API。返回 HTTP 200 后，打开[管理后台](http://localhost:3000)。
 
 ```bash
-curl -s http://localhost:3001/readyz
-pnpm check
-pnpm test
-pnpm openapi:check
+curl -fsS http://localhost:3001/readyz
 ```
+
+使用默认开发种子时，用户名为 `admin`，密码为 `Aa123456!`。若初始化时指定了 `SEED_SUPER_ADMIN_USERNAME` 或 `SEED_SUPER_ADMIN_PASSWORD`，使用当时的值。
 
 </Step>
 </Steps>
 
-## 首次登录后
+## 常用入口
 
-打开后台工作台，用种子脚本创建的管理员登录。按工作台提示核对邮箱、创建普通角色，并为用户分配部门和权限。无需模型凭据即可使用后台。添加一个可用语言模型并分配到对话场景，即可开始对话。
+| 任务                 | 入口                                                                         |
+| -------------------- | ---------------------------------------------------------------------------- |
+| 查看接口参数和响应   | [Scalar](http://localhost:3001/reference)                                    |
+| 检查本地重置密码邮件 | [Mailpit](http://127.0.0.1:18025)                                            |
+| 诊断就绪检查失败     | 核对数据库、Redis 连接和存储桶权限，参见[环境变量](/docs/reference/env-vars) |
 
-- [组织树与 RBAC](/docs/org-rbac-datascope)
-- [配置 AI 智能体](/docs/ai-agent)
-- [代码生成脚手架（Plop CLI）](/docs/scaffolding)
-- [部署与托管指南](/docs/deployment)
+首次登录后，先按[角色与数据范围](/docs/platform/rbac-and-data-scope)配置普通用户。后台可独立运行，需要对话时再[分配模型](/docs/ai-agent)。

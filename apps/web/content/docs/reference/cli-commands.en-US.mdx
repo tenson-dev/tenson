@@ -1,0 +1,65 @@
+---
+title: CLI command reference
+description: Start services, generate migrations and clients, and distinguish local commands from production Compose operations.
+icon: Terminal
+---
+
+Run commands at the repository root. `package.json` requires Node.js 24.10.0 or later and pnpm 11.25.0. Start with `pnpm install` on a new checkout.
+
+## Local development
+
+| Command           | Effect and requirements                              |
+| ----------------- | ---------------------------------------------------- |
+| `pnpm infra:up`   | Start local infrastructure with Docker Compose       |
+| `pnpm infra:down` | Stop and remove development containers and networks  |
+| `pnpm dev`        | Start the API and Admin                              |
+| `pnpm dev:web`    | Run only the website development server on port 3002 |
+| `pnpm dev:all`    | Start development tasks across all workspaces        |
+
+## Database and contracts
+
+| Command              | Effect and requirements                                                |
+| -------------------- | ---------------------------------------------------------------------- |
+| `pnpm gen:module`    | Interactively generate a module in the current working tree            |
+| `pnpm db:generate`   | Generate migrations from table definitions. Review SQL before applying |
+| `pnpm db:migrate`    | Apply pending migrations to the target database                        |
+| `pnpm db:seed`       | Initialize the root department, permission catalog and super admin     |
+| `pnpm openapi:sync`  | Regenerate the client from the API contract                            |
+| `pnpm openapi:check` | Sync, then compare generated files with the Git index                  |
+
+## Build and checks
+
+| Command                   | Effect and requirements                                               |
+| ------------------------- | --------------------------------------------------------------------- |
+| `pnpm build`              | Build workspace artifacts                                             |
+| `pnpm typecheck`          | Check types in workspaces, the root project and browser tests         |
+| `pnpm i18n:check`         | Check messages for all three locales                                  |
+| `pnpm architecture:check` | Check package dependencies and application boundaries                 |
+| `pnpm format:check`       | Check formatting without writing files                                |
+| `pnpm lint`               | Run type-aware lint checks                                            |
+| `pnpm check`              | Check formatting, lint, architecture, types and translations in order |
+
+## Production Compose
+
+| Command            | Effect and requirements                                                  |
+| ------------------ | ------------------------------------------------------------------------ |
+| `pnpm prod:config` | Validate `.env.production` and `docker-compose.prod.yml`                 |
+| `pnpm prod:up`     | Start services in the background after migrations finish                 |
+| `pnpm prod:down`   | Stop and remove production containers and networks, interrupting service |
+
+## First local startup
+
+After configuring `.env` in a new development environment, run these commands in order.
+
+```bash
+pnpm infra:up
+pnpm db:migrate
+pnpm db:seed
+pnpm dev
+```
+
+<Callout type="warning">
+
+`pnpm prod:up` skips migrations and seeding. For a first deployment, prepare images and keys using the [Docker Compose guide](/en-US/docs/deployment).
+
+</Callout>

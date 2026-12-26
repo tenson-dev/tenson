@@ -1,0 +1,97 @@
+---
+title: 認証、セッション、シングルサインオン
+description: パスワード、SSO、API キーの使い分けと、セッションの発行、失効、代理ログインの制約を確認します。
+icon: KeyRound
+---
+
+ブラウザではパスワードまたは企業のシングルサインオン（SSO）でセッションを開始します。プログラムから定期的に呼び出す場合は、有効期限と権限を限定した API キーを発行します。
+
+## パスワードでのログイン
+
+<Steps>
+<Step>
+
+## 1. ログインポリシーの取得
+
+`GET /api/auth-config` で CAPTCHA 設定とメールの利用可否を取得します。開発時の既定値は `CAPTCHA_PROVIDER=none` です。Turnstile の場合、ブラウザには公開サイトキーだけが必要です。
+
+</Step>
+<Step>
+
+## 2. 認証情報の送信
+
+`POST /api/auth/sign-in` にユーザー名とパスワードを送ります。サーバーは Argon2id で検証します。応答に `mfaRequired: true` が含まれる場合は多要素認証（MFA）に進みます。
+
+`POST /api/auth/mfa/verify` では登録済みの認証要素か使い切りのリカバリーコードを使えます。再発行すると以前のコードは無効になります。
+
+</Step>
+<Step>
+
+## 3. セッションの確認
+
+認証後、ブラウザは HttpOnly Cookie を保存します。開発用 HTTP では `sid`、HTTPS では Secure 属性付きの `__Host-sid` を使います。`GET /api/me` でユーザー、セッション、認可スナップショットを確認できます。
+
+</Step>
+</Steps>
+
+## セッションの有効期間
+
+| 操作                                 | アクセスへの影響                                       |
+| ------------------------------------ | ------------------------------------------------------ |
+| `POST /api/auth/sign-out`            | 現在のセッションを失効させ、Cookie を削除              |
+| ユーザーの無効化、パスワードの再設定 | 対象ユーザーのセッションを失効                         |
+| ロール変更                           | 認可スナップショットを更新し、次回から新しい権限を適用 |
+| `AUTH_SECRET` のローテーション       | 既存セッションと未使用の再設定リンクを無効化           |
+
+ブラウザが[失効通知](/ja-JP/docs/platform/notices-and-realtime)を受け取れなくても、次のリクエストでサーバーが PostgreSQL のセッションとユーザーの状態を再確認します。
+
+<ImageZoom
+  src="/docs/showcase-users-rbac.png"
+  width={3200}
+  height={1920}
+  alt="左側の部門ツリーと、所属部門、ロール、有効状態を示すユーザー一覧"
+  caption="ログインや認可の問題では、ユーザーの状態を確認してから所属部門とロールを調べます。"
+/>
+
+## 企業の SSO
+
+API 環境で `OIDC_PROVIDERS` に JSON 配列を設定します。プロバイダーごとに一意の `id`、`name`、HTTPS の `issuer`、`clientId`、`clientSecret` を指定します。
+
+プロバイダーにコールバック URL を登録します。`APP_URL` が `https://admin.example.com`、プロバイダー ID が `corp` の場合は次の URL です。
+
+```text
+https://admin.example.com/api/auth/sso/corp/callback
+```
+
+認可コードフロー、PKCE S256、署名付き ID トークンに対応したプロバイダーが必要です。既存ユーザーは再認証して連携します。`autoProvision` では `deptId` と `roleId` を指定し、初回ログイン時に検証済みメールアドレスでユーザーを作成します。
+
+<Callout type="warning">
+
+メールアドレスが重複した場合は既存ユーザー本人が連携します。自動作成の前にプロバイダー側で利用者を限定し、初期ロールの[データ範囲](/ja-JP/docs/platform/rbac-and-data-scope)を確認してください。
+
+</Callout>
+
+## API キーと代理ログイン
+
+プログラムは `Authorization: Bearer <key>` を送信します。キーとユーザーの現在の権限の共通部分に、ユーザーのデータ範囲を適用します。サービスアカウントは API キー専用です。平文のキーは発行時だけ表示されます。
+
+権限のある担当者は一時的に対象ユーザーとして操作できます。監査ログには双方が記録されます。代理ログイン中はエージェントとのチャットや対象ユーザーの個人設定の変更はできません。
+
+`POST /api/sessions/stop-impersonating` で終了します。元のセッションが有効なら、元のユーザーに戻り認証情報が更新されます。
+
+## アクセスの復旧
+
+メール設定後に `POST /api/auth/forgot-password` で再設定リンクを請求できます。パスワードを再設定しても MFA は残ります。端末とリカバリーコードの両方を失った場合は `system:user:reset-mfa` を持つ管理者が認証要素をリセットします。
+
+<Accordions>
+<Accordion title="再設定メールが届かない場合">
+
+`GET /api/auth-config` の `mailConfigured` を確認します。開発時の送信先は [Mailpit](http://127.0.0.1:18025) です。本番では既定で送信が無効のため、SMTP または Resend を設定します。
+
+</Accordion>
+<Accordion title="再設定後も追加認証を求められる場合">
+
+パスワードと認証要素は別管理です。残っているコードを一度使って新しい端末を登録し、再発行したコードを安全に保管します。
+
+</Accordion>
+</Accordions>

@@ -1,0 +1,90 @@
+---
+title: Host the website and docs separately
+description: Publish three languages, search indexes and Markdown to Cloudflare Pages or Nginx.
+icon: Globe
+---
+
+`apps/web` prerenders the site and docs. Builds require source, Node.js and pnpm and run independently of Admin, API, PostgreSQL and Redis. Production Compose excludes the website.
+
+<Steps>
+<Step>
+
+## 1. Set the public address
+
+| Build variable           | Purpose                                | Example                               |
+| ------------------------ | -------------------------------------- | ------------------------------------- |
+| `VITE_SITE_URL`          | Origin for canonical links and sitemap | `https://docs.example.com`            |
+| `VITE_BASE_PATH`         | Site subpath, empty for root hosting   | `/manual`                             |
+| `VITE_ADMIN_URL`         | Optional external Admin link           | `https://admin.example.com`           |
+| `VITE_API_REFERENCE_URL` | Optional external API reference link   | `https://admin.example.com/reference` |
+
+Configure origin and subpath separately. Rebuild after address changes to align prefixes across HTML, Markdown, language links and redirects.
+
+</Step>
+<Step>
+
+## 2. Build static files
+
+Install dependencies at the repository root. This example targets the domain root.
+
+```bash
+pnpm install --frozen-lockfile
+export VITE_SITE_URL=https://docs.example.com
+pnpm --filter @tenson/web build
+```
+
+<Callout>
+
+In `/sitemap.xml`, `<lastmod>` uses the same date as `dateModified` in article metadata. Both prefer frontmatter `lastModified`, then the file's last commit in full Git history. Both are omitted without a reliable date.
+
+</Callout>
+
+For a shallow checkout that needs commit dates, replace the build command with this one.
+
+```bash
+git fetch --unshallow && pnpm --filter @tenson/web build
+```
+
+</Step>
+<Step>
+
+## 3. Publish the entire output directory
+
+<Tabs items={["Cloudflare Pages", "Nginx"]}>
+<Tab value="Cloudflare Pages">
+
+Use a supported Node.js 24 release and run `pnpm --filter @tenson/web build` at the project root. Publish `apps/web/.output/public`.
+
+Keep `_headers` for media types and indexing rules on machine-readable files and `_redirects` for permanent redirects to the new pages in each language.
+
+</Tab>
+<Tab value="Nginx">
+
+Copy the output into the site directory. For root hosting, add these rules to a `server` block with standard MIME types loaded.
+
+```nginx
+root /var/www/tenson-web;
+index index.html;
+location / { try_files $uri $uri/ =404; }
+location = /api/search { default_type application/json; add_header X-Robots-Tag noindex; }
+location /__tsr/ { add_header X-Robots-Tag noindex; }
+location ~ \.md$ { types { text/markdown md; } add_header X-Robots-Tag noindex; }
+location ~ /llms(-full)?\.txt$ { types { text/plain txt; } add_header X-Robots-Tag noindex; }
+```
+
+Nginx ignores Pages `_redirects`. Configure a 301 for every generated mapping. For subpath hosting, mount the output there and adjust location rules accordingly.
+
+</Tab>
+</Tabs>
+
+</Step>
+</Steps>
+
+## Verify the deployment
+
+Preview a root build with `pnpm --filter @tenson/web start`. Check these paths on the public domain, adding the configured subpath when applicable.
+
+- `/docs`, `/en-US/docs` and `/ja-JP/docs` load directly. Switching languages keeps the same topic.
+- `/api/search` returns the static search index and `/llms.txt` lists Markdown in six groups.
+- `/docs/deployment/static-docs.md` uses `text/markdown` and `/llms-full.txt` uses `text/plain`.
+- The old `/docs/upgrade-and-migrations` redirects to `/docs/deployment/operations` in one hop.

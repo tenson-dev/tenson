@@ -1,0 +1,88 @@
+---
+title: 代码生成脚手架（Plop CLI）
+description: 用 Plop 生成带权限、数据范围和三语界面的业务模块，并同步数据库与客户端。
+icon: Blocks
+---
+
+新增标准列表、表单和读写接口时，可以从一个模块定义生成前后端代码。生成器会在当前工作树写入文件并更新注册入口。先确认模块名、权限前缀和记录归属。
+
+<Steps>
+<Step>
+
+## 1. 选择字段来源
+
+在仓库根目录启动交互式生成器。
+
+```bash
+pnpm gen:module
+```
+
+新建表时，输入字段名、类型和约束。已有 Drizzle 表时，选择 `packages/db/src/schema/` 中的表定义，复用现有列。
+
+<Callout>
+
+启用数据范围前，确认已有表能表达所属部门和创建人。业务上的经办部门字段不能替代授权使用的 `deptId`。
+
+</Callout>
+
+</Step>
+<Step>
+
+## 2. 声明模块与权限
+
+也可以直接传入参数。以下命令创建 `projects` 模块，与上面的交互式入口二选一。
+
+```bash
+pnpm gen:module \
+  --name projects \
+  --label 项目 --labelEn Project --labelJa プロジェクト \
+  --group system --permissionPrefix system:project \
+  --enableDataScope true \
+  --fields "name:string:required:searchable,code:string:required:unique" \
+  --fieldLabels '{"name":{"zh-CN":"项目名称","en-US":"Project name","ja-JP":"プロジェクト名"},"code":{"zh-CN":"项目编码","en-US":"Project code","ja-JP":"プロジェクトコード"}}'
+```
+
+这里的 `searchable` 让名称参与搜索，`unique` 限制编码重复。内置分组提供三语名称。自定义分组还需 `--groupLabel`、`--groupLabelEn` 和 `--groupLabelJa`。
+
+| 生成前可添加的选项                 | 增加的能力                                         |
+| ---------------------------------- | -------------------------------------------------- |
+| `--attachments "body,supplements"` | 两个附件字段、表单绑定和记录级下载                 |
+| `--with-export`                    | 导出权限和列定义                                   |
+| `--with-import`                    | 导入权限、模板和表单                               |
+| `--with-agent-tools`               | 列表和详情只读工具，同时启用导出时增加导出任务工具 |
+
+</Step>
+<Step>
+
+## 3. 检查生成结果
+
+<Files>
+  <Folder name="packages" defaultOpen>
+    <File name="shared/src/permissions/projects.ts" />
+    <File name="db/src/schema/projects.ts" />
+  </Folder>
+  <Folder name="apps" defaultOpen>
+    <File name="api/src/modules/projects/" />
+    <File name="admin/src/routes/" />
+  </Folder>
+</Files>
+
+检查权限前缀、路由注册、列表与写入的数据范围。若生成了新表，先运行 `pnpm db:generate` 并审阅 SQL，再执行 `pnpm db:migrate`。复用已有表且结构未变化时无需生成新迁移。
+
+</Step>
+<Step>
+
+## 4. 同步权限与客户端
+
+```bash
+pnpm db:seed
+pnpm openapi:sync
+pnpm i18n:check
+```
+
+同步后，角色管理可以分配新权限，管理页面使用新生成的客户端类型。按实际职责授权，再用普通用户确认列表只返回允许的记录。
+
+</Step>
+</Steps>
+
+需要增加自定义规则时，继续阅读[下游定制](/docs/guides/downstream-customization)与[数据范围](/docs/platform/rbac-and-data-scope)。

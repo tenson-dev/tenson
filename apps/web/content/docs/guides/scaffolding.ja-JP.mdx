@@ -1,0 +1,88 @@
+---
+title: Plop CLI によるモジュール生成
+description: 権限、データ範囲、3 言語の UI を備えたモジュールを生成し、DB とクライアントを同期します。
+icon: Blocks
+---
+
+1 つの定義から一覧、フォーム、読み書き用 API を生成できます。作業ツリーに書き込み、登録箇所も更新するため、先にモジュール名、権限の接頭辞、レコードの所属を決めます。
+
+<Steps>
+<Step>
+
+## 1. フィールドの取得元を選択
+
+リポジトリのルートで対話式ジェネレーターを起動します。
+
+```bash
+pnpm gen:module
+```
+
+新規テーブルでは項目名、型、制約を入力します。既存の列を使う場合は `packages/db/src/schema/` の Drizzle 定義を選びます。
+
+<Callout>
+
+データ範囲を有効にする前に所属部門と作成者を表せるか確認します。業務上の担当部門で認可用の `deptId` を代用することはできません。
+
+</Callout>
+
+</Step>
+<Step>
+
+## 2. モジュールと権限を宣言
+
+対話式の代わりに引数を直接指定できます。次のコマンドは `projects` を作成します。
+
+```bash
+pnpm gen:module \
+  --name projects \
+  --label 项目 --labelEn Project --labelJa プロジェクト \
+  --group system --permissionPrefix system:project \
+  --enableDataScope true \
+  --fields "name:string:required:searchable,code:string:required:unique" \
+  --fieldLabels '{"name":{"zh-CN":"项目名称","en-US":"Project name","ja-JP":"プロジェクト名"},"code":{"zh-CN":"项目编码","en-US":"Project code","ja-JP":"プロジェクトコード"}}'
+```
+
+`searchable` で名前を検索対象にし、`unique` でコードの重複を防ぎます。組み込みグループには 3 言語の名前があります。独自グループには `--groupLabel`、`--groupLabelEn`、`--groupLabelJa` も指定します。
+
+| 生成オプション                     | 追加機能                                                         |
+| ---------------------------------- | ---------------------------------------------------------------- |
+| `--attachments "body,supplements"` | 添付 2 項目、フォーム連携、レコード単位のダウンロード            |
+| `--with-export`                    | エクスポート権限と列定義                                         |
+| `--with-import`                    | インポート権限、テンプレート、フォーム                           |
+| `--with-agent-tools`               | 一覧と詳細の読み取り専用ツール。出力も有効なら出力ジョブ用ツール |
+
+</Step>
+<Step>
+
+## 3. 生成結果の確認
+
+<Files>
+  <Folder name="packages" defaultOpen>
+    <File name="shared/src/permissions/projects.ts" />
+    <File name="db/src/schema/projects.ts" />
+  </Folder>
+  <Folder name="apps" defaultOpen>
+    <File name="api/src/modules/projects/" />
+    <File name="admin/src/routes/" />
+  </Folder>
+</Files>
+
+権限の接頭辞、ルート登録、一覧と書き込みのデータ範囲を確認します。新規テーブルでは `pnpm db:generate` を実行し SQL を確認してから `pnpm db:migrate` を実行します。構造が変わらなければ新しい移行は不要です。
+
+</Step>
+<Step>
+
+## 4. 権限とクライアントの同期
+
+```bash
+pnpm db:seed
+pnpm openapi:sync
+pnpm i18n:check
+```
+
+ロール管理で新しい権限を付与でき、管理画面では生成したクライアント型が使われます。職責に応じて権限を付与し、一般ユーザーで許可された行だけが見えるか確認します。
+
+</Step>
+</Steps>
+
+独自ルールの追加は[カスタマイズ](/ja-JP/docs/guides/downstream-customization)と[データ範囲](/ja-JP/docs/platform/rbac-and-data-scope)を参照してください。

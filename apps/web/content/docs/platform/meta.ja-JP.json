@@ -1,0 +1,14 @@
+{
+  "title": "コアプラットフォーム",
+  "defaultOpen": true,
+  "pages": [
+    "auth-and-sessions",
+    "rbac-and-data-scope",
+    "dicts-and-settings",
+    "files-and-attachments",
+    "excel-import-export",
+    "jobs-and-webhooks",
+    "notices-and-realtime",
+    "security-and-audit"
+  ]
+}
