@@ -10,8 +10,8 @@ import { cn } from "@tenson/ui/lib/utils";
 import { useId, useMemo, useState } from "react";
 import { useTranslations } from "use-intl";
 
-import { $api } from "../../../lib/api";
-import { useAuthz } from "../../../lib/authz";
+import { $api } from "../../../lib/api/client";
+import { useAuthz } from "../../../lib/auth/authz";
 
 export type PermissionCatalogItem = ApiComponents["schemas"]["PermissionCatalogItem"];
 export type PermissionTreeNode = TreeNode<PermissionCatalogItem>;

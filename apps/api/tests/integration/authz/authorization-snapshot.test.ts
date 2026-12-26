@@ -13,7 +13,7 @@ import { siteNameSetting } from "@tenson/shared/settings";
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
-import { seedSystem } from "../../../src/lib/seed";
+import { seedSystem } from "../../../src/lib/runtime/seed";
 import { requirePermission } from "../../../src/middlewares/permission";
 import {
   assertRoleGovernableByActor,

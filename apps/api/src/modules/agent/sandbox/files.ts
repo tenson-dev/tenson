@@ -20,16 +20,16 @@ import { and, eq, gt, inArray, sql } from "drizzle-orm";
 import type { z } from "zod";
 
 import { DomainError } from "../../../lib/errors";
-import { readableChatFiles } from "../../attachments/chat";
-import { inChat, referenceThread, chatAttachmentField } from "../../attachments/references";
 import { writeAttachmentReferences } from "../../attachments/service";
 import { hasActiveUserSession } from "../../sessions/store";
-import { agentDraftFilter } from "../../storage/agent-draft";
-import { readMedia } from "../../storage/content";
+import { readMedia } from "../../storage/transport/content";
+import { agentDraft, agentDraftFilter } from "../attachments/draft";
+import { inChat, referenceThread, chatAttachmentField } from "../attachments/links";
+import { readableChatFiles } from "../attachments/readability";
 import { messageRecordId, metadata, currentAttachmentActor } from "../attachments/references";
-import type { AgentServices } from "../chat";
+import type { AgentServices } from "../chat/runtime";
 import { visibleTo } from "../definitions/access";
-import { agentPrincipal } from "../principal";
+import { agentPrincipal } from "../policy/principal";
 import { builtinSkills } from "../skills/builtins";
 
 const {
@@ -204,13 +204,13 @@ export async function storeOutputs(
     )
       continue;
     try {
-      const file = await storage.storeAgentDraft(
+      const file = await storage.storeDraft(
         {
           fileName,
           mimeType,
           sizeBytes,
           bizType: FILE_BIZ_TYPES.AGENT_ATTACHMENT,
-          draft: scope(context),
+          draft: agentDraft(scope(context)),
         },
         actor,
         content,

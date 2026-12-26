@@ -3,15 +3,15 @@ import { PERMISSIONS } from "@tenson/shared";
 import type { Redis } from "ioredis";
 import { expect, it, vi } from "vitest";
 
-import { createQueueRegistry } from "../../../src/lib/bullmq";
-import type { ApiRuntime } from "../../../src/lib/runtime";
+import { createQueueRegistry } from "../../../src/lib/infra/bullmq";
+import type { ApiRuntime } from "../../../src/lib/runtime/api";
 import { createAuditMiddlewareFactory } from "../../../src/middlewares/audit";
 import type { ConfigValues } from "../../../src/modules/configs/values";
 import { createStorageInspections } from "../../../src/modules/monitor/diagnostics/inspections";
 import { createDiagnosticsRoute } from "../../../src/modules/monitor/diagnostics/route";
 import { createDiagnosticSnapshot } from "../../../src/modules/monitor/diagnostics/snapshot";
 import { createSettingsReader } from "../../../src/modules/settings/reader";
-import { createUnconfiguredObjectStorageClient } from "../../../src/modules/storage/s3";
+import { createUnconfiguredObjectStorageClient } from "../../../src/modules/storage/transport/s3";
 import { createInMemoryObjectStorageClient } from "../../support/in-memory-object-storage";
 
 it("downloads an allowlisted snapshot with no raw probe errors or persisted sample fields and audits only the action", async () => {

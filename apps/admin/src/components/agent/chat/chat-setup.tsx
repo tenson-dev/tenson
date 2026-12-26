@@ -2,7 +2,7 @@ import { Link } from "@tanstack/react-router";
 import { PERMISSIONS } from "@tenson/shared";
 import { useTranslations } from "use-intl";
 
-import { useHasPermission } from "../../../lib/authz";
+import { useHasPermission } from "../../../lib/auth/authz";
 import type { AgentCapabilities } from "../shared/capabilities";
 
 export function ChatSetup({ data, failed }: { data?: AgentCapabilities; failed: boolean }) {

@@ -11,24 +11,24 @@ import { useState } from "react";
 import { useTranslations } from "use-intl";
 
 import { useRegisterAgentPageContext } from "../../../components/agent/chat/page-context";
-import { Can } from "../../../components/can";
-import { DataTableDictionaryFilter } from "../../../components/data-table-dictionary-filter";
-import { DictTag } from "../../../components/dict-tag";
+import { Can } from "../../../components/auth/can";
 import { LogDateRangeFilter } from "../../../components/logs/log-date-range-filter";
 import { LoginLogDetailSheet } from "../../../components/logs/login-log-detail-sheet";
-import { AdminPage, ServerDataTable } from "../../../components/server-data-table";
-import { TableExportButton } from "../../../components/table-export-button";
+import { DataTableDictionaryFilter } from "../../../components/table/data-table-dictionary-filter";
+import { DictTag } from "../../../components/table/dict-tag";
+import { AdminPage, ServerDataTable } from "../../../components/table/server-data-table";
+import { TableExportButton } from "../../../components/table/table-export-button";
 import { getAdminDocumentTitle } from "../../../i18n/document-title";
-import { $api } from "../../../lib/api";
-import { requirePermission, useHasPermission } from "../../../lib/authz";
-import { useAdminDateTime } from "../../../lib/date";
-import { useBinaryDownload } from "../../../lib/file-transfer";
+import { $api } from "../../../lib/api/client";
+import { useBinaryDownload } from "../../../lib/api/file-transfer";
+import { requirePermission, useHasPermission } from "../../../lib/auth/authz";
+import { useAdminDateTime } from "../../../lib/i18n/date";
 import {
   defineTableSearch,
   enumFilter,
   isoDateFilter,
   stringFilter,
-} from "../../../lib/table-search";
+} from "../../../lib/table/table-search";
 
 type LoginLogItem = ApiComponents["schemas"]["LoginLogItem"];
 type LoginLogExportRequest =

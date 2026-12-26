@@ -1,7 +1,8 @@
 import { relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import type { schema } from "@tenson/db";
+import { schema } from "@tenson/db";
+import { isTable } from "drizzle-orm";
 import ts from "typescript";
 import { afterAll, assert, beforeAll, expect, it } from "vitest";
 
@@ -55,25 +56,69 @@ it(
   },
 );
 
-it("keeps RBAC binding table access inside modules/authz", { timeout: 30_000 }, () => {
+function tableReferences(names: string[], forbidden: (file: string) => boolean) {
   // 从表的导出符号查找引用，识别别名、解构和 Drizzle 关系查询，忽略同名的业务字段。
   const checker = program.getTypeChecker();
   const db = program.getSourceFile(fileURLToPath(import.meta.resolve("@tenson/db/schema")))!;
   const exports = checker.getExportsOfModule(checker.getSymbolAtLocation(db)!);
   const violations = new Set<string>();
-  for (const table of tables) {
+  for (const table of names) {
     const declaration = exports.find((symbol) => symbol.name === table)?.declarations?.[0];
     assert.isDefined(declaration, table);
     const refs = service.getReferencesAtPosition(db.fileName, declaration.getStart());
     assert.isDefined(refs, table);
     for (const { fileName, textSpan } of refs) {
       const file = resolve(fileName);
-      if (!file.startsWith(src) || file.startsWith(authz)) continue;
+      if (!forbidden(file)) continue;
       const { line } = program
         .getSourceFile(fileName)!
         .getLineAndCharacterOfPosition(textSpan.start);
       violations.add(`${relative(api, file)}:${line + 1} — ${table}`);
     }
   }
-  expect([...violations], "Use modules/authz/bindings for RBAC table access").toEqual([]);
+  return [...violations];
+}
+
+it("keeps RBAC binding table access inside modules/authz", { timeout: 30_000 }, () => {
+  const violations = tableReferences(
+    tables,
+    (file) => file.startsWith(src) && !file.startsWith(authz),
+  );
+  expect(violations, "Use modules/authz/bindings for RBAC table access").toEqual([]);
 });
+
+it(
+  "keeps storage and attachments independent of Agent modules and tables",
+  { timeout: 30_000 },
+  () => {
+    const roots = ["storage", "attachments"].map((name) => resolve(src, "modules", name) + sep);
+    const generic = (file: string) => roots.some((root) => file.startsWith(root));
+    const agent = resolve(src, "modules/agent") + sep;
+    // Discover new tables automatically without banning unrelated schema constants.
+    const names = Object.entries(schema)
+      .filter(([name, value]) => name.startsWith("agent") && isTable(value))
+      .map(([name]) => name);
+    expect(names).toContain("agentAttachmentDrafts");
+    const violations = tableReferences(names, generic);
+    const files = program.getSourceFiles().filter((file) => generic(file.fileName));
+    for (const root of roots)
+      expect(files.some((file) => file.fileName.startsWith(root))).toBe(true);
+    for (const file of files) {
+      // Includes re-exports, type-only imports, require and literal dynamic imports.
+      for (const specifier of ts.preProcessFile(file.text, true, true).importedFiles) {
+        const name = specifier.fileName;
+        const target = ts.resolveModuleName(
+          name,
+          file.fileName,
+          program.getCompilerOptions(),
+          ts.sys,
+        ).resolvedModule;
+        if (/^@tenson\/agent(?:\/|$)/u.test(name) || target?.resolvedFileName.startsWith(agent)) {
+          const { line } = file.getLineAndCharacterOfPosition(specifier.pos);
+          violations.push(`${relative(api, file.fileName)}:${line + 1} — ${name}`);
+        }
+      }
+    }
+    expect(violations, "Register domain contributors in the API composition root").toEqual([]);
+  },
+);

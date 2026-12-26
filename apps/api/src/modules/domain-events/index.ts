@@ -1,6 +1,6 @@
 import type { z } from "zod";
 
-import { logger } from "../../lib/observability";
+import { logger } from "../../lib/infra/observability";
 
 export interface DomainEventDefinition {
   readonly type: string;

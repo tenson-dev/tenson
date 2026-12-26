@@ -14,10 +14,10 @@ import { Skeleton } from "@tenson/ui/components/skeleton";
 import { useState } from "react";
 import { useTranslations } from "use-intl";
 
-import { $api } from "../../lib/api";
-import { useApiAction } from "../../lib/api-action";
-import { INVALIDATE_SCOPES } from "../../lib/query-keys";
-import { QueryErrorAlert } from "../query-error-alert";
+import { useApiAction } from "../../lib/api/api-action";
+import { $api } from "../../lib/api/client";
+import { INVALIDATE_SCOPES } from "../../lib/api/query-keys";
+import { QueryErrorAlert } from "../feedback/query-error-alert";
 import { SsoReauthentication, StepUpAuthDialog } from "./step-up-auth-dialog";
 
 export { SsoReauthentication };

@@ -4,7 +4,7 @@ import type { Locale } from "@tenson/shared/i18n";
 import { exportRetentionDaysSetting } from "@tenson/shared/settings";
 import { and, eq, inArray, isNotNull, isNull, lte, or } from "drizzle-orm";
 
-import { createApiTranslator } from "../../lib/i18n";
+import { createApiTranslator } from "../../lib/http/i18n";
 import type { SettingsReader } from "../settings/reader";
 import type { FileStorageService, PurgeExpiredFilesResult } from "../storage";
 

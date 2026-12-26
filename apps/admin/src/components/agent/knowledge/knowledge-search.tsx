@@ -9,8 +9,8 @@ import { Skeleton } from "@tenson/ui/components/skeleton";
 import { useTranslations } from "use-intl";
 import { z } from "zod";
 
-import { useApiAction } from "../../../lib/api-action";
-import { useAdminForm } from "../../admin-form";
+import { useApiAction } from "../../../lib/api/api-action";
+import { useAdminForm } from "../../form/admin-form";
 import { KnowledgeLocation } from "./knowledge-location";
 
 export type KnowledgeSearchResult = ApiComponents["schemas"]["KnowledgeSearchResult"];

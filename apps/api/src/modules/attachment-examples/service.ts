@@ -4,9 +4,10 @@ import { type AuthzSnapshot, hasPermissions } from "@tenson/shared";
 import { eq } from "drizzle-orm";
 
 import { DomainError } from "../../lib/errors";
+import { syncAttachments } from "../../lib/runtime/attachments";
 import { recordAuditDiff } from "../../middlewares/audit";
 import { listFileCandidates } from "../attachments/candidates";
-import { readAttachments, syncAttachments } from "../attachments/service";
+import { readAttachments } from "../attachments/service";
 import { attachmentExample } from "./definition";
 import type {
   CreateAttachmentExample,

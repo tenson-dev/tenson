@@ -15,9 +15,9 @@ import { Skeleton } from "@tenson/ui/components/skeleton";
 import { useState } from "react";
 import { useTranslations } from "use-intl";
 
-import { $api } from "../../../lib/api";
-import { useAdminFormat } from "../../../lib/format";
-import { QueryErrorAlert } from "../../query-error-alert";
+import { $api } from "../../../lib/api/client";
+import { useAdminFormat } from "../../../lib/i18n/format";
+import { QueryErrorAlert } from "../../feedback/query-error-alert";
 import { SkillBadges, type Skill } from "./skill-summary";
 
 const directories = {

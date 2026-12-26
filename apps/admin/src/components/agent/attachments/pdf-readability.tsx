@@ -1,7 +1,7 @@
 import type { ApiComponents } from "@tenson/api-client";
 import { useLocale, useTranslations } from "use-intl";
 
-import { useAdminFormat } from "../../../lib/format";
+import { useAdminFormat } from "../../../lib/i18n/format";
 
 type Status = ApiComponents["schemas"]["AgentAttachmentStatus"];
 type Props = {

@@ -3,7 +3,7 @@ import { deriveKey } from "altcha-lib/algorithms/sha";
 import type { Redis } from "ioredis";
 import { z } from "zod";
 
-import { REDIS_KEY_PREFIXES } from "../lib/redis-namespaces";
+import { REDIS_KEY_PREFIXES } from "../lib/redis/namespaces";
 
 const TTL_SECONDS = 300;
 const algorithm = "SHA-256";

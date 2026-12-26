@@ -1,4 +1,4 @@
-import { bootstrapProcessObservability } from "./lib/observability";
+import { bootstrapProcessObservability } from "./lib/infra/observability";
 
 bootstrapProcessObservability("worker");
 

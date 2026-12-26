@@ -31,11 +31,11 @@ import { useState } from "react";
 import { useTranslations } from "use-intl";
 import { z } from "zod";
 
-import { $api } from "../../../lib/api";
-import { useApiAction } from "../../../lib/api-action";
-import { useHasPermission } from "../../../lib/authz";
-import { INVALIDATE_SCOPES } from "../../../lib/query-keys";
-import { formValidation, useAdminForm } from "../../admin-form";
+import { useApiAction } from "../../../lib/api/api-action";
+import { $api } from "../../../lib/api/client";
+import { INVALIDATE_SCOPES } from "../../../lib/api/query-keys";
+import { useHasPermission } from "../../../lib/auth/authz";
+import { formValidation, useAdminForm } from "../../form/admin-form";
 import { PermissionSelector } from "../shared/permission-selector";
 import { McpJsonImportPanel } from "./mcp-json-import-panel";
 import { McpTools } from "./mcp-tools";

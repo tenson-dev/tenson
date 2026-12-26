@@ -31,31 +31,31 @@ import { Fragment, useCallback, useMemo, useState } from "react";
 import { useTranslations } from "use-intl";
 
 import {
-  AdminSidebar,
-  useSidebarCollapsed,
-  useSidebarCollapsedGroups,
-} from "../../components/admin-sidebar";
-import {
   ScheduleLaunch,
   type ScheduleRequest,
 } from "../../components/agent/automations/schedule-launch";
 import { AgentPageContextProvider } from "../../components/agent/chat/page-context";
-import { CommandMenu } from "../../components/command-menu";
-import { HeaderExportCenter } from "../../components/header-export-center";
-import { HeaderNoticeBell } from "../../components/header-notice-bell";
-import { RealtimeProvider } from "../../components/realtime-provider";
-import { useConfirmLeave } from "../../components/unsaved-changes";
-import { UserMenu } from "../../components/user-menu";
+import { useConfirmLeave } from "../../components/form/unsaved-changes";
+import {
+  AdminSidebar,
+  useSidebarCollapsed,
+  useSidebarCollapsedGroups,
+} from "../../components/layout/admin-sidebar";
+import { CommandMenu } from "../../components/layout/command-menu";
+import { HeaderExportCenter } from "../../components/layout/header-export-center";
+import { HeaderNoticeBell } from "../../components/layout/header-notice-bell";
+import { RealtimeProvider } from "../../components/layout/realtime-provider";
+import { UserMenu } from "../../components/layout/user-menu";
 import { useAdminPreferences } from "../../i18n/preferences-provider";
-import { useApiAction } from "../../lib/api-action";
-import { evaluateProtectedRoute, rejectFailedBootstrap } from "../../lib/auth-bootstrap";
-import { AuthzProvider, useAuthz, useHasPermission } from "../../lib/authz";
+import { useApiAction } from "../../lib/api/api-action";
+import { evaluateProtectedRoute, rejectFailedBootstrap } from "../../lib/auth/auth-bootstrap";
+import { AuthzProvider, useAuthz, useHasPermission } from "../../lib/auth/authz";
 import {
   type AdminMenuItem,
   buildAdminMenuTree,
   filterMenuTree,
   resolveAdminBreadcrumbs,
-} from "../../lib/menu";
+} from "../../lib/layout/menu";
 
 export const Route = createFileRoute("/_dashboard")({
   beforeLoad: ({ context, location }) => {

@@ -59,7 +59,7 @@ if (error) throw new Error(error.message);
 console.log(data);
 ```
 
-在 Admin 业务模块中，复用 `apps/admin/src/lib/api.ts` 导出的 `apiFetchClient` 与 `$api`，保留语言、时区和会话同步行为。
+在 Admin 业务模块中，复用 `apps/admin/src/lib/api/client.ts` 导出的 `apiFetchClient` 与 `$api`，保留语言、时区和会话同步行为。
 
 </Step>
 </Steps>

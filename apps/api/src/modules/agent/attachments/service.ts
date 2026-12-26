@@ -5,13 +5,13 @@ import { and, eq } from "drizzle-orm";
 import { z } from "zod";
 
 import { DomainError } from "../../../lib/errors";
-import type { ApiRuntime } from "../../../lib/runtime";
-import { readableChatFiles } from "../../attachments/chat";
+import type { ApiRuntime } from "../../../lib/runtime/api";
 import type { FileItemDto } from "../../storage";
-import type { AgentDraftScope } from "../../storage/agent-draft";
-import { fileProbes, needsProbe } from "../../storage/probes";
 import { candidateStatus } from "./candidates";
 import { imageViews } from "./derivatives";
+import type { AgentDraftScope } from "./draft";
+import { fileProbes, needsProbe } from "./probes";
+import { readableChatFiles } from "./readability";
 import { type AttachmentIdentity, withSigningAccess, visibleMessageFiles } from "./references";
 
 const newThreadId = z.uuidv4();

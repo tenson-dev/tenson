@@ -22,7 +22,7 @@ import ExcelJS from "exceljs";
 import { Unzip, UnzipInflate, UnzipPassThrough, unzipSync } from "fflate";
 
 import { type ErrorMessageKey, localizeError } from "../../lib/errors";
-import { createApiTranslator } from "../../lib/i18n";
+import { createApiTranslator } from "../../lib/http/i18n";
 import { createExcelDictTranslator, type ExcelDictTranslator } from "./dict-translator";
 import { createExcelPassThroughStream, type ExcelColumnDef } from "./engine";
 

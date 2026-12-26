@@ -12,7 +12,7 @@ import {
 import { useState, useContext } from "react";
 import { useTranslations } from "use-intl";
 
-import { QueryErrorAlert } from "../../query-error-alert";
+import { QueryErrorAlert } from "../../feedback/query-error-alert";
 import { ScheduleLaunch } from "../automations/schedule-launch";
 import { AgentConversationView, type AgentThread, useAgentThreadsQuery } from "./chat-core";
 import { CopilotPageContextChip, useAgentPageContext } from "./page-context";

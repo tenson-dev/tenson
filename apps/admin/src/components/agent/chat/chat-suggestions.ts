@@ -1,6 +1,6 @@
 import { hasPermissions, PERMISSIONS, type PermissionCode } from "@tenson/shared";
 
-import type { AuthzMe } from "../../../lib/authz";
+import type { AuthzMe } from "../../../lib/auth/authz";
 
 export type AgentSuggestionKey =
   | "departments"

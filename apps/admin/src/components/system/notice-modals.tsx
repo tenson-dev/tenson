@@ -16,10 +16,10 @@ import { Suspense } from "react";
 import { useTranslations } from "use-intl";
 import { z } from "zod";
 
-import { useDict } from "../../lib/dict";
-import { noticeWriteParams, useNoticeWriteOptions } from "../../lib/notice-write";
-import { formValidation, useAdminForm, useDialogFormAction } from "../admin-form";
-import { DictSelect } from "../dict-tag";
+import { noticeWriteParams, useNoticeWriteOptions } from "../../lib/notices/write";
+import { useDict } from "../../lib/table/dict";
+import { formValidation, useAdminForm, useDialogFormAction } from "../form/admin-form";
+import { DictSelect } from "../table/dict-tag";
 
 export type NoticeItem = ApiComponents["schemas"]["NoticeItem"];
 

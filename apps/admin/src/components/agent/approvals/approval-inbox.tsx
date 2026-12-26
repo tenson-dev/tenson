@@ -19,10 +19,10 @@ import { Skeleton } from "@tenson/ui/components/skeleton";
 import { useId } from "react";
 import { useTranslations } from "use-intl";
 
-import { $api } from "../../../lib/api";
-import { useAdminDateTime } from "../../../lib/date";
-import { QueryErrorAlert } from "../../query-error-alert";
-import { ServerDataTable } from "../../server-data-table";
+import { $api } from "../../../lib/api/client";
+import { useAdminDateTime } from "../../../lib/i18n/date";
+import { QueryErrorAlert } from "../../feedback/query-error-alert";
+import { ServerDataTable } from "../../table/server-data-table";
 import { AgentRunDetailSheet } from "../runs/run-detail-sheet";
 import type { agentRunsTableSearch } from "../runs/run-search";
 import { Review } from "./approval-review";

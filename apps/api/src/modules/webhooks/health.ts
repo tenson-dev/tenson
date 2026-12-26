@@ -4,8 +4,8 @@ import { webhookAlertSettings } from "@tenson/shared/settings";
 import { and, gte, inArray, ne, sql } from "drizzle-orm";
 import type { Redis } from "ioredis";
 
-import { createApiTranslator, getSystemRegionalPreferences } from "../../lib/i18n";
-import { REDIS_KEY_PREFIXES } from "../../lib/redis-namespaces";
+import { createApiTranslator, getSystemRegionalPreferences } from "../../lib/http/i18n";
+import { REDIS_KEY_PREFIXES } from "../../lib/redis/namespaces";
 import { findActiveHumanUserIdsWithPermission } from "../authz/bindings";
 import type { RealtimeEventHub } from "../events/hub";
 import { createNoticeService } from "../notices/service";

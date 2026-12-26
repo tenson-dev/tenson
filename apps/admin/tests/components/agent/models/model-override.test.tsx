@@ -17,7 +17,7 @@ import {
   type AgentCapabilities,
 } from "@/components/agent/models/model-override";
 import en from "@/i18n/messages/en-US";
-import { AdminColorSchemeContext, createAdminColorScheme } from "@/lib/color-scheme";
+import { AdminColorSchemeContext, createAdminColorScheme } from "@/lib/layout/color-scheme";
 
 import { bindTestRegionalPreferences } from "../../../support/regional-preferences";
 
@@ -34,7 +34,7 @@ vi.mock("@tanstack/react-router", async (importOriginal) => ({
   ),
   useRouter: () => ({ navigate }),
 }));
-vi.mock("@/lib/authz", () => ({
+vi.mock("@/lib/auth/authz", () => ({
   useAuthz: () => ({ userId: "user-1", isSuperAdmin: true, permissions: [] }),
   useHasPermission: () => true,
 }));

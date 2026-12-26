@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { sanitizeRedirectTarget } from "@/lib/redirect";
+import { sanitizeRedirectTarget } from "@/lib/auth/redirect";
 
 describe("sanitizeRedirectTarget", () => {
   it("preserves safe internal relative paths with query and hash", () => {

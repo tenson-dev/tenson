@@ -5,6 +5,7 @@ import { Worker } from "bullmq";
 import { and, eq, exists, or, sql } from "drizzle-orm";
 import type { Redis } from "ioredis";
 
+import { DomainError } from "../../../lib/errors";
 import {
   createBullMQConnectionOptions,
   createManagedQueueHandle,
@@ -12,13 +13,12 @@ import {
   QUEUE_NAMES,
   type QueueRegistry,
   wrapManagedWorker,
-} from "../../../lib/bullmq";
-import { DomainError } from "../../../lib/errors";
-import type { MailNotificationAdapter } from "../../../lib/mail";
-import { logger } from "../../../lib/observability";
-import { REDIS_KEY_PREFIXES } from "../../../lib/redis-namespaces";
+} from "../../../lib/infra/bullmq";
+import type { MailNotificationAdapter } from "../../../lib/infra/mail";
+import { logger } from "../../../lib/infra/observability";
+import { REDIS_KEY_PREFIXES } from "../../../lib/redis/namespaces";
 import { activeInterrupt } from "../approvals/batch";
-import type { AgentConfig, AgentServices } from "../chat";
+import type { AgentConfig, AgentServices } from "../chat/runtime";
 import { executeAutomation } from "./execution";
 
 const { agentAutomations: rules, agentRuns: runs, agentInterrupts: interrupts } = schema;

@@ -28,7 +28,7 @@ vi.mock("@tanstack/react-router", async (importOriginal) => ({
   useRouter: () => ({ navigate }),
 }));
 
-vi.mock("@/lib/authz", () => ({
+vi.mock("@/lib/auth/authz", () => ({
   useAuthz: () => ({ isSuperAdmin: true, permissions: [] }),
   useHasPermission: () => true,
 }));

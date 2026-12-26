@@ -8,11 +8,11 @@ import { useMemo } from "react";
 import { useTranslations } from "use-intl";
 import { z } from "zod";
 
-import { apiFetchClient } from "../../../lib/api";
-import { useHasPermission } from "../../../lib/authz";
-import { useControlledDownload } from "../../../lib/file-transfer";
-import { useAdminFormat } from "../../../lib/format";
-import { type FileAccess, storedPreview, useFilePreview } from "../../file-preview";
+import { apiFetchClient } from "../../../lib/api/client";
+import { useControlledDownload } from "../../../lib/api/file-transfer";
+import { useHasPermission } from "../../../lib/auth/authz";
+import { useAdminFormat } from "../../../lib/i18n/format";
+import { type FileAccess, storedPreview, useFilePreview } from "../../attachments/file-preview";
 import { useAgentId } from "../shared/agent-context";
 import { AttachmentThumbnail, useThumbnails } from "./attachment-thumbnail";
 const view = z.array(

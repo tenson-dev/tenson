@@ -4,7 +4,7 @@ import { DATA_SCOPES, PERMISSIONS } from "@tenson/shared";
 import { afterAll, beforeAll, expect, it } from "vitest";
 
 import { parseWorkerEnv } from "../../src/env";
-import { systemReadonlyTools } from "../../src/modules/agent/system-tools";
+import { systemReadonlyTools } from "../../src/modules/agent/tools/system-tools";
 import { createApiTestHarness, type ApiTestHarness, type TestSession } from "../support/harness";
 
 const adapter = fakeText();

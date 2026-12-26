@@ -13,9 +13,12 @@ import { act, createRef } from "react";
 import { renderToString } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { AdminDataTable } from "@/components/admin-data-table";
-import { ServerDataTable, type ServerTableSelectionHandle } from "@/components/server-data-table";
-import { defineTableSearch, positiveIntFilter, stringFilter } from "@/lib/table-search";
+import { AdminDataTable } from "@/components/table/admin-data-table";
+import {
+  ServerDataTable,
+  type ServerTableSelectionHandle,
+} from "@/components/table/server-data-table";
+import { defineTableSearch, positiveIntFilter, stringFilter } from "@/lib/table/table-search";
 
 const columns = [
   { accessorKey: "name", header: "Name", minSize: 60, maxSize: 240 },

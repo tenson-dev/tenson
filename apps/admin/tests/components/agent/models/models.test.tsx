@@ -17,7 +17,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { AgentModelsConsole } from "@/components/agent/models/models-console";
 import en from "@/i18n/messages/en-US";
-import { type AuthzMe, AuthzProvider } from "@/lib/authz";
+import { type AuthzMe, AuthzProvider } from "@/lib/auth/authz";
 
 import { bindTestRegionalPreferences } from "../../../support/regional-preferences";
 

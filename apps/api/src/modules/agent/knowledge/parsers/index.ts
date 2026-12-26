@@ -11,9 +11,9 @@ import {
   isPresentation,
   documentUnit,
   DocumentError,
-} from "../../attachments/documents";
-import { MAX_TABLE_COLUMNS } from "../../attachments/office";
-import { readPdfPages } from "../../attachments/pdf";
+} from "../../attachments/media/documents";
+import { MAX_TABLE_COLUMNS } from "../../attachments/media/office";
+import { readPdfPages } from "../../attachments/media/pdf";
 import { docxBlocks } from "./docx";
 import { markdownBlocks } from "./markdown";
 import {

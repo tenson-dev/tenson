@@ -14,7 +14,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 import { AgentAttachmentComposer } from "@/components/agent/attachments/attachment-composer";
 import messages from "@/i18n/messages/zh-CN";
-import { AuthzProvider, type AuthzMe } from "@/lib/authz";
+import { AuthzProvider, type AuthzMe } from "@/lib/auth/authz";
 
 import { bindTestRegionalPreferences } from "../../../support/regional-preferences";
 import { base, ready, candidates } from "./attachment-fixtures";

@@ -8,8 +8,8 @@ import { SheetFooter } from "@tenson/ui/components/sheet";
 import { memo, useEffect, useRef } from "react";
 import { useTranslations } from "use-intl";
 
-import { useAdminFormat } from "../../../lib/format";
-import { useAdminForm } from "../../admin-form";
+import { useAdminFormat } from "../../../lib/i18n/format";
+import { useAdminForm } from "../../form/admin-form";
 import { type ModelCatalog, useEffortOptions } from "./model-catalog";
 import { initialInput } from "./model-debug-input";
 import { protocolLabels } from "./model-protocols";

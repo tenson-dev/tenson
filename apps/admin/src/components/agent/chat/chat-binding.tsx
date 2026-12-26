@@ -12,7 +12,7 @@ import { cn } from "@tenson/ui/lib/utils";
 import { createContext, useContext, useState } from "react";
 import { useTranslations } from "use-intl";
 
-import { copilotClient } from "../../../lib/agent-client";
+import { copilotClient } from "../../../lib/agent/client";
 import { MessageAttachments } from "../attachments/message-attachments";
 import { AutomationApproval } from "../automations/automation-tools";
 import {

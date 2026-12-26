@@ -14,12 +14,12 @@ import {
 import { Skeleton } from "@tenson/ui/components/skeleton";
 import { useTranslations } from "use-intl";
 
-import { $api } from "../../lib/api";
-import { useConfirmAction } from "../../lib/confirm-action";
-import { useAdminDateTime } from "../../lib/date";
-import { INVALIDATE_SCOPES } from "../../lib/query-keys";
-import { ConfirmActionDialog } from "../confirm-action-dialog";
-import { QueryErrorAlert } from "../query-error-alert";
+import { $api } from "../../lib/api/client";
+import { INVALIDATE_SCOPES } from "../../lib/api/query-keys";
+import { useConfirmAction } from "../../lib/hooks/confirm-action";
+import { useAdminDateTime } from "../../lib/i18n/date";
+import { ConfirmActionDialog } from "../feedback/confirm-action-dialog";
+import { QueryErrorAlert } from "../feedback/query-error-alert";
 
 type LoginDevice = ApiComponents["schemas"]["OwnActiveSession"];
 

@@ -1,7 +1,7 @@
 import type { Database, FieldCryptoKeyRing } from "@tenson/db";
 import type { Redis } from "ioredis";
 
-import { createManagedWorkerPool, type QueueRegistry } from "../../lib/bullmq";
+import { createManagedWorkerPool, type QueueRegistry } from "../../lib/infra/bullmq";
 import type { DomainEventRegistry } from "../domain-events";
 import type { RealtimeEventHub } from "../events/hub";
 import type { SettingsReader } from "../settings/reader";

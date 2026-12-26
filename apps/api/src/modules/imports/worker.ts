@@ -21,16 +21,16 @@ import { UnrecoverableError, Worker } from "bullmq";
 import { and, eq } from "drizzle-orm";
 import type { Redis } from "ioredis";
 
+import { DomainError, localizeError } from "../../lib/errors";
+import { createApiTranslator } from "../../lib/http/i18n";
 import {
   BULLMQ_KEY_PREFIX,
   createBullMQConnectionOptions,
   type ManagedWorkerHandle,
   QUEUE_NAMES,
   wrapManagedWorker,
-} from "../../lib/bullmq";
-import { DomainError, localizeError } from "../../lib/errors";
-import { createApiTranslator } from "../../lib/i18n";
-import { logger } from "../../lib/observability";
+} from "../../lib/infra/bullmq";
+import { logger } from "../../lib/infra/observability";
 import type { AuthzService, DatabaseTransaction } from "../authz/service";
 import { createConfigValues } from "../configs/values";
 import type { RealtimeEventHub } from "../events/hub";

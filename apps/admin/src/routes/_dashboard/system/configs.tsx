@@ -11,23 +11,27 @@ import { Button } from "@tenson/ui/components/button";
 import { useState } from "react";
 import { useTranslations } from "use-intl";
 
-import { Can } from "../../../components/can";
-import { ConfirmActionDialog } from "../../../components/confirm-action-dialog";
-import { rowActionIcons } from "../../../components/row-action-icons";
-import { AdminPage, ServerDataTable } from "../../../components/server-data-table";
+import { Can } from "../../../components/auth/can";
+import { ConfirmActionDialog } from "../../../components/feedback/confirm-action-dialog";
 import {
   ConfigFormDialog,
   type SystemConfigItem,
 } from "../../../components/system/config-form-dialog";
 import { ConfigKeyCell, ConfigValueCell } from "../../../components/system/config-table-cells";
+import { rowActionIcons } from "../../../components/table/row-action-icons";
+import { AdminPage, ServerDataTable } from "../../../components/table/server-data-table";
 import { getAdminDocumentTitle } from "../../../i18n/document-title";
-import { $api } from "../../../lib/api";
-import { useApiAction } from "../../../lib/api-action";
-import { requirePermission, useHasPermission } from "../../../lib/authz";
-import { useConfirmAction } from "../../../lib/confirm-action";
-import { useAdminDateTime } from "../../../lib/date";
-import { INVALIDATE_SCOPES } from "../../../lib/query-keys";
-import { booleanStringFilter, defineTableSearch, stringFilter } from "../../../lib/table-search";
+import { useApiAction } from "../../../lib/api/api-action";
+import { $api } from "../../../lib/api/client";
+import { INVALIDATE_SCOPES } from "../../../lib/api/query-keys";
+import { requirePermission, useHasPermission } from "../../../lib/auth/authz";
+import { useConfirmAction } from "../../../lib/hooks/confirm-action";
+import { useAdminDateTime } from "../../../lib/i18n/date";
+import {
+  booleanStringFilter,
+  defineTableSearch,
+  stringFilter,
+} from "../../../lib/table/table-search";
 
 const configsTableSearch = defineTableSearch({
   sortBy: ["updatedAt", "name", "configKey", "id"] as const,

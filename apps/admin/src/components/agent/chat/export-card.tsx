@@ -4,14 +4,14 @@ import { Card, CardContent } from "@tenson/ui/components/card";
 import { useTranslations } from "use-intl";
 import type { z } from "zod";
 
-import { $api, apiFetchClient } from "../../../lib/api";
+import { $api, apiFetchClient } from "../../../lib/api/client";
+import { useControlledDownload } from "../../../lib/api/file-transfer";
 import {
   EXPORT_POLL_CLOSED_ACTIVE_INTERVAL_MS,
   resolveExportJobViewState,
-} from "../../../lib/export-center";
-import { useControlledDownload } from "../../../lib/file-transfer";
-import { DownloadButton } from "../../download-button";
-import { QueryErrorAlert } from "../../query-error-alert";
+} from "../../../lib/excel/export-center";
+import { DownloadButton } from "../../attachments/download-button";
+import { QueryErrorAlert } from "../../feedback/query-error-alert";
 
 export function ExportCard({ jobId, fileName, totalRows }: z.output<typeof exportCardSchema>) {
   const t = useTranslations("exports");

@@ -3,7 +3,7 @@ import { PERMISSIONS } from "@tenson/shared";
 import { DictBadge } from "@tenson/ui/blocks/dict-badge";
 import { useTranslations } from "use-intl";
 
-import { useAuthz, useHasPermission } from "../../../lib/authz";
+import { useAuthz, useHasPermission } from "../../../lib/auth/authz";
 import type { AgentRunItem } from "../runs/run-types";
 
 export function deliveryVariant(status: AgentRunItem["deliveryResults"][number]["status"]) {

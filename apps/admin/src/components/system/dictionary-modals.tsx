@@ -16,10 +16,10 @@ import { Checkbox } from "@tenson/ui/components/checkbox";
 import { useLocale, useTranslations } from "use-intl";
 import { z } from "zod";
 
-import { getDictionaryText } from "../../lib/dict";
-import { INVALIDATE_SCOPES } from "../../lib/query-keys";
-import { INTEGER_NUMBER_FORMAT, normalizeSortOrder } from "../../lib/sort-order";
-import { formValidation, useAdminForm, useDialogFormAction } from "../admin-form";
+import { INVALIDATE_SCOPES } from "../../lib/api/query-keys";
+import { getDictionaryText } from "../../lib/table/dict";
+import { INTEGER_NUMBER_FORMAT, normalizeSortOrder } from "../../lib/table/sort-order";
+import { formValidation, useAdminForm, useDialogFormAction } from "../form/admin-form";
 
 export type DictTypeItem = ApiComponents["schemas"]["DictTypeItem"];
 export type DictDataItem = ApiComponents["schemas"]["DictDataItem"];

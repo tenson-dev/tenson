@@ -9,7 +9,7 @@ import {
 import type { Locale } from "@tenson/shared/i18n";
 import { type SQL, sql } from "drizzle-orm";
 
-import { createApiTranslator } from "../../lib/i18n";
+import { createApiTranslator } from "../../lib/http/i18n";
 
 const records = attachmentExamples;
 

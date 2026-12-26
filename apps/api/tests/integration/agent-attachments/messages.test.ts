@@ -7,7 +7,7 @@ import { eq, sql } from "drizzle-orm";
 import { expect, vi } from "vitest";
 
 import { parseWorkerEnv } from "../../../src/env";
-import { REDIS_KEY_PREFIXES } from "../../../src/lib/redis-namespaces";
+import { REDIS_KEY_PREFIXES } from "../../../src/lib/redis/namespaces";
 import { createS3ObjectStorageClient } from "../../../src/modules/storage";
 import { agentAttachmentPath, uploadAgentDraft } from "../../support/agent-attachments";
 import { agentTurn } from "../../support/agent-turn";

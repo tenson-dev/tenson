@@ -11,11 +11,11 @@ import { Checkbox } from "@tenson/ui/components/checkbox";
 import { useState } from "react";
 import { useTranslations } from "use-intl";
 
-import { $api } from "../../../lib/api";
-import { useAdminDateTime } from "../../../lib/date";
-import { useAdminFormat } from "../../../lib/format";
-import { AdminDataTable } from "../../admin-data-table";
-import { QueryErrorAlert } from "../../query-error-alert";
+import { $api } from "../../../lib/api/client";
+import { useAdminDateTime } from "../../../lib/i18n/date";
+import { useAdminFormat } from "../../../lib/i18n/format";
+import { QueryErrorAlert } from "../../feedback/query-error-alert";
+import { AdminDataTable } from "../../table/admin-data-table";
 import { EvaluationVersion } from "./evaluation-version";
 
 type Run = ApiComponents["schemas"]["EvaluationRun"];

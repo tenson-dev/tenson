@@ -12,7 +12,7 @@ import zh from "@/i18n/messages/zh-CN";
 
 import { bindTestRegionalPreferences } from "../../support/regional-preferences";
 
-vi.mock("@/lib/api", async () => {
+vi.mock("@/lib/api/client", async () => {
   const { createExcelTestClient } = await import("../../support/excel-client");
   return {
     $api: { useQuery: () => ({ data: { items: [], total: 0 } }) },

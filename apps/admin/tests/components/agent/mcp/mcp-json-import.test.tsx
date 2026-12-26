@@ -12,7 +12,7 @@ import { parseMcpJson } from "@/components/agent/mcp/mcp-json-import";
 import { McpServerSheet } from "@/components/agent/mcp/mcp-server-sheet";
 import type { AgentMcpServerItem } from "@/components/agent/mcp/mcp-types";
 import en from "@/i18n/messages/en-US";
-import { AuthzProvider } from "@/lib/authz";
+import { AuthzProvider } from "@/lib/auth/authz";
 
 import { bindTestRegionalPreferences } from "../../../support/regional-preferences";
 

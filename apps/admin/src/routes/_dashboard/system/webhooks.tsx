@@ -41,17 +41,12 @@ import { toast } from "@tenson/ui/components/toast";
 import { useRef, useState } from "react";
 import { useTranslations } from "use-intl";
 
-import { Can } from "../../../components/can";
-import { ConfirmActionDialog } from "../../../components/confirm-action-dialog";
-import { FormDialog } from "../../../components/form-dialog";
+import { Can } from "../../../components/auth/can";
+import { ConfirmActionDialog } from "../../../components/feedback/confirm-action-dialog";
+import { QueryErrorAlert } from "../../../components/feedback/query-error-alert";
+import { RefreshButton } from "../../../components/feedback/refresh-button";
+import { FormDialog } from "../../../components/form/form-dialog";
 import { LogDateRangeFilter } from "../../../components/logs/log-date-range-filter";
-import { QueryErrorAlert } from "../../../components/query-error-alert";
-import { RefreshButton } from "../../../components/refresh-button";
-import {
-  AdminPage,
-  ServerDataTable,
-  type ServerTableSelectionHandle,
-} from "../../../components/server-data-table";
 import {
   REPLAY_LIMIT,
   type ReplayFilters,
@@ -60,21 +55,26 @@ import {
   type ReplayResult,
   ReplayResultBanner,
 } from "../../../components/system/webhook-batch-replay";
+import {
+  AdminPage,
+  ServerDataTable,
+  type ServerTableSelectionHandle,
+} from "../../../components/table/server-data-table";
 import { getAdminDocumentTitle } from "../../../i18n/document-title";
-import { $api } from "../../../lib/api";
-import { useApiAction } from "../../../lib/api-action";
-import { requirePermission, useHasPermission } from "../../../lib/authz";
-import { useConfirmAction } from "../../../lib/confirm-action";
-import { useAdminDateTime } from "../../../lib/date";
-import { useAdminFormat } from "../../../lib/format";
-import { INVALIDATE_SCOPES } from "../../../lib/query-keys";
+import { useApiAction } from "../../../lib/api/api-action";
+import { $api } from "../../../lib/api/client";
+import { INVALIDATE_SCOPES } from "../../../lib/api/query-keys";
+import { requirePermission, useHasPermission } from "../../../lib/auth/authz";
+import { useConfirmAction } from "../../../lib/hooks/confirm-action";
+import { useAdminDateTime } from "../../../lib/i18n/date";
+import { useAdminFormat } from "../../../lib/i18n/format";
 import {
   defineTableSearch,
   enumFilter,
   isoDateFilter,
   positiveIntFilter,
   stringFilter,
-} from "../../../lib/table-search";
+} from "../../../lib/table/table-search";
 
 type WebhookSubscriptionItem = ApiComponents["schemas"]["WebhookSubscriptionHealth"];
 type EventGroups = ApiComponents["schemas"]["WebhookEventCatalogResponse"]["groups"];

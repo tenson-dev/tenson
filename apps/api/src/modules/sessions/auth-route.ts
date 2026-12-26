@@ -5,7 +5,7 @@ import type { Context } from "hono";
 import { HTTPException } from "hono/http-exception";
 
 import { DomainError } from "../../lib/errors";
-import { getRequestPreferences } from "../../lib/i18n";
+import { getRequestPreferences } from "../../lib/http/i18n";
 import {
   errorResponses,
   appendSetCookies,
@@ -14,8 +14,8 @@ import {
   requiredJsonBody,
   resolveRequestClientIp,
   type AppBindings,
-} from "../../lib/openapi";
-import type { ApiRuntime } from "../../lib/runtime";
+} from "../../lib/http/openapi";
+import type { ApiRuntime } from "../../lib/runtime/api";
 import { altchaChallengeSchema, issueAltchaChallenge } from "../../middlewares/altcha";
 import { createAuditMiddlewareFactory } from "../../middlewares/audit";
 import { type CaptchaConfig, createCaptchaMiddleware } from "../../middlewares/captcha";
@@ -25,7 +25,7 @@ import {
   mfaLoginChallengeResponseSchema,
   mfaLoginVerifyBodySchema,
   mfaMethodSchema,
-} from "./mfa-schema";
+} from "./mfa/schema";
 import { currentSessionResponseSchema } from "./schema";
 
 const loginUsernameSchema = z.object({ username: usernameFieldSchema });

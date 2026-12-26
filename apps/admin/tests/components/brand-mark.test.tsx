@@ -1,7 +1,7 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { expect, it } from "vitest";
 
-import { AuthBrand, BrandMark } from "@/components/brand-mark";
+import { AuthBrand, BrandMark } from "@/components/layout/brand-mark";
 
 it("pairs the Tenson icon with the sidebar title and uses the full wordmark on sign-in", () => {
   const brand = { siteName: "Tenson", logoUrl: "" };

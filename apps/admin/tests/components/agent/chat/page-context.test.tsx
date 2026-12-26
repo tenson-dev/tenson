@@ -15,7 +15,7 @@ import {
 } from "@/components/agent/chat/page-context";
 import { AgentWorkspace } from "@/components/agent/chat/workspace";
 import messages from "@/i18n/messages/en-US";
-import { AdminColorSchemeContext, createAdminColorScheme } from "@/lib/color-scheme";
+import { AdminColorSchemeContext, createAdminColorScheme } from "@/lib/layout/color-scheme";
 
 import { bindTestRegionalPreferences } from "../../../support/regional-preferences";
 
@@ -27,7 +27,7 @@ vi.mock("@tanstack/react-router", async (importOriginal) => ({
   ...(await importOriginal<typeof ReactRouter>()),
   useRouter: () => ({ navigate }),
 }));
-vi.mock("@/lib/authz", () => ({
+vi.mock("@/lib/auth/authz", () => ({
   useAuthz: () => ({ userId: "user-1", isSuperAdmin: true, permissions: [] }),
   useHasPermission: () => true,
 }));

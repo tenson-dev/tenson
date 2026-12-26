@@ -26,11 +26,20 @@ import { useEffect, useMemo, useState } from "react";
 import { useLocale, useTranslations } from "use-intl";
 import { z } from "zod";
 
-import { $api } from "../../../lib/api";
-import { formatDateTime, DATE_TIME_INPUT_PATTERN, parseDateTimeInput } from "../../../lib/date";
-import { INVALIDATE_SCOPES } from "../../../lib/query-keys";
-import { changedFields, formValidation, useAdminForm, useDialogFormAction } from "../../admin-form";
-import { useDiscardConfirmDialog } from "../../unsaved-changes";
+import { $api } from "../../../lib/api/client";
+import { INVALIDATE_SCOPES } from "../../../lib/api/query-keys";
+import {
+  formatDateTime,
+  DATE_TIME_INPUT_PATTERN,
+  parseDateTimeInput,
+} from "../../../lib/i18n/date";
+import {
+  changedFields,
+  formValidation,
+  useAdminForm,
+  useDialogFormAction,
+} from "../../form/admin-form";
+import { useDiscardConfirmDialog } from "../../form/unsaved-changes";
 import { ChatSetup } from "../chat/chat-setup";
 import { useAgentCapabilitiesQuery } from "../shared/capabilities";
 import {

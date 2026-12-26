@@ -3,9 +3,9 @@ import type { AddressInfo } from "node:net";
 
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 
-import * as network from "../../../src/lib/ssrf";
-import { discoverModels } from "../../../src/modules/agent/models/discovery";
-import { providers } from "../../../src/modules/agent/models/providers";
+import * as network from "../../../src/lib/infra/ssrf";
+import { providers } from "../../../src/modules/agent/models/providers/catalog";
+import { discoverModels } from "../../../src/modules/agent/models/providers/discovery";
 
 const draft = { provider: "custom", accountId: "", gatewayId: "", apiKey: "only-for-tests" };
 

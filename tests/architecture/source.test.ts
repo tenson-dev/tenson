@@ -195,7 +195,10 @@ describe("Workspace source boundaries", () => {
       ),
     ).toHaveLength(1);
     expect(
-      checkSource("apps/admin/tests/a.ts", 'import "../src/lib/menu"; import "@/lib/menu"'),
+      checkSource(
+        "apps/admin/tests/a.ts",
+        'import "../src/lib/layout/menu"; import "@/lib/layout/menu"',
+      ),
     ).toHaveLength(1);
   });
 

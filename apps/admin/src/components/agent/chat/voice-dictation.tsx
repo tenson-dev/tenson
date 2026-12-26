@@ -19,11 +19,11 @@ import { Button } from "@tenson/ui/components/button";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useTranslations } from "use-intl";
 
-import { apiFetchClient } from "../../../lib/api";
-import { formatResponseErrorMessage } from "../../../lib/api-error";
-import { useHasPermission } from "../../../lib/authz";
-import { useAdminFormat } from "../../../lib/format";
-import { INVALIDATE_SCOPES, invalidateQueryScope } from "../../../lib/query-keys";
+import { formatResponseErrorMessage } from "../../../lib/api/api-error";
+import { apiFetchClient } from "../../../lib/api/client";
+import { INVALIDATE_SCOPES, invalidateQueryScope } from "../../../lib/api/query-keys";
+import { useHasPermission } from "../../../lib/auth/authz";
+import { useAdminFormat } from "../../../lib/i18n/format";
 import { useAgentCapabilitiesQuery } from "../shared/capabilities";
 
 const PREFERRED_MIME_TYPES = [

@@ -2,7 +2,7 @@ import {
   isBlockedIpAddress,
   resolveSafeNetworkTarget,
   type ValidatedNetworkTarget,
-} from "../../lib/ssrf";
+} from "../../lib/infra/ssrf";
 
 export { isBlockedIpAddress };
 

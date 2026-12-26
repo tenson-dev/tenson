@@ -3,11 +3,11 @@ import { type AuthzSnapshot, type AgentAutomationInput } from "@tenson/shared";
 import { defaultTimezoneSetting } from "@tenson/shared/settings";
 import { and, eq, desc, sql } from "drizzle-orm";
 
-import { computeNextRunAt, normalizeCronExpression } from "../../../lib/cron";
 import { DomainError, extractPgErrorCode } from "../../../lib/errors";
-import type { ApiRuntime } from "../../../lib/runtime";
+import { computeNextRunAt, normalizeCronExpression } from "../../../lib/infra/cron";
+import type { ApiRuntime } from "../../../lib/runtime/api";
 import { recordAuditDiff, recordCommittedAuditDiff } from "../../../middlewares/audit";
-import { loadAgentAutomationPolicy } from "../policy";
+import { loadAgentAutomationPolicy } from "../policy/settings";
 import { agentRunStatusSchema } from "../runs/schema";
 import { authorizeAutomation, agentAutomationOptions, requireAutomationModel } from "./access";
 import { briefing, type AutomationQuery, type AutomationPatch, type HistoryQuery } from "./schema";

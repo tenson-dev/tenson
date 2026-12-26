@@ -7,7 +7,7 @@ import { act } from "react";
 import { IntlProvider } from "use-intl";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { TableExportButton } from "@/components/table-export-button";
+import { TableExportButton } from "@/components/table/table-export-button";
 import messages from "@/i18n/messages/zh-CN";
 
 describe("Table export", () => {

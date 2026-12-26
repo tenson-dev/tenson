@@ -9,11 +9,11 @@ import { renderToString } from "react-dom/server";
 import { IntlProvider } from "use-intl";
 import { afterEach, beforeAll, beforeEach, expect, it, vi } from "vitest";
 
-import { CommandMenu } from "@/components/command-menu";
-import { RealtimeProvider } from "@/components/realtime-provider";
+import { CommandMenu } from "@/components/layout/command-menu";
+import { RealtimeProvider } from "@/components/layout/realtime-provider";
 import messages from "@/i18n/messages/en-US";
-import { AdminColorSchemeContext, createAdminColorScheme } from "@/lib/color-scheme";
-import * as realtime from "@/lib/realtime";
+import * as realtime from "@/lib/api/realtime";
+import { AdminColorSchemeContext, createAdminColorScheme } from "@/lib/layout/color-scheme";
 
 import { bindTestRegionalPreferences } from "../../../support/regional-preferences";
 
@@ -29,7 +29,7 @@ vi.mock("@tanstack/react-router", async (importOriginal) => ({
   ...(await importOriginal<typeof ReactRouter>()),
   useRouter: () => ({ navigate }),
 }));
-vi.mock("@/lib/authz", () => ({
+vi.mock("@/lib/auth/authz", () => ({
   useAuthz: () => ({ isSuperAdmin: true, permissions: [] }),
   useHasPermission: () => true,
 }));

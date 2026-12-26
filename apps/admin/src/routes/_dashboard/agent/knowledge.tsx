@@ -3,7 +3,7 @@ import { PERMISSIONS } from "@tenson/shared";
 
 import { KnowledgeConsole } from "../../../components/agent/knowledge/knowledge-console";
 import { getAdminDocumentTitle } from "../../../i18n/document-title";
-import { requirePermission } from "../../../lib/authz";
+import { requirePermission } from "../../../lib/auth/authz";
 
 export const Route = createFileRoute("/_dashboard/agent/knowledge")({
   validateSearch: (search: Record<string, unknown>): { recordNo?: string } =>

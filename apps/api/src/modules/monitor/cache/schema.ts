@@ -1,6 +1,6 @@
 import { z } from "@hono/zod-openapi";
 
-import { REDIS_NAMESPACE_IDS, type RedisNamespaceId } from "../../../lib/redis-namespaces";
+import { REDIS_NAMESPACE_IDS, type RedisNamespaceId } from "../../../lib/redis/namespaces";
 
 export const CACHE_NAMESPACE_IDS = REDIS_NAMESPACE_IDS;
 

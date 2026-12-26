@@ -8,11 +8,11 @@ import { Switch } from "@tenson/ui/components/switch";
 import { useState } from "react";
 import { useTranslations } from "use-intl";
 
-import { $api } from "../../lib/api";
-import { useApiAction } from "../../lib/api-action";
-import { INVALIDATE_SCOPES } from "../../lib/query-keys";
-import { FormDialog } from "../form-dialog";
-import { QueryErrorAlert } from "../query-error-alert";
+import { useApiAction } from "../../lib/api/api-action";
+import { $api } from "../../lib/api/client";
+import { INVALIDATE_SCOPES } from "../../lib/api/query-keys";
+import { QueryErrorAlert } from "../feedback/query-error-alert";
+import { FormDialog } from "../form/form-dialog";
 
 type BatchRequest = ApiComponents["schemas"]["WebhookBatchReplayRequest"];
 export type ReplayFilters = Extract<BatchRequest, { filters: unknown }>["filters"];

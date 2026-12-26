@@ -1,7 +1,7 @@
 import { Redis } from "ioredis";
 import { describe, expect, it } from "vitest";
 
-import { QUEUE_NAMES } from "../../../src/lib/bullmq";
+import { QUEUE_NAMES } from "../../../src/lib/infra/bullmq";
 import { QUEUE_OPERATIONS_CATALOG as catalog } from "../../../src/modules/monitor/queues/catalog";
 import { retryQueueJobsSchema } from "../../../src/modules/monitor/queues/schema";
 import { createQueueMonitorService } from "../../../src/modules/monitor/queues/service";

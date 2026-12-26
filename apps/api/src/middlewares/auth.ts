@@ -3,9 +3,9 @@ import type { Context } from "hono";
 import { createMiddleware } from "hono/factory";
 
 import { DomainError, jsonHttpError } from "../lib/errors";
-import { applyRequestPreferences } from "../lib/i18n";
-import { setRequestLogActor } from "../lib/observability";
-import { appendSetCookies, type AppBindings } from "../lib/openapi";
+import { applyRequestPreferences } from "../lib/http/i18n";
+import { appendSetCookies, type AppBindings } from "../lib/http/openapi";
+import { setRequestLogActor } from "../lib/infra/observability";
 import type { AuthzService } from "../modules/authz/service";
 import type { CurrentSessionDto } from "../modules/sessions/schema";
 import type { SessionGovernanceService } from "../modules/sessions/service";

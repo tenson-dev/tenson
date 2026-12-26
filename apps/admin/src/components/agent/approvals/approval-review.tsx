@@ -16,10 +16,10 @@ import { useEffect, useId, useState } from "react";
 import { useTranslations } from "use-intl";
 import { z } from "zod";
 
-import { $api } from "../../../lib/api";
-import { useApiAction } from "../../../lib/api-action";
-import { INVALIDATE_SCOPES } from "../../../lib/query-keys";
-import { useAdminForm } from "../../admin-form";
+import { useApiAction } from "../../../lib/api/api-action";
+import { $api } from "../../../lib/api/client";
+import { INVALIDATE_SCOPES } from "../../../lib/api/query-keys";
+import { useAdminForm } from "../../form/admin-form";
 import { buildFieldDiffRows } from "../../logs/audit-diff-sheet";
 
 type Approval = ApiComponents["schemas"]["AgentApproval"];

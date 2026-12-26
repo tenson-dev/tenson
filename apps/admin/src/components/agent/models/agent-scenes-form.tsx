@@ -19,11 +19,11 @@ import { type ReactNode, useId, useRef } from "react";
 import { useTranslations } from "use-intl";
 import { z } from "zod";
 
-import { $api } from "../../../lib/api";
-import { useApiAction } from "../../../lib/api-action";
-import { INVALIDATE_SCOPES } from "../../../lib/query-keys";
-import { useAdminForm } from "../../admin-form";
-import { QueryErrorAlert } from "../../query-error-alert";
+import { useApiAction } from "../../../lib/api/api-action";
+import { $api } from "../../../lib/api/client";
+import { INVALIDATE_SCOPES } from "../../../lib/api/query-keys";
+import { QueryErrorAlert } from "../../feedback/query-error-alert";
+import { useAdminForm } from "../../form/admin-form";
 import { SettingsPanelSkeleton } from "../../system/settings-panel-skeleton";
 import { useEffortOptions } from "./model-catalog";
 import { ModelFallbackFields } from "./model-fallback-fields";

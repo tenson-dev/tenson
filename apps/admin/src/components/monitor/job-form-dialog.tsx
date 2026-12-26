@@ -14,11 +14,11 @@ import { Button } from "@tenson/ui/components/button";
 import { useEffect, useMemo, useState } from "react";
 import { useTranslations } from "use-intl";
 
-import { $api } from "../../lib/api";
-import { useAdminDateTime } from "../../lib/date";
-import { INVALIDATE_SCOPES } from "../../lib/query-keys";
-import { INTEGER_NUMBER_FORMAT } from "../../lib/sort-order";
-import { changedFields, useDialogFormAction } from "../admin-form";
+import { $api } from "../../lib/api/client";
+import { INVALIDATE_SCOPES } from "../../lib/api/query-keys";
+import { useAdminDateTime } from "../../lib/i18n/date";
+import { INTEGER_NUMBER_FORMAT } from "../../lib/table/sort-order";
+import { changedFields, useDialogFormAction } from "../form/admin-form";
 import {
   type JobHandlerDescriptor,
   type ScheduledJobItem,

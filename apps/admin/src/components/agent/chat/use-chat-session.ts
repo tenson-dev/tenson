@@ -13,9 +13,9 @@ import {
 } from "@tenson/shared";
 import { useContext, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
 
-import { $api } from "../../../lib/api";
-import { useHasPermission } from "../../../lib/authz";
-import { INVALIDATE_SCOPES, invalidateQueryScope } from "../../../lib/query-keys";
+import { $api } from "../../../lib/api/client";
+import { INVALIDATE_SCOPES, invalidateQueryScope } from "../../../lib/api/query-keys";
+import { useHasPermission } from "../../../lib/auth/authz";
 import { ScheduleLaunch } from "../automations/schedule-launch";
 import {
   buildModelOverrideProps,

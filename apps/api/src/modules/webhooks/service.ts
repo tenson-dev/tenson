@@ -6,8 +6,8 @@ import { and, desc, eq, sql } from "drizzle-orm";
 import type { z } from "zod";
 
 import { DomainError } from "../../lib/errors";
-import { createApiTranslator } from "../../lib/i18n";
-import { logger } from "../../lib/observability";
+import { createApiTranslator } from "../../lib/http/i18n";
+import { logger } from "../../lib/infra/observability";
 import { recordCommittedAuditDiff } from "../../middlewares/audit";
 import type { DomainEventRegistry } from "../domain-events";
 import type { SettingsReader } from "../settings/reader";

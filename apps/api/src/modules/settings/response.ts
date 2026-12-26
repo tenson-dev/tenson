@@ -2,7 +2,7 @@ import { ERROR_CODES } from "@tenson/shared";
 import type { Context } from "hono";
 
 import { jsonLocalizedError } from "../../lib/errors";
-import { type AppBindings, formatValidationIssues } from "../../lib/openapi";
+import { type AppBindings, formatValidationIssues } from "../../lib/http/openapi";
 import type { createSettingsService } from "./service";
 
 type SettingsWriteResult = Awaited<ReturnType<ReturnType<typeof createSettingsService>["update"]>>;

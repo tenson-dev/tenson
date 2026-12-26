@@ -10,7 +10,7 @@ import { GenericMcpApproval, GenericMcpToolTrace } from "@/components/agent/mcp/
 import type { AgentMcpServerItem } from "@/components/agent/mcp/mcp-types";
 import type { PermissionCatalogItem } from "@/components/agent/shared/permission-selector";
 import en from "@/i18n/messages/en-US";
-import { type AuthzMe, AuthzProvider } from "@/lib/authz";
+import { type AuthzMe, AuthzProvider } from "@/lib/auth/authz";
 
 import { bindTestRegionalPreferences } from "../../../support/regional-preferences";
 

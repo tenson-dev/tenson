@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 
-import { createAdminApiClient } from "@/lib/api";
-import { connectBrowserSession } from "@/lib/session-sync";
+import { createAdminApiClient } from "@/lib/api/client";
+import { connectBrowserSession } from "@/lib/auth/session-sync";
 
 describe("browser Session responses", () => {
   it("leaves credential failures and 403 alone, and handles concurrent Session 401s once", async () => {

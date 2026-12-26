@@ -4,8 +4,8 @@ import { useState } from "react";
 import { useTranslations } from "use-intl";
 import { z } from "zod";
 
-import { INVALIDATE_SCOPES } from "../../../lib/query-keys";
-import { useAdminForm, useDialogFormAction } from "../../admin-form";
+import { INVALIDATE_SCOPES } from "../../../lib/api/query-keys";
+import { useAdminForm, useDialogFormAction } from "../../form/admin-form";
 import { useDraftLabel } from "./evaluation-version";
 
 export type Dataset = ApiComponents["schemas"]["EvaluationDataset"];

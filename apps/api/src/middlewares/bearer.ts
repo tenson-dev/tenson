@@ -2,9 +2,9 @@ import { ERROR_CODES } from "@tenson/shared";
 import { createMiddleware } from "hono/factory";
 
 import { jsonHttpError } from "../lib/errors";
-import { applyRequestPreferences } from "../lib/i18n";
-import { setRequestLogActor } from "../lib/observability";
-import { type AppBindings, resolveRequestClientIp } from "../lib/openapi";
+import { applyRequestPreferences } from "../lib/http/i18n";
+import { type AppBindings, resolveRequestClientIp } from "../lib/http/openapi";
+import { setRequestLogActor } from "../lib/infra/observability";
 import type { createApiKeyService } from "../modules/api-keys/service";
 
 export function createBearerMiddleware(

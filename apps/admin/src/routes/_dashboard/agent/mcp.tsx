@@ -3,7 +3,7 @@ import { PERMISSIONS } from "@tenson/shared";
 
 import { AgentMcpConsole } from "../../../components/agent/mcp/mcp-console";
 import { getAdminDocumentTitle } from "../../../i18n/document-title";
-import { requirePermission } from "../../../lib/authz";
+import { requirePermission } from "../../../lib/auth/authz";
 
 export const Route = createFileRoute("/_dashboard/agent/mcp")({
   beforeLoad: requirePermission(PERMISSIONS.AGENT_MCP_LIST),

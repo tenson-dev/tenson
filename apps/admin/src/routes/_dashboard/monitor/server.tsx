@@ -46,6 +46,8 @@ import { usePreference } from "@ui-sdk/react/preferences";
 import { useCallback, useMemo, useState } from "react";
 import { useTranslations } from "use-intl";
 
+import { QueryErrorAlert } from "../../../components/feedback/query-error-alert";
+import { RefreshButton } from "../../../components/feedback/refresh-button";
 import { EChartsPanel } from "../../../components/monitor/echarts-panel";
 import {
   appendMonitorSample,
@@ -61,18 +63,16 @@ import {
   resolveUsageSeverity,
   type UsageSeverity,
 } from "../../../components/monitor/server-monitor-helpers";
-import { QueryErrorAlert } from "../../../components/query-error-alert";
-import { RefreshButton } from "../../../components/refresh-button";
 import { getAdminDocumentTitle } from "../../../i18n/document-title";
-import { $api } from "../../../lib/api";
-import { requirePermission } from "../../../lib/authz";
-import { useAdminColorScheme } from "../../../lib/color-scheme";
-import { useAdminDateTime } from "../../../lib/date";
+import { $api } from "../../../lib/api/client";
+import { requirePermission } from "../../../lib/auth/authz";
+import { useAdminDateTime } from "../../../lib/i18n/date";
 import {
   resolveServerRefreshInterval,
   SERVER_REFRESH_INTERVAL_OPTIONS,
   useAdminFormat,
-} from "../../../lib/format";
+} from "../../../lib/i18n/format";
+import { useAdminColorScheme } from "../../../lib/layout/color-scheme";
 
 interface MonitorChartPalette {
   axisLabel: string;

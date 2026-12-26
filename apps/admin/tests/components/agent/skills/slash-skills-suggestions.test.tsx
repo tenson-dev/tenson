@@ -13,8 +13,8 @@ import { ScheduleLaunch } from "@/components/agent/automations/schedule-launch";
 import Copilot from "@/components/agent/chat/copilot";
 import { AgentWorkspace } from "@/components/agent/chat/workspace";
 import en from "@/i18n/messages/en-US";
-import { AuthzProvider, type AuthzMe } from "@/lib/authz";
-import { AdminColorSchemeContext, createAdminColorScheme } from "@/lib/color-scheme";
+import { AuthzProvider, type AuthzMe } from "@/lib/auth/authz";
+import { AdminColorSchemeContext, createAdminColorScheme } from "@/lib/layout/color-scheme";
 
 import { bindTestRegionalPreferences } from "../../../support/regional-preferences";
 

@@ -13,17 +13,16 @@ import {
 import type { Context } from "hono";
 
 import { DomainError } from "../../../lib/errors";
-import { getRequestPreferences } from "../../../lib/i18n";
+import { getRequestPreferences } from "../../../lib/http/i18n";
 import {
   type AppBindings,
   createOpenAPIApp,
   errorResponses,
   jsonResponse,
   requiredJsonBody,
-} from "../../../lib/openapi";
-import type { ApiRuntime } from "../../../lib/runtime";
+} from "../../../lib/http/openapi";
+import type { ApiRuntime } from "../../../lib/runtime/api";
 import { requireAuthzContext } from "../../../middlewares/auth";
-import { uploadLimits } from "../../storage/content";
 import {
   fileDownloadUrlResponseSchema,
   filePreviewUrlResponseSchema,
@@ -43,7 +42,8 @@ import {
   checkChatCandidates,
   listChatCandidates,
 } from "./candidates";
-import { pdfMode } from "./pdf";
+import { agentDraft, agentDraftPolicy } from "./draft";
+import { pdfMode } from "./media/pdf";
 import {
   attachmentUploadStatus,
   previewCandidate,
@@ -272,10 +272,7 @@ export function createAgentAttachmentRoute(
     async (c) => {
       const { config } = await access(c, c.req.valid("param").threadId);
       const inputs = await inputsFor(config, c.req.valid("query"));
-      const { maxSizeBytes } = uploadLimits(
-        FILE_BIZ_TYPES.AGENT_ATTACHMENT,
-        storage.maxUploadSizeBytes,
-      );
+      const { maxSizeBytes } = agentDraftPolicy.limits(storage.maxUploadSizeBytes);
       return c.json(
         {
           maxFiles: AGENT_ATTACHMENT_MAX_FILES,
@@ -314,7 +311,7 @@ export function createAgentAttachmentRoute(
       const input = {
         ...c.req.valid("json"),
         bizType: FILE_BIZ_TYPES.AGENT_ATTACHMENT,
-        draft,
+        draft: agentDraft(draft),
       } as const;
       const inputs = await inputsFor(config, c.req.valid("query"));
       const kind = attachmentKind(normalizeUploadMimeType(input.mimeType));
@@ -340,7 +337,7 @@ export function createAgentAttachmentRoute(
       return c.json(
         await attachmentUploadStatus(
           runtime,
-          await storage.confirmUpload(fileId, actor, draft),
+          await storage.confirmUpload(fileId, actor, agentDraft(draft)),
           inputs,
         ),
         200,
@@ -358,7 +355,7 @@ export function createAgentAttachmentRoute(
       return c.json(
         await attachmentUploadStatus(
           runtime,
-          await storage.getUploadStatus(fileId, actor, draft),
+          await storage.getUploadStatus(fileId, actor, agentDraft(draft)),
           await inputsFor(config, c.req.valid("query")),
         ),
         200,

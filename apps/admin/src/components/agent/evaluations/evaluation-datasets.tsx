@@ -9,16 +9,16 @@ import { Button } from "@tenson/ui/components/button";
 import { useState } from "react";
 import { useTranslations } from "use-intl";
 
-import { $api } from "../../../lib/api";
-import { useHasPermission } from "../../../lib/authz";
-import { useConfirmAction } from "../../../lib/confirm-action";
-import { useAdminDateTime } from "../../../lib/date";
-import { INVALIDATE_SCOPES } from "../../../lib/query-keys";
-import { AdminDataTable } from "../../admin-data-table";
-import { Can } from "../../can";
-import { ConfirmActionDialog } from "../../confirm-action-dialog";
-import { QueryErrorAlert } from "../../query-error-alert";
-import { rowActionIcons } from "../../row-action-icons";
+import { $api } from "../../../lib/api/client";
+import { INVALIDATE_SCOPES } from "../../../lib/api/query-keys";
+import { useHasPermission } from "../../../lib/auth/authz";
+import { useConfirmAction } from "../../../lib/hooks/confirm-action";
+import { useAdminDateTime } from "../../../lib/i18n/date";
+import { Can } from "../../auth/can";
+import { ConfirmActionDialog } from "../../feedback/confirm-action-dialog";
+import { QueryErrorAlert } from "../../feedback/query-error-alert";
+import { AdminDataTable } from "../../table/admin-data-table";
+import { rowActionIcons } from "../../table/row-action-icons";
 import { DatasetSheet, RegressionDialog, type Dataset } from "./evaluation-forms";
 import { RegressionHistory } from "./regression-history";
 

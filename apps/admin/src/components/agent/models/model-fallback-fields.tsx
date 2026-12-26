@@ -5,7 +5,7 @@ import type { ApiComponents } from "@tenson/api-client";
 import { Button } from "@tenson/ui/components/button";
 import { useTranslations } from "use-intl";
 
-import { withAdminFieldGroup } from "../../admin-form";
+import { withAdminFieldGroup } from "../../form/admin-form";
 
 type Assignment = ApiComponents["schemas"]["AgentModelScenes"]["chat"];
 

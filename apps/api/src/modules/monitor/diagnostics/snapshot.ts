@@ -6,10 +6,10 @@ import type { Redis } from "ioredis";
 
 import manifest from "../../../../package.json" with { type: "json" };
 import { withTimeout } from "../../../lib/async-utils";
-import { checkRedisHealth } from "../../../lib/redis";
+import { checkRedisHealth } from "../../../lib/redis/client";
 import { resolveStrictSettings, type SettingsReader } from "../../settings/reader";
-import type { ObjectStorageClient } from "../../storage/s3";
-import type { FileScanner } from "../../storage/scanner";
+import type { FileScanner } from "../../storage/scan/scanner";
+import type { ObjectStorageClient } from "../../storage/transport/s3";
 import { summarizeWebhookHealth } from "../../webhooks/health";
 import type { createQueueMonitorService } from "../queues/service";
 import { listServerNodes } from "../server/service";

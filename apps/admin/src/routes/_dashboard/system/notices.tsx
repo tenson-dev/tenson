@@ -18,30 +18,30 @@ import { useState } from "react";
 import { useTranslations } from "use-intl";
 
 import { useRegisterAgentPageContext } from "../../../components/agent/chat/page-context";
-import { Can } from "../../../components/can";
-import { ConfirmActionDialog } from "../../../components/confirm-action-dialog";
-import { DataTableDictionaryFilter } from "../../../components/data-table-dictionary-filter";
-import { DictTag } from "../../../components/dict-tag";
+import { Can } from "../../../components/auth/can";
+import { ConfirmActionDialog } from "../../../components/feedback/confirm-action-dialog";
 import {
   NoticePreviewDialog,
   preloadNoticePreview,
-} from "../../../components/notice-preview-dialog";
-import { NoticeStatusBadge } from "../../../components/notice-status-badge";
-import { rowActionIcons } from "../../../components/row-action-icons";
-import { AdminPage, ServerDataTable } from "../../../components/server-data-table";
+} from "../../../components/notices/notice-preview-dialog";
+import { NoticeStatusBadge } from "../../../components/notices/notice-status-badge";
 import {
   NoticeFormDialog,
   type NoticeItem,
   preloadNoticeEditor,
 } from "../../../components/system/notice-modals";
 import { NoticeReadersDialog } from "../../../components/system/notice-readers-dialog";
+import { DataTableDictionaryFilter } from "../../../components/table/data-table-dictionary-filter";
+import { DictTag } from "../../../components/table/dict-tag";
+import { rowActionIcons } from "../../../components/table/row-action-icons";
+import { AdminPage, ServerDataTable } from "../../../components/table/server-data-table";
 import { getAdminDocumentTitle } from "../../../i18n/document-title";
-import { $api } from "../../../lib/api";
-import { requirePermission, useHasPermission } from "../../../lib/authz";
-import { useConfirmAction } from "../../../lib/confirm-action";
-import { useAdminDateTime } from "../../../lib/date";
-import { noticeWriteParams, useNoticeWriteOptions } from "../../../lib/notice-write";
-import { defineTableSearch, enumFilter, stringFilter } from "../../../lib/table-search";
+import { $api } from "../../../lib/api/client";
+import { requirePermission, useHasPermission } from "../../../lib/auth/authz";
+import { useConfirmAction } from "../../../lib/hooks/confirm-action";
+import { useAdminDateTime } from "../../../lib/i18n/date";
+import { noticeWriteParams, useNoticeWriteOptions } from "../../../lib/notices/write";
+import { defineTableSearch, enumFilter, stringFilter } from "../../../lib/table/table-search";
 
 const noticeTypeFilter = enumFilter(NOTICE_TYPE_VALUES);
 const noticeStatusFilter = enumFilter(NOTICE_STATUS_VALUES);

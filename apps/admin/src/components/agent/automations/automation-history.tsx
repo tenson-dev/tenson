@@ -18,12 +18,12 @@ import { subDays } from "date-fns";
 import { useEffect, useRef, useState } from "react";
 import { useTranslations, useTimeZone } from "use-intl";
 
-import { $api } from "../../../lib/api";
-import { useHasPermission } from "../../../lib/authz";
-import { useAdminDateTime } from "../../../lib/date";
-import { useAdminFormat } from "../../../lib/format";
-import { Can } from "../../can";
-import { QueryErrorAlert } from "../../query-error-alert";
+import { $api } from "../../../lib/api/client";
+import { useHasPermission } from "../../../lib/auth/authz";
+import { useAdminDateTime } from "../../../lib/i18n/date";
+import { useAdminFormat } from "../../../lib/i18n/format";
+import { Can } from "../../auth/can";
+import { QueryErrorAlert } from "../../feedback/query-error-alert";
 import { PersonalApprovalSheet, usePendingApprovals } from "../approvals/approval-review";
 import { getAgentRunStatusLabelKey, getAgentRunStatusVariant } from "../runs/run-detail-sheet";
 import { formatAgentRunDuration } from "../runs/run-duration";

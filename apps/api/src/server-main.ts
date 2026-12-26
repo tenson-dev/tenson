@@ -1,3 +1,3 @@
-import { startApiProcess } from "./lib/process-host";
+import { startApiProcess } from "./lib/runtime/process-host";
 
 await startApiProcess();

@@ -3,7 +3,8 @@ import { eq } from "drizzle-orm";
 import { describe, expect, vi } from "vitest";
 
 import { withTimeout } from "../../../src/lib/async-utils";
-import { logger } from "../../../src/lib/observability";
+import { logger } from "../../../src/lib/infra/observability";
+import { storageExtensions } from "../../../src/lib/runtime/storage";
 import { createConfigValues } from "../../../src/modules/configs/values";
 import { createSettingsReader } from "../../../src/modules/settings/reader";
 import {
@@ -90,7 +91,12 @@ describe("Attachment cleanup", () => {
       bucket: "absent-bucket",
     });
     const settings = createSettingsReader(createConfigValues(harness.db, harness.redis));
-    const failed = createFileStorageService({ db: harness.db, storage: missingBucket, settings });
+    const failed = createFileStorageService({
+      extensions: storageExtensions,
+      db: harness.db,
+      storage: missingBucket,
+      settings,
+    });
     const errors = vi.spyOn(logger, "error");
     try {
       // A missing bucket is a storage failure even for a single compensating deletion.
@@ -133,6 +139,7 @@ describe("Attachment cleanup", () => {
     const entered = Promise.withResolvers<void>();
     const finish = Promise.withResolvers<void>();
     const storage = createFileStorageService({
+      extensions: storageExtensions,
       db: harness.db,
       settings: createSettingsReader(createConfigValues(harness.db, harness.redis)),
       storage: {

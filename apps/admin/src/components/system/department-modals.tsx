@@ -9,9 +9,9 @@ import { useMemo } from "react";
 import { useTranslations } from "use-intl";
 import { z } from "zod";
 
-import { INVALIDATE_SCOPES } from "../../lib/query-keys";
-import { INTEGER_NUMBER_FORMAT, normalizeSortOrder } from "../../lib/sort-order";
-import { formValidation, useAdminForm, useDialogFormAction } from "../admin-form";
+import { INVALIDATE_SCOPES } from "../../lib/api/query-keys";
+import { INTEGER_NUMBER_FORMAT, normalizeSortOrder } from "../../lib/table/sort-order";
+import { formValidation, useAdminForm, useDialogFormAction } from "../form/admin-form";
 
 export type DepartmentItem = ApiComponents["schemas"]["DepartmentItem"];
 

@@ -1,3 +1,3 @@
-import { startWorkerProcess } from "./lib/process-host";
+import { startWorkerProcess } from "./lib/runtime/process-host";
 
 await startWorkerProcess();

@@ -9,7 +9,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 import { AgentDefinitionsConsole } from "@/components/agent/definitions/definitions-console";
 import en from "@/i18n/messages/en-US";
-import { type AuthzMe, AuthzProvider } from "@/lib/authz";
+import { type AuthzMe, AuthzProvider } from "@/lib/auth/authz";
 
 import { bindTestRegionalPreferences } from "../../../support/regional-preferences";
 

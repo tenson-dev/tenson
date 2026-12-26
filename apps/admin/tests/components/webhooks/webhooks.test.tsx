@@ -17,7 +17,7 @@ import { IntlProvider } from "use-intl";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 import { loadAdminMessages } from "@/i18n/messages";
-import { type AuthzMe, AuthzProvider } from "@/lib/authz";
+import { type AuthzMe, AuthzProvider } from "@/lib/auth/authz";
 import { Route as SettingsRoute } from "@/routes/_dashboard/system/settings";
 import { Route } from "@/routes/_dashboard/system/webhooks";
 

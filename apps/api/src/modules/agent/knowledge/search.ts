@@ -13,10 +13,10 @@ import { unionAll } from "drizzle-orm/pg-core";
 import type { z } from "zod";
 
 import { DomainError } from "../../../lib/errors";
-import { logger } from "../../../lib/observability";
-import type { AgentServices } from "../chat";
-import { createAgentMeter } from "../meter";
+import { logger } from "../../../lib/infra/observability";
+import type { AgentServices } from "../chat/runtime";
 import { rerank } from "../models/rerank";
+import { createAgentMeter } from "../observability/meter";
 import {
   knowledgeScope,
   knowledgeBinding,
@@ -25,8 +25,8 @@ import {
 } from "./access";
 import { embeddingModel, embeddingSlot, rerankAssignment } from "./assignments";
 import { publishedDocument, sectionOfChunk } from "./documents";
-import { knowledgeEmbedding } from "./embedding";
-import { lexicalQuery } from "./fts";
+import { knowledgeEmbedding } from "./indexing/embedding";
+import { lexicalQuery } from "./indexing/fts";
 
 const {
   agentKnowledgeBases: bases,

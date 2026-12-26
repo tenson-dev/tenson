@@ -1,7 +1,7 @@
 import type { ApiComponents } from "@tenson/api-client";
 import { useLocale, useTranslations } from "use-intl";
 
-import { formatDateTime } from "../../../lib/date";
+import { formatDateTime } from "../../../lib/i18n/date";
 export type Automation = ApiComponents["schemas"]["AgentAutomation"];
 export type AutomationOptions = ApiComponents["schemas"]["AgentAutomationOptions"];
 export const frequencies = ["once", "daily", "weekly", "monthly", "hourly", "custom"] as const;

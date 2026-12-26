@@ -34,10 +34,10 @@ import { cn } from "@tenson/ui/lib/utils";
 import { useTranslations } from "use-intl";
 import { z } from "zod";
 
-import { useAdminDateTime } from "../../../lib/date";
-import { INVALIDATE_SCOPES } from "../../../lib/query-keys";
-import { formValidation, useAdminForm, useDialogFormAction } from "../../admin-form";
-import { QueryErrorAlert } from "../../query-error-alert";
+import { INVALIDATE_SCOPES } from "../../../lib/api/query-keys";
+import { useAdminDateTime } from "../../../lib/i18n/date";
+import { QueryErrorAlert } from "../../feedback/query-error-alert";
+import { formValidation, useAdminForm, useDialogFormAction } from "../../form/admin-form";
 import { useAgentId } from "../shared/agent-context";
 import type { AgentThread } from "./chat-core";
 

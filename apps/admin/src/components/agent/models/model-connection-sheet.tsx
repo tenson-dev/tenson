@@ -5,8 +5,8 @@ import { ScrollArea } from "@tenson/ui/components/scroll-area";
 import { useTranslations } from "use-intl";
 import { z } from "zod";
 
-import { INVALIDATE_SCOPES } from "../../../lib/query-keys";
-import { formValidation, useAdminForm, useDialogFormAction } from "../../admin-form";
+import { INVALIDATE_SCOPES } from "../../../lib/api/query-keys";
+import { formValidation, useAdminForm, useDialogFormAction } from "../../form/admin-form";
 import { type AgentModel, type ModelConnection, useProviderName } from "./model-catalog";
 import { connectionBody, connectionSchema, ModelConnectionFields } from "./model-connection-fields";
 

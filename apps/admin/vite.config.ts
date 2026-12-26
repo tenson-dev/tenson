@@ -72,7 +72,7 @@ export default defineConfig(({ mode }) => {
           ? {
               "@tanstack/ai-client/devtools": resolve(
                 import.meta.dirname,
-                "src/lib/ai-production.ts",
+                "src/lib/agent/ai-production.ts",
               ),
             }
           : undefined,

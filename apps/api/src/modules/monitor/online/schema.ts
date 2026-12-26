@@ -1,6 +1,6 @@
 import { z } from "@hono/zod-openapi";
 
-import { paginationQueryFields, sortOrderSchema } from "../../../lib/list-query";
+import { paginationQueryFields, sortOrderSchema } from "../../../lib/http/list-query";
 
 export const onlineSessionListQuerySchema = z.object({
   ...paginationQueryFields(),

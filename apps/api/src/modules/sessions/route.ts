@@ -6,8 +6,8 @@ import {
   appendSetCookies,
   createOpenAPIApp,
   jsonResponse,
-} from "../../lib/openapi";
-import type { ApiRuntime } from "../../lib/runtime";
+} from "../../lib/http/openapi";
+import type { ApiRuntime } from "../../lib/runtime/api";
 import { requireAuthContext } from "../../middlewares/auth";
 import { currentSessionResponseSchema, toCurrentSessionDto } from "./schema";
 

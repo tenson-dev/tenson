@@ -12,6 +12,7 @@ import { exportRetentionDaysSetting } from "@tenson/shared/settings";
 import { and, desc, eq, inArray } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
+import { storageExtensions } from "../../../src/lib/runtime/storage";
 import { createConfigValues } from "../../../src/modules/configs/values";
 import { BUILTIN_JOB_HANDLER_KEYS } from "../../../src/modules/jobs/registry";
 import { createSettingsReader } from "../../../src/modules/settings/reader";
@@ -51,7 +52,12 @@ describe("Spec 08-05 — Expired Export & File Cleanup Scheduled Job and System 
       bucket: `${rustfs.config.bucket}-absent`,
     });
     const settings = createSettingsReader(createConfigValues(harness.db, harness.redis));
-    const files = createFileStorageService({ db: harness.db, storage, settings });
+    const files = createFileStorageService({
+      extensions: storageExtensions,
+      db: harness.db,
+      storage,
+      settings,
+    });
     const now = new Date();
     const [file] = await harness.db
       .insert(schema.sysFiles)
@@ -69,6 +75,7 @@ describe("Spec 08-05 — Expired Export & File Cleanup Scheduled Job and System 
       const failed = await files.purgeExpiredFiles({ now, exportCutoff: new Date(0) });
       expect(failed).toMatchObject({ failedFileCount: 1, updatedFileCount: 0 });
       const retried = await createFileStorageService({
+        extensions: storageExtensions,
         db: harness.db,
         storage: rustfs.storage,
         settings,

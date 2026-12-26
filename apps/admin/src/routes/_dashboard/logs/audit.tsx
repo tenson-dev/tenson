@@ -14,21 +14,21 @@ import { useState } from "react";
 import { useTranslations } from "use-intl";
 
 import { useRegisterAgentPageContext } from "../../../components/agent/chat/page-context";
-import { Can } from "../../../components/can";
+import { Can } from "../../../components/auth/can";
 import {
   AuditDiffSheet,
   getHttpStatusBadgeVariant,
 } from "../../../components/logs/audit-diff-sheet";
 import { LogDateRangeFilter } from "../../../components/logs/log-date-range-filter";
-import { AdminPage, ServerDataTable } from "../../../components/server-data-table";
-import { TableExportButton } from "../../../components/table-export-button";
+import { AdminPage, ServerDataTable } from "../../../components/table/server-data-table";
+import { TableExportButton } from "../../../components/table/table-export-button";
 import { getAdminDocumentTitle } from "../../../i18n/document-title";
-import { $api } from "../../../lib/api";
-import { requirePermission, useHasPermission } from "../../../lib/authz";
-import { useAdminDateTime } from "../../../lib/date";
-import { isDemoModulesEnabled } from "../../../lib/demo-modules";
-import { useBinaryDownload } from "../../../lib/file-transfer";
-import { useAdminFormat } from "../../../lib/format";
+import { $api } from "../../../lib/api/client";
+import { useBinaryDownload } from "../../../lib/api/file-transfer";
+import { requirePermission, useHasPermission } from "../../../lib/auth/authz";
+import { useAdminDateTime } from "../../../lib/i18n/date";
+import { useAdminFormat } from "../../../lib/i18n/format";
+import { isDemoModulesEnabled } from "../../../lib/runtime/demo-modules";
 import {
   booleanStringFilter,
   defineTableSearch,
@@ -36,7 +36,7 @@ import {
   intRangeFilter,
   isoDateFilter,
   stringFilter,
-} from "../../../lib/table-search";
+} from "../../../lib/table/table-search";
 
 type AuditLogItem = ApiComponents["schemas"]["AuditLogItem"];
 type AuditLogExportRequest =

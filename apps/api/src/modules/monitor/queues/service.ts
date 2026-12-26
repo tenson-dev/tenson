@@ -2,9 +2,9 @@ import { MAX_QUEUE_RETRY_BATCH, redactSensitiveText } from "@tenson/shared";
 import { ErrorCode, type Job, Queue } from "bullmq";
 import type { Redis } from "ioredis";
 
-import { BULLMQ_KEY_PREFIX, QUEUE_NAMES } from "../../../lib/bullmq";
 import { DomainError } from "../../../lib/errors";
-import { logger } from "../../../lib/observability";
+import { BULLMQ_KEY_PREFIX, QUEUE_NAMES } from "../../../lib/infra/bullmq";
+import { logger } from "../../../lib/infra/observability";
 import { recordAuditDiff } from "../../../middlewares/audit";
 import { QUEUE_OPERATIONS_CATALOG as catalog, type QueueName } from "./catalog";
 import type { QueueJobFilters, QueueJobQuery, RetryQueueJobs } from "./schema";

@@ -10,7 +10,7 @@ import { AgentAttachmentComposer } from "@/components/agent/attachments/attachme
 import { McpServerSheet } from "@/components/agent/mcp/mcp-server-sheet";
 import type { AgentMcpServerItem } from "@/components/agent/mcp/mcp-types";
 import en from "@/i18n/messages/en-US";
-import { type AuthzMe, AuthzProvider } from "@/lib/authz";
+import { type AuthzMe, AuthzProvider } from "@/lib/auth/authz";
 
 import { bindTestRegionalPreferences } from "../../../support/regional-preferences";
 

@@ -12,12 +12,12 @@ import { z } from "zod";
 
 import { createAppWithRuntime } from "../../src/app";
 import { parseWorkerEnv } from "../../src/env";
-import { createBullMQQueue, createQueueRegistry, QUEUE_NAMES } from "../../src/lib/bullmq";
-import { logger } from "../../src/lib/observability";
-import { REDIS_KEY_PREFIXES } from "../../src/lib/redis-namespaces";
-import { createAgentAudit } from "../../src/modules/agent/audit";
-import { createEvaluations } from "../../src/modules/agent/evaluation";
-import { createAgentMeter } from "../../src/modules/agent/meter";
+import { createBullMQQueue, createQueueRegistry, QUEUE_NAMES } from "../../src/lib/infra/bullmq";
+import { logger } from "../../src/lib/infra/observability";
+import { REDIS_KEY_PREFIXES } from "../../src/lib/redis/namespaces";
+import { createEvaluations } from "../../src/modules/agent/evaluations/queue";
+import { createAgentAudit } from "../../src/modules/agent/observability/audit";
+import { createAgentMeter } from "../../src/modules/agent/observability/meter";
 import { agentTurn as input } from "../support/agent-turn";
 import { reportedTokenCounts } from "../support/agent-usage";
 import {

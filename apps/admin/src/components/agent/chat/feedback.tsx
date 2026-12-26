@@ -5,8 +5,8 @@ import { Button } from "@tenson/ui/components/button";
 import { createContext, useContext, useState } from "react";
 import { useTranslations } from "use-intl";
 
-import { useApiAction } from "../../../lib/api-action";
-import { useAdminForm } from "../../admin-form";
+import { useApiAction } from "../../../lib/api/api-action";
+import { useAdminForm } from "../../form/admin-form";
 import { useAgentId } from "../shared/agent-context";
 type Feedback = ApiComponents["schemas"]["AgentFeedback"];
 export const FeedbackThread = createContext<string | null>(null);

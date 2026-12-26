@@ -775,9 +775,12 @@ export function scaffoldModule(
         resolve(targetRoot, "apps/api/src/app-routes.ts"),
         (src) => wireApiRouteRegistry(src, context),
       ],
-      [resolve(targetRoot, "apps/admin/src/lib/menu.ts"), (src) => wireAdminMenuFile(src, context)],
       [
-        resolve(targetRoot, "apps/admin/src/lib/query-keys.ts"),
+        resolve(targetRoot, "apps/admin/src/lib/layout/menu.ts"),
+        (src) => wireAdminMenuFile(src, context),
+      ],
+      [
+        resolve(targetRoot, "apps/admin/src/lib/api/query-keys.ts"),
         (src) => wireAdminQueryKeysFile(src, context),
       ],
     ];
@@ -787,14 +790,15 @@ export function scaffoldModule(
     }
     if (context.withExport) wire("packages/shared/src/exports/index.ts", wireExportIndex);
     if (context.withExport || context.withImport)
-      wire("apps/api/src/lib/excel-modules.ts", wireExcelModules);
+      wire("apps/api/src/lib/runtime/excel-modules.ts", wireExcelModules);
     if (context.hasAttachments) {
       wire("packages/shared/src/schemas/index.ts", wireSharedSchema);
-      wire("apps/api/src/modules/attachments/references.ts", wireAttachmentRegistration);
+      wire("apps/api/src/lib/runtime/attachments.ts", wireAttachmentRegistration);
     }
     if (context.hasTranslations)
       wire("apps/api/src/modules/translations/registry.ts", wireTranslationRegistry);
-    if (context.withAgentTools) wire("apps/api/src/modules/agent/custom-tools.ts", wireAgentTools);
+    if (context.withAgentTools)
+      wire("apps/api/src/modules/agent/tools/custom-tools.ts", wireAgentTools);
 
     for (const locale of SUPPORTED_LOCALES) {
       if (context.withExport)

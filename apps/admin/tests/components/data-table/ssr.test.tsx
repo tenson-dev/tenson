@@ -3,10 +3,10 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { IntlProvider } from "use-intl";
 import { describe, expect, it } from "vitest";
 
-import { FormDialog } from "@/components/form-dialog";
-import { AdminPage, ServerDataTable } from "@/components/server-data-table";
+import { FormDialog } from "@/components/form/form-dialog";
+import { AdminPage, ServerDataTable } from "@/components/table/server-data-table";
 import zh from "@/i18n/messages/zh-CN";
-import { defineTableSearch, stringFilter } from "@/lib/table-search";
+import { defineTableSearch, stringFilter } from "@/lib/table/table-search";
 
 const sampleTableSearch = defineTableSearch({
   sortBy: ["name"] as const,

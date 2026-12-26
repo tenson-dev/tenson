@@ -28,9 +28,9 @@ import {
 import { useEffect, useId, useRef, useState } from "react";
 import { useTranslations } from "use-intl";
 
-import { apiFetchClient } from "../../../lib/api";
-import { useApiAction } from "../../../lib/api-action";
-import { useAdminForm } from "../../admin-form";
+import { useApiAction } from "../../../lib/api/api-action";
+import { apiFetchClient } from "../../../lib/api/client";
+import { useAdminForm } from "../../form/admin-form";
 import { type AgentModel, type ModelCatalog, modelTypes, useEffortOptions } from "./model-catalog";
 import { initialInput, testInput } from "./model-debug-input";
 import { ModelDebugResults, type ModelTestRun } from "./model-debug-results";

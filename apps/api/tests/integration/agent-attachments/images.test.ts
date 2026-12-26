@@ -9,7 +9,7 @@ import sharp from "sharp";
 import { expect, vi } from "vitest";
 
 import { parseWorkerEnv } from "../../../src/env";
-import { startWorkerProcess } from "../../../src/lib/process-host";
+import { startWorkerProcess } from "../../../src/lib/runtime/process-host";
 import { agentAdapter, createAgentModelSource } from "../../../src/modules/agent/models/runtime";
 import { createS3ObjectStorageClient } from "../../../src/modules/storage";
 import { agentAttachmentPath, uploadAgentDraft } from "../../support/agent-attachments";

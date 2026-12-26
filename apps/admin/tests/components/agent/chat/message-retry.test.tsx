@@ -28,7 +28,7 @@ vi.mock("@tanstack/react-router", async (importOriginal) => ({
 }));
 
 const hasPermission = vi.hoisted(() => vi.fn(() => true));
-vi.mock("@/lib/authz", () => ({
+vi.mock("@/lib/auth/authz", () => ({
   useAuthz: () => ({ userId: "u-1", isSuperAdmin: true, permissions: [] }),
   useHasPermission: hasPermission,
 }));

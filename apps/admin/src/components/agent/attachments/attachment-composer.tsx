@@ -30,13 +30,18 @@ import { createDialogController } from "@ui-sdk/react/dialog";
 import { type ComponentProps, type KeyboardEvent, useEffect, useId, useRef, useState } from "react";
 import { useTranslations } from "use-intl";
 
-import { $api, apiFetchClient } from "../../../lib/api";
-import { useAttachmentQueryOptions } from "../../../lib/attachment-query";
-import { useAuthz, useHasPermission } from "../../../lib/authz";
-import { useAdminFormat } from "../../../lib/format";
-import { FilePicker } from "../../file-picker";
-import { type FileAccess, localPreview, storedPreview, useFilePreview } from "../../file-preview";
-import { QueryErrorAlert } from "../../query-error-alert";
+import { $api, apiFetchClient } from "../../../lib/api/client";
+import { useAttachmentQueryOptions } from "../../../lib/attachments/query";
+import { useAuthz, useHasPermission } from "../../../lib/auth/authz";
+import { useAdminFormat } from "../../../lib/i18n/format";
+import { FilePicker } from "../../attachments/file-picker";
+import {
+  type FileAccess,
+  localPreview,
+  storedPreview,
+  useFilePreview,
+} from "../../attachments/file-preview";
+import { QueryErrorAlert } from "../../feedback/query-error-alert";
 import type { SubmissionResult } from "../chat/submission";
 import {
   appendDictationText,

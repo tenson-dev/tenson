@@ -12,10 +12,10 @@ import {
 import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState, useCallback } from "react";
 import { useTranslations } from "use-intl";
 
-import { apiFetchClient } from "../../../lib/api";
-import { ApiHttpError, formatApiErrorMessage } from "../../../lib/api-error";
-import { type DirectUploadProgress, progressUploadTransport } from "../../../lib/file-transfer";
-import { useAdminFormat } from "../../../lib/format";
+import { ApiHttpError, formatApiErrorMessage } from "../../../lib/api/api-error";
+import { apiFetchClient } from "../../../lib/api/client";
+import { type DirectUploadProgress, progressUploadTransport } from "../../../lib/api/file-transfer";
+import { useAdminFormat } from "../../../lib/i18n/format";
 import { useSubmissionResult } from "../chat/submission";
 
 type Capabilities = ApiComponents["schemas"]["AgentAttachmentCapabilities"];

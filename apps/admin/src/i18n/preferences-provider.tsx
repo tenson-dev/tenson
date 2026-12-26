@@ -12,8 +12,8 @@ import {
 } from "react";
 import { IntlProvider } from "use-intl";
 
-import { useApiAction } from "../lib/api-action";
-import { invalidateLocalizedQueries } from "../lib/query-keys";
+import { useApiAction } from "../lib/api/api-action";
+import { invalidateLocalizedQueries } from "../lib/api/query-keys";
 import { bindBrowserRegionalPreferences } from "./browser-regional-preferences";
 import { loadAdminMessages } from "./messages";
 import {

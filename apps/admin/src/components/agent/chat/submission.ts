@@ -3,7 +3,7 @@ import type { RetryReceipt } from "@tenson/agent/client";
 import type { InvalidAttachment } from "@tenson/shared";
 import { useTranslations } from "use-intl";
 
-import { INVALIDATE_SCOPES, invalidateQueryScope } from "../../../lib/query-keys";
+import { INVALIDATE_SCOPES, invalidateQueryScope } from "../../../lib/api/query-keys";
 
 export interface SubmissionResult {
   accepted: boolean;

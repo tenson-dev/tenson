@@ -6,7 +6,7 @@ import {
   getTableViewPreferenceStorageKey,
   readTableViewPreferences,
   saveTableViewPreferences,
-} from "@/lib/table-view-preferences";
+} from "@/lib/table/table-view-preferences";
 
 function createMemoryStorage(): Storage {
   const entries = new Map<string, string>();

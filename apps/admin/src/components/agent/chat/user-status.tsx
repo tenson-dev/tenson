@@ -8,8 +8,8 @@ import { Input } from "@tenson/ui/components/input";
 import { useId, useState } from "react";
 import { useTranslations } from "use-intl";
 
-import type { copilotClient } from "../../../lib/agent-client";
-import { useHasPermission } from "../../../lib/authz";
+import type { copilotClient } from "../../../lib/agent/client";
+import { useHasPermission } from "../../../lib/auth/authz";
 
 type CopilotOptions = ReturnType<typeof copilotClient>;
 

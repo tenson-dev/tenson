@@ -5,7 +5,7 @@ import type { ComponentProps } from "react";
 import { IntlProvider } from "use-intl";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { RefreshButton } from "@/components/refresh-button";
+import { RefreshButton } from "@/components/feedback/refresh-button";
 import { loadAdminMessages } from "@/i18n/messages";
 
 afterEach(cleanup);

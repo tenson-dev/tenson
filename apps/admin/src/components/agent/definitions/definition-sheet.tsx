@@ -11,11 +11,11 @@ import { useRef } from "react";
 import { useTranslations } from "use-intl";
 import { z } from "zod";
 
-import { useApiAction } from "../../../lib/api-action";
-import { useConfirmAction } from "../../../lib/confirm-action";
-import { INVALIDATE_SCOPES } from "../../../lib/query-keys";
-import { useAdminForm, useDialogFormAction } from "../../admin-form";
-import { ConfirmActionDialog } from "../../confirm-action-dialog";
+import { useApiAction } from "../../../lib/api/api-action";
+import { INVALIDATE_SCOPES } from "../../../lib/api/query-keys";
+import { useConfirmAction } from "../../../lib/hooks/confirm-action";
+import { ConfirmActionDialog } from "../../feedback/confirm-action-dialog";
+import { useAdminForm, useDialogFormAction } from "../../form/admin-form";
 import { useEffortOptions } from "../models/model-catalog";
 import { ModelFallbackFields } from "../models/model-fallback-fields";
 import { protocolLabels } from "../models/model-protocols";

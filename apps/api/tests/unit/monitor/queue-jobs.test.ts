@@ -6,7 +6,7 @@ import { ErrorCode } from "bullmq";
 import { Redis } from "ioredis";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { QUEUE_NAMES } from "../../../src/lib/bullmq";
+import { QUEUE_NAMES } from "../../../src/lib/infra/bullmq";
 import { runWithAuditContext } from "../../../src/middlewares/audit";
 import { createQueueMonitorService } from "../../../src/modules/monitor/queues/service";
 

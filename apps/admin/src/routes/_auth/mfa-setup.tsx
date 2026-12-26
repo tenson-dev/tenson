@@ -4,10 +4,10 @@ import { Button } from "@tenson/ui/components/button";
 import { useTranslations } from "use-intl";
 
 import { MfaSecurityPanel } from "../../components/account/mfa-security-panel";
-import { AuthPageHeading } from "../../components/auth-page-heading";
+import { AuthPageHeading } from "../../components/auth/auth-page-heading";
 import { getAdminDocumentTitle } from "../../i18n/document-title";
-import { useApiAction } from "../../lib/api-action";
-import { sanitizeRedirectTarget } from "../../lib/redirect";
+import { useApiAction } from "../../lib/api/api-action";
+import { sanitizeRedirectTarget } from "../../lib/auth/redirect";
 
 export const Route = createFileRoute("/_auth/mfa-setup")({
   validateSearch: (search: Record<string, unknown>): { redirect?: string } => {

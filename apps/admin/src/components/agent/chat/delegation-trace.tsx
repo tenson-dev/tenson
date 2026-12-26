@@ -2,7 +2,7 @@ import type { ApiComponents } from "@tenson/api-client";
 import { DictBadge } from "@tenson/ui/blocks/dict-badge";
 import { useTranslations } from "use-intl";
 
-import { useAdminFormat } from "../../../lib/format";
+import { useAdminFormat } from "../../../lib/i18n/format";
 import { formatAgentRunDuration } from "../runs/run-duration";
 
 type Entries = NonNullable<ApiComponents["schemas"]["AgentRunDetail"]["delegations"]>;

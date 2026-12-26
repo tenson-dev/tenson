@@ -17,10 +17,10 @@ import { Tabs, TabsList, TabsTrigger, TabsContent } from "@tenson/ui/components/
 import { useId, useMemo, useState, useRef, useEffect, useEffectEvent } from "react";
 import { useTranslations } from "use-intl";
 
-import { useApiAction } from "../../../lib/api-action";
-import { useHasPermission } from "../../../lib/authz";
-import { useAdminDateTime } from "../../../lib/date";
-import { INVALIDATE_SCOPES } from "../../../lib/query-keys";
+import { useApiAction } from "../../../lib/api/api-action";
+import { INVALIDATE_SCOPES } from "../../../lib/api/query-keys";
+import { useHasPermission } from "../../../lib/auth/authz";
+import { useAdminDateTime } from "../../../lib/i18n/date";
 import type { AgentMcpServerItem } from "./mcp-types";
 
 type ToolDraft = AgentMcpServerItem["toolPolicy"][number] & { isNew: boolean };

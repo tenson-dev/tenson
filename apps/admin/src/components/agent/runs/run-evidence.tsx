@@ -3,12 +3,12 @@ import { Button } from "@tenson/ui/components/button";
 import { ScrollArea } from "@tenson/ui/components/scroll-area";
 import { useTranslations } from "use-intl";
 
-import { useApiAction } from "../../../lib/api-action";
+import { useApiAction } from "../../../lib/api/api-action";
 import {
   parseContentDispositionFileName,
   triggerBrowserBlobDownload,
-} from "../../../lib/file-transfer";
-import { useAdminFormat } from "../../../lib/format";
+} from "../../../lib/api/file-transfer";
+import { useAdminFormat } from "../../../lib/i18n/format";
 import { KnowledgeLocation } from "../knowledge/knowledge-location";
 import { formatAgentRunDuration } from "./run-duration";
 import type { AgentRunDetail } from "./run-types";

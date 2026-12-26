@@ -1,9 +1,9 @@
 import { createRoute } from "@hono/zod-openapi";
 import { PERMISSIONS } from "@tenson/shared";
 
-import { getRequestPreferences } from "../../../lib/i18n";
-import { errorResponses, createOpenAPIApp, jsonResponse } from "../../../lib/openapi";
-import type { ApiRuntime } from "../../../lib/runtime";
+import { getRequestPreferences } from "../../../lib/http/i18n";
+import { errorResponses, createOpenAPIApp, jsonResponse } from "../../../lib/http/openapi";
+import type { ApiRuntime } from "../../../lib/runtime/api";
 import {
   cacheKeyQuerySchema,
   cacheKeyValueResponseSchema,

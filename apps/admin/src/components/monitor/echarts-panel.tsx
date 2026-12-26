@@ -9,7 +9,7 @@ import {
 } from "@tenson/ui/blocks/chart";
 import { usePreference } from "@ui-sdk/react/preferences";
 
-import { useAdminColorScheme } from "../../lib/color-scheme";
+import { useAdminColorScheme } from "../../lib/layout/color-scheme";
 
 export {
   mountEChartsInstance,

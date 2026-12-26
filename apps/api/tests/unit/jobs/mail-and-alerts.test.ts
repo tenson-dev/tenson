@@ -1,7 +1,7 @@
 import { JOB_TRIGGER_TYPES, REDACTED_VALUE } from "@tenson/shared";
 import { describe, expect, it, vi } from "vitest";
 
-import { createMailNotificationAdapter, parseEmailRecipients } from "../../../src/lib/mail";
+import { createMailNotificationAdapter, parseEmailRecipients } from "../../../src/lib/infra/mail";
 import {
   createJobFailureAlertHandler,
   formatJobFailureAlert,

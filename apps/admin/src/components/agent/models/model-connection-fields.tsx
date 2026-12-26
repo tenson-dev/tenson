@@ -4,7 +4,7 @@ import { validationMessage } from "@tenson/shared";
 import { useTranslations } from "use-intl";
 import { z } from "zod";
 
-import { withAdminFieldGroup } from "../../admin-form";
+import { withAdminFieldGroup } from "../../form/admin-form";
 import type { ModelCatalog, ModelConnection } from "./model-catalog";
 
 export function newConnection(provider: Pick<ModelCatalog["providers"][number], "id" | "baseUrl">) {

@@ -21,10 +21,10 @@ import userEvent from "@testing-library/user-event";
 import { IntlProvider } from "use-intl";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { UnsavedChangesProvider } from "@/components/form/unsaved-changes";
 import { SettingsPage, settingsSearch } from "@/components/system/settings-page";
-import { UnsavedChangesProvider } from "@/components/unsaved-changes";
 import en from "@/i18n/messages/en-US";
-import { type AuthzMe, AuthzProvider } from "@/lib/authz";
+import { type AuthzMe, AuthzProvider } from "@/lib/auth/authz";
 
 import { bindTestRegionalPreferences } from "../../../support/regional-preferences";
 

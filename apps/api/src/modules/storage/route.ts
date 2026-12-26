@@ -1,14 +1,14 @@
 import { createRoute } from "@hono/zod-openapi";
 import { FILE_SELECTION_PERMISSIONS, PERMISSIONS } from "@tenson/shared";
 
-import { getRequestPreferences } from "../../lib/i18n";
+import { getRequestPreferences } from "../../lib/http/i18n";
 import {
   errorResponses,
   createOpenAPIApp,
   jsonResponse,
   requiredJsonBody,
-} from "../../lib/openapi";
-import type { ApiRuntime } from "../../lib/runtime";
+} from "../../lib/http/openapi";
+import type { ApiRuntime } from "../../lib/runtime/api";
 import { requireAuthzContext } from "../../middlewares/auth";
 import { getFileDetail, listFiles } from "./management";
 import {
@@ -155,6 +155,7 @@ export function createStorageRoute(runtime: ApiRuntime) {
           requireAuthzContext(c),
           c.req.valid("query"),
           getRequestPreferences(c).locale,
+          service.references,
           runtime.enableDemoModules,
         ),
         200,
@@ -173,6 +174,7 @@ export function createStorageRoute(runtime: ApiRuntime) {
           requireAuthzContext(c),
           c.req.valid("param").id,
           getRequestPreferences(c).locale,
+          service.references,
           runtime.enableDemoModules,
         ),
         200,

@@ -7,9 +7,9 @@ import type { Context, MiddlewareHandler } from "hono";
 import { createMiddleware } from "hono/factory";
 
 import { resolveHttpError } from "../lib/errors";
-import { getRequestPreferences } from "../lib/i18n";
-import { logger } from "../lib/observability";
-import { type AppBindings, resolveRequestClientIp } from "../lib/openapi";
+import { getRequestPreferences } from "../lib/http/i18n";
+import { type AppBindings, resolveRequestClientIp } from "../lib/http/openapi";
+import { logger } from "../lib/infra/observability";
 
 const MAX_AUDIT_BODY_BYTES = 65_536;
 

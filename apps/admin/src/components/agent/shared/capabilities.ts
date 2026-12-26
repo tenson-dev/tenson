@@ -1,6 +1,6 @@
 import type { ApiComponents } from "@tenson/api-client";
 
-import { $api } from "../../../lib/api";
+import { $api } from "../../../lib/api/client";
 
 export type AgentCapabilities = ApiComponents["schemas"]["AgentCapabilities"];
 

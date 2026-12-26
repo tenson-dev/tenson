@@ -16,8 +16,8 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { DepartmentUsage } from "@/components/metering/department-usage";
 import { QuotaDialog } from "@/components/metering/quota-dialog";
 import messages from "@/i18n/messages/en-US";
-import { AuthzProvider } from "@/lib/authz";
-import { AdminColorSchemeContext, createAdminColorScheme } from "@/lib/color-scheme";
+import { AuthzProvider } from "@/lib/auth/authz";
+import { AdminColorSchemeContext, createAdminColorScheme } from "@/lib/layout/color-scheme";
 
 import { bindTestRegionalPreferences } from "../../../support/regional-preferences";
 

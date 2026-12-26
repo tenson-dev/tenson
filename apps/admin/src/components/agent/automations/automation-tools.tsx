@@ -5,8 +5,8 @@ import { Confirmation } from "@tenson/ui/ai-elements/confirmation";
 import { Badge } from "@tenson/ui/components/badge";
 import { useTranslations } from "use-intl";
 
-import type { copilotClient } from "../../../lib/agent-client";
-import { Can } from "../../can";
+import type { copilotClient } from "../../../lib/agent/client";
+import { Can } from "../../auth/can";
 import { Schedule } from "./automation-schedule";
 
 type Client = ReturnType<typeof copilotClient>;

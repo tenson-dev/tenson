@@ -16,12 +16,12 @@ import { z } from "zod";
 
 import type operations from "../../i18n/messages/zh-CN/operations";
 import { DomainError } from "../../lib/errors";
-import { createApiTranslator } from "../../lib/i18n";
+import { createApiTranslator } from "../../lib/http/i18n";
 import { expireApprovals } from "../agent/approvals/cleanup";
 import {
   cleanupExpiredAgentHistoryPayloadSchema,
   executeExpiredAgentHistoryCleanup,
-} from "../agent/cleanup";
+} from "../agent/chat/cleanup";
 import { executeExpiredExportsCleanup } from "../exports/cleanup";
 import { cleanupExpiredLogsPayloadSchema, executeExpiredLogsCleanup } from "../logs/cleanup";
 import { rollupUsage } from "../metering/rollup";

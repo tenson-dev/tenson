@@ -12,7 +12,7 @@ import { cn } from "@tenson/ui/lib/utils";
 import { createContext, useId, useState } from "react";
 import { useTranslations } from "use-intl";
 
-import { useAdminFormat } from "../../../lib/format";
+import { useAdminFormat } from "../../../lib/i18n/format";
 import { KnowledgeLocation } from "./knowledge-location";
 
 export type KnowledgeSource = ReturnType<typeof knowledgeSourcesSchema.parse>["sources"][number];

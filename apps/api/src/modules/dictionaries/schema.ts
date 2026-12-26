@@ -9,7 +9,7 @@ import {
   optionalRemarkInputSchema,
 } from "@tenson/shared";
 
-import { paginationQueryFields, sortOrderSchema } from "../../lib/list-query";
+import { paginationQueryFields, sortOrderSchema } from "../../lib/http/list-query";
 
 const dictStatusSchema = z.enum(["active", "disabled"]);
 const dictTagVariantSchema = z.enum(DICT_TAG_VARIANT_VALUES);

@@ -1,6 +1,6 @@
 import { createRoute, z } from "@hono/zod-openapi";
 
-import { createOpenAPIApp, jsonResponse } from "../../lib/openapi";
+import { createOpenAPIApp, jsonResponse } from "../../lib/http/openapi";
 
 export const authConfigResponseSchema = z
   .object({

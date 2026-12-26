@@ -2,8 +2,8 @@ import { JOB_TRIGGER_TYPES, redactSensitiveText } from "@tenson/shared";
 import { DEFAULT_REGIONAL_PREFERENCES, type RegionalPreferences } from "@tenson/shared/i18n";
 
 import { truncateText } from "../../lib/async-utils";
-import { createApiFormatter, createApiTranslator } from "../../lib/i18n";
-import type { MailMessage } from "../../lib/mail";
+import { createApiFormatter, createApiTranslator } from "../../lib/http/i18n";
+import type { MailMessage } from "../../lib/infra/mail";
 import type { JobFinalFailureCallback, JobFinalFailureEvent } from "./worker";
 
 const MAX_ALERT_ERROR_SUMMARY_CHARS = 800;

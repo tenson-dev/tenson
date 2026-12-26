@@ -31,7 +31,7 @@ import {
 import { useTranslations } from "use-intl";
 import type { z } from "zod";
 
-import { useAdminFormat } from "../../../lib/format";
+import { useAdminFormat } from "../../../lib/i18n/format";
 import { MessageAttachments } from "../attachments/message-attachments";
 import { formatAgentRunDuration } from "../runs/run-duration";
 

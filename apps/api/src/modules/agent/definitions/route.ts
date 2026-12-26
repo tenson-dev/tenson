@@ -4,14 +4,14 @@ import { delegationDepth, delegationsPerRun, PERMISSIONS } from "@tenson/shared"
 import { desc } from "drizzle-orm";
 
 import { localizeError } from "../../../lib/errors";
-import { getRequestPreferences } from "../../../lib/i18n";
+import { getRequestPreferences } from "../../../lib/http/i18n";
 import {
   createOpenAPIApp,
   errorResponses,
   jsonResponse,
   requiredJsonBody,
-} from "../../../lib/openapi";
-import type { ApiRuntime } from "../../../lib/runtime";
+} from "../../../lib/http/openapi";
+import type { ApiRuntime } from "../../../lib/runtime/api";
 import { requireAuthzContext } from "../../../middlewares/auth";
 import { modelScenes, sceneSettings } from "../models/schema";
 import { delegateSlugs, agentSlug, visibleTo } from "./access";

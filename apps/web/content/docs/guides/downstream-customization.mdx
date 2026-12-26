@@ -8,12 +8,12 @@ icon: Wrench
 
 ## 定制品牌
 
-| 目标                   | 修改位置                      | 生效方式                           |
-| ---------------------- | ----------------------------- | ---------------------------------- |
-| 后台名称               | 系统设置 `sys.name`           | 保存后通过公开字段 `siteName` 读取 |
-| 标志、主题与登录页外观 | 品牌外观设置                  | 后台按配置渲染                     |
-| 官网项目名             | `apps/web/src/lib/shared.ts`  | 重新构建静态站点                   |
-| API 文档标题           | `apps/api/src/lib/openapi.ts` | 重新构建 API                       |
+| 目标                   | 修改位置                           | 生效方式                           |
+| ---------------------- | ---------------------------------- | ---------------------------------- |
+| 后台名称               | 系统设置 `sys.name`                | 保存后通过公开字段 `siteName` 读取 |
+| 标志、主题与登录页外观 | 品牌外观设置                       | 后台按配置渲染                     |
+| 官网项目名             | `apps/web/src/lib/shared.ts`       | 重新构建静态站点                   |
+| API 文档标题           | `apps/api/src/lib/http/openapi.ts` | 重新构建 API                       |
 
 后台名称和公开官网分别维护。调整生产镜像或 Compose 项目名时，先确认数据卷归属，以免连接到空环境。
 
@@ -34,7 +34,7 @@ VITE_ENABLE_DEMO_MODULES=true
 
 - 模块权限放在 `packages/shared/src/permissions/`，表结构放在 `packages/db/src/schema/`。
 - API 规则和工具放在 `apps/api/src/modules/<module>/`，通过 `apps/api/src/app-routes.ts` 注册接口。
-- 自定义智能体工具和表单由模块提供，在 `apps/api/src/modules/agent/custom-tools.ts` 的 `customToolProviders` 中注册。
+- 自定义智能体工具和表单由模块提供，在 `apps/api/src/modules/agent/tools/custom-tools.ts` 的 `customToolProviders` 中注册。
 
 如果只需要调整执行步骤，可维护[智能体技能](/docs/ai-agent/orchestration)。接入已有的远程工具时，用 MCP 工具源限定可调用的工具和使用者。
 

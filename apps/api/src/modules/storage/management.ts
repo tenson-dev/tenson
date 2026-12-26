@@ -31,8 +31,9 @@ import {
 } from "drizzle-orm";
 
 import { DomainError } from "../../lib/errors";
-import { timestampRange } from "../../lib/timestamp";
+import { timestampRange } from "../../lib/http/timestamp";
 import {
+  type AttachmentRegistry,
   attachmentReferenceSummary,
   hasAttachmentReference,
   visibleAttachmentReferences,
@@ -103,12 +104,13 @@ export async function listFiles(
   actor: AuthzSnapshot,
   input: ListFilesQuery,
   locale: Locale,
+  registry: AttachmentRegistry,
   enableDemoModules = false,
 ): Promise<ListFilesResponse> {
   const { page, pageSize, keyword, bizType, fileType, associationStatus, startAt, endBefore } =
     input;
   const pattern = keyword && toContainsLikePattern(keyword);
-  const visible = visibleAttachmentReferences(db, actor, enableDemoModules);
+  const visible = visibleAttachmentReferences(registry, db, actor, enableDemoModules);
   // Pick one readable record per file before pagination. A matching record number
   // takes priority so searching a shared file shows the record that matched.
   const reference = db
@@ -166,7 +168,7 @@ export async function listFiles(
     pageSize,
     total,
     items: rows.map(({ reference, ...row }) => {
-      const summary = reference && attachmentReferenceSummary(reference, locale);
+      const summary = reference && attachmentReferenceSummary(registry, reference, locale);
       return {
         ...row,
         expiresAt: row.expiresAt?.toISOString() ?? null,
@@ -182,9 +184,10 @@ export async function getFileDetail(
   actor: AuthzSnapshot,
   fileId: number,
   locale: Locale,
+  registry: AttachmentRegistry,
   enableDemoModules = false,
 ): Promise<FileDetail> {
-  const visible = visibleAttachmentReferences(db, actor, enableDemoModules);
+  const visible = visibleAttachmentReferences(registry, db, actor, enableDemoModules);
   const file = managedFile(db, actor, isNotNull(visible.recordNo));
   const rows = await db
     .select({
@@ -204,7 +207,7 @@ export async function getFileDetail(
   const first = rows[0];
   if (!first) throw DomainError.notFound("errors.fileRecordNotFound");
   const references = rows.flatMap(({ reference }) =>
-    reference ? [attachmentReferenceSummary(reference, locale)] : [],
+    reference ? [attachmentReferenceSummary(registry, reference, locale)] : [],
   );
   return {
     ...first.metadata,

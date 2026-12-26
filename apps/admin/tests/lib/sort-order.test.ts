@@ -1,7 +1,7 @@
 import { DEPARTMENT_SORT_ORDER_MAX, DICT_ITEM_SORT_ORDER_MAX } from "@tenson/shared";
 import { describe, expect, it } from "vitest";
 
-import { clampInteger, clampOptionalInteger, normalizeSortOrder } from "@/lib/sort-order";
+import { clampInteger, clampOptionalInteger, normalizeSortOrder } from "@/lib/table/sort-order";
 
 describe("normalizeSortOrder", () => {
   it("normalizes null, invalid, negative, fractional, and out-of-range values into valid integers", () => {

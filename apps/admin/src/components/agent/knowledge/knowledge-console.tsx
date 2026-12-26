@@ -15,17 +15,17 @@ import { useState } from "react";
 import { useTranslations } from "use-intl";
 import { z } from "zod";
 
-import { $api } from "../../../lib/api";
-import { useHasPermission } from "../../../lib/authz";
-import { useConfirmAction } from "../../../lib/confirm-action";
-import { INVALIDATE_SCOPES } from "../../../lib/query-keys";
-import { AdminDataTable } from "../../admin-data-table";
-import { useAdminForm, useDialogFormAction } from "../../admin-form";
-import { Can } from "../../can";
-import { ConfirmActionDialog } from "../../confirm-action-dialog";
-import { QueryErrorAlert } from "../../query-error-alert";
-import { rowActionIcons } from "../../row-action-icons";
-import { AdminPage } from "../../server-data-table";
+import { $api } from "../../../lib/api/client";
+import { INVALIDATE_SCOPES } from "../../../lib/api/query-keys";
+import { useHasPermission } from "../../../lib/auth/authz";
+import { useConfirmAction } from "../../../lib/hooks/confirm-action";
+import { Can } from "../../auth/can";
+import { ConfirmActionDialog } from "../../feedback/confirm-action-dialog";
+import { QueryErrorAlert } from "../../feedback/query-error-alert";
+import { useAdminForm, useDialogFormAction } from "../../form/admin-form";
+import { AdminDataTable } from "../../table/admin-data-table";
+import { rowActionIcons } from "../../table/row-action-icons";
+import { AdminPage } from "../../table/server-data-table";
 import { KnowledgeDocuments } from "./knowledge-documents";
 
 type Base = ApiComponents["schemas"]["KnowledgeBase"];

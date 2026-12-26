@@ -30,17 +30,17 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@tenson/ui/components/
 import { useState } from "react";
 import { useTranslations } from "use-intl";
 
-import { $api } from "../../../lib/api";
-import { useApiAction } from "../../../lib/api-action";
-import { useHasPermission } from "../../../lib/authz";
-import { useConfirmAction } from "../../../lib/confirm-action";
-import { triggerBrowserBlobDownload } from "../../../lib/file-transfer";
-import { INVALIDATE_SCOPES } from "../../../lib/query-keys";
-import { Can } from "../../can";
-import { ConfirmActionDialog } from "../../confirm-action-dialog";
-import { QueryErrorAlert } from "../../query-error-alert";
-import { rowActionIcons } from "../../row-action-icons";
-import { AdminPage } from "../../server-data-table";
+import { useApiAction } from "../../../lib/api/api-action";
+import { $api } from "../../../lib/api/client";
+import { triggerBrowserBlobDownload } from "../../../lib/api/file-transfer";
+import { INVALIDATE_SCOPES } from "../../../lib/api/query-keys";
+import { useHasPermission } from "../../../lib/auth/authz";
+import { useConfirmAction } from "../../../lib/hooks/confirm-action";
+import { Can } from "../../auth/can";
+import { ConfirmActionDialog } from "../../feedback/confirm-action-dialog";
+import { QueryErrorAlert } from "../../feedback/query-error-alert";
+import { rowActionIcons } from "../../table/row-action-icons";
+import { AdminPage } from "../../table/server-data-table";
 import { BoundAgents } from "../shared/bound-agents";
 import { McpServerSheet } from "./mcp-server-sheet";
 import type { AgentMcpServerItem } from "./mcp-types";

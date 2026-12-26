@@ -10,9 +10,9 @@ import {
 } from "@tenson/ui/components/collapsible";
 import { useTranslations } from "use-intl";
 
-import { useApiAction } from "../../../lib/api-action";
-import { INVALIDATE_SCOPES } from "../../../lib/query-keys";
-import { useAdminForm, useDialogFormAction } from "../../admin-form";
+import { useApiAction } from "../../../lib/api/api-action";
+import { INVALIDATE_SCOPES } from "../../../lib/api/query-keys";
+import { useAdminForm, useDialogFormAction } from "../../form/admin-form";
 import { PermissionSelector } from "../shared/permission-selector";
 import type { Skill } from "./skill-summary";
 

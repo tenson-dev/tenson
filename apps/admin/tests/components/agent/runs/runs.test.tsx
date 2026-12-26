@@ -9,8 +9,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Dataset } from "@/components/agent/evaluations/evaluation-forms";
 import { type AgentRunsSearch, agentRunsTableSearch } from "@/components/agent/runs/run-search";
 import en from "@/i18n/messages/en-US";
-import { type AuthzMe, AuthzProvider } from "@/lib/authz";
-import * as transfer from "@/lib/file-transfer";
+import * as transfer from "@/lib/api/file-transfer";
+import { type AuthzMe, AuthzProvider } from "@/lib/auth/authz";
 import { AgentRunsConsole } from "@/routes/_dashboard/agent/runs";
 
 import { bindTestRegionalPreferences } from "../../../support/regional-preferences";

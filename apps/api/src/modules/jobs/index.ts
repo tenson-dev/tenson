@@ -2,8 +2,8 @@ import type { Database } from "@tenson/db";
 import type { Redis } from "ioredis";
 
 import { startReconciliation } from "../../lib/async-utils";
-import { createManagedWorkerPool } from "../../lib/bullmq";
-import { logger } from "../../lib/observability";
+import { createManagedWorkerPool } from "../../lib/infra/bullmq";
+import { logger } from "../../lib/infra/observability";
 import type { SettingsReader } from "../settings/reader";
 import type { FileStorageService, ObjectStorageClient } from "../storage";
 import {

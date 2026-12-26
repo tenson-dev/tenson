@@ -15,10 +15,10 @@ import { Spinner } from "@tenson/ui/components/spinner";
 import { useId, useRef, useState } from "react";
 import { useTranslations } from "use-intl";
 
-import { useApiAction, type ApiFetchClient } from "../../../lib/api-action";
-import { useConfirmAction } from "../../../lib/confirm-action";
-import { INVALIDATE_SCOPES } from "../../../lib/query-keys";
-import { ConfirmActionDialog } from "../../confirm-action-dialog";
+import { useApiAction, type ApiFetchClient } from "../../../lib/api/api-action";
+import { INVALIDATE_SCOPES } from "../../../lib/api/query-keys";
+import { useConfirmAction } from "../../../lib/hooks/confirm-action";
+import { ConfirmActionDialog } from "../../feedback/confirm-action-dialog";
 import { SkillImportTitle, SkillSettingsSheet, type SkillOptions } from "./skill-settings-sheet";
 import { SkillSummary, type Skill } from "./skill-summary";
 

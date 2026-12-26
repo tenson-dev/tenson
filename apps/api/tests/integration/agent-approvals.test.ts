@@ -5,7 +5,7 @@ import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, expect, it } from "vitest";
 
 import { parseWorkerEnv } from "../../src/env";
-import type { MailMessage } from "../../src/lib/mail";
+import type { MailMessage } from "../../src/lib/infra/mail";
 import { expireApprovals } from "../../src/modules/agent/approvals/cleanup";
 import { agentTurn } from "../support/agent-turn";
 import {

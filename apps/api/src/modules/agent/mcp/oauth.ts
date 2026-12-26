@@ -15,9 +15,9 @@ import * as oauth from "openid-client";
 import { z } from "zod";
 
 import { DomainError } from "../../../lib/errors";
-import { REDIS_KEY_PREFIXES } from "../../../lib/redis-namespaces";
-import type { ApiRuntime } from "../../../lib/runtime";
-import { createSafeNetworkFetch, resolveSafeNetworkTarget } from "../../../lib/ssrf";
+import { createSafeNetworkFetch, resolveSafeNetworkTarget } from "../../../lib/infra/ssrf";
+import { REDIS_KEY_PREFIXES } from "../../../lib/redis/namespaces";
+import type { ApiRuntime } from "../../../lib/runtime/api";
 import { recordAuditDiff } from "../../../middlewares/audit";
 import { mcpBinding } from "../definitions/access";
 import type { CreateMcpServerBody, UpdateMcpServerBody } from "./schema";

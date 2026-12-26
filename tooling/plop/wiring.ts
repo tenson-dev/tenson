@@ -387,13 +387,13 @@ export function wireExcelModules(source: string, ctx: WiringContext) {
   const importName = `${ctx.camelPlural}ImportDefinition`;
   const entries: Array<[string, string]> = [];
   if (ctx.withExport) {
-    const moduleSpecifier = `../modules/${ctx.kebabPlural}/export`;
+    const moduleSpecifier = `../../modules/${ctx.kebabPlural}/export`;
     if (!file.getImportDeclaration(moduleSpecifier))
       file.addImportDeclaration({ moduleSpecifier, namedImports: [exportName] });
     entries.push(["export", exportName]);
   }
   if (ctx.withImport) {
-    const moduleSpecifier = `../modules/${ctx.kebabPlural}/import`;
+    const moduleSpecifier = `../../modules/${ctx.kebabPlural}/import`;
     if (!file.getImportDeclaration(moduleSpecifier))
       file.addImportDeclaration({ moduleSpecifier, namedImports: [importName] });
     entries.push(["import", `createImportRoutes(${importName})`]);
@@ -428,7 +428,7 @@ export function wireAttachmentRegistration(source: string, ctx: WiringContext) {
   return registerArrayModule(
     source,
     "entities",
-    `../${ctx.kebabPlural}/attachments`,
+    `../../modules/${ctx.kebabPlural}/attachments`,
     `${ctx.camelSingular}Attachments`,
   );
 }
@@ -454,7 +454,7 @@ export function wireAgentTools(source: string, ctx: WiringContext) {
   return registerArrayModule(
     source,
     "customToolProviders",
-    `../${ctx.kebabPlural}/agent-tools`,
+    `../../${ctx.kebabPlural}/agent-tools`,
     `${ctx.camelPlural}AgentTools`,
   );
 }

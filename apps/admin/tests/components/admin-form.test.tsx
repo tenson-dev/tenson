@@ -8,7 +8,7 @@ import { IntlProvider } from "use-intl";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 
-import { formValidation, useAdminForm } from "@/components/admin-form";
+import { formValidation, useAdminForm } from "@/components/form/admin-form";
 import { loadAdminMessages } from "@/i18n/messages";
 
 function Fields({

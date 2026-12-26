@@ -1,5 +1,5 @@
-export { createClamAvScanner } from "./clamav";
-export { type FileScanner, startFileScanWorker } from "./scanner";
+export { createClamAvScanner } from "./scan/clamav";
+export { type FileScanner, startFileScanWorker } from "./scan/scanner";
 export { createStorageRoute } from "./route";
 export {
   buildAttachmentContentDisposition,
@@ -12,7 +12,7 @@ export {
   type PresignedDownloadRequest,
   type PresignedUploadRequest,
   type UploadStreamRequest,
-} from "./s3";
+} from "./transport/s3";
 export {
   type FileDownloadUrlResponseDto,
   type FileItemDto,
@@ -21,8 +21,6 @@ export {
 } from "./schema";
 export {
   type ControlledDownloadOptions,
-  type CreateManagedFileFromStreamInput,
-  type CreatePresignedUploadInput,
   createFileStorageService,
   type FileStorageService,
   type FileStorageServiceOptions,
@@ -30,3 +28,4 @@ export {
   type PurgeExpiredFilesInput,
   type PurgeExpiredFilesResult,
 } from "./service";
+export type { CreateManagedFileFromStreamInput, CreatePresignedUploadInput } from "./uploads";

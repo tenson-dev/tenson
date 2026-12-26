@@ -4,15 +4,15 @@ import type { Redis } from "ioredis";
 
 import { truncateText } from "../../../lib/async-utils";
 import { DomainError } from "../../../lib/errors";
-import { createApiTranslator } from "../../../lib/i18n";
-import { clearRedisNamespace } from "../../../lib/redis";
-import { createRedisCacheGeneration } from "../../../lib/redis-cache-generation";
+import { createApiTranslator } from "../../../lib/http/i18n";
+import { createRedisCacheGeneration } from "../../../lib/redis/cache-generation";
+import { clearRedisNamespace } from "../../../lib/redis/client";
 import {
   getRedisNamespace,
   REDIS_NAMESPACES,
   type RedisNamespaceSpec,
   resolveRedisNamespaceForRawKey,
-} from "../../../lib/redis-namespaces";
+} from "../../../lib/redis/namespaces";
 import { recordAuditDiff } from "../../../middlewares/audit";
 import type { CacheNamespaceId } from "./schema";
 

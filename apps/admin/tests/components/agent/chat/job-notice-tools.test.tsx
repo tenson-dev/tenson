@@ -13,9 +13,9 @@ import { IntlProvider } from "use-intl";
 import { afterEach, beforeAll, beforeEach, expect, it, vi } from "vitest";
 
 import { NoticeDraftResult, ScheduledJobRunResult } from "@/components/agent/chat/job-notice-tools";
-import { CommandMenu } from "@/components/command-menu";
+import { CommandMenu } from "@/components/layout/command-menu";
 import messages from "@/i18n/messages/en-US";
-import { AdminColorSchemeContext, createAdminColorScheme } from "@/lib/color-scheme";
+import { AdminColorSchemeContext, createAdminColorScheme } from "@/lib/layout/color-scheme";
 
 import { bindTestRegionalPreferences } from "../../../support/regional-preferences";
 
@@ -27,7 +27,7 @@ vi.mock("@tanstack/react-router", async (importOriginal) => ({
   ...(await importOriginal<typeof ReactRouter>()),
   useRouter: () => ({ navigate }),
 }));
-vi.mock("@/lib/authz", () => ({
+vi.mock("@/lib/auth/authz", () => ({
   useAuthz: () => ({ isSuperAdmin: true, permissions: [] }),
   useHasPermission: () => mockHasPermission(),
 }));

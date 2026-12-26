@@ -9,14 +9,14 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@tenson/ui/components/
 import { useIsMobile } from "@tenson/ui/hooks/use-mobile";
 import { useTranslations } from "use-intl";
 
-import { $api } from "../../lib/api";
-import { useHasPermission } from "../../lib/authz";
+import { $api } from "../../lib/api/client";
+import { useHasPermission } from "../../lib/auth/authz";
 import { useRegisterAgentPageContext } from "../agent/chat/page-context";
 import { AgentScenesForm } from "../agent/models/agent-scenes-form";
 import { SandboxSettingsForm } from "../agent/sandbox/sandbox-settings";
 import { ObservabilitySettingsForm } from "../agent/settings/observability-settings";
-import { QueryErrorAlert } from "../query-error-alert";
-import { AdminPage } from "../server-data-table";
+import { QueryErrorAlert } from "../feedback/query-error-alert";
+import { AdminPage } from "../table/server-data-table";
 import { SettingsGroupForm } from "./settings-group-form";
 import { SettingsPanelSkeleton } from "./settings-panel-skeleton";
 

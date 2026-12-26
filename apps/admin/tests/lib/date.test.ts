@@ -6,7 +6,7 @@ import {
   parseDateTimeInput,
   toLocalDateInputValue,
   toLocalDayBoundaryIso,
-} from "@/lib/date";
+} from "@/lib/i18n/date";
 
 describe("regional date and Time Zone presentation", () => {
   it("formats the same instant in the active Locale and Time Zone", () => {

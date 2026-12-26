@@ -3,11 +3,11 @@ import { HugeiconsIcon } from "@hugeicons/react";
 import { Button } from "@tenson/ui/components/button";
 import { useTranslations } from "use-intl";
 
-import { useApiAction } from "../../lib/api-action";
+import { useApiAction } from "../../lib/api/api-action";
 import {
   parseContentDispositionFileName,
   triggerBrowserBlobDownload,
-} from "../../lib/file-transfer";
+} from "../../lib/api/file-transfer";
 
 type OrphanExport = { id: string; format: "json" | "csv" };
 

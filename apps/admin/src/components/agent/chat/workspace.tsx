@@ -27,9 +27,9 @@ import { cn } from "@tenson/ui/lib/utils";
 import { type ReactNode, useState } from "react";
 import { useTranslations } from "use-intl";
 
-import { $api } from "../../../lib/api";
-import { ConfirmActionDialog } from "../../confirm-action-dialog";
-import { QueryErrorAlert } from "../../query-error-alert";
+import { $api } from "../../../lib/api/client";
+import { ConfirmActionDialog } from "../../feedback/confirm-action-dialog";
+import { QueryErrorAlert } from "../../feedback/query-error-alert";
 import { AgentIdContext, AgentNameContext } from "../shared/agent-context";
 import { AgentConversationView, type AgentThread, useAgentThreadsQuery } from "./chat-core";
 import { RenameThreadDialog, ThreadSidebarContent, type ThreadView } from "./thread-sidebar";

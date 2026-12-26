@@ -7,11 +7,11 @@ import { IntlProvider } from "use-intl";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 
-import { formValidation, useAdminForm } from "@/components/admin-form";
-import { useAttachmentField } from "@/components/attachment-field";
+import { useAttachmentField } from "@/components/attachments/attachment-field";
+import { formValidation, useAdminForm } from "@/components/form/admin-form";
 import enUS from "@/i18n/messages/en-US";
 import zhCN from "@/i18n/messages/zh-CN";
-import { AuthzProvider } from "@/lib/authz";
+import { AuthzProvider } from "@/lib/auth/authz";
 
 afterEach(cleanup);
 

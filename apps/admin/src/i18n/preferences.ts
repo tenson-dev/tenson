@@ -15,7 +15,7 @@ import {
 import type { PublicSettings } from "@tenson/shared/settings";
 import { createCookieStorage } from "@ui-sdk/core";
 
-import type { AdminBootstrap } from "../lib/auth-bootstrap";
+import type { AdminBootstrap } from "../lib/auth/auth-bootstrap";
 import { type AdminMessages, loadAdminMessages } from "./messages";
 
 type PreferenceUser = Pick<AdminBootstrap, "locale" | "timezone" | "impersonatedBy">;

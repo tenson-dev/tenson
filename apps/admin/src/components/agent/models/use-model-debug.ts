@@ -3,8 +3,8 @@ import type { ApiComponents } from "@tenson/api-client";
 import { useEffect, useRef, useState } from "react";
 import { useTranslations } from "use-intl";
 
-import { apiFetchClient } from "../../../lib/api";
-import { ApiHttpError, formatApiErrorMessage } from "../../../lib/api-error";
+import { ApiHttpError, formatApiErrorMessage } from "../../../lib/api/api-error";
+import { apiFetchClient } from "../../../lib/api/client";
 
 type Body = ApiComponents["schemas"]["AgentModelStreamDebugBody"];
 type DebugEvent = ApiComponents["schemas"]["AgentModelStreamDebugEvent"];

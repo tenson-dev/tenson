@@ -18,13 +18,13 @@ import { Tabs, TabsList, TabsTrigger, TabsContent } from "@tenson/ui/components/
 import { useState } from "react";
 import { useTranslations } from "use-intl";
 
-import { $api } from "../../../lib/api";
-import { useAdminDateTime } from "../../../lib/date";
-import { useAdminFormat } from "../../../lib/format";
-import { AdminDataTable } from "../../admin-data-table";
+import { $api } from "../../../lib/api/client";
+import { useAdminDateTime } from "../../../lib/i18n/date";
+import { useAdminFormat } from "../../../lib/i18n/format";
+import { QueryErrorAlert } from "../../feedback/query-error-alert";
 import { LogDateRangeFilter } from "../../logs/log-date-range-filter";
-import { QueryErrorAlert } from "../../query-error-alert";
-import { ServerDataTable } from "../../server-data-table";
+import { AdminDataTable } from "../../table/admin-data-table";
+import { ServerDataTable } from "../../table/server-data-table";
 import { AgentRunDetailSheet } from "../runs/run-detail-sheet";
 import type { agentRunsTableSearch } from "../runs/run-search";
 import { EvaluationVersion } from "./evaluation-version";

@@ -2,13 +2,13 @@ import { Button } from "@tenson/ui/components/button";
 import { useState } from "react";
 import { useTranslations } from "use-intl";
 
-import { $api, apiFetchClient } from "../../lib/api";
-import { useAdminDateTime } from "../../lib/date";
-import { useControlledDownload } from "../../lib/file-transfer";
-import { uploadWorkbook } from "../../lib/import-controller";
-import { INVALIDATE_SCOPES } from "../../lib/query-keys";
-import { DownloadButton } from "../download-button";
-import { ImportDialog } from "../import-dialog";
+import { $api, apiFetchClient } from "../../lib/api/client";
+import { useControlledDownload } from "../../lib/api/file-transfer";
+import { INVALIDATE_SCOPES } from "../../lib/api/query-keys";
+import { uploadWorkbook } from "../../lib/excel/import-controller";
+import { useAdminDateTime } from "../../lib/i18n/date";
+import { DownloadButton } from "../attachments/download-button";
+import { ImportDialog } from "../table/import-dialog";
 
 const path = "/api/users/import";
 

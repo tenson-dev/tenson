@@ -20,8 +20,8 @@ import { Textarea } from "@tenson/ui/components/textarea";
 import { useId, useState } from "react";
 import { useFormatter, useTranslations } from "use-intl";
 
-import type { copilotClient } from "../../../lib/agent-client";
-import { useHasPermission } from "../../../lib/authz";
+import type { copilotClient } from "../../../lib/agent/client";
+import { useHasPermission } from "../../../lib/auth/authz";
 
 type CopilotOptions = ReturnType<typeof copilotClient>;
 

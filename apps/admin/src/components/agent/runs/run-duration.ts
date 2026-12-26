@@ -1,4 +1,4 @@
-import type { useAdminFormat } from "../../../lib/format";
+import type { useAdminFormat } from "../../../lib/i18n/format";
 
 export function formatAgentRunDuration(
   durationMs: number | null,

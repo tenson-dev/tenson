@@ -10,8 +10,8 @@ import { cn } from "@tenson/ui/lib/utils";
 import { useState, useId } from "react";
 import { useTranslations } from "use-intl";
 
-import { useApiAction } from "../../../lib/api-action";
-import { FormDialog } from "../../form-dialog";
+import { useApiAction } from "../../../lib/api/api-action";
+import { FormDialog } from "../../form/form-dialog";
 
 type Catalog = ApiComponents["schemas"]["McpPromptCatalog"];
 export type McpPrompt = Catalog["prompts"][number];

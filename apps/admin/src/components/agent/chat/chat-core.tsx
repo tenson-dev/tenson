@@ -7,7 +7,7 @@ import { cn } from "@tenson/ui/lib/utils";
 import { type ReactNode, Suspense, useReducer } from "react";
 import { useTranslations } from "use-intl";
 
-import { useAuthz } from "../../../lib/authz";
+import { useAuthz } from "../../../lib/auth/authz";
 import { AgentAttachmentComposer } from "../attachments/attachment-composer";
 import { DocumentSources } from "../knowledge/document-location";
 import { ModelOverrideBar } from "../models/model-override";

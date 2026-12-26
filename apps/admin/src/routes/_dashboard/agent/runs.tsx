@@ -29,12 +29,12 @@ import {
 } from "../../../components/agent/runs/run-search";
 import type { AgentRunItem } from "../../../components/agent/runs/run-types";
 import { LogDateRangeFilter } from "../../../components/logs/log-date-range-filter";
-import { AdminPage, ServerDataTable } from "../../../components/server-data-table";
+import { AdminPage, ServerDataTable } from "../../../components/table/server-data-table";
 import { getAdminDocumentTitle } from "../../../i18n/document-title";
-import { $api } from "../../../lib/api";
-import { requirePermission, useHasPermission } from "../../../lib/authz";
-import { useAdminDateTime } from "../../../lib/date";
-import { useAdminFormat } from "../../../lib/format";
+import { $api } from "../../../lib/api/client";
+import { requirePermission, useHasPermission } from "../../../lib/auth/authz";
+import { useAdminDateTime } from "../../../lib/i18n/date";
+import { useAdminFormat } from "../../../lib/i18n/format";
 
 export const Route = createFileRoute("/_dashboard/agent/runs")({
   validateSearch: agentRunsTableSearch.validateSearch,

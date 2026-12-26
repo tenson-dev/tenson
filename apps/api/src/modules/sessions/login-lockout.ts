@@ -4,7 +4,7 @@ import { ERROR_CODES } from "@tenson/shared";
 import type { Redis } from "ioredis";
 
 import { DomainError } from "../../lib/errors";
-import { REDIS_KEY_PREFIXES } from "../../lib/redis-namespaces";
+import { REDIS_KEY_PREFIXES } from "../../lib/redis/namespaces";
 
 // Blocked attempts leave the deadline untouched so the User can recover even
 // while another client continues to submit requests for the same username.

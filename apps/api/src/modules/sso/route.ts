@@ -7,11 +7,11 @@ import {
   jsonResponse,
   requiredJsonBody,
   resolveRequestClientIp,
-} from "../../lib/openapi";
-import type { ApiRuntime } from "../../lib/runtime";
+} from "../../lib/http/openapi";
+import type { ApiRuntime } from "../../lib/runtime/api";
 import { createAuditMiddlewareFactory } from "../../middlewares/audit";
 import { requireAuthContext } from "../../middlewares/auth";
-import { mfaCurrentPasswordBodySchema } from "../sessions/mfa-schema";
+import { mfaCurrentPasswordBodySchema } from "../sessions/mfa/schema";
 import { providerIdSchema } from "./providers";
 
 const provider = z.object({ id: providerIdSchema, name: z.string() });

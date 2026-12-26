@@ -14,9 +14,9 @@ import {
   type AutomationOptions,
 } from "@/components/agent/automations/automation-schedule";
 import { ScheduleLaunch } from "@/components/agent/automations/schedule-launch";
-import { HeaderNoticeBell } from "@/components/header-notice-bell";
+import { HeaderNoticeBell } from "@/components/layout/header-notice-bell";
 import en from "@/i18n/messages/en-US";
-import { AuthzProvider } from "@/lib/authz";
+import { AuthzProvider } from "@/lib/auth/authz";
 import { AutomationWorkspace } from "@/routes/_dashboard/agent/automations";
 
 import { bindTestRegionalPreferences } from "../../../support/regional-preferences";

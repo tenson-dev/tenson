@@ -7,17 +7,17 @@ import { act, type ReactNode } from "react";
 import { IntlProvider } from "use-intl";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { useMarkNoticeRead } from "@/components/notice-inbox-reader";
-import { RealtimeProvider } from "@/components/realtime-provider";
+import { RealtimeProvider } from "@/components/layout/realtime-provider";
+import { useMarkNoticeRead } from "@/components/notices/notice-inbox-reader";
 import messages from "@/i18n/messages/zh-CN";
-import { createRealtimeSubscription } from "@/lib/realtime";
+import { createRealtimeSubscription } from "@/lib/api/realtime";
 
 import { bindTestRegionalPreferences } from "../support/regional-preferences";
 
 vi.mock("@tenson/ui/components/toast", () => ({
   toast: { info: vi.fn(), success: vi.fn(), error: vi.fn() },
 }));
-vi.mock("@/lib/realtime", () => ({
+vi.mock("@/lib/api/realtime", () => ({
   createRealtimeSubscription: vi.fn(() => ({ close() {} })),
 }));
 vi.mock("@tanstack/react-router", async (importOriginal) => ({

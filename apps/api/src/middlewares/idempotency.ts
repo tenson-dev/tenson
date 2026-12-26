@@ -9,10 +9,10 @@ import type { Redis } from "ioredis";
 import { z } from "zod";
 
 import { jsonHttpError } from "../lib/errors";
-import { getRequestPreferences } from "../lib/i18n";
-import { logger } from "../lib/observability";
-import { type AppBindings, resolveActorScopeKey } from "../lib/openapi";
-import { REDIS_KEY_PREFIXES } from "../lib/redis-namespaces";
+import { getRequestPreferences } from "../lib/http/i18n";
+import { type AppBindings, resolveActorScopeKey } from "../lib/http/openapi";
+import { logger } from "../lib/infra/observability";
+import { REDIS_KEY_PREFIXES } from "../lib/redis/namespaces";
 
 const MUTATING_METHODS = new Set(["POST", "PUT", "PATCH", "DELETE"]);
 const IDEMPOTENCY_KEY_PATTERN = /^[\x21-\x7E]{1,128}$/;

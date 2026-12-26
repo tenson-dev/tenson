@@ -4,9 +4,9 @@ import os from "node:os";
 import type { Redis } from "ioredis";
 import si from "systeminformation";
 
-import { logger } from "../../../lib/observability";
-import { createRedisMonitorClient } from "../../../lib/redis";
-import { REDIS_KEY_PREFIXES } from "../../../lib/redis-namespaces";
+import { logger } from "../../../lib/infra/observability";
+import { createRedisMonitorClient } from "../../../lib/redis/client";
+import { REDIS_KEY_PREFIXES } from "../../../lib/redis/namespaces";
 import { type ServerMonitorNode, serverMonitorNodeSchema } from "./schema";
 
 const HEARTBEAT_INTERVAL_MS = 10_000;

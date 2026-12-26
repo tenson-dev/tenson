@@ -3,14 +3,14 @@ import { PERMISSIONS, sanitizeSentryUrl } from "@tenson/shared";
 import { z } from "zod";
 
 import { DomainError } from "../../../lib/errors";
-import { getRequestPreferences } from "../../../lib/i18n";
+import { getRequestPreferences } from "../../../lib/http/i18n";
 import {
   createOpenAPIApp,
   errorResponses,
   jsonResponse,
   requiredJsonBody,
-} from "../../../lib/openapi";
-import type { ApiRuntime } from "../../../lib/runtime";
+} from "../../../lib/http/openapi";
+import type { ApiRuntime } from "../../../lib/runtime/api";
 import { requireAuthContext, requireAuthzContext } from "../../../middlewares/auth";
 import { permissionCatalogItemSchema } from "../../roles/schema";
 import { createRoleService } from "../../roles/service";

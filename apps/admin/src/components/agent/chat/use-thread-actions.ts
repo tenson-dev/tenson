@@ -3,15 +3,15 @@ import { toast } from "@tenson/ui/components/toast";
 import { useEffect, useMemo, useState } from "react";
 import { useTranslations } from "use-intl";
 
-import { $api, apiFetchClient } from "../../../lib/api";
-import { useApiAction } from "../../../lib/api-action";
-import { formatApiErrorMessage, formatResponseErrorMessage } from "../../../lib/api-error";
-import { useConfirmAction } from "../../../lib/confirm-action";
+import { useApiAction } from "../../../lib/api/api-action";
+import { formatApiErrorMessage, formatResponseErrorMessage } from "../../../lib/api/api-error";
+import { $api, apiFetchClient } from "../../../lib/api/client";
 import {
   parseContentDispositionFileName,
   triggerBrowserBlobDownload,
-} from "../../../lib/file-transfer";
-import { INVALIDATE_SCOPES } from "../../../lib/query-keys";
+} from "../../../lib/api/file-transfer";
+import { INVALIDATE_SCOPES } from "../../../lib/api/query-keys";
+import { useConfirmAction } from "../../../lib/hooks/confirm-action";
 import { useAgentId } from "../shared/agent-context";
 import type { AgentThread } from "./chat-core";
 import type { ThreadView } from "./thread-sidebar";

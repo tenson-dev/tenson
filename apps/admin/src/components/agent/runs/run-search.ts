@@ -4,7 +4,7 @@ import {
   enumFilter,
   isoDateFilter,
   stringFilter,
-} from "../../../lib/table-search";
+} from "../../../lib/table/table-search";
 
 export const AGENT_RUN_STATUSES = [
   "running",

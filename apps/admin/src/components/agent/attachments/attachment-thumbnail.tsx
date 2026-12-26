@@ -1,7 +1,7 @@
 import type { MessageAttachmentView } from "@tenson/shared";
 import { useEffect, useRef, useState } from "react";
 
-import { apiFetchClient } from "../../../lib/api";
+import { apiFetchClient } from "../../../lib/api/client";
 import { useAgentId } from "../shared/agent-context";
 export function AttachmentThumbnail({ image }: { image: Blob }) {
   const thumbnail = useRef<HTMLImageElement>(null);

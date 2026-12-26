@@ -28,12 +28,12 @@ import { useState, useRef, useEffect } from "react";
 import { useTranslations } from "use-intl";
 import { z } from "zod";
 
-import { $api } from "../../../lib/api";
-import { useApiAction } from "../../../lib/api-action";
-import { INVALIDATE_SCOPES } from "../../../lib/query-keys";
-import { INTEGER_NUMBER_FORMAT } from "../../../lib/sort-order";
-import { formValidation, useAdminForm, useDialogFormAction } from "../../admin-form";
-import { Can } from "../../can";
+import { useApiAction } from "../../../lib/api/api-action";
+import { $api } from "../../../lib/api/client";
+import { INVALIDATE_SCOPES } from "../../../lib/api/query-keys";
+import { INTEGER_NUMBER_FORMAT } from "../../../lib/table/sort-order";
+import { Can } from "../../auth/can";
+import { formValidation, useAdminForm, useDialogFormAction } from "../../form/admin-form";
 import {
   type AgentModel,
   type ModelCatalog,

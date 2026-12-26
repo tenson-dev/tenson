@@ -3,7 +3,7 @@ import { PERMISSIONS } from "@tenson/shared";
 
 import { QueueMonitor, queueSearch } from "../../../components/monitor/queue-monitor";
 import { getAdminDocumentTitle } from "../../../i18n/document-title";
-import { requirePermission } from "../../../lib/authz";
+import { requirePermission } from "../../../lib/auth/authz";
 
 export const Route = createFileRoute("/_dashboard/monitor/queues")({
   validateSearch: queueSearch.validateSearch,

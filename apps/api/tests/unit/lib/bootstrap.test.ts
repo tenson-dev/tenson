@@ -4,12 +4,12 @@ import { setImmediate, setTimeout as delay } from "node:timers/promises";
 import { describe, expect, it, vi } from "vitest";
 
 import { createOpenApiDocument } from "../../../src/app-routes";
+import { logger } from "../../../src/lib/infra/observability";
 import {
   installGracefulShutdown,
   installProcessCrashHandlers,
   warnOnProductionHttp,
-} from "../../../src/lib/bootstrap";
-import { logger } from "../../../src/lib/observability";
+} from "../../../src/lib/runtime/bootstrap";
 
 describe("Backend process host & static OpenAPI assembly", () => {
   it.each([

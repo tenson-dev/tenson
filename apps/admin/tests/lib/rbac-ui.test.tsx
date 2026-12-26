@@ -8,7 +8,7 @@ import {
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 
-import { Can } from "@/components/can";
+import { Can } from "@/components/auth/can";
 import { createAdminTranslator, loadAdminMessages } from "@/i18n/messages";
 import zh from "@/i18n/messages/zh-CN";
 import {
@@ -16,7 +16,7 @@ import {
   AuthzProvider,
   evaluatePermissionGuard,
   requirePermission,
-} from "@/lib/authz";
+} from "@/lib/auth/authz";
 import {
   buildAdminMenuTree,
   collectMenuSearchTerms,
@@ -26,7 +26,7 @@ import {
   MENU_LEAF_KEYWORDS,
   MENU_LEAF_SECTIONS,
   resolveAdminBreadcrumbs,
-} from "@/lib/menu";
+} from "@/lib/layout/menu";
 
 const adminMenu = buildAdminMenuTree(zh);
 

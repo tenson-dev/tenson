@@ -4,7 +4,7 @@ import { EXPORT_JOB_STATUSES, type ExportJobStatus } from "@tenson/shared";
 import { DEFAULT_REGIONAL_PREFERENCES } from "@tenson/shared/i18n";
 import { and, asc, eq, gt, inArray, isNull, notInArray } from "drizzle-orm";
 
-import { createApiTranslator } from "../../lib/i18n";
+import { createApiTranslator } from "../../lib/http/i18n";
 import type { DatabaseTransaction } from "../authz/service";
 import { type ExportJobsQueueHandle, exportQueueJobId } from "./queue";
 

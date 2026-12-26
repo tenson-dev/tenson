@@ -7,7 +7,7 @@ import {
   INVALIDATE_SCOPES,
   invalidateLocalizedQueries,
   invalidateQueryScope,
-} from "@/lib/query-keys";
+} from "@/lib/api/query-keys";
 
 describe("OpenAPI-typed query keys and cross-resource invalidation registry", () => {
   it("captures cross-resource invalidation edges for users, departments, dictionaries, notices, jobs, and cache", () => {

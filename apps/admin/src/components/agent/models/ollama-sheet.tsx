@@ -22,11 +22,11 @@ import { useEffect, useRef, useState } from "react";
 import { useFormatter, useTranslations } from "use-intl";
 import { z } from "zod";
 
-import { $api } from "../../../lib/api";
-import { useApiAction } from "../../../lib/api-action";
-import { useAdminFormat } from "../../../lib/format";
-import { useAdminForm } from "../../admin-form";
-import { Can } from "../../can";
+import { useApiAction } from "../../../lib/api/api-action";
+import { $api } from "../../../lib/api/client";
+import { useAdminFormat } from "../../../lib/i18n/format";
+import { Can } from "../../auth/can";
+import { useAdminForm } from "../../form/admin-form";
 import { ProviderMark } from "./model-provider-picker";
 
 const progressEvent = z.object({

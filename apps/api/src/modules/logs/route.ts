@@ -1,8 +1,8 @@
 import { createRoute } from "@hono/zod-openapi";
 import { PERMISSIONS } from "@tenson/shared";
 
-import { errorResponses, createOpenAPIApp, jsonResponse } from "../../lib/openapi";
-import type { ApiRuntime } from "../../lib/runtime";
+import { errorResponses, createOpenAPIApp, jsonResponse } from "../../lib/http/openapi";
+import type { ApiRuntime } from "../../lib/runtime/api";
 import {
   auditLogDetailSchema,
   auditLogIdParamSchema,

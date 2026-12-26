@@ -4,7 +4,7 @@ import { z } from "zod";
 
 import { AgentWorkspace } from "../../../components/agent/chat/workspace";
 import { getAdminDocumentTitle } from "../../../i18n/document-title";
-import { requirePermission } from "../../../lib/authz";
+import { requirePermission } from "../../../lib/auth/authz";
 
 export const Route = createFileRoute("/_dashboard/agent/chat")({
   validateSearch: z.object({

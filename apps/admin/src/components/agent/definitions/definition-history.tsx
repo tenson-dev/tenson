@@ -11,14 +11,14 @@ import {
 import { useState } from "react";
 import { useTranslations } from "use-intl";
 
-import { $api } from "../../../lib/api";
-import { useApiAction } from "../../../lib/api-action";
-import { useConfirmAction, type ConfirmActionExecutor } from "../../../lib/confirm-action";
-import { useAdminDateTime } from "../../../lib/date";
-import { INVALIDATE_SCOPES } from "../../../lib/query-keys";
-import { useAdminForm } from "../../admin-form";
-import { ConfirmActionDialog } from "../../confirm-action-dialog";
-import { QueryErrorAlert } from "../../query-error-alert";
+import { useApiAction } from "../../../lib/api/api-action";
+import { $api } from "../../../lib/api/client";
+import { INVALIDATE_SCOPES } from "../../../lib/api/query-keys";
+import { useConfirmAction, type ConfirmActionExecutor } from "../../../lib/hooks/confirm-action";
+import { useAdminDateTime } from "../../../lib/i18n/date";
+import { ConfirmActionDialog } from "../../feedback/confirm-action-dialog";
+import { QueryErrorAlert } from "../../feedback/query-error-alert";
+import { useAdminForm } from "../../form/admin-form";
 import type { Definition } from "./definition-sheet";
 
 type Labels = ApiComponents["schemas"]["AgentDefinitionConfig"]["bindingSnapshots"];

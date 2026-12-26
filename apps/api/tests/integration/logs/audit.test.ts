@@ -3,8 +3,8 @@ import { DATA_SCOPES, PERMISSIONS, REDACTED_VALUE } from "@tenson/shared";
 import { and, desc, eq, sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
-import { logger } from "../../../src/lib/observability";
-import { createOpenAPIApp } from "../../../src/lib/openapi";
+import { createOpenAPIApp } from "../../../src/lib/http/openapi";
+import { logger } from "../../../src/lib/infra/observability";
 import { createAuditMiddlewareFactory, recordAuditDiff } from "../../../src/middlewares/audit";
 import { authzSnapshotKey } from "../../../src/modules/authz/service";
 import { spyOnCacheInvalidation } from "../../support/cache-invalidation";

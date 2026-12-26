@@ -10,7 +10,7 @@ import { toast } from "@tenson/ui/components/toast";
 import { useEffect, useRef, useState } from "react";
 import { useTranslations } from "use-intl";
 
-import { useAdminFormat } from "../../../lib/format";
+import { useAdminFormat } from "../../../lib/i18n/format";
 
 type Result = ApiComponents["schemas"]["AgentModelDebugResult"];
 type Output = Extract<Result, { ok: true }>["response"];

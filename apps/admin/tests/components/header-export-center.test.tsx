@@ -10,7 +10,7 @@ import {
   getExportStatusBadge,
   HeaderExportCenter,
   isExportJobDownloadable,
-} from "@/components/header-export-center";
+} from "@/components/layout/header-export-center";
 import en from "@/i18n/messages/en-US";
 import ja from "@/i18n/messages/ja-JP";
 import zh from "@/i18n/messages/zh-CN";

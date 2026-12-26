@@ -8,8 +8,8 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 import { AgentSkillsConsole } from "@/components/agent/skills/skills-console";
 import en from "@/i18n/messages/en-US";
-import { AuthzProvider } from "@/lib/authz";
-import { INVALIDATE_SCOPES, invalidateQueryScope } from "@/lib/query-keys";
+import { INVALIDATE_SCOPES, invalidateQueryScope } from "@/lib/api/query-keys";
+import { AuthzProvider } from "@/lib/auth/authz";
 
 import { bindTestRegionalPreferences } from "../../../support/regional-preferences";
 

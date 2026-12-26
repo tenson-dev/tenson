@@ -1,7 +1,7 @@
 import type { schema } from "@tenson/db";
 
-import type { StoragePrefixRegistry } from "../../storage/prefix-registry";
-import type { ObjectStorageClient } from "../../storage/s3";
+import type { StoragePrefixRegistry } from "../../storage/governance/prefix-registry";
+import type { ObjectStorageClient } from "../../storage/transport/s3";
 
 type Report = typeof schema.sysStorageInspections.$inferSelect;
 const MAX_OBJECTS = 50_000;

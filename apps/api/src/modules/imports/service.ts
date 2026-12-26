@@ -23,9 +23,9 @@ import { type Locale, type RegionalPreferences, SUPPORTED_LOCALES } from "@tenso
 import { and, eq, desc, gt, or, isNull, sql } from "drizzle-orm";
 
 import { DomainError } from "../../lib/errors";
-import { createApiTranslator } from "../../lib/i18n";
-import { logger } from "../../lib/observability";
-import type { ApiRuntime } from "../../lib/runtime";
+import { createApiTranslator } from "../../lib/http/i18n";
+import { logger } from "../../lib/infra/observability";
+import type { ApiRuntime } from "../../lib/runtime/api";
 import { recordAuditDiff } from "../../middlewares/audit";
 import type { AuthzService, DatabaseTransaction } from "../authz/service";
 import type { RealtimeEventHub } from "../events/hub";

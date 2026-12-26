@@ -11,17 +11,17 @@ import { diffArrays } from "diff";
 import { and, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 
 import { DomainError, type ErrorMessageKey } from "../../../lib/errors";
-import type { ApiRuntime } from "../../../lib/runtime";
+import type { ApiRuntime } from "../../../lib/runtime/api";
 import { recordAuditDiff } from "../../../middlewares/audit";
 import { loadRoleBindingsByRoleId } from "../../authz/bindings";
 import { assertPermissionsWithinActorScope } from "../../authz/governance";
 import { assertRoleGovernableByActor } from "../../authz/service";
-import { builtinPolicies } from "../builtins";
-import { reviewPolicy } from "../department-audit";
 import { knowledgeScope } from "../knowledge/access";
 import { loadSceneSettings, validateAssignments } from "../models/scenes";
 import { readConfig } from "../sandbox/config";
 import { departmentAudit } from "../skills/builtins";
+import { builtinPolicies } from "../tools/builtins";
+import { reviewPolicy } from "../tools/department-audit";
 import { allowsRole, publishedAgents, registeredFor, visibleTo } from "./access";
 import type { DefinitionFields, Metadata } from "./route";
 

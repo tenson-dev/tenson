@@ -3,8 +3,8 @@ import { DATA_SCOPES, PERMISSIONS, REDACTED_VALUE } from "@tenson/shared";
 import { desc, eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
-import { createRedisJsonCache } from "../../../src/lib/redis";
-import { REDIS_CACHE_NAMESPACES } from "../../../src/lib/redis-namespaces";
+import { createRedisJsonCache } from "../../../src/lib/redis/client";
+import { REDIS_CACHE_NAMESPACES } from "../../../src/lib/redis/namespaces";
 import { type ApiTestHarness, createApiTestHarness } from "../../support/harness";
 
 describe("Spec 06-03 — Non-blocking Redis Cache Monitor (SCAN, UNLINK, redaction & RBAC)", () => {

@@ -7,8 +7,8 @@ import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, expect, it, vi } from "vitest";
 
 import { parseWorkerEnv } from "../../src/env";
-import { createBullMQQueue, QUEUE_NAMES } from "../../src/lib/bullmq";
-import * as network from "../../src/lib/ssrf";
+import { createBullMQQueue, QUEUE_NAMES } from "../../src/lib/infra/bullmq";
+import * as network from "../../src/lib/infra/ssrf";
 import {
   detail,
   overview,

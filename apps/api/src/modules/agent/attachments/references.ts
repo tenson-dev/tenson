@@ -17,24 +17,17 @@ import {
 import { and, eq, inArray, not, or, sql } from "drizzle-orm";
 
 import { DomainError } from "../../../lib/errors";
-import type { ApiRuntime } from "../../../lib/runtime";
-import { readableChatFiles } from "../../attachments/chat";
-import {
-  chatAttachmentField,
-  hasAttachmentReference,
-  inChat,
-  referenceThread,
-} from "../../attachments/references";
-import {
-  lockAttachmentFiles,
-  removeChatReferences,
-  writeAttachmentReferences,
-} from "../../attachments/service";
+import type { ApiRuntime } from "../../../lib/runtime/api";
+import { hasAttachmentReference } from "../../attachments/references";
+import { lockAttachmentFiles, writeAttachmentReferences } from "../../attachments/service";
 import { hasActiveUserSession } from "../../sessions/store";
-import { agentDraftFilter } from "../../storage/agent-draft";
-import { fileProbes, needsProbe } from "../../storage/probes";
-import { agentPrincipal } from "../principal";
+import { agentPrincipal } from "../policy/principal";
 import { candidateStatus, attachmentKind } from "./candidates";
+import { agentDraftFilter } from "./draft";
+import { chatAttachmentField, inChat, referenceThread } from "./links";
+import { fileProbes, needsProbe } from "./probes";
+import { readableChatFiles } from "./readability";
+import { removeChatReferences } from "./retention";
 
 const {
   sysAttachments: links,

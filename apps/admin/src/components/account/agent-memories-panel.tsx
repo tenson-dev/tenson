@@ -15,13 +15,13 @@ import { ScrollArea } from "@tenson/ui/components/scroll-area";
 import { Skeleton } from "@tenson/ui/components/skeleton";
 import { useTranslations } from "use-intl";
 
-import { $api } from "../../lib/api";
-import { useConfirmAction } from "../../lib/confirm-action";
-import { INVALIDATE_SCOPES } from "../../lib/query-keys";
+import { $api } from "../../lib/api/client";
+import { INVALIDATE_SCOPES } from "../../lib/api/query-keys";
+import { useConfirmAction } from "../../lib/hooks/confirm-action";
 import { useAgentCapabilitiesQuery } from "../agent/shared/capabilities";
-import { ConfirmActionDialog } from "../confirm-action-dialog";
-import { QueryErrorAlert } from "../query-error-alert";
-import { RefreshButton } from "../refresh-button";
+import { ConfirmActionDialog } from "../feedback/confirm-action-dialog";
+import { QueryErrorAlert } from "../feedback/query-error-alert";
+import { RefreshButton } from "../feedback/refresh-button";
 
 export function AgentMemoriesPanel() {
   const t = useTranslations("account");

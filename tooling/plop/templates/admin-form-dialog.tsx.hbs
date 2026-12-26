@@ -3,10 +3,10 @@ import { {{upperSnakePlural}}_ATTACHMENT_FIELDS, validationMessage } from "@tens
 import { useSelector } from "@tanstack/react-form";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@tenson/ui/components/dialog";
 import { ScrollArea } from "@tenson/ui/components/scroll-area";
-import { $api, apiFetchClient } from "../../lib/api";
-import { AttachmentField, type AttachmentValue, useAttachmentField } from "../attachment-field";
-import { AttachmentList } from "../attachment-list";
-import type { FileAccess } from "../file-preview";
+import { $api, apiFetchClient } from "../../lib/api/client";
+import { AttachmentField, type AttachmentValue, useAttachmentField } from "../attachments/attachment-field";
+import { AttachmentList } from "../attachments/attachment-list";
+import type { FileAccess } from "../attachments/file-preview";
 {{/if}}
 import type { ApiComponents } from "@tenson/api-client";
 {{#if (and needsFormValidation (ne hasAttachments true))}}
@@ -28,18 +28,18 @@ import { useTranslations{{#if hasDatetimeField}}, useTimeZone{{/if}} } from "use
 import { z } from "zod";
 
 {{#if hasDatetimeField}}
-import { DATE_TIME_INPUT_PATTERN, parseDateTimeInput, useAdminDateTime } from "../../lib/date";
+import { DATE_TIME_INPUT_PATTERN, parseDateTimeInput, useAdminDateTime } from "../../lib/i18n/date";
 {{/if}}
-import { INVALIDATE_SCOPES } from "../../lib/query-keys";
+import { INVALIDATE_SCOPES } from "../../lib/api/query-keys";
 {{#if hasNumberField}}
 {{#if hasIntegerLikeField}}
-import { INTEGER_NUMBER_FORMAT } from "../../lib/sort-order";
+import { INTEGER_NUMBER_FORMAT } from "../../lib/table/sort-order";
 {{/if}}
 {{/if}}
 {{#if hasDictField}}
-import { DictSelect } from "../dict-tag";
+import { DictSelect } from "../table/dict-tag";
 {{/if}}
-import { formValidation, useAdminForm, useDialogFormAction } from "../admin-form";
+import { formValidation, useAdminForm, useDialogFormAction } from "../form/admin-form";
 
 export type {{pascalSingular}}Item = ApiComponents["schemas"]["{{pascalSingular}}Item"];
 
