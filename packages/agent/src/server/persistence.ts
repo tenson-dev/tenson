@@ -49,6 +49,11 @@ export interface StoreOptions {
   storage: BlobStorage;
   attachments?: Pick<AttachmentOperations, "release">;
   projectHistory?: (messages: ModelMessage[]) => Promise<ModelMessage[]>;
+  definitionVersion?: {
+    definitionId: number;
+    definitionVersionId: number;
+    definitionVersionNumber: number;
+  };
   owner: Pick<typeof threads.$inferInsert, "userId" | "deptId" | "agentId" | "apiKeyId">;
   approvalTimeoutMinutes?: number;
   runtimeMode?: "automation";

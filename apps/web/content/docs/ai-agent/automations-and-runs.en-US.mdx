@@ -70,6 +70,10 @@ Failures generate notices. Lost permissions or repeated failures pause the sched
 
 ## Quality evaluation
 
-Online metrics combine feedback, rule pass rates and model scores. Offline datasets use synthetic prompts, required and forbidden words and optional reference answers. Viewing requires `agent:evaluation:list` and running requires `agent:evaluation:run`.
+You can group online feedback, rule pass rates and model scores by agent and the definition version that executed each run. Low scores show the same version.
+
+Offline datasets use synthetic prompts, required and forbidden words and optional reference answers. Viewing requires `agent:evaluation:list` and running requires `agent:evaluation:run`.
+
+Offline runs default to the current published version. In `POST /api/agents/evaluations/datasets/{id}/runs`, supply either `versionNumber` to pin a published version or `target: "draft"` to evaluate the working draft, even before the first publication. The system prompt and model configuration are fixed when the run enters the queue. Later edits and publications leave that run unchanged.
 
 Offline runs evaluate one text turn without business tools, knowledge bases, delegation or memory. Keep case IDs stable. Select the baseline then the candidate. Deltas are candidate minus baseline. Usage counts toward the initiator.

@@ -1,5 +1,7 @@
 import { fakeText } from "@tenson/agent/testing";
+import { schema } from "@tenson/db";
 import { DATA_SCOPES, PERMISSIONS } from "@tenson/shared";
+import { eq, inArray } from "drizzle-orm";
 import { afterAll, beforeAll, expect, it } from "vitest";
 
 import { parseWorkerEnv } from "../../src/env";
@@ -815,6 +817,25 @@ it("resumes confirmed writes with delivery and limits grants to the owner's appr
   expect(Date.parse(item.expiresAt) - Date.parse(item.requestedAt)).toBe(900000);
   const resumed = await finished(id, 1, interrupted.runId);
   expect(resumed).toMatchObject({ status: "completed", deliveryResults: [{ status: "sent" }] });
+  const { agentRuns, agentDefinitions, agentDefinitionVersions } = schema;
+  const [published] = await h.db
+    .select({
+      definitionId: agentDefinitions.id,
+      definitionVersionId: agentDefinitionVersions.id,
+      definitionVersionNumber: agentDefinitionVersions.versionNumber,
+    })
+    .from(agentDefinitions)
+    .innerJoin(
+      agentDefinitionVersions,
+      eq(agentDefinitions.publishedVersionId, agentDefinitionVersions.id),
+    )
+    .where(eq(agentDefinitions.slug, "copilot"));
+  const turns = await h.db
+    .select()
+    .from(agentRuns)
+    .where(inArray(agentRuns.runId, [interrupted.runId, resumed.runId]));
+  expect(turns).toHaveLength(2);
+  for (const turn of turns) expect(turn).toMatchObject(published!);
   expect((await history(id)).find((row) => row.runId === interrupted.runId)).toMatchObject({
     status: "completed",
     finishedAt: expect.any(String),

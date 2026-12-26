@@ -357,6 +357,7 @@ export async function prepareTurn({
                 tx,
                 {
                   ...reservation,
+                  definitionVersion: options.definitionVersion,
                   automationId: auth.automationId,
                   automation: source.kind !== "http" ? source.automation : undefined,
                   traceId: agentRun.traceId,

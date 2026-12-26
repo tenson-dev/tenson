@@ -132,6 +132,12 @@ export function createDefinitionRuntime(
       allowedAttachmentTools: definition.tools,
       builtinSkills: bindSkills(definition, automationPolicy ? "automation" : "chat"),
       agentId,
+      // Chat, automation and approval resumes must record the same version used to build this runtime.
+      definitionVersion: {
+        definitionId: definition.id,
+        definitionVersionId: definition.publishedVersionId,
+        definitionVersionNumber: definition.versionNumber,
+      },
       projectHistory: knowledgeHistory(runtime, snapshot, definition.id),
       delegation: {
         root: definition,

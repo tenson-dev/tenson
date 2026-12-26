@@ -15895,6 +15895,14 @@ export interface paths {
                     "application/json": {
                         agentSlug: string;
                         modelId?: string | null;
+                        /** @enum {string} */
+                        target?: "published";
+                        versionNumber?: number;
+                    } | {
+                        agentSlug: string;
+                        modelId?: string | null;
+                        /** @enum {string} */
+                        target: "draft";
                     };
                 };
             };
@@ -25389,6 +25397,14 @@ export interface components {
                 totalCount: number;
                 agentId: string;
             }[];
+            byVersion: {
+                approvalRate: number | null;
+                rulePassRate: number | null;
+                avgJudgeScore: number | null;
+                totalCount: number;
+                agentId: string;
+                definitionVersionNumber: number | null;
+            }[];
             byModel: {
                 approvalRate: number | null;
                 rulePassRate: number | null;
@@ -25403,6 +25419,7 @@ export interface components {
             id: string;
             runId: string;
             agentId: string;
+            definitionVersionNumber: number | null;
             modelId: string | null;
             modelName: string | null;
             /** @enum {string} */
@@ -25421,6 +25438,9 @@ export interface components {
             agents: {
                 slug: string;
                 name: string;
+                versionNumbers: number[];
+                hasDraft: boolean;
+                publishedVersionNumber: number | null;
             }[];
             models: {
                 id: string;
@@ -25455,6 +25475,9 @@ export interface components {
             /** Format: uuid */
             datasetId: string;
             agentSlug: string;
+            definitionVersionNumber: number | null;
+            isDraft: boolean;
+            baseVersionNumber: number | null;
             modelId: string | null;
             modelName: string | null;
             /** @enum {string} */

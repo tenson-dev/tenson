@@ -33,7 +33,7 @@ function record({
 }
 
 export function createRunStore(
-  { db, redis, prefix, traceId }: StoreOptions,
+  { db, redis, prefix, traceId, definitionVersion }: StoreOptions,
   ensure: (id: string) => Promise<void>,
   owner: SQL,
 ): RunStore {
@@ -73,6 +73,7 @@ export function createRunStore(
       const [row] = await db
         .insert(runs)
         .values({
+          ...definitionVersion,
           runId,
           threadId,
           startedAt,
@@ -143,6 +144,7 @@ type Batch = Awaited<ReturnType<typeof guardResume>>;
 export async function reserveRun(
   tx: DatabaseTransaction,
   {
+    definitionVersion,
     spanId,
     automation,
     resolvedModel,
@@ -150,6 +152,7 @@ export async function reserveRun(
     parentRunId,
     ...run
   }: Reservation &
+    Pick<StoreOptions, "definitionVersion"> &
     Pick<
       typeof runs.$inferInsert,
       "automationId" | "traceId" | "parentRunId" | "submittedMessageId" | "requestFingerprint"
@@ -165,6 +168,7 @@ export async function reserveRun(
     .insert(runs)
     .values({
       ...run,
+      ...definitionVersion,
       status: "running",
       parentRunId: batch?.interruptedRunId ?? parentRunId,
       details: {
