@@ -17,6 +17,17 @@ import {
 } from "../../src/permissions";
 
 describe("modular permission registry", () => {
+  it("requires a separate action for Run Evidence export", () => {
+    expect(PERMISSIONS.AGENT_RUN_EXPORT).toBe("agent:run:export");
+    expect(
+      PERMISSION_CATALOG.find((entry) => entry.code === PERMISSIONS.AGENT_RUN_EXPORT),
+    ).toMatchObject({
+      type: PERMISSION_TYPES.ACTION,
+      parentCode: PERMISSIONS.AGENT_RUN_LIST,
+      routeKey: null,
+    });
+  });
+
   it("keeps model administration independent of chat and separates testing from writes", () => {
     const menu = PERMISSION_CATALOG.find((entry) => entry.routeKey === "/agent/models");
     expect(menu).toMatchObject({

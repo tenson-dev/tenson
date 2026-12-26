@@ -18,7 +18,16 @@ function core<const T extends string, S extends z.ZodType>(type: T, payloadSchem
   });
 }
 
+const publication = z.strictObject({
+  definitionId: z.int(),
+  slug: z.string(),
+  versionNumber: z.int(),
+  rolledBackFromVersion: z.int().nullable(),
+  actorId: z.string(),
+});
 export const coreDomainEvents = [
+  core("agent.definition.published", publication),
+  core("agent.definition.rolled_back", publication),
   core("user.created", user),
   core("user.updated", user),
   core("user.status_changed", userId.extend({ username: z.string(), banned: z.boolean() })),

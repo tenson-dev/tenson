@@ -19,6 +19,17 @@ export default {
   },
   knowledge: { name: "知识库", document: "文档" },
   attachmentExample: { name: "附件示例", body: "正文", supplements: "补充材料" },
+  runReport: {
+    title: "运行证据",
+    count: "共 {count} 次运行",
+    auth: "授权快照",
+    tools: "工具调用",
+    cached: "命中缓存",
+    sources: "知识库引用",
+    masked: "[REDACTED] 无权查看此摘录。",
+    approvals: "人工审批",
+    diff: "参数差异（− 原始，+ 编辑后）",
+  },
   agentThreadExport: {
     untitled: "未命名对话",
     exportedAt: "导出时间",
@@ -36,12 +47,13 @@ export default {
     sourceSheet: "工作表 #{sheet}",
   },
   domainEvents: {
-    groups: {
-      user: "用户",
-      role: "角色",
-      department: "部门",
-      notice: "通知公告",
+    agent: {
+      definition: {
+        published: { label: "智能体定义已发布", description: "新版本已生效。" },
+        rolled_back: { label: "智能体定义已回滚", description: "已将历史配置发布为新版本。" },
+      },
     },
+    groups: { agent: "智能体", user: "用户", role: "角色", department: "部门", notice: "通知公告" },
     user: {
       created: { label: "用户已创建", description: "创建了用户或服务用户。" },
       updated: { label: "用户已更新", description: "用户资料已修改。" },

@@ -1,3 +1,5 @@
+import { isDeepStrictEqual } from "node:util";
+
 import { schema, type DatabaseTransaction } from "@tenson/db";
 import {
   hasPermissions,
@@ -5,9 +7,10 @@ import {
   type AuthzSnapshot,
   type PermissionCode,
 } from "@tenson/shared";
-import { and, arrayContains, arrayOverlaps, desc, eq, inArray, isNull, or, sql } from "drizzle-orm";
+import { diffArrays } from "diff";
+import { and, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 
-import { DomainError } from "../../../lib/errors";
+import { DomainError, type ErrorMessageKey } from "../../../lib/errors";
 import type { ApiRuntime } from "../../../lib/runtime";
 import { recordAuditDiff } from "../../../middlewares/audit";
 import { loadRoleBindingsByRoleId } from "../../authz/bindings";
@@ -19,8 +22,8 @@ import { knowledgeScope } from "../knowledge/access";
 import { loadSceneSettings, validateAssignments } from "../models/scenes";
 import { readConfig } from "../sandbox/config";
 import { departmentAudit } from "../skills/builtins";
-import { allowsRole, registeredFor, visibleTo } from "./access";
-import type { DefinitionFields } from "./route";
+import { allowsRole, publishedAgents, registeredFor, visibleTo } from "./access";
+import type { DefinitionFields, Metadata } from "./route";
 
 const {
   agentDefinitions: table,
@@ -28,9 +31,11 @@ const {
   agentMcpServers: servers,
   sysRoles: roles,
   agentKnowledgeBases: bases,
-  agentDefinitionKnowledgeBases: links,
+  agentDefinitionVersions: versions,
 } = schema;
 type Row = typeof table.$inferSelect;
+type Version = typeof versions.$inferSelect;
+type Config = NonNullable<Row["draft"]>;
 type Resource = typeof skills | typeof servers;
 
 export function chatConfig({
@@ -39,95 +44,157 @@ export function chatConfig({
   reasoningEffort,
   fallbackModelIds,
   attemptTimeoutMs,
-}: Row) {
+}: Config) {
   return modelId && api
     ? { modelId, api, reasoningEffort, fallbackModelIds, attemptTimeoutMs }
     : null;
 }
-function dto(row: Row, skillIds: number[], mcpServerIds: number[], knowledgeBaseIds: number[]) {
+
+type Issue = {
+  field: string;
+  reason: ErrorMessageKey;
+  params?: DomainError["messageParams"];
+  reference?: string;
+};
+export class DriftError extends Error {
+  constructor(readonly issues: Issue[]) {
+    super("Agent Definition drift");
+  }
+}
+
+function configOf(value: Version | Config): Config {
+  if (!("definitionId" in value)) return value;
   const {
-    slug,
-    name,
-    description,
-    status,
-    isBuiltin,
-    systemPrompt,
-    tools,
-    allowedRoleIds,
-    codeModeEnabled,
-    departmentAuditSkill,
-    delegateAgentSlugs,
-    maxDelegationDepth,
-    maxDelegationsPerRun,
-    stopAfterWrite,
-  } = row;
+    id: _id,
+    definitionId: _owner,
+    versionNumber: _number,
+    releaseNote: _note,
+    rolledBackFromVersion: _source,
+    createdBy: _actor,
+    createdAt: _date,
+    ...config
+  } = value;
+  return config;
+}
+function fromInput({
+  mode: _mode,
+  releaseNote: _note,
+  name: _name,
+  description: _description,
+  status: _status,
+  allowedRoleIds: _roles,
+  modelConfig,
+  ...fields
+}: DefinitionFields): Config {
+  return {
+    ...fields,
+    modelId: modelConfig?.modelId ?? null,
+    modelName: null,
+    api: modelConfig?.api ?? null,
+    reasoningEffort: modelConfig?.reasoningEffort ?? null,
+    fallbackModelIds: modelConfig?.fallbackModelIds ?? [],
+    attemptTimeoutMs: modelConfig?.attemptTimeoutMs ?? null,
+    bindingSnapshots: { models: {}, skills: {}, knowledgeBases: {}, mcpServers: {} },
+  };
+}
+function project(config: Config, visible: Set<number> | null) {
+  const {
+    modelId: _id,
+    api: _api,
+    reasoningEffort: _effort,
+    fallbackModelIds: _fallback,
+    attemptTimeoutMs: _timeout,
+    ...fields
+  } = configOf(config);
+  if (visible) {
+    fields.knowledgeBaseIds = fields.knowledgeBaseIds.filter((id) => visible.has(id));
+    fields.bindingSnapshots = {
+      ...fields.bindingSnapshots,
+      knowledgeBases: Object.fromEntries(
+        Object.entries(fields.bindingSnapshots.knowledgeBases).filter(([id]) =>
+          visible.has(Number(id)),
+        ),
+      ),
+    };
+  }
+  return { ...fields, modelConfig: chatConfig(config) };
+}
+function info({
+  versionNumber,
+  createdBy,
+  createdAt,
+  rolledBackFromVersion,
+  releaseNote,
+}: Version) {
+  return {
+    versionNumber,
+    createdBy,
+    createdAt: createdAt.toISOString(),
+    rolledBackFromVersion,
+    releaseNote,
+  };
+}
+function dto(
+  { slug, name, description, status, isBuiltin, allowedRoleIds, draft }: Row,
+  published: Version | null,
+  visible: Set<number> | null,
+) {
   return {
     slug,
     name,
     description,
     status,
     isBuiltin,
-    systemPrompt,
-    tools,
     allowedRoleIds,
-    codeModeEnabled,
-    departmentAuditSkill,
-    delegateAgentSlugs,
-    maxDelegationDepth,
-    maxDelegationsPerRun,
-    stopAfterWrite,
-    modelConfig: chatConfig(row),
-    skillIds,
-    mcpServerIds,
-    knowledgeBaseIds,
+    draft: draft && project(draft, visible),
+    publishedVersion: published && { ...info(published), config: project(published, visible) },
   };
 }
-function snapshot({ systemPrompt, ...rest }: ReturnType<typeof dto>) {
-  return { ...rest, promptLength: systemPrompt.length };
+function snapshot(row: Row, version: Version | null) {
+  const { slug, name, description, status, allowedRoleIds } = row;
+  const config = row.draft ?? version;
+  return {
+    slug,
+    name,
+    description,
+    status,
+    allowedRoleIds,
+    versionNumber: version?.versionNumber,
+    hasDraft: !!row.draft,
+    promptLength: config?.systemPrompt.length,
+    skillIds: config?.skillIds,
+    mcpServerIds: config?.mcpServerIds,
+    knowledgeBaseIds: config?.knowledgeBaseIds,
+    tools: config?.tools,
+    delegateAgentSlugs: config?.delegateAgentSlugs,
+    maxDelegationDepth: config?.maxDelegationDepth,
+    maxDelegationsPerRun: config?.maxDelegationsPerRun,
+  };
 }
 
-// Each binding lives on its resource. Lock both the old and proposed sets before
-// checking scope so removing a restricted resource cannot bypass the same guard.
-async function bind(
-  tx: DatabaseTransaction,
-  actor: AuthzSnapshot,
-  resource: Resource,
-  slug: string,
-  ids: number[],
+export function compareConfigs(
+  before: ReturnType<typeof project>,
+  after: ReturnType<typeof project>,
 ) {
-  const rows = await tx
-    .select({
-      id: resource.id,
-      agentIds: resource.agentIds,
-      permissions: resource.requiredPermissions,
-    })
-    .from(resource)
-    .where(or(arrayContains(resource.agentIds, [slug]), inArray(resource.id, ids)))
-    .orderBy(resource.id)
-    .for("update");
-  assertPermissionsWithinActorScope(
-    actor,
-    rows.flatMap((r) => r.permissions),
+  const lines = (value: string) => (value === "" ? [] : value.split("\n"));
+  const systemPrompt = diffArrays(lines(before.systemPrompt), lines(after.systemPrompt)).flatMap(
+    (change) => {
+      const kind = change.added
+        ? ("added" as const)
+        : change.removed
+          ? ("removed" as const)
+          : ("unchanged" as const);
+      return change.value.map((line) => ({ kind, line }));
+    },
   );
-  const selected = new Set(ids);
-  const current = rows.filter((r) => r.agentIds.includes(slug)).map((r) => r.id);
-  if (rows.filter((r) => selected.has(r.id)).length !== ids.length)
-    throw DomainError.badRequest("errors.notFound");
-  const additions = rows
-    .filter((r) => selected.has(r.id) && !r.agentIds.includes(slug))
-    .map((r) => r.id);
-  const removals = current.filter((id) => !selected.has(id));
-  if (additions.length)
-    await tx
-      .update(resource)
-      .set({ agentIds: sql`array_append(${resource.agentIds},${slug})`, updatedAt: new Date() })
-      .where(inArray(resource.id, additions));
-  if (removals.length)
-    await tx
-      .update(resource)
-      .set({ agentIds: sql`array_remove(${resource.agentIds},${slug})`, updatedAt: new Date() })
-      .where(inArray(resource.id, removals));
-  return current;
+  const fields = (Object.keys(before) as (keyof typeof before)[]).flatMap((field) =>
+    field === "systemPrompt" ||
+    field === "bindingSnapshots" ||
+    isDeepStrictEqual(before[field], after[field])
+      ? []
+      : [{ field, before: before[field], after: after[field] }],
+  );
+  return { fields, systemPrompt, before: before.bindingSnapshots, after: after.bindingSnapshots };
 }
 
 async function checkRoles(
@@ -162,44 +229,11 @@ function editableBases(actor: AuthzSnapshot) {
     : sql`false`;
 }
 
-async function bindKnowledge(
-  tx: DatabaseTransaction,
-  actor: AuthzSnapshot,
-  definitionId: number,
-  ids: number[],
+function assertAcyclic(
+  rows: { slug: string; delegateAgentSlugs: string[] }[],
+  slug: string,
+  targets: string[],
 ) {
-  const current = await tx
-    .select({ id: links.knowledgeBaseId })
-    .from(links)
-    .where(eq(links.definitionId, definitionId))
-    .orderBy(links.knowledgeBaseId);
-  const previous = current.map((row) => row.id);
-  const all = Array.from(new Set([...previous, ...ids]));
-  if (!all.length) return previous;
-  assertPermissionsWithinActorScope(actor, [PERMISSIONS.AGENT_KNOWLEDGE_LIST]);
-  // Verify removals as well. An editor cannot detach a hidden Knowledge Base
-  // by submitting only the choices visible in their own Data Scope.
-  const allowed = await tx
-    .select({ id: bases.id })
-    .from(bases)
-    .where(and(inArray(bases.id, all), knowledgeScope(actor)))
-    .orderBy(bases.id)
-    .for("share");
-  if (allowed.length !== all.length) throw DomainError.forbidden("errors.knowledgeInvalid");
-  const removed = previous.filter((id) => !ids.includes(id));
-  const added = ids.filter((id) => !previous.includes(id));
-  if (removed.length)
-    await tx
-      .delete(links)
-      .where(and(eq(links.definitionId, definitionId), inArray(links.knowledgeBaseId, removed)));
-  if (added.length)
-    await tx
-      .insert(links)
-      .values(added.map((knowledgeBaseId) => ({ definitionId, knowledgeBaseId })));
-  return previous;
-}
-
-function assertAcyclic(rows: Row[], slug: string, targets: string[]) {
   const graph = new Map(rows.map((row) => [row.slug, row.delegateAgentSlugs]));
   graph.set(slug, targets);
   const visiting = new Set<string>();
@@ -220,7 +254,7 @@ export function createDefinitionService(runtime: ApiRuntime) {
   const policies = builtinPolicies(runtime);
   function toolPermissions(
     slug: string,
-    input: Pick<Row, "tools" | "departmentAuditSkill" | "codeModeEnabled">,
+    input: Pick<Config, "tools" | "departmentAuditSkill" | "codeModeEnabled">,
   ) {
     const codes = input.tools.flatMap((name) => {
       const required = policies.get(name);
@@ -233,83 +267,78 @@ export function createDefinitionService(runtime: ApiRuntime) {
     return codes;
   }
 
-  // Use the same permission projection for choices and transactional validation.
-  // Disabled bindings still require governance because they can be enabled later.
-  function candidatePermissions(
-    resources: { agentIds: string[]; permissions: PermissionCode[] }[],
-  ) {
-    const bindings = new Map<string, PermissionCode[]>();
-    for (const resource of resources) {
-      for (const slug of resource.agentIds) {
-        const codes = bindings.get(slug) ?? [];
-        codes.push(...resource.permissions);
-        bindings.set(slug, codes);
-      }
-    }
-    return (row: Pick<Row, "slug" | "tools" | "departmentAuditSkill" | "codeModeEnabled">) => [
-      ...toolPermissions(row.slug, row),
-      ...(bindings.get(row.slug) ?? []),
-    ];
+  async function visibleIds(actor: AuthzSnapshot) {
+    if (actor.isSuperAdmin) return null;
+    return new Set(
+      (await db.select({ id: bases.id }).from(bases).where(editableBases(actor))).map((r) => r.id),
+    );
   }
-
-  async function checkDelegates(
-    tx: DatabaseTransaction,
-    actor: AuthzSnapshot,
-    rows: Row[],
-    proposed: string[],
-    previous: string[],
-  ) {
-    if (!proposed.length && !previous.length) return;
-    // Only removed delegates may be disabled or deleted. Govern every active edge on both sides.
-    const selected = new Set([...proposed, ...previous]);
-    const agents = rows.filter((row) => selected.has(row.slug) && row.status === "active");
-    const targets = agents.map((row) => row.slug);
-    if (proposed.some((slug) => !targets.includes(slug)))
-      throw DomainError.badRequest("errors.agentDelegationUnavailable");
-    if (actor.isSuperAdmin || !targets.length) return;
-    if (agents.some((row) => !allowsRole(actor, row.allowedRoleIds)))
-      throw DomainError.forbidden("errors.forbidden");
-    const bindings = (r: Resource) =>
-      tx
-        .select({ agentIds: r.agentIds, permissions: r.requiredPermissions })
-        .from(r)
-        .where(arrayOverlaps(r.agentIds, targets))
-        .orderBy(r.id)
-        .for("share");
-    const permissions = candidatePermissions([
-      ...(await bindings(skills)),
-      ...(await bindings(servers)),
-    ]);
-    assertPermissionsWithinActorScope(actor, agents.flatMap(permissions));
-  }
-
   async function list(actor: AuthzSnapshot) {
-    const bindings = (r: Resource) =>
-      db.select({ id: r.id, agentIds: r.agentIds }).from(r).orderBy(r.id);
-    const [rows, skillRows, serverRows, knowledgeRows] = await Promise.all([
+    const [rows, visible] = await Promise.all([
       db
-        .select()
+        .select({ row: table, published: versions })
         .from(table)
+        .leftJoin(versions, eq(table.publishedVersionId, versions.id))
         .where(registeredFor(actor))
         .orderBy(desc(table.isBuiltin), table.name),
-      bindings(skills),
-      bindings(servers),
-      db
-        .select({ definitionId: links.definitionId, id: bases.id })
-        .from(links)
-        .innerJoin(bases, eq(links.knowledgeBaseId, bases.id))
-        .where(editableBases(actor))
-        .orderBy(bases.id),
+      visibleIds(actor),
     ]);
-    const byDefinition = Map.groupBy(knowledgeRows, (row) => row.definitionId);
-    return rows.map((row) =>
-      dto(
-        row,
-        skillRows.filter((r) => r.agentIds.includes(row.slug)).map((r) => r.id),
-        serverRows.filter((r) => r.agentIds.includes(row.slug)).map((r) => r.id),
-        byDefinition.get(row.id)?.map((r) => r.id) ?? [],
-      ),
-    );
+    return rows.map(({ row, published }) => dto(row, published, visible));
+  }
+  async function lookup(actor: AuthzSnapshot, slug: string) {
+    const [row] = await db
+      .select()
+      .from(table)
+      .where(and(eq(table.slug, slug), registeredFor(actor)));
+    if (!row) throw DomainError.notFound("errors.notFound");
+    return row;
+  }
+  async function history(actor: AuthzSnapshot, slug: string) {
+    const row = await lookup(actor, slug);
+    return db
+      .select({
+        versionNumber: versions.versionNumber,
+        createdBy: versions.createdBy,
+        createdAt: versions.createdAt,
+        rolledBackFromVersion: versions.rolledBackFromVersion,
+        releaseNote: versions.releaseNote,
+      })
+      .from(versions)
+      .where(eq(versions.definitionId, row.id))
+      .orderBy(desc(versions.versionNumber))
+      .then((rows) => rows.map((r) => ({ ...r, createdAt: r.createdAt.toISOString() })));
+  }
+  async function readVersion(
+    client: Pick<DatabaseTransaction, "select">,
+    id: number,
+    number: number,
+  ) {
+    const [v] = await client
+      .select()
+      .from(versions)
+      .where(and(eq(versions.definitionId, id), eq(versions.versionNumber, number)));
+    if (!v) throw DomainError.notFound("errors.notFound");
+    return v;
+  }
+  async function detail(actor: AuthzSnapshot, slug: string, number: number) {
+    const row = await lookup(actor, slug);
+    const v = await readVersion(db, row.id, number);
+    return { ...info(v), config: project(v, await visibleIds(actor)) };
+  }
+  async function diff(
+    actor: AuthzSnapshot,
+    slug: string,
+    from: number | "draft",
+    to: number | "draft",
+  ) {
+    const row = await lookup(actor, slug);
+    const visible = await visibleIds(actor);
+    async function read(target: number | "draft") {
+      const config = target === "draft" ? row.draft : await readVersion(db, row.id, target);
+      if (!config) throw DomainError.notFound("errors.notFound");
+      return project(config, visible);
+    }
+    return compareConfigs(await read(from), await read(to));
   }
 
   async function choices(actor: AuthzSnapshot) {
@@ -320,7 +349,7 @@ export function createDefinitionService(runtime: ApiRuntime) {
         .select({
           id: r.id,
           name: r.name,
-          agentIds: r.agentIds,
+          status: r.status,
           permissions: r.requiredPermissions,
         })
         .from(r)
@@ -337,21 +366,17 @@ export function createDefinitionService(runtime: ApiRuntime) {
           .from(bases)
           .where(editableBases(actor))
           .orderBy(bases.name),
-        db
-          .select({
-            slug: table.slug,
-            name: table.name,
-            tools: table.tools,
-            codeModeEnabled: table.codeModeEnabled,
-            departmentAuditSkill: table.departmentAuditSkill,
-          })
-          .from(table)
-          .where(visibleTo(actor))
-          .orderBy(table.name),
+        publishedAgents(db).where(visibleTo(actor)).orderBy(table.name),
       ]);
-    const permissions = candidatePermissions([...skillOptions, ...mcpServers]);
+    const permissions = (row: (typeof candidates)[number]) => [
+      ...toolPermissions(row.slug, row),
+      ...skillOptions.filter((r) => row.skillIds.includes(r.id)).flatMap((r) => r.permissions),
+      ...mcpServers.filter((r) => row.mcpServerIds.includes(r.id)).flatMap((r) => r.permissions),
+    ];
     const choicesFor = (rows: typeof skillOptions) =>
-      rows.filter((r) => allowed(r.permissions)).map(({ id, name }) => ({ id, name }));
+      rows
+        .filter((r) => r.status === "active" && allowed(r.permissions))
+        .map(({ id, name }) => ({ id, name }));
     return {
       agents: candidates
         .filter((row) => allowed(permissions(row)))
@@ -377,121 +402,310 @@ export function createDefinitionService(runtime: ApiRuntime) {
     actor: AuthzSnapshot,
     slug: string,
     ...[operation, input]:
-      | [operation: "create" | "update", input: DefinitionFields]
-      | [operation: "delete"]
+      | ["create" | "update", DefinitionFields]
+      | ["metadata", Partial<Metadata>]
+      | ["publish", { releaseNote: string }]
+      | ["rollback", { versionNumber: number; releaseNote: string }]
+      | ["load", { versionNumber: number }]
+      | ["discard" | "delete"]
   ) {
     const result = await db.transaction(async (tx) => {
-      // Lock in a stable order before reading any edge. Concurrent edits to
-      // different parents must not both validate against the old graph.
-      const rows = await tx
-        .select()
+      // Serialize edits to the delegation graph before reading any published edge.
+      await tx
+        .select({ id: table.id })
         .from(table)
         .where(isNull(table.deletedAt))
         .orderBy(table.slug)
         .for("update");
-      const prior = rows.find((row) => row.slug === slug);
+      const [prior] = await tx
+        .select()
+        .from(table)
+        .where(and(eq(table.slug, slug), isNull(table.deletedAt)));
       if (operation === "create" && prior) throw DomainError.conflict("errors.conflict");
       if (operation !== "create" && !prior) throw DomainError.notFound("errors.notFound");
-      if (prior?.isBuiltin) {
-        if (!actor.isSuperAdmin) throw DomainError.forbidden("errors.forbidden");
-        if (
-          !input ||
-          input.status !== "active" ||
-          input.allowedRoleIds.length ||
-          input.name !== prior.name
-        )
-          throw DomainError.conflict("errors.conflict");
-      }
-      await checkRoles(tx, actor, prior?.allowedRoleIds ?? [], input?.allowedRoleIds ?? []);
-      if (prior) assertPermissionsWithinActorScope(actor, toolPermissions(slug, prior));
+      if (prior?.isBuiltin && !actor.isSuperAdmin) throw DomainError.forbidden("errors.forbidden");
+      const changes =
+        operation === "metadata" || operation === "create" || operation === "update"
+          ? input
+          : undefined;
+      const metadata = {
+        name: changes?.name ?? prior!.name,
+        description: changes?.description ?? prior!.description,
+        status: changes?.status ?? prior!.status,
+        allowedRoleIds: changes?.allowedRoleIds ?? prior!.allowedRoleIds,
+      };
       if (
-        operation === "delete" &&
-        (await tx.$count(schema.agentAutomations, eq(schema.agentAutomations.agentSlug, slug)))
-      ) {
-        throw DomainError.conflict("errors.agentAutomationInUse");
+        prior?.isBuiltin &&
+        (operation === "delete" ||
+          metadata.name !== prior.name ||
+          metadata.status !== "active" ||
+          metadata.allowedRoleIds.length)
+      )
+        throw DomainError.conflict("errors.conflict");
+      if (prior && !allowsRole(actor, prior.allowedRoleIds))
+        throw DomainError.forbidden("errors.forbidden");
+      const issues: Issue[] = [];
+      function reject(field: string, error: DomainError, reference?: string) {
+        if (operation !== "rollback") throw error;
+        issues.push({ field, reason: error.messageKey, params: error.messageParams, reference });
       }
-      if (input) {
-        assertPermissionsWithinActorScope(actor, toolPermissions(slug, input));
-        assertAcyclic(rows, slug, input.delegateAgentSlugs);
+      try {
+        await checkRoles(tx, actor, prior?.allowedRoleIds ?? [], metadata.allowedRoleIds);
+      } catch (error) {
+        if (!(error instanceof DomainError)) throw error;
+        reject("allowedRoleIds", error);
       }
-      await checkDelegates(
-        tx,
-        actor,
-        rows,
-        input?.delegateAgentSlugs ?? [],
-        prior?.delegateAgentSlugs ?? [],
+      const published = await tx
+        .select({
+          slug: table.slug,
+          status: table.status,
+          allowedRoleIds: table.allowedRoleIds,
+          tools: versions.tools,
+          codeModeEnabled: versions.codeModeEnabled,
+          departmentAuditSkill: versions.departmentAuditSkill,
+          delegateAgentSlugs: versions.delegateAgentSlugs,
+          skillIds: versions.skillIds,
+          mcpServerIds: versions.mcpServerIds,
+          knowledgeBaseIds: versions.knowledgeBaseIds,
+        })
+        .from(table)
+        .innerJoin(versions, eq(table.publishedVersionId, versions.id))
+        .where(isNull(table.deletedAt));
+      const [live] = prior?.publishedVersionId
+        ? await tx.select().from(versions).where(eq(versions.id, prior.publishedVersionId))
+        : [];
+      const before = prior ? snapshot(prior, live ?? null) : null;
+      let draft = prior?.draft ?? null;
+      let candidate: Config | null = null;
+      let publish = false;
+      let note = "";
+      let rolledBackFromVersion: number | null = null;
+      switch (operation) {
+        case "create":
+        case "update":
+          candidate = fromInput(input);
+          publish = input.mode === "publish";
+          note = input.releaseNote;
+          break;
+        case "publish":
+          if (!draft) throw DomainError.conflict("errors.conflict");
+          candidate = draft;
+          publish = true;
+          note = input.releaseNote;
+          break;
+        case "rollback":
+          candidate = configOf(await readVersion(tx, prior!.id, input.versionNumber));
+          publish = true;
+          rolledBackFromVersion = input.versionNumber;
+          note = input.releaseNote;
+          break;
+        case "load":
+          // Repair preserves even missing references. Loading cannot grant runtime access.
+          draft = configOf(await readVersion(tx, prior!.id, input.versionNumber));
+          break;
+        case "discard":
+          draft = null;
+          break;
+        case "delete":
+          if (await tx.$count(schema.agentAutomations, eq(schema.agentAutomations.agentSlug, slug)))
+            throw DomainError.conflict("errors.agentAutomationInUse");
+          draft = null;
+          break;
+      }
+      const scope = (field: string, codes: readonly PermissionCode[], reference?: string) => {
+        try {
+          assertPermissionsWithinActorScope(actor, codes);
+        } catch (error) {
+          if (!(error instanceof DomainError)) throw error;
+          reject(field, error, reference);
+        }
+      };
+      function checkTools(target: string, config: Parameters<typeof toolPermissions>[1]) {
+        try {
+          scope("tools", toolPermissions(target, config), target);
+        } catch (error) {
+          if (!(error instanceof DomainError)) throw error;
+          reject("tools", error, target);
+        }
+      }
+      if (live) checkTools(slug, live);
+      if (candidate) {
+        checkTools(slug, candidate);
+        try {
+          assertAcyclic(published, slug, candidate.delegateAgentSlugs);
+        } catch (error) {
+          if (!(error instanceof DomainError)) throw error;
+          reject("delegateAgentSlugs", error);
+        }
+      }
+      const delegates = published.filter(
+        (row) =>
+          row.status === "active" &&
+          (candidate?.delegateAgentSlugs.includes(row.slug) ||
+            live?.delegateAgentSlugs.includes(row.slug)),
       );
-      let oldBases: number[];
-      let after: ReturnType<typeof dto> | null = null;
-      if (input) {
-        const { modelConfig, skillIds, mcpServerIds, knowledgeBaseIds, ...data } = input;
-        if (modelConfig)
-          await validateAssignments(tx, [{ slot: "chat", ...modelConfig, samplePercent: null }]);
-        const values = {
-          ...data,
-          ...(modelConfig
-            ? {
-                modelId: modelConfig.modelId,
-                api: modelConfig.api,
-                reasoningEffort: modelConfig.reasoningEffort,
-                fallbackModelIds: modelConfig.fallbackModelIds ?? [],
-                attemptTimeoutMs: modelConfig.attemptTimeoutMs ?? null,
-              }
-            : {
-                modelId: null,
-                api: null,
-                reasoningEffort: null,
-                fallbackModelIds: [],
-                attemptTimeoutMs: null,
-              }),
-        };
-        const [saved] = prior
-          ? await tx
-              .update(table)
-              .set({ ...values, updatedAt: new Date() })
-              .where(eq(table.id, prior.id))
-              .returning()
-          : await tx
-              .insert(table)
-              .values({ ...values, slug, createdBy: actor.userId })
-              .onConflictDoNothing()
-              .returning();
-        if (!saved) throw DomainError.conflict("errors.conflict");
-        oldBases = await bindKnowledge(tx, actor, saved.id, knowledgeBaseIds);
-        after = dto(saved, skillIds, mcpServerIds, knowledgeBaseIds);
-      } else {
-        oldBases = await bindKnowledge(tx, actor, prior!.id, []);
-        await tx
-          .update(table)
-          .set({
-            delegateAgentSlugs: sql`array_remove(${table.delegateAgentSlugs}, ${slug})`,
-            updatedAt: new Date(),
-          })
-          .where(arrayContains(table.delegateAgentSlugs, [slug]));
-        await tx
-          .update(table)
-          .set({
-            deletedAt: new Date(),
-            updatedAt: new Date(),
-            status: "disabled",
-            modelId: null,
-            api: null,
-            reasoningEffort: null,
-            fallbackModelIds: [],
-            attemptTimeoutMs: null,
-          })
-          .where(eq(table.slug, slug));
+      for (const target of candidate?.delegateAgentSlugs ?? []) {
+        if (!delegates.some((row) => row.slug === target))
+          reject(
+            "delegateAgentSlugs",
+            DomainError.badRequest("errors.agentDelegationUnavailable"),
+            target,
+          );
       }
-      const oldSkills = await bind(tx, actor, skills, slug, input?.skillIds ?? []);
-      const oldServers = await bind(tx, actor, servers, slug, input?.mcpServerIds ?? []);
-      return { before: prior ? dto(prior, oldSkills, oldServers, oldBases) : null, after };
+      for (const target of delegates) {
+        if (!allowsRole(actor, target.allowedRoleIds))
+          reject("delegateAgentSlugs", DomainError.forbidden("errors.forbidden"), target.slug);
+        checkTools(target.slug, target);
+      }
+      // Removing a published capability requires the same authority as adding it.
+      const governed = [...delegates, ...(live ? [live] : []), ...(candidate ? [candidate] : [])];
+      async function resources(resource: Resource, field: "skillIds" | "mcpServerIds") {
+        const ids = [...new Set(governed.flatMap((row) => row[field]))];
+        const entries = await tx
+          .select({
+            id: resource.id,
+            name: resource.name,
+            status: resource.status,
+            permissions: resource.requiredPermissions,
+          })
+          .from(resource)
+          .where(inArray(resource.id, ids))
+          .orderBy(resource.id)
+          .for("share");
+        for (const row of entries) scope(field, row.permissions, String(row.id));
+        const selected = candidate?.[field] ?? [];
+        for (const id of selected) {
+          const entry = entries.find((row) => row.id === id);
+          if (!entry) reject(field, DomainError.badRequest("errors.notFound"), String(id));
+          else if (entry.status !== "active")
+            reject(
+              field,
+              DomainError.badRequest("errors.agentDefinitionResourceDisabled"),
+              String(id),
+            );
+        }
+        return Object.fromEntries(
+          entries.filter((row) => selected.includes(row.id)).map((row) => [row.id, row.name]),
+        );
+      }
+      const skillLabels = await resources(skills, "skillIds");
+      const serverLabels = await resources(servers, "mcpServerIds");
+      // A projected draft hides out-of-scope bases. An edit must not silently remove them.
+      const previousBases = operation === "update" ? (prior?.draft?.knowledgeBaseIds ?? []) : [];
+      const baseIds = [
+        ...new Set([...previousBases, ...governed.flatMap((row) => row.knowledgeBaseIds)]),
+      ];
+      const existing = await tx
+        .select({ id: bases.id, name: bases.name })
+        .from(bases)
+        .where(inArray(bases.id, baseIds))
+        .orderBy(bases.id)
+        .for("share");
+      const permitted = await tx
+        .select({ id: bases.id })
+        .from(bases)
+        .where(and(inArray(bases.id, baseIds), editableBases(actor)));
+      for (const id of baseIds) {
+        if (
+          !permitted.some((row) => row.id === id) &&
+          (existing.some((row) => row.id === id) || candidate?.knowledgeBaseIds.includes(id))
+        )
+          reject(
+            "knowledgeBaseIds",
+            DomainError.forbidden("errors.knowledgeInvalid"),
+            actor.isSuperAdmin ? String(id) : undefined,
+          );
+      }
+      if (candidate) {
+        const config = chatConfig(candidate);
+        let catalog: (typeof schema.agentModels.$inferSelect)[] = [];
+        if (config) {
+          try {
+            catalog = await validateAssignments(tx, [
+              { slot: "chat", ...config, samplePercent: null },
+            ]);
+          } catch (error) {
+            if (!(error instanceof DomainError) || operation !== "rollback") throw error;
+            const modelIds = [config.modelId, ...config.fallbackModelIds];
+            const models = schema.agentModels;
+            const enabled = await tx
+              .select({ id: models.id })
+              .from(models)
+              .where(and(inArray(models.id, modelIds), eq(models.enabled, true)));
+            const missing = modelIds.filter((id) => !enabled.some((row) => row.id === id));
+            for (const id of missing.length ? missing : [config.modelId])
+              reject("modelConfig", error, id);
+          }
+        }
+        candidate.modelName = catalog.find((row) => row.id === config?.modelId)?.name ?? null;
+        candidate.bindingSnapshots = {
+          models: Object.fromEntries(catalog.map((m) => [m.id, m.displayName || m.name])),
+          skills: skillLabels,
+          mcpServers: serverLabels,
+          knowledgeBases: Object.fromEntries(
+            existing
+              .filter((b) => candidate.knowledgeBaseIds.includes(b.id))
+              .map((b) => [b.id, b.name]),
+          ),
+        };
+        if (!publish) draft = candidate;
+      }
+      if (issues.length) throw new DriftError(issues);
+      if (operation === "delete") {
+        await tx
+          .update(table)
+          .set({ deletedAt: new Date(), updatedAt: new Date(), status: "disabled", draft: null })
+          .where(eq(table.slug, slug));
+        return { before, after: null, data: null, event: null };
+      }
+      const [identity] = prior
+        ? [prior]
+        : await tx
+            .insert(table)
+            .values({ ...metadata, slug, createdBy: actor.userId })
+            .onConflictDoNothing()
+            .returning();
+      if (!identity) throw DomainError.conflict("errors.conflict");
+      let version = live ?? null;
+      let event = null;
+      if (publish && candidate) {
+        const versionNumber = (live?.versionNumber ?? 0) + 1;
+        const [created] = await tx
+          .insert(versions)
+          .values({
+            ...candidate,
+            definitionId: identity.id,
+            versionNumber,
+            rolledBackFromVersion,
+            releaseNote: note,
+            createdBy: actor.userId,
+          })
+          .returning();
+        version = created!;
+        // Rolling back the live version does not consume an unrelated working draft.
+        if (operation !== "rollback") draft = null;
+        event = {
+          definitionId: identity.id,
+          slug,
+          versionNumber,
+          rolledBackFromVersion,
+          actorId: actor.userId,
+        };
+      }
+      const [saved] = await tx
+        .update(table)
+        .set({ ...metadata, draft, publishedVersionId: version?.id ?? null, updatedAt: new Date() })
+        .where(eq(table.id, identity.id))
+        .returning();
+      return { before, after: snapshot(saved!, version), data: { row: saved!, version }, event };
     });
-    recordAuditDiff({
-      before: result.before && snapshot(result.before),
-      after: result.after && snapshot(result.after),
-      meta: { promptChanged: result.before?.systemPrompt !== result.after?.systemPrompt },
-    });
-    return result.after;
+    recordAuditDiff({ before: result.before, after: result.after, meta: { operation } });
+    if (result.event)
+      await runtime.domainEventBus.publish(
+        operation === "rollback" ? "agent.definition.rolled_back" : "agent.definition.published",
+        result.event,
+      );
+    return result.data && dto(result.data.row, result.data.version, await visibleIds(actor));
   }
-  return { list, choices, write };
+  return { list, choices, write, history, detail, diff };
 }

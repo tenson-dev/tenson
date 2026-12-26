@@ -17,12 +17,14 @@ export const lowQuery = filters.extend({
 });
 const score = z.number().nullable();
 const metrics = z.object({ approvalRate: score, rulePassRate: score, avgJudgeScore: score });
+const definitionVersionNumber = z.int().nullable();
 const group = metrics.extend({ totalCount: z.int() });
 export const overview = z
   .object({
     summary: metrics.extend({ feedbackCount: z.int(), ruleCount: z.int(), judgeCount: z.int() }),
     trend: z.array(group.extend({ date: z.iso.date() })),
     byAgent: z.array(group.extend({ agentId: z.string() })),
+    byVersion: z.array(group.extend({ agentId: z.string(), definitionVersionNumber })),
     byModel: z.array(
       group.extend({ modelId: z.string().nullable(), modelName: z.string().nullable() }),
     ),
@@ -38,6 +40,7 @@ export const lowScores = z.object({
         id: z.uuid(),
         runId: z.string(),
         agentId: z.string(),
+        definitionVersionNumber,
         modelId: z.string().nullable(),
         modelName: z.string().nullable(),
         source,
@@ -71,11 +74,26 @@ export const dataset = datasetBody
 export const datasetList = z
   .object({
     items: z.array(dataset),
-    agents: z.array(z.object({ slug: agentSlug, name: z.string() })),
+    agents: z.array(
+      z.object({
+        slug: agentSlug,
+        name: z.string(),
+        versionNumbers: z.array(z.int()),
+        hasDraft: z.boolean(),
+        publishedVersionNumber: definitionVersionNumber,
+      }),
+    ),
     models: z.array(z.object({ id: z.string(), displayName: z.string() })),
   })
   .openapi("EvaluationDatasets");
-export const runBody = z.object({ agentSlug, modelId: identifier.nullish() }).strict();
+const target = z.strictObject({ agentSlug, modelId: identifier.nullish() });
+export const runBody = z.union([
+  target.extend({
+    target: z.literal("published").optional(),
+    versionNumber: z.int32().positive().optional(),
+  }),
+  target.extend({ target: z.literal("draft") }),
+]);
 export const runParams = z.object({ runId: z.uuid() });
 export const compareQuery = z.object({ baseRunId: z.uuid(), targetRunId: z.uuid() });
 export const run = z
@@ -83,6 +101,9 @@ export const run = z
     id: z.uuid(),
     datasetId: z.uuid(),
     agentSlug,
+    definitionVersionNumber,
+    isDraft: z.boolean(),
+    baseVersionNumber: definitionVersionNumber,
     modelId: z.string().nullable(),
     modelName: z.string().nullable(),
     status: z.enum(["queued", "running", "completed", "failed"]),

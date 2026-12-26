@@ -6,6 +6,7 @@ import { z } from "zod";
 
 import { INVALIDATE_SCOPES } from "../../lib/query-keys";
 import { useAdminForm, useDialogFormAction } from "../admin-form";
+import { useDraftLabel } from "./evaluation-version";
 
 export type Dataset = ApiComponents["schemas"]["EvaluationDataset"];
 type Options = ApiComponents["schemas"]["EvaluationDatasets"];
@@ -157,15 +158,36 @@ export function DatasetSheet({ options, onClose, editing }: Props & { editing: D
 export function RegressionDialog({ options, onClose, dataset }: Props & { dataset: Dataset }) {
   const t = useTranslations("agent.evaluations");
   const action = useDialogFormAction(onClose);
+  const draftLabel = useDraftLabel();
   const targets = agents(options);
+  const initial = targets.find((item) => item.value === dataset.agentSlug)?.value ?? null;
+  function versions(slug: string | null) {
+    const agent = options.agents.find((item) => item.slug === slug);
+    if (!agent) return [];
+    const items = agent.versionNumbers.map((number) => ({
+      value: String(number),
+      label:
+        number === agent.publishedVersionNumber ? t("currentVersion", { number }) : `v${number}`,
+    }));
+    if (agent.hasDraft)
+      items.push({ value: "draft", label: draftLabel(agent.publishedVersionNumber) });
+    return items;
+  }
   const form = useAdminForm({
     defaultValues: {
-      agentSlug: targets.find((item) => item.value === dataset.agentSlug)?.value ?? null,
+      agentSlug: initial,
+      version: versions(initial)[0]?.value ?? null,
       modelId: "",
     },
     onSubmit: async ({ value }) => {
-      if (!value.agentSlug) return;
-      const body = { agentSlug: value.agentSlug, modelId: value.modelId || null };
+      if (!value.agentSlug || !value.version) return;
+      const body = {
+        agentSlug: value.agentSlug,
+        modelId: value.modelId || null,
+        ...(value.version === "draft"
+          ? { target: "draft" as const }
+          : { versionNumber: Number(value.version) }),
+      };
       await action.run(
         (api) =>
           api.POST("/api/agents/evaluations/datasets/{id}/runs", {
@@ -193,6 +215,10 @@ export function RegressionDialog({ options, onClose, dataset }: Props & { datase
       >
         <form.AppField
           name="agentSlug"
+          listeners={{
+            onChange: ({ value }) =>
+              form.setFieldValue("version", versions(value)[0]?.value ?? null),
+          }}
           validators={{ onChange: z.string({ error: t("required") }).min(1, t("required")) }}
         >
           {(field) => (
@@ -204,6 +230,15 @@ export function RegressionDialog({ options, onClose, dataset }: Props & { datase
             />
           )}
         </form.AppField>
+        <form.Subscribe selector={(state) => state.values.agentSlug}>
+          {(slug) =>
+            slug && (
+              <form.AppField name="version">
+                {(field) => <field.Select label={t("version")} items={versions(slug)} />}
+              </form.AppField>
+            )
+          }
+        </form.Subscribe>
         <form.AppField name="modelId">
           {(field) => (
             <field.Select

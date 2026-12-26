@@ -29,6 +29,13 @@
       "when": 1798288286030,
       "tag": "0003_careless_rictor",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1798294887083,
+      "tag": "0004_optimal_amazoness",
+      "breakpoints": true
     }
   ]
 }

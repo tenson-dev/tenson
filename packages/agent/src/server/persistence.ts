@@ -24,10 +24,12 @@ import type { AttachmentOperations } from "./attachments";
 import { blobStore, generationStores, sessionIndex } from "./auxiliary";
 import { checkpoints, metadataStore } from "./checkpoints";
 import type { SummaryCheckpoint } from "./compaction";
+import { ThreadBusyError } from "./delivery";
 import { createLogStore } from "./log";
+import { redactChatText } from "./middleware";
 import { ChatRejected, ThreadAccessError } from "./protocol";
 import { createRetryBoundary } from "./retry-boundary";
-import { createRunStore } from "./runs";
+import { type authorizationSummary, createRunStore } from "./runs";
 
 export { ThreadAccessError };
 export { isBlockingWriteInterrupt } from "./retry-boundary";
@@ -49,6 +51,12 @@ export interface StoreOptions {
   storage: BlobStorage;
   attachments?: Pick<AttachmentOperations, "release">;
   projectHistory?: (messages: ModelMessage[]) => Promise<ModelMessage[]>;
+  authzSnapshot?: ReturnType<typeof authorizationSummary>;
+  definitionVersion?: {
+    definitionId: number;
+    definitionVersionId: number;
+    definitionVersionNumber: number;
+  };
   owner: Pick<typeof threads.$inferInsert, "userId" | "deptId" | "agentId" | "apiKeyId">;
   approvalTimeoutMinutes?: number;
   runtimeMode?: "automation";
@@ -115,6 +123,7 @@ function interruptRecord(
   row: typeof interrupts.$inferSelect,
 ): InterruptRecord & { expiresAt?: Date } {
   const { interruptId, threadId, runId, status, requestedAt, resolvedAt, payload, response } = row;
+  if (threadId === null) throw new Error("Detached interrupt cannot resume");
   return {
     interruptId,
     threadId,
@@ -160,8 +169,19 @@ export function createChatPersistence(options: StoreOptions) {
           : { updatedAt: new Date() },
         setWhere: threadOwner(owner),
       })
-      .returning({ id: threads.id });
+      .returning({ title: threads.title });
     if (!row) throw new ThreadAccessError();
+    // The executing User's Department can change between turns on one thread.
+    return {
+      agentSlug: owner.agentId,
+      userId: owner.userId,
+      deptId: owner.deptId,
+      apiKeyId: owner.apiKeyId,
+      originThreadId: threadId,
+      threadTitleSnapshot: redactChatText(row.title),
+      authzSnapshot: options.authzSnapshot,
+      automationId: options.authzSnapshot?.automationId,
+    };
   }
   async function snapshot(id: string) {
     const [row] = await db
@@ -268,7 +288,7 @@ export function createChatPersistence(options: StoreOptions) {
         const [changed] = await terminal(tx, entry);
         // Single receipts are idempotent. The SDK requires a stale batch to roll back in full.
         if (!changed && !single) throw new Error("Interrupt not pending");
-        if (changed && entry.status === "resolved") runIds.add(changed.runId);
+        if (changed) runIds.add(changed.runId);
       }
       if (!runIds.size) return;
 
@@ -285,18 +305,22 @@ export function createChatPersistence(options: StoreOptions) {
         .select({
           runId: interrupts.runId,
           threadId: interrupts.threadId,
+          outcome:
+            sql<string>`case when bool_or(${interrupts.status} = 'cancelled') then 'aborted' else 'completed' end`.as(
+              "outcome",
+            ),
           lastResolvedAt: sql<number>`max(${interrupts.resolvedAt})`.as("last_resolved_at"),
         })
         .from(interrupts)
         .where(inArray(interrupts.runId, [...runIds]))
         .groupBy(interrupts.threadId, interrupts.runId)
         .having(
-          sql`bool_or(${interrupts.kind} = 'tool-approval') and bool_and(${interrupts.status} = 'resolved' and ${interrupts.resolvedAt} is not null)`,
+          sql`bool_and(${interrupts.status} <> 'pending' and ${interrupts.resolvedAt} is not null)`,
         )
-        .as("resolved_approvals");
+        .as("terminal_interrupts");
       await tx
         .update(runs)
-        .set({ status: "completed", finishedAt: sql`${resolved.lastResolvedAt}` })
+        .set({ status: sql`${resolved.outcome}`, finishedAt: sql`${resolved.lastResolvedAt}` })
         .from(resolved)
         .where(
           and(
@@ -392,20 +416,39 @@ export function createChatPersistence(options: StoreOptions) {
         await ensure(record.threadId);
         const binding = readInterruptBinding(record.payload as Interrupt);
         const tool = binding?.kind === "tool-approval" ? binding : undefined;
-        const [created] = await db
-          .insert(interrupts)
-          .values({
-            ...record,
-            expiresAt: tool
-              ? new Date(record.requestedAt + (options.approvalTimeoutMinutes ?? 1440) * 60000)
-              : undefined,
-            kind: binding?.kind,
-            toolName: tool?.toolName,
-            toolCallId: tool?.toolCallId,
-            originalArgs: tool?.originalArgs,
-          })
-          .onConflictDoNothing()
-          .returning({ id: interrupts.interruptId });
+        const toolCallId = binding?.kind === "generic" ? binding.key : binding?.toolCallId;
+        const created = await db.transaction(async (tx) => {
+          const [row] = await tx
+            .insert(interrupts)
+            .values({
+              ...record,
+              expiresAt: tool
+                ? new Date(record.requestedAt + (options.approvalTimeoutMinutes ?? 1440) * 60000)
+                : undefined,
+              kind: binding?.kind,
+              toolName: tool?.toolName,
+              toolCallId,
+              originalArgs: tool?.originalArgs,
+            })
+            .onConflictDoNothing()
+            .returning({ id: interrupts.interruptId });
+          if (row && toolCallId) {
+            // The SDK allocates the interrupt ID after the tool phase. Child chats may reuse the same call ID.
+            const calls = schema.agentRunToolCalls;
+            await tx
+              .update(calls)
+              .set({ interruptId: row.id })
+              .where(
+                and(
+                  eq(calls.runId, record.runId),
+                  eq(calls.toolCallId, toolCallId),
+                  sql`cardinality(${calls.delegationPath}) = 0`,
+                  isNull(calls.interruptId),
+                ),
+              );
+          }
+          return row;
+        });
         if (created && tool) options.onApproval?.(created.id);
       },
       async get(id) {
@@ -448,19 +491,47 @@ export function createChatPersistence(options: StoreOptions) {
     planRetry,
     annotateApprovalBoundaries,
     async deleteThread(id: string) {
-      const old = await snapshot(id);
-      const rows = await db.transaction(async (tx) => {
+      const deleted = await db.transaction(async (tx) => {
         const [thread] = await tx
           .select({ id: threads.id })
           .from(threads)
           .where(owned(id))
           .for("update");
-        if (!thread) return [];
-        await options.attachments?.release(tx, id);
-        return tx.delete(threads).where(owned(id)).returning({ id: threads.id });
+        if (!thread) return;
+        const result = await purgeLockedThreads(tx, [id], options.attachments?.release);
+        if (!result.deleted) throw new ThreadBusyError();
+        return result.blobKeys;
       });
-      if (rows.length && old) await removeBlobs(old.blobs);
-      return rows.length > 0;
+      if (!deleted) return false;
+      await Promise.all(deleted.map(removeBlob));
+      return true;
     },
   };
+}
+
+// Callers lock the thread rows first. Use a new statement snapshot after locking:
+// a Run may have committed between archive selection and the lock acquisition.
+// Object storage must be touched after commit, when the references are durably gone.
+export async function purgeLockedThreads(
+  tx: DatabaseTransaction,
+  lockedIds: string[],
+  release?: AttachmentOperations["release"],
+) {
+  const runs = schema.agentRuns;
+  const active = await tx
+    .select({ id: runs.threadId })
+    .from(runs)
+    .where(
+      and(inArray(runs.threadId, lockedIds), inArray(runs.status, ["running", "interrupted"])),
+    );
+  const busy = new Set(active.map((row) => row.id));
+  const ids = lockedIds.filter((id) => !busy.has(id));
+  if (!ids.length) return { deleted: 0, blobKeys: [] };
+  const rows = await tx
+    .select({ blobs: snapshots.blobs })
+    .from(snapshots)
+    .where(inArray(snapshots.threadId, ids));
+  if (release) for (const id of ids) await release(tx, id);
+  await tx.delete(threads).where(inArray(threads.id, ids));
+  return { deleted: ids.length, blobKeys: rows.flatMap((row) => Object.values(row.blobs)) };
 }

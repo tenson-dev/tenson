@@ -108,12 +108,16 @@ export async function executionInputs(
       .select({ id: threads.id })
       .from(threads)
       .innerJoin(definitions, eq(definitions.slug, threads.agentId))
+      .innerJoin(
+        schema.agentDefinitionVersions,
+        eq(schema.agentDefinitionVersions.id, definitions.publishedVersionId),
+      )
       .where(
         and(
           eq(threads.id, draft.threadId),
           threadOwner({ ...draft, userId: actor.userId }),
           visibleTo(actor),
-          eq(definitions.codeModeEnabled, true),
+          eq(schema.agentDefinitionVersions.codeModeEnabled, true),
         ),
       );
     if (!owned) throw new Error("FORBIDDEN");

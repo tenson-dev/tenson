@@ -10,6 +10,7 @@ import { afterAll, beforeAll, expect, it } from "vitest";
 import { parseWorkerEnv } from "../../src/env";
 import { createS3ObjectStorageClient } from "../../src/modules/storage";
 import { agentAttachmentPath, uploadAgentDraft } from "../support/agent-attachments";
+import { publishSettings, publishBindings } from "../support/agent-definition";
 import { agentTurn } from "../support/agent-turn";
 import { attachmentTest } from "../support/attachments";
 import {
@@ -24,7 +25,7 @@ const requests: SandboxRunRequest[] = [];
 const slug = "weekly-report";
 const skills = "/api/agents/skills";
 const sandbox = "/api/agents/settings/sandbox";
-const definitions = "/api/agents/definitions";
+
 const chat = "/api/agents/copilot/chat";
 const settings = {
   mode: "remote",
@@ -49,7 +50,6 @@ const bundle = {
 };
 const governance = {
   status: "active",
-  agentIds: ["copilot"],
   requiredPermissions: [PERMISSIONS.SYSTEM_USER_LIST],
 };
 const load = { toolCalls: [{ name: "load_skill", input: { name: slug } }] };
@@ -70,18 +70,10 @@ async function install(session: TestSession, assets: Record<string, Uint8Array> 
     ).status,
   ).toBe(201);
   expect((await session.json(skills + "/" + slug, "PATCH", governance)).status).toBe(200);
+  await publishBindings(session, "skillIds", [slug]);
 }
 async function codeMode(session: TestSession, enabled: boolean) {
-  const [definition] = (await (await session.request(definitions)).json()) as Record<
-    string,
-    unknown
-  >[];
-  const { slug, isBuiltin, ...fields } = definition!;
-  expect(isBuiltin).toBe(true);
-  expect(
-    (await session.json(definitions + "/" + slug, "PUT", { ...fields, codeModeEnabled: enabled }))
-      .status,
-  ).toBe(200);
+  await publishSettings(session, { codeModeEnabled: enabled });
 }
 beforeAll(async () => {
   h = await createApiTestHarness({
@@ -489,14 +481,11 @@ it("requires every Skill Permission at tool registration and rechecks governance
   try {
     await turn(() => admin.json(skill, "PATCH", restricted));
     await turn();
-    for (const change of [
-      { ...governance, status: "disabled" },
-      { ...governance, agentIds: [] },
-    ]) {
-      await admin.json(skill, "PATCH", governance);
-      await turn(() => admin.json(skill, "PATCH", change));
-    }
     await admin.json(skill, "PATCH", governance);
+    await turn(() => admin.json(skill, "PATCH", { ...governance, status: "disabled" }));
+    await admin.json(skill, "PATCH", governance);
+    await turn(() => publishBindings(admin, "skillIds", []));
+    await publishBindings(admin, "skillIds", [slug]);
     await turn(() => admin.json(sandbox, "PUT", { ...settings, mode: "disabled" }));
     await admin.json(sandbox, "PUT", settings);
     await turn(() => admin.json("/api/users/" + caller.id, "PATCH", { roleIds: [] }));

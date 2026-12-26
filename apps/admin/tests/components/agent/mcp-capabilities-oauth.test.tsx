@@ -82,7 +82,7 @@ const gateway: AgentMcpServerItem = {
   authHeaderName: null,
   authHeaderNames: [],
   customHeaders: {},
-  agentIds: ["copilot"],
+  boundAgents: [{ slug: "copilot", name: "Copilot", published: true, draft: false }],
   requiredPermissions: [],
   toolPolicy: [],
   resourcePolicy: [],
@@ -105,7 +105,7 @@ describe("Personal MCP connections", () => {
       <McpServerSheet
         initialServer={gateway}
         initialStep={1}
-        options={{ agents: [], permissions: [] }}
+        options={{ permissions: [] }}
         onClose={() => {}}
       />,
     );

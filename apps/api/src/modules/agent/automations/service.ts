@@ -71,7 +71,7 @@ export function createAutomationService({
 }: Pick<ApiRuntime, "db" | "settings" | "agentAutomations" | "mailConfigured" | "modelAccess">) {
   async function checkDependencies(
     tx: DatabaseTransaction,
-    definition: typeof agents.$inferSelect,
+    definition: Awaited<ReturnType<typeof authorizeAutomation>>,
     email: boolean,
   ) {
     await requireAutomationModel(tx, { settings, modelAccess }, definition);

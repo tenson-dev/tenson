@@ -7,6 +7,7 @@ import {
   DataTableFacetedFilter,
 } from "@tenson/ui/blocks/data-table";
 import { DictBadge } from "@tenson/ui/blocks/dict-badge";
+import { Alert, AlertDescription } from "@tenson/ui/components/alert";
 import { Badge } from "@tenson/ui/components/badge";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@tenson/ui/components/tabs";
 import { useTranslations } from "use-intl";
@@ -90,10 +91,15 @@ export function AgentRunsConsole({ impersonated, rawSearch, onNavigate }: Consol
   const t = useTranslations("agent.runs");
   const labels = useTranslations("agent.evaluations");
   const canList = useHasPermission(PERMISSIONS.AGENT_EVALUATION_LIST);
-  const view =
-    (impersonated && rawSearch.view !== "approvals") || (rawSearch.view === "datasets" && !canList)
-      ? "runs"
-      : (rawSearch.view ?? "runs");
+  if (impersonated)
+    return (
+      <AdminPage title={t("title")}>
+        <Alert>
+          <AlertDescription>{t("impersonationBlocked")}</AlertDescription>
+        </Alert>
+      </AdminPage>
+    );
+  const view = rawSearch.view === "datasets" && !canList ? "runs" : (rawSearch.view ?? "runs");
   return (
     <AdminPage title={t("title")} description={view === "runs" ? t("description") : undefined}>
       <Tabs
@@ -109,17 +115,12 @@ export function AgentRunsConsole({ impersonated, rawSearch, onNavigate }: Consol
             {t("inbox.title")}
             <PendingCount />
           </TabsTrigger>
-          {!impersonated && <TabsTrigger value="quality">{labels("quality")}</TabsTrigger>}
-          {!impersonated && canList && (
-            <TabsTrigger value="datasets">{labels("datasets")}</TabsTrigger>
-          )}
+          <TabsTrigger value="quality">{labels("quality")}</TabsTrigger>
+          {canList && <TabsTrigger value="datasets">{labels("datasets")}</TabsTrigger>}
         </TabsList>
         <TabsContent value="approvals">
           {view === "approvals" && (
-            <ApprovalInbox
-              impersonated={!!impersonated}
-              controls={agentRunsTableSearch.createControls(rawSearch, onNavigate)}
-            />
+            <ApprovalInbox controls={agentRunsTableSearch.createControls(rawSearch, onNavigate)} />
           )}
         </TabsContent>
         <TabsContent value="runs">
@@ -160,32 +161,42 @@ function RunList({ rawSearch, onNavigate }: ConsoleProps) {
   const columns: DataTableColumnDefList<AgentRunItem> = [
     {
       accessorKey: "startedAt",
+      size: 116,
       header: ({ column }) => <DataTableColumnHeader column={column} title={t("colStartedAt")} />,
       meta: { label: t("colStartedAt") },
       cell: ({ row }) => (
-        <span className="text-xs whitespace-nowrap text-muted-foreground">
-          {formatDateTime(row.original.startedAt)}
-        </span>
+        <time
+          dateTime={row.original.startedAt}
+          className="grid gap-0.5 text-xs whitespace-nowrap text-muted-foreground tabular-nums"
+        >
+          <span>{formatDateTime(row.original.startedAt, "P")}</span>
+          <span>{formatDateTime(row.original.startedAt, "pp")}</span>
+        </time>
       ),
     },
     {
       accessorKey: "status",
+      size: 112,
       header: ({ column }) => <DataTableColumnHeader column={column} title={t("colStatus")} />,
       meta: { label: t("colStatus") },
       cell: ({ row }) => (
-        <DictBadge variant={getAgentRunStatusVariant(row.original.status)}>
+        <DictBadge
+          className="max-w-full whitespace-normal"
+          variant={getAgentRunStatusVariant(row.original.status)}
+        >
           {t(getAgentRunStatusLabelKey(row.original.status))}
         </DictBadge>
       ),
     },
     {
       id: "thread",
+      size: 272,
       header: t("colThread"),
       enableSorting: false,
       cell: ({ row }) => {
         const item = row.original;
         return (
-          <div className="max-w-xs space-y-0.5">
+          <div className="space-y-1">
             <button
               className={
                 item.triggerType
@@ -198,11 +209,14 @@ function RunList({ rawSearch, onNavigate }: ConsoleProps) {
             >
               {item.triggerType ? item.threadId : item.threadTitle.trim() || t("untitledThread")}
             </button>
-            <div
-              className="truncate font-mono text-[11px] text-muted-foreground"
-              title={item.runId}
-            >
+            <code className="block font-mono text-[11px] wrap-anywhere whitespace-normal text-muted-foreground">
               {item.runId}
+            </code>
+            <div className="flex flex-wrap items-center gap-1.5 empty:hidden">
+              {item.definitionVersionNumber !== null && (
+                <Badge variant="secondary">{`v${item.definitionVersionNumber}`}</Badge>
+              )}
+              {item.threadDeleted && <Badge variant="outline">{t("deleted")}</Badge>}
             </div>
           </div>
         );
@@ -210,13 +224,17 @@ function RunList({ rawSearch, onNavigate }: ConsoleProps) {
     },
     {
       id: "automation",
+      size: 100,
       header: auto("source"),
+      meta: { cellClassName: "wrap-anywhere whitespace-normal" },
       enableSorting: false,
       cell: ({ row }) => <AutomationSource run={row.original} />,
     },
     {
       id: "actor",
+      size: 104,
       header: t("colActor"),
+      meta: { cellClassName: "wrap-anywhere whitespace-normal" },
       enableSorting: false,
       cell: ({ row }) => {
         const item = row.original;
@@ -235,7 +253,9 @@ function RunList({ rawSearch, onNavigate }: ConsoleProps) {
     },
     {
       accessorKey: "deptName",
+      size: 108,
       header: t("colDepartment"),
+      meta: { cellClassName: "wrap-anywhere whitespace-normal" },
       enableSorting: false,
       cell: ({ row }) => (
         <span className="text-xs text-muted-foreground">{row.original.deptName ?? "—"}</span>
@@ -243,6 +263,7 @@ function RunList({ rawSearch, onNavigate }: ConsoleProps) {
     },
     {
       accessorKey: "finishedAt",
+      size: 108,
       header: ({ column }) => <DataTableColumnHeader column={column} title={t("colDuration")} />,
       meta: { label: t("colDuration") },
       cell: ({ row }) => (
@@ -253,6 +274,7 @@ function RunList({ rawSearch, onNavigate }: ConsoleProps) {
     },
     {
       id: "hasInterrupts",
+      size: 116,
       header: t("colInterrupts"),
       enableSorting: false,
       cell: ({ row }) => {
@@ -291,6 +313,7 @@ function RunList({ rawSearch, onNavigate }: ConsoleProps) {
     },
     createActionsColumn<AgentRunItem>({
       header: t("colActions"),
+      size: 100,
       maxInline: 1,
       actions: [
         {
@@ -351,6 +374,7 @@ function RunList({ rawSearch, onNavigate }: ConsoleProps) {
       />
 
       <AgentRunDetailSheet
+        onSelectRun={openRunDetail}
         onOpenChange={(open) => {
           if (!open) updateSearch({ runId: undefined });
         }}

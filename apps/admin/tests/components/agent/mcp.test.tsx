@@ -111,7 +111,7 @@ const gateway: AgentMcpServerItem = {
   customHeaders: {},
   authHeaderNames: ["Authorization", "x-tenant-key"],
   requiredPermissions: [PERMISSIONS.SYSTEM_USER_LIST],
-  agentIds: ["copilot"],
+  boundAgents: [{ slug: "copilot", name: "Copilot", published: true, draft: false }],
   toolPolicy: [
     { name: "readTicket", enabled: true, riskLevel: "read" },
     { name: "closeTicket", enabled: false, riskLevel: "write" },
@@ -138,10 +138,6 @@ describe("MCP Tool Sources Console (/agent/mcp)", () => {
       api.get("/api/agents/mcp-servers", ({ response }) => response(200).json(items)),
       api.get("/api/agents/mcp-servers/options", ({ response }) =>
         response(200).json({
-          agents: [
-            { slug: "copilot", name: "Copilot" },
-            { slug: "support", name: "Support Agent" },
-          ],
           permissions: PERMISSION_CATALOG_FIXTURE,
         }),
       ),
@@ -182,7 +178,7 @@ describe("MCP Tool Sources Console (/agent/mcp)", () => {
     server.use(
       api.get("/api/agents/mcp-servers", ({ response }) => response(200).json([gateway])),
       api.get("/api/agents/mcp-servers/options", ({ response }) =>
-        response(200).json({ agents: [], permissions: [] }),
+        response(200).json({ permissions: [] }),
       ),
       api.post("/api/agents/mcp-servers/{slug}/test", ({ response }) =>
         response(200).json({
@@ -225,10 +221,6 @@ describe("MCP Tool Sources Console (/agent/mcp)", () => {
       api.get("/api/agents/mcp-servers", ({ response }) => response(200).json(servers)),
       api.get("/api/agents/mcp-servers/options", ({ response }) =>
         response(200).json({
-          agents: [
-            { slug: "copilot", name: "Copilot" },
-            { slug: "support", name: "Support Agent" },
-          ],
           permissions: PERMISSION_CATALOG_FIXTURE,
         }),
       ),
@@ -237,6 +229,7 @@ describe("MCP Tool Sources Console (/agent/mcp)", () => {
         createdPayload = body;
 
         const created: AgentMcpServerItem = {
+          boundAgents: [],
           id: 10,
           oauthConfig: null,
           hasOAuthClientSecret: false,
@@ -253,7 +246,6 @@ describe("MCP Tool Sources Console (/agent/mcp)", () => {
           customHeaders: { "X-Team": "Support" },
           requiredPermissions:
             body.requiredPermissions as AgentMcpServerItem["requiredPermissions"],
-          agentIds: ["support"],
           toolPolicy: [],
           timeoutMs: body.timeoutMs as number,
           status: "disabled",
@@ -347,7 +339,7 @@ describe("MCP Tool Sources Console (/agent/mcp)", () => {
     fireEvent.change(ui.getByLabelText(labels.url, { exact: false }), {
       target: { value: "https://mcp.example.test/mcp" },
     });
-    fireEvent.click(ui.getByRole("checkbox", { name: "Support Agent" }));
+    expect(ui.queryByRole("checkbox", { name: "Support Agent" })).toBeNull();
     fireEvent.click(ui.getByRole("radio", { name: labels.authHeaders }));
     const secret = ui.getByPlaceholderText(labels.authHeaderValuePlaceholder) as HTMLInputElement;
     expect(secret.type).toBe("password");
@@ -383,7 +375,6 @@ describe("MCP Tool Sources Console (/agent/mcp)", () => {
         authHeaderName: "Authorization",
         authHeaderValue: "Bearer top-secret",
         requiredPermissions: [PERMISSIONS.SYSTEM_USER_LIST],
-        agentIds: ["support"],
         status: "disabled",
         customHeaders: { "X-Team": "Support" },
         timeoutMs: 7500,

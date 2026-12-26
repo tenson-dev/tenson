@@ -10,7 +10,7 @@ import {
   type FieldCryptoKeyRing,
 } from "@tenson/db";
 import { type AuthzSnapshot, hasPermissions, PERMISSIONS } from "@tenson/shared";
-import { and, eq, asc, arrayContained, arrayContains } from "drizzle-orm";
+import { and, eq, asc, arrayContained } from "drizzle-orm";
 import * as oauth from "openid-client";
 import { z } from "zod";
 
@@ -19,6 +19,7 @@ import { REDIS_KEY_PREFIXES } from "../../../lib/redis-namespaces";
 import type { ApiRuntime } from "../../../lib/runtime";
 import { createSafeNetworkFetch, resolveSafeNetworkTarget } from "../../../lib/ssrf";
 import { recordAuditDiff } from "../../../middlewares/audit";
+import { mcpBinding } from "../definitions/access";
 import type { CreateMcpServerBody, UpdateMcpServerBody } from "./schema";
 import type { McpServerServiceOptions } from "./service";
 
@@ -444,7 +445,7 @@ export async function listPendingOAuthSources(
       and(
         eq(servers.status, "active"),
         eq(servers.authMode, "oauth2"),
-        arrayContains(servers.agentIds, [agentSlug]),
+        mcpBinding(db, actor, agentSlug),
         scopeWhere(actor),
       ),
     );

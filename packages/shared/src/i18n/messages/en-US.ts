@@ -87,6 +87,7 @@ export default {
     [PERMISSIONS.AGENT_AUTOMATION_DELETE]: "Delete automation",
     [PERMISSIONS.AGENT_AUTOMATION_RUN]: "Run automation",
     [PERMISSIONS.AGENT_RUN_LIST]: "Runs & Approvals",
+    [PERMISSIONS.AGENT_RUN_EXPORT]: "Export Run Evidence",
     [PERMISSIONS.AGENT_SETTING_READ]: "Agent Settings",
     [PERMISSIONS.AGENT_SETTING_UPDATE]: "Update agent settings",
     [PERMISSIONS.AGENT_EVALUATION_LIST]: "View evaluation datasets",

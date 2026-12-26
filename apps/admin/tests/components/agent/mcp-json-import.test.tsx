@@ -150,13 +150,7 @@ it("fills Step 1 for review, identifies the first server and never submits the J
   onTestFinished,
 }) => {
   onTestFinished(
-    renderMcp(
-      <McpServerSheet
-        initialStep={1}
-        options={{ agents: [], permissions: [] }}
-        onClose={vi.fn()}
-      />,
-    ),
+    renderMcp(<McpServerSheet initialStep={1} options={{ permissions: [] }} onClose={vi.fn()} />),
   );
   const toggle = await screen.findByRole("button", { name: "Import from JSON" });
   expect(toggle.getAttribute("aria-expanded")).toBe("false");
@@ -207,10 +201,10 @@ const config = {
   authHeaderName: "Authorization",
   customHeaders: { "X-Region": "north" },
   requiredPermissions: [],
-  agentIds: [],
   toolPolicy: [],
 } satisfies ApiComponents["schemas"]["AgentMcpExport"]["servers"][number];
 const gateway: AgentMcpServerItem = {
+  boundAgents: [],
   ...config,
   id: 1,
   oauthConfig: null,
@@ -232,7 +226,7 @@ it("warns on edit, blocks stdio without changes, then replaces credentials witho
       <McpServerSheet
         initialStep={1}
         initialServer={gateway}
-        options={{ agents: [], permissions: [] }}
+        options={{ permissions: [] }}
         onClose={vi.fn()}
       />,
     ),
@@ -270,7 +264,7 @@ it("downloads the redacted manifest from the console without adding server list 
   server.use(
     api.get("/api/agents/mcp-servers", ({ response }) => response(200).json([gateway])),
     api.get("/api/agents/mcp-servers/options", ({ response }) =>
-      response(200).json({ agents: [], permissions: [] }),
+      response(200).json({ permissions: [] }),
     ),
     api.get("/api/agents/mcp-servers/export", ({ response }) => response(200).json(manifest)),
   );

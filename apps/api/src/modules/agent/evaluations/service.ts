@@ -1,13 +1,13 @@
 import { schema, withDataScope } from "@tenson/db";
 import type { AuthzSnapshot } from "@tenson/shared";
-import { and, desc, eq, exists, isNull, or } from "drizzle-orm";
+import { and, desc, eq, exists, isNotNull, isNull, or, sql } from "drizzle-orm";
 
 import { DomainError, extractPgConstraintName } from "../../../lib/errors";
 import type { ApiRuntime } from "../../../lib/runtime";
 import { recordAuditDiff, recordCommittedAuditDiff } from "../../../middlewares/audit";
-import { resolveAgent, visibleTo } from "../definitions/access";
+import { registeredFor, visibleTo } from "../definitions/access";
 import type { DatasetBody, RunBody } from "./schema";
-import { enabledLanguageModel, regressionTarget } from "./target";
+import { enabledLanguageModel, freezeTarget } from "./target";
 
 const {
   agentEvalDatasets: datasets,
@@ -15,6 +15,7 @@ const {
   agentEvalRunItems: items,
   agentDefinitions: agents,
   agentModels: models,
+  agentDefinitionVersions: versions,
 } = schema;
 type Dataset = typeof datasets.$inferSelect;
 const missing = () => DomainError.notFound("errors.notFound");
@@ -36,6 +37,9 @@ const runFields = {
   id: runs.id,
   datasetId: runs.datasetId,
   agentSlug: runs.agentSlug,
+  definitionVersionNumber: runs.definitionVersionNumber,
+  isDraft: runs.isDraft,
+  baseVersionNumber: runs.baseVersionNumber,
   modelId: runs.modelId,
   modelName: runs.modelName,
   status: runs.status,
@@ -80,7 +84,7 @@ export function createDatasetService({ db, datasetRuns }: Pick<ApiRuntime, "db" 
           db
             .select({ slug: agents.slug })
             .from(agents)
-            .where(and(eq(agents.slug, datasets.agentSlug), visibleTo(actor))),
+            .where(and(eq(agents.slug, datasets.agentSlug), registeredFor(actor))),
         ),
       ),
     );
@@ -89,7 +93,13 @@ export function createDatasetService({ db, datasetRuns }: Pick<ApiRuntime, "db" 
     return db
       .select(runFields)
       .from(runs)
-      .innerJoin(agents, and(eq(agents.slug, runs.agentSlug), visibleTo(actor)));
+      .innerJoin(
+        agents,
+        and(
+          eq(agents.slug, runs.agentSlug),
+          or(visibleTo(actor), and(eq(runs.isDraft, true), registeredFor(actor))),
+        ),
+      );
   }
   async function get(actor: AuthzSnapshot, id: string) {
     const [dataset] = await db.select().from(datasets).where(visibleDataset(actor, id));
@@ -97,7 +107,11 @@ export function createDatasetService({ db, datasetRuns }: Pick<ApiRuntime, "db" 
     return dataset;
   }
   async function write(actor: AuthzSnapshot, input: DatasetBody, id?: string) {
-    if (input.agentSlug) await resolveAgent(db, actor, input.agentSlug);
+    if (
+      input.agentSlug &&
+      !(await db.$count(agents, and(eq(agents.slug, input.agentSlug), registeredFor(actor))))
+    )
+      throw missing();
     try {
       const { before, after } = await db.transaction(async (tx) => {
         if (!id) {
@@ -163,9 +177,22 @@ export function createDatasetService({ db, datasetRuns }: Pick<ApiRuntime, "db" 
       const [rows, available, choices] = await Promise.all([
         db.select().from(datasets).where(visibleDataset(actor)).orderBy(desc(datasets.updatedAt)),
         db
-          .select({ slug: agents.slug, name: agents.name })
+          .select({
+            slug: agents.slug,
+            name: agents.name,
+            hasDraft: sql<boolean>`${agents.draft} is not null`,
+            publishedVersionNumber: sql<
+              number | null
+            >`max(${versions.versionNumber}) filter (where ${versions.id} = ${agents.publishedVersionId})`,
+            versionNumbers: sql<
+              number[]
+            >`coalesce(array_agg(${versions.versionNumber} order by ${versions.versionNumber} desc)
+              filter (where ${versions.id} is not null and ${agents.status} = 'active'), '{}')`,
+          })
           .from(agents)
-          .where(visibleTo(actor))
+          .leftJoin(versions, eq(versions.definitionId, agents.id))
+          .where(or(visibleTo(actor), and(registeredFor(actor), isNotNull(agents.draft))))
+          .groupBy(agents.id)
           .orderBy(agents.name),
         db
           .select({ id: models.id, displayName: models.displayName })
@@ -196,18 +223,22 @@ export function createDatasetService({ db, datasetRuns }: Pick<ApiRuntime, "db" 
     async trigger(actor: AuthzSnapshot, datasetId: string, input: RunBody, apiKeyId?: string) {
       if (!datasetRuns) throw DomainError.conflict("errors.conflict");
       const { cases } = await get(actor, datasetId);
-      await regressionTarget(db, actor, input);
-      const [row] = await db
-        .insert(runs)
-        .values({
-          ...input,
-          datasetId,
-          cases,
-          totalCases: cases.length,
-          createdBy: actor.userId,
-          deptId: actor.deptId,
-        })
-        .returning(runFields);
+      const [row] = await db.transaction(async (tx) => {
+        const frozen = await freezeTarget(tx, actor, input);
+        return tx
+          .insert(runs)
+          .values({
+            ...frozen,
+            agentSlug: input.agentSlug,
+            modelId: input.modelId,
+            datasetId,
+            cases,
+            totalCases: cases.length,
+            createdBy: actor.userId,
+            deptId: actor.deptId,
+          })
+          .returning(runFields);
+      });
       const result = runDto(row!);
       await recordCommittedAuditDiff({ after: result }, 202);
       await datasetRuns.enqueue({ id: result.id, apiKeyId });

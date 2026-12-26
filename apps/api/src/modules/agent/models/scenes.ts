@@ -6,7 +6,7 @@ import {
   dictationMaxDurationSecondsSetting,
   dictationMaxSizeMbSetting,
 } from "@tenson/shared/settings";
-import { arrayContains, eq, inArray, or, sql } from "drizzle-orm";
+import { and, isNull, arrayContains, eq, inArray, or, sql } from "drizzle-orm";
 
 import { DomainError } from "../../../lib/errors";
 import { recordAuditDiff } from "../../../middlewares/audit";
@@ -356,19 +356,35 @@ export async function assertModelChangeAllowed(
     .select()
     .from(assignments)
     .where(or(eq(assignments.modelId, id), arrayContains(assignments.fallbackModelIds, [id])));
-  const overrides = await tx
+  const { agentDefinitions: d, agentDefinitionVersions: v } = schema;
+  const references = await tx
     .select({
-      modelId: schema.agentDefinitions.modelId,
-      api: schema.agentDefinitions.api,
-      reasoningEffort: schema.agentDefinitions.reasoningEffort,
+      draft: d.draft,
+      published: {
+        modelId: v.modelId,
+        api: v.api,
+        reasoningEffort: v.reasoningEffort,
+        fallbackModelIds: v.fallbackModelIds,
+      },
     })
-    .from(schema.agentDefinitions)
+    .from(d)
+    .leftJoin(v, eq(d.publishedVersionId, v.id))
     .where(
-      or(
-        eq(schema.agentDefinitions.modelId, id),
-        arrayContains(schema.agentDefinitions.fallbackModelIds, [id]),
+      and(
+        isNull(d.deletedAt),
+        or(
+          eq(v.modelId, id),
+          arrayContains(v.fallbackModelIds, [id]),
+          sql`${d.draft}->>'modelId' = ${id}`,
+          sql`(${d.draft}->'fallbackModelIds') @> ${JSON.stringify([id])}::jsonb`,
+        ),
       ),
     );
+  const overrides = references.flatMap(({ draft, published }) =>
+    [draft, published].flatMap((config) =>
+      config && (config.modelId === id || config.fallbackModelIds.includes(id)) ? [config] : [],
+    ),
+  );
   for (const assignment of [
     ...current,
     ...overrides.map((row) => ({ ...row, slot: "chat" as const })),
@@ -526,4 +542,5 @@ export async function validateAssignments(
       throw DomainError.badRequest("errors.agentModelEffortUnsupported");
     }
   }
+  return candidates.map(({ model }) => model);
 }

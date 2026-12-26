@@ -9,6 +9,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Dataset } from "@/components/agent/evaluation-forms";
 import en from "@/i18n/messages/en-US";
 import { type AuthzMe, AuthzProvider } from "@/lib/authz";
+import * as transfer from "@/lib/file-transfer";
 import {
   AgentRunsConsole,
   type AgentRunsSearch,
@@ -197,6 +198,32 @@ describe("Agent Runs & Approvals Console (/agent/runs)", () => {
     expect(requestedQueries.length).toBeGreaterThan(0);
   });
 
+  it("localizes interrupt kinds and shows the model only once when its name matches its ID", async () => {
+    const detail = {
+      ...SAMPLE_RUN_DETAIL,
+      model: { ...SAMPLE_RUN_DETAIL.model!, modelName: "hit-id" },
+      interrupts: ["tool_approval", "form", "other_kind"].map((kind) => ({
+        ...SAMPLE_RUN_DETAIL.interrupts[0]!,
+        interruptId: kind + "_id",
+        kind,
+      })),
+    };
+    server.use(
+      api.get("/api/agent/runs", ({ response }) =>
+        response(200).json({ items: [SAMPLE_RUN_ITEM], total: 1, page: 1, pageSize: 20 }),
+      ),
+      api.get("/api/agent/runs/{runId}", ({ response }) => response(200).json(detail)),
+    );
+
+    render(<ConsoleHarness />);
+    fireEvent.click(await screen.findByRole("button", { name: SAMPLE_RUN_ITEM.threadTitle }));
+    const sheet = within(await screen.findByRole("dialog"));
+    await sheet.findByText("other_kind");
+    expect(sheet.getByText(labels.interruptKindToolApproval)).toBeTruthy();
+    expect(sheet.getByText(labels.interruptKindGeneric)).toBeTruthy();
+    expect(sheet.getAllByText("hit-id")).toHaveLength(1);
+  });
+
   it("hides the Audit Log deep link when the operator lacks log:audit:list", async () => {
     server.use(
       api.get("/api/agent/runs", ({ response }) =>
@@ -227,6 +254,7 @@ describe("Agent Runs & Approvals Console (/agent/runs)", () => {
     expect(await within(dialog).findByText("updateUserStatus")).toBeDefined();
     expect(within(dialog).queryByRole("link", { name: labels.viewAuditLog })).toBeNull();
     expect(within(dialog).queryByRole("link", { name: labels.openPhoenixTrace })).toBeNull();
+    expect(within(dialog).queryByRole("button", { name: /Export/ })).toBeNull();
   });
 
   it("opens the Run detail Sheet when clicking a non-interactive table row cell", async () => {
@@ -266,6 +294,10 @@ it("renders scoped quality trends and opens the Agent Run drawer from negative f
         summary: { ...metrics, feedbackCount: 4, ruleCount: 1, judgeCount: 1 },
         trend: [{ ...group, date: "2026-12-18" }],
         byAgent: [{ ...group, agentId: "copilot" }],
+        byVersion: [
+          { ...group, agentId: "copilot", definitionVersionNumber: 3, totalCount: 4 },
+          { ...group, agentId: "copilot", definitionVersionNumber: 2, totalCount: 2 },
+        ],
         byModel: [{ ...group, modelId: "m1", modelName: "Example model" }],
       }),
     ),
@@ -277,6 +309,7 @@ it("renders scoped quality trends and opens the Agent Run drawer from negative f
         items: [
           {
             id: "low",
+            definitionVersionNumber: 3,
             agentId: "copilot",
             runId: "run_01",
             source: "feedback",
@@ -303,6 +336,11 @@ it("renders scoped quality trends and opens the Agent Run drawer from negative f
   fireEvent.click(screen.getByRole("tab", { name: evaluationLabels.quality }));
   expect(await screen.findByText("2026-12-18")).toBeDefined();
   expect(screen.getAllByText("75%")).toHaveLength(2);
+  expect(await screen.findByText("v3")).toBeDefined();
+  fireEvent.click(screen.getByRole("tab", { name: evaluationLabels.byVersion }));
+  expect(await screen.findByText("v2")).toBeDefined();
+  expect(screen.getByRole("columnheader", { name: /Agent & Version/ })).toBeTruthy();
+  expect(screen.getAllByText("v3")).toHaveLength(2);
   fireEvent.click(screen.getByRole("tab", { name: evaluationLabels.byModel }));
   await waitFor(() => expect(screen.getAllByText("Example model").length).toBeGreaterThan(1));
   fireEvent.click(await screen.findByText(/Wrong date/));
@@ -317,6 +355,9 @@ it("creates and edits an Evaluation Dataset, runs a candidate, compares results 
   let rows: Dataset[] = [];
   const base = {
     id: "base",
+    isDraft: false,
+    definitionVersionNumber: 2,
+    baseVersionNumber: null,
     datasetId: "ds",
     agentSlug: "copilot",
     modelId: null,
@@ -336,6 +377,9 @@ it("creates and edits an Evaluation Dataset, runs a candidate, compares results 
   const target = {
     ...base,
     id: "target",
+    isDraft: true,
+    definitionVersionNumber: null,
+    baseVersionNumber: 3,
     modelId: "new",
     modelName: "Candidate",
     createdAt: SAMPLE_RUN_ITEM.finishedAt!,
@@ -358,13 +402,28 @@ it("creates and edits an Evaluation Dataset, runs a candidate, compares results 
     errorMessage: null,
     createdAt,
   };
-  let started = false;
+  const batches: (typeof base | typeof target)[] = [];
   server.use(
     emptyRuns,
     api.get("/api/agents/evaluations/datasets", ({ response }) =>
       response(200).json({
         items: rows,
-        agents: [{ slug: "copilot", name: "Copilot" }],
+        agents: [
+          {
+            slug: "copilot",
+            name: "Copilot",
+            versionNumbers: [3, 2, 1],
+            publishedVersionNumber: 3,
+            hasDraft: true,
+          },
+          {
+            slug: "new-agent",
+            name: "New agent",
+            versionNumbers: [],
+            publishedVersionNumber: null,
+            hasDraft: true,
+          },
+        ],
         models: [{ id: "new", displayName: "Candidate" }],
       }),
     ),
@@ -390,11 +449,24 @@ it("creates and edits an Evaluation Dataset, runs a candidate, compares results 
       return response(200).json({ deleted: true });
     }),
     api.get("/api/agents/evaluations/datasets/{id}/runs", ({ response }) =>
-      response(200).json(started ? [base, target] : [base]),
+      response(200).json([...batches]),
     ),
     api.post("/api/agents/evaluations/datasets/{id}/runs", async ({ request, response }) => {
-      expect(await request.json()).toEqual({ agentSlug: "copilot", modelId: "new" });
-      started = true;
+      if (!batches.length) {
+        expect(await request.json()).toEqual({
+          agentSlug: "copilot",
+          versionNumber: 2,
+          modelId: null,
+        });
+        batches.push(base);
+        return response(202).json(base);
+      }
+      expect(await request.json()).toEqual({
+        agentSlug: "copilot",
+        modelId: "new",
+        target: "draft",
+      });
+      batches.push(target);
       return response(202).json(target);
     }),
     api.get("/api/agents/evaluations/runs/compare", ({ request, response }) => {
@@ -415,6 +487,10 @@ it("creates and edits an Evaluation Dataset, runs a candidate, compares results 
           },
         ],
       });
+    }),
+    api.get("/api/agents/evaluations/runs/{runId}", ({ params, response }) => {
+      expect(params.runId).toBe("base");
+      return response(200).json({ ...base, items: [item] });
     }),
   );
   render(<ConsoleHarness authz={makeAuthz({ isSuperAdmin: true })} />);
@@ -444,14 +520,39 @@ it("creates and edits an Evaluation Dataset, runs a candidate, compares results 
   await screen.findByText("Cities v2");
   expect(rows[0]?.cases[0]?.id).toBe(caseId);
   fireEvent.click(screen.getByRole("button", { name: t.trigger }));
+  const baseline = within(await screen.findByRole("dialog"));
+  const selected = baseline.getByRole("combobox", { name: t.version });
+  expect(selected.textContent).toContain("v3 (Current)");
+  fireEvent.click(selected);
+  expect(await screen.findByRole("option", { name: "v3 (Current)" })).toBeTruthy();
+  fireEvent.click(await screen.findByRole("option", { name: "v2" }));
+  fireEvent.click(baseline.getByRole("button", { name: t.start }));
+  await screen.findByRole("checkbox", { name: /Select run from/ });
+  fireEvent.click(screen.getByRole("button", { name: t.trigger }));
   const dialog = within(await screen.findByRole("dialog"));
+  const version = () => dialog.getByRole("combobox", { name: t.version });
+  const agent = () => dialog.getByRole("combobox", { name: /Agent/ });
+  fireEvent.click(agent());
+  fireEvent.click(await screen.findByRole("option", { name: "New agent" }));
+  expect(version().textContent).toContain("Draft");
+  fireEvent.click(agent());
+  fireEvent.click(await screen.findByRole("option", { name: "Copilot" }));
+  expect(version().textContent).toContain("v3 (Current)");
+  fireEvent.click(version());
+  fireEvent.click(await screen.findByRole("option", { name: "Draft (based on v3)" }));
   fireEvent.click(dialog.getByRole("combobox", { name: t.candidate }));
   fireEvent.click(await screen.findByRole("option", { name: "Candidate" }));
   fireEvent.click(dialog.getByRole("button", { name: t.start }));
   await waitFor(() =>
     expect(screen.getAllByRole("checkbox", { name: /Select run from/ })).toHaveLength(2),
   );
-  const checks = screen.getAllByRole("checkbox", { name: /Select run from/ });
+  expect(screen.getByText("v2")).toBeDefined();
+  expect(screen.getByText("Draft (based on v3)")).toBeDefined();
+  fireEvent.click(screen.getAllByRole("button", { name: t.results })[0]!);
+  expect(await screen.findByText("Berlin")).toBeDefined();
+  expect(screen.getByText("v2")).toBeDefined();
+  fireEvent.click(screen.getByRole("button", { name: t.history }));
+  const checks = await screen.findAllByRole("checkbox", { name: /Select run from/ });
   fireEvent.click(checks[0]!);
   await screen.findByRole("checkbox", { name: t.base });
   fireEvent.click(screen.getByRole("checkbox", { name: /Select run from/ }));
@@ -460,6 +561,8 @@ it("creates and edits an Evaluation Dataset, runs a candidate, compares results 
   expect(await screen.findByText("Paris")).toBeDefined();
   expect(screen.getByText("Berlin")).toBeDefined();
   expect(screen.getByText("+100")).toBeDefined();
+  expect(screen.getByText("v2")).toBeDefined();
+  expect(screen.getByText("Draft (based on v3)")).toBeDefined();
   fireEvent.click(screen.getByRole("button", { name: t.back }));
   fireEvent.click(screen.getByRole("button", { name: /row actions/i }));
   fireEvent.click(await screen.findByRole("menuitem", { name: common.delete }));
@@ -537,13 +640,163 @@ it("filters approvals and sends reviewed arguments and a reason from the drawer"
   await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
 });
 
-it("keeps the approval inbox read-only during impersonation", async () => {
-  mockInbox();
-  render(<ConsoleHarness impersonated />);
-  fireEvent.click(await screen.findByRole("tab", { name: /Approval inbox/ }));
-  fireEvent.click(await screen.findByText("createNoticeDraft"));
-  const drawer = within(await screen.findByRole("dialog"));
-  expect(await drawer.findByText("Approvals are read-only during impersonation.")).toBeTruthy();
-  for (const name of ["Approve", "Reject"])
-    expect(drawer.getByRole("button", { name }).hasAttribute("disabled")).toBe(true);
+it("blocks the console before mounting any queries during Impersonation", async () => {
+  const requests = vi.fn();
+  server.events.on("request:start", requests);
+  try {
+    render(<ConsoleHarness impersonated />);
+    expect((await screen.findByRole("alert")).textContent).toContain(labels.impersonationBlocked);
+    expect(screen.queryByRole("tab")).toBeNull();
+    expect(requests).not.toHaveBeenCalled();
+  } finally {
+    server.events.removeListener("request:start", requests);
+  }
+});
+
+it("reviews ordered Run Evidence, follows a resume and downloads the selected chain", async () => {
+  const download = vi.spyOn(transfer, "triggerBrowserBlobDownload").mockImplementation(() => {});
+  const item = { ...SAMPLE_RUN_ITEM, threadDeleted: true };
+  const first = { ...SAMPLE_RUN_DETAIL, ...item, status: "interrupted" as const };
+  const second = {
+    ...SAMPLE_RUN_DETAIL,
+    runId: "run_02",
+    parentRunId: first.runId,
+    definitionVersionNumber: 5,
+  };
+  const call = {
+    sequence: 1,
+    toolCallId: "kb",
+    agentSlug: "reader",
+    delegationPath: ["research", "reader"],
+    definitionVersionNumber: 3,
+    toolName: "lookup",
+    kind: "builtin" as const,
+    riskLevel: "read",
+    status: "completed",
+    durationMs: 23,
+    fromCache: true,
+    interruptId: null,
+    argsSummary: { query: "policy" },
+    argsTruncated: false,
+    argsOriginalBytes: 24,
+    outputSummary: "preview",
+    outputTruncated: true,
+    outputOriginalBytes: 8192,
+    errorCode: null,
+    errorMessage: null,
+  };
+  const requests: string[] = [];
+  server.use(
+    api.get("/api/agent/runs", ({ response }) =>
+      response(200).json({ items: [item], total: 1, page: 1, pageSize: 20 }),
+    ),
+    api.get("/api/agent/runs/{runId}", ({ params, response }) =>
+      response(200).json({
+        ...(params.runId === first.runId ? first : second),
+        chain: [first, second].map((run) => ({ ...run, isCurrent: params.runId === run.runId })),
+        authzSnapshot: {
+          userId: item.userId,
+          deptId: 10,
+          deptName: "Historic department",
+          isSuperAdmin: false,
+          roleCodes: ["operator"],
+          dataScopes: [{ roleCode: "operator", dataScope: "SELF", customDeptCount: 0 }],
+          authChannel: "api_key",
+          apiKeyId: "private-key-id",
+          apiKeyScoped: true,
+          automationId: null,
+          permissionCount: 11,
+        },
+        toolCalls: [
+          call,
+          {
+            ...call,
+            sequence: 2,
+            toolName: "writeReview",
+            toolCallId: "tc_01",
+            interruptId: "int_01",
+            fromCache: false,
+            delegationPath: [],
+            outputSummary: null,
+          },
+        ],
+        retrievals: [
+          {
+            sequence: 1,
+            toolCallId: "kb",
+            agentSlug: "reader",
+            delegationPath: call.delegationPath,
+            definitionVersionNumber: 3,
+            knowledgeBaseId: 1,
+            knowledgeBaseName: "Policies",
+            documentId: 2,
+            documentName: "Manual",
+            headingPath: ["Escalations"],
+            ordinal: 2,
+            location: { unit: "page", start: 1, end: 2 },
+            hybridScore: 0.72,
+            rerankScore: 0.9,
+            rerankStatus: "applied",
+            excerpt: "hidden text",
+            excerptRedacted: true,
+          },
+        ],
+      }),
+    ),
+    api.get("/api/agent/runs/{runId}/export", ({ request, params }) => {
+      const format = new URL(request.url).searchParams.get("format");
+      requests.push(params.runId + "/" + format);
+      return new Response("evidence", {
+        headers: { "Content-Disposition": 'attachment; filename="review.txt"' },
+      });
+    }),
+  );
+  render(
+    <ConsoleHarness
+      authz={makeAuthz({ permissions: [PERMISSIONS.AGENT_RUN_LIST, PERMISSIONS.AGENT_RUN_EXPORT] })}
+    />,
+  );
+  await screen.findByText(labels.deleted);
+  expect(screen.getByText("v4")).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: item.threadTitle }));
+  const sheet = within(await screen.findByRole("dialog"));
+  await sheet.findByText(labels.snapshot);
+  for (const label of [
+    "operator",
+    "Historic department",
+    en.dataScopes.SELF,
+    labels.narrowed,
+    labels.timeline,
+    labels.cached,
+    "v3",
+    "Manual",
+    labels.masked,
+  ])
+    expect(sheet.getByText(label)).toBeTruthy();
+  expect(sheet.getByText(/research → reader/)).toBeTruthy();
+  expect(sheet.getByText(/Escalations/)).toBeTruthy();
+  expect(sheet.getByRole("link", { name: "Tool call 1" }).getAttribute("href")).toBe("#tool-1");
+  expect(sheet.queryByText("hidden text")).toBeNull();
+  expect(
+    sheet.getByText("lookup").compareDocumentPosition(sheet.getByText("writeReview")) &
+      Node.DOCUMENT_POSITION_FOLLOWING,
+  ).toBeTruthy();
+  expect(sheet.getByRole("link", { name: "int_01" }).getAttribute("href")).toBe(
+    "#interrupt-int_01",
+  );
+  const output = sheet.getByText(labels.truncated).closest("summary")!;
+  expect(output.textContent).toContain("8.00 KB");
+  fireEvent.click(output);
+  expect(sheet.getByText("preview")).toBeTruthy();
+  fireEvent.click(sheet.getByRole("button", { name: /2\. Completed/ }));
+  expect(await sheet.findByText(second.runId)).toBeTruthy();
+  expect(sheet.getByText("v5")).toBeTruthy();
+  for (const name of ["Export JSON", "Export Markdown"]) {
+    fireEvent.click(sheet.getByRole("button", { name }));
+    await waitFor(() =>
+      expect(sheet.getByRole("button", { name }).hasAttribute("disabled")).toBe(false),
+    );
+  }
+  expect(requests).toEqual(["run_02/json", "run_02/markdown"]);
+  expect(download).toHaveBeenCalledWith(expect.anything(), "review.txt");
 });

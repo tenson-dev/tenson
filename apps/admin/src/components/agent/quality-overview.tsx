@@ -26,12 +26,22 @@ import { AdminDataTable } from "../admin-data-table";
 import { LogDateRangeFilter } from "../logs/log-date-range-filter";
 import { QueryErrorAlert } from "../query-error-alert";
 import { ServerDataTable } from "../server-data-table";
+import { EvaluationVersion } from "./evaluation-version";
 import { AgentRunDetailSheet } from "./run-detail-sheet";
 
 type Overview = ApiComponents["schemas"]["EvaluationOverview"];
 type LowScore = ApiComponents["schemas"]["LowScore"];
-type Group = Omit<Overview["trend"][number], "date"> & { label: string; key: string };
-const dimensions = ["trend", "byAgent", "byModel"] as const;
+type Group = Omit<Overview["trend"][number], "date"> & {
+  label: string;
+  key: string;
+  definitionVersionNumber?: number | null;
+};
+const dimensions = [
+  ["trend", "date"],
+  ["byAgent", "agent"],
+  ["byVersion", "agentAndVersion"],
+  ["byModel", "model"],
+] as const;
 function Breakdown({ data }: { data: Overview }) {
   const t = useTranslations("agent.evaluations");
   const { formatNumber } = useAdminFormat();
@@ -43,6 +53,11 @@ function Breakdown({ data }: { data: Overview }) {
   const groups = {
     trend: data.trend.map((row) => ({ ...row, key: row.date, label: row.date })).reverse(),
     byAgent: data.byAgent.map((row) => ({ ...row, key: row.agentId, label: row.agentId })),
+    byVersion: data.byVersion.map((row) => ({
+      ...row,
+      key: `${row.agentId}:${row.definitionVersionNumber}`,
+      label: row.agentId,
+    })),
     byModel: data.byModel.map((row) => ({
       ...row,
       key: row.modelId ?? "",
@@ -70,13 +85,13 @@ function Breakdown({ data }: { data: Overview }) {
       </dl>
       <Tabs defaultValue="trend" className="gap-3">
         <TabsList aria-label={t("breakdown")}>
-          {dimensions.map((key) => (
+          {dimensions.map(([key]) => (
             <TabsTrigger key={key} value={key}>
               {t(key)}
             </TabsTrigger>
           ))}
         </TabsList>
-        {dimensions.map((key) => (
+        {dimensions.map(([key, header]) => (
           <TabsContent key={key} value={key}>
             <AdminDataTable<Group>
               preferenceKey={`evaluation-${key}`}
@@ -85,7 +100,18 @@ function Breakdown({ data }: { data: Overview }) {
               columns={[
                 {
                   accessorKey: "label",
-                  header: t(key === "trend" ? "date" : key === "byAgent" ? "agent" : "model"),
+                  header: t(header),
+                  cell: ({ row: { original } }) =>
+                    original.definitionVersionNumber === undefined ? (
+                      original.label
+                    ) : (
+                      <span className="inline-flex items-center gap-2">
+                        {original.label}{" "}
+                        <EvaluationVersion
+                          run={{ definitionVersionNumber: original.definitionVersionNumber }}
+                        />
+                      </span>
+                    ),
                 },
                 {
                   accessorKey: "totalCount",
@@ -196,7 +222,15 @@ export function QualityOverview({
       header: t("date"),
       cell: ({ row }) => date(row.original.createdAt),
     },
-    { accessorKey: "agentId", header: t("agent") },
+    {
+      accessorKey: "agentId",
+      header: t("agent"),
+      cell: ({ row }) => (
+        <span className="inline-flex items-center gap-2">
+          {row.original.agentId} <EvaluationVersion run={row.original} />
+        </span>
+      ),
+    },
     {
       accessorKey: "modelName",
       header: t("model"),
@@ -295,6 +329,7 @@ export function QualityOverview({
         }
       />
       <AgentRunDetailSheet
+        onSelectRun={setRun}
         runId={run}
         open={!!run}
         onOpenChange={(open) => {

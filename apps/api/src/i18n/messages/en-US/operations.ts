@@ -23,6 +23,17 @@ export default {
     body: "Main document",
     supplements: "Supporting materials",
   },
+  runReport: {
+    title: "Run Evidence",
+    count: "{count} runs",
+    auth: "Authorization Snapshot",
+    tools: "Tool calls",
+    cached: "Cache hit",
+    sources: "Knowledge Base citations",
+    masked: "[REDACTED] You cannot view this excerpt.",
+    approvals: "HITL approvals",
+    diff: "Argument diff (− original, + edited)",
+  },
   agentThreadExport: {
     untitled: "Untitled conversation",
     exportedAt: "Exported at",
@@ -40,7 +51,17 @@ export default {
     sourceSheet: "Sheet #{sheet}",
   },
   domainEvents: {
+    agent: {
+      definition: {
+        published: { label: "Agent Definition published", description: "A new version is live." },
+        rolled_back: {
+          label: "Agent Definition rolled back",
+          description: "A historical configuration was published as a new version.",
+        },
+      },
+    },
     groups: {
+      agent: "Agents",
       user: "Users",
       role: "Roles",
       department: "Departments",

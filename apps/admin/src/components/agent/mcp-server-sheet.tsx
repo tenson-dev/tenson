@@ -100,7 +100,6 @@ const mcpServerFormSchema = z
       .max(20, validationMessage("validation.mcpAuthHeadersMax")),
     enabled: z.boolean(),
     requiredPermissions: z.array(z.enum(ALL_PERMISSION_CODES)),
-    agentIds: z.array(z.string()),
   })
   .superRefine((values, ctx) => {
     const { authMode, secretAction, authHeaderName, authHeaderValue } = values;
@@ -175,7 +174,6 @@ function defaults(server?: AgentMcpServerItem): z.input<typeof mcpServerFormSche
     slug: server?.slug ?? "",
     description: server?.description ?? "",
     enabled: server?.status === "active",
-    agentIds: server?.agentIds ?? [],
     requiredPermissions: server?.requiredPermissions ?? [],
     transport: server?.transport ?? "http",
     url: server?.url ?? "",
@@ -228,7 +226,6 @@ export function McpServerSheet({
         name: value.name.trim(),
         description: value.description.trim() || null,
         status: value.enabled ? ("active" as const) : ("disabled" as const),
-        agentIds: value.agentIds,
         requiredPermissions: value.requiredPermissions,
         transport: value.transport,
         url: value.url.trim(),
@@ -430,17 +427,6 @@ export function McpServerSheet({
                 </form.AppField>
                 <form.AppField name="enabled">
                   {(field) => <field.Switch label={t("enable")} />}
-                </form.AppField>
-                <form.AppField name="agentIds">
-                  {(field) => (
-                    <field.CheckboxGroup
-                      label={t("agents")}
-                      items={options.agents.map((agent) => ({
-                        value: agent.slug,
-                        label: agent.name,
-                      }))}
-                    />
-                  )}
                 </form.AppField>
                 <div className="space-y-4 border-t pt-4">
                   <form.AppField name="transport">
