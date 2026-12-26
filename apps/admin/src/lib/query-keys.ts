@@ -183,6 +183,11 @@ export const INVALIDATE_SCOPES = {
     ["get", "/api/monitor/jobs/options"],
     ["get", "/api/monitor/job-logs"],
   ],
+  diagnostics: [
+    ["get", "/api/monitor/diagnostics/health"],
+    ["get", "/api/monitor/diagnostics/storage-inspections"],
+    ["get", "/api/monitor/diagnostics/storage-inspections/{id}"],
+  ],
   queues: [
     ["get", "/api/monitor/queues"],
     ["get", "/api/monitor/queues/{queueName}/jobs"],

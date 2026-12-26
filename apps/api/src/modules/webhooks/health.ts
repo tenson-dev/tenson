@@ -21,7 +21,7 @@ export function healthStatus(
   return total >= minDeliveries && failed * 100 > threshold * total ? "unhealthy" : "degraded";
 }
 
-async function readHealth(db: Database, settings: SettingsReader, ids: number[]) {
+async function readHealth(db: Database, settings: SettingsReader, ids?: number[]) {
   const policy = await resolveStrictSettings(settings, webhookAlertSettings);
   const d = schema.sysWebhookDeliveries;
   const now = Date.now();
@@ -37,6 +37,7 @@ async function readHealth(db: Database, settings: SettingsReader, ids: number[])
       failed: sql<number>`count(*) filter (where ${window} and ${d.status}='dead_letter')`.mapWith(
         Number,
       ),
+      deliveries24h: sql<number>`count(*) filter (where ${gte(d.updatedAt, day)})`.mapWith(Number),
       deadLetterCount24h:
         sql<number>`count(*) filter (where ${gte(d.updatedAt, day)} and ${d.status}='dead_letter')`.mapWith(
           Number,
@@ -45,7 +46,7 @@ async function readHealth(db: Database, settings: SettingsReader, ids: number[])
     .from(d)
     .where(
       and(
-        inArray(d.subscriptionId, ids),
+        ids && inArray(d.subscriptionId, ids),
         ne(d.eventType, "webhook.test"),
         inArray(d.status, ["succeeded", "dead_letter"]),
         gte(d.updatedAt, since < day ? since : day),
@@ -53,6 +54,32 @@ async function readHealth(db: Database, settings: SettingsReader, ids: number[])
     )
     .groupBy(d.subscriptionId);
   return { policy, rows };
+}
+
+export async function summarizeWebhookHealth(db: Database, settings: SettingsReader) {
+  const subscriptions = schema.sysWebhookSubscriptions;
+  const [[counts], { policy, rows }] = await Promise.all([
+    db
+      .select({
+        subscriptions: sql<number>`count(*)`.mapWith(Number),
+        enabled: sql<number>`count(*) filter (where ${subscriptions.enabled})`.mapWith(Number),
+      })
+      .from(subscriptions),
+    readHealth(db, settings),
+  ]);
+  const stats = { ...counts!, deliveries24h: 0, deadLetterCount24h: 0, degraded: 0, unhealthy: 0 };
+  for (const row of rows) {
+    stats.deliveries24h += row.deliveries24h;
+    stats.deadLetterCount24h += row.deadLetterCount24h;
+    const status = healthStatus(
+      row.total,
+      row.failed,
+      policy.minDeliveries,
+      policy.failureRateThreshold,
+    );
+    if (status !== "healthy") stats[status]++;
+  }
+  return { stats, policy };
 }
 
 export async function loadHealth(db: Database, settings: SettingsReader, ids: number[]) {

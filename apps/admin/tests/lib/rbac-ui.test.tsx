@@ -123,6 +123,30 @@ describe("RBAC menu derivation, filtering, <Can>, and /403 route permission guar
     expect(agentIcons.has(superFlattened[0]!.icon!)).toBe(false);
   });
 
+  it("requires diagnostics view for navigation and uses the localized menu trail", async () => {
+    const actions = [
+      PERMISSIONS.MONITOR_DIAGNOSTICS_INSPECT,
+      PERMISSIONS.MONITOR_DIAGNOSTICS_EXPORT,
+    ];
+    expect(
+      filterMenuTree(adminMenu, makeAuthz({ permissions: actions })).map((item) => item.id),
+    ).toEqual(["dashboard"]);
+    for (const locale of ["zh-CN", "en-US", "ja-JP"] as const) {
+      const messages = await loadAdminMessages(locale);
+      const translate = createAdminTranslator({ locale, timezone: "UTC", messages });
+      const tree = filterMenuTree(
+        buildAdminMenuTree(messages),
+        makeAuthz({ permissions: [PERMISSIONS.MONITOR_DIAGNOSTICS_VIEW] }),
+      );
+      const trail = resolveAdminBreadcrumbs("/monitor/diagnostics", tree, [], translate);
+      expect(trail.map((item) => item.label)).toEqual([
+        messages.shell.dashboard,
+        messages.permissions[PERMISSIONS.MONITOR],
+        messages.diagnostics.title,
+      ]);
+    }
+  });
+
   it("indexes localized menu names and keywords for authorized pages", async () => {
     const authz = makeAuthz({ permissions: [PERMISSIONS.SYSTEM_USER_LIST] });
     const otherCatalogs = await Promise.all([
@@ -309,6 +333,7 @@ describe("RBAC menu derivation, filtering, <Can>, and /403 route permission guar
       "/monitor/jobs",
       "/monitor/job-logs",
       "/monitor/queues",
+      "/monitor/diagnostics",
     ]);
     expect(monitorChildren.map((child) => child.section)).toEqual([
       "runtime",
@@ -317,6 +342,7 @@ describe("RBAC menu derivation, filtering, <Can>, and /403 route permission guar
       "jobs",
       "jobs",
       "jobs",
+      "runtime",
     ]);
     expect(systemChildren.map((child) => child.to)).not.toContain("/system/metering");
 

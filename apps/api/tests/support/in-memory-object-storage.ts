@@ -12,6 +12,7 @@ import type {
 } from "../../src/modules/storage/s3";
 
 export interface StoredInMemoryObject {
+  readonly lastModified: Date;
   readonly body: Buffer;
   readonly contentType: string;
 }
@@ -35,6 +36,7 @@ async function toBuffer(body: Readable | Uint8Array | Buffer | string): Promise<
  */
 export function createInMemoryObjectStorageClient(options?: {
   readonly bucket?: string;
+  readonly now?: () => Date;
   readonly baseUrl?: string;
 }): InMemoryObjectStorageClient {
   const bucket = options?.bucket ?? "memory-test-bucket";
@@ -43,6 +45,17 @@ export function createInMemoryObjectStorageClient(options?: {
 
   return {
     isConfigured: true,
+    async listObjects({ continuationToken, maxKeys, signal }) {
+      signal?.throwIfAborted();
+      const keys = Array.from(store.keys())
+        .filter((key) => continuationToken === undefined || key > continuationToken)
+        .sort();
+      const objects = keys.slice(0, maxKeys).map((key) => {
+        const { body, lastModified } = store.get(key)!;
+        return { key, sizeBytes: body.length, lastModified };
+      });
+      return { objects, nextToken: keys.length > maxKeys ? objects.at(-1)?.key : undefined };
+    },
     async checkBucket() {},
     bucket,
     objects: store,
@@ -91,12 +104,20 @@ export function createInMemoryObjectStorageClient(options?: {
 
     async putObject(request) {
       const buf = await toBuffer(request.body);
-      store.set(request.key, { body: buf, contentType: request.contentType });
+      store.set(request.key, {
+        body: buf,
+        contentType: request.contentType,
+        lastModified: options?.now?.() ?? new Date(),
+      });
     },
 
     async uploadStream(request: UploadStreamRequest) {
       const buf = await toBuffer(request.body);
-      store.set(request.key, { body: buf, contentType: request.contentType });
+      store.set(request.key, {
+        body: buf,
+        contentType: request.contentType,
+        lastModified: options?.now?.() ?? new Date(),
+      });
     },
 
     async deleteObject(key: string) {

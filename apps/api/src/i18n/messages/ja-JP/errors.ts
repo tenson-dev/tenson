@@ -1,6 +1,9 @@
 export default {
   queueRetryDenied: "このキューは担当モジュールが管理しているため、ここでは再試行できません。",
   queuePauseDenied: "このキューは一時停止または再開できません。",
+  storageInspectionBusy: "ストレージ検査が進行中です。",
+  storageInspectionNotFound: "ストレージ検査が見つかりません。",
+  storageNotConfigured: "オブジェクトストレージが設定されていません。",
   queueJobNotFound: "キューのジョブが見つかりません。",
   queueJobNotFailed: "失敗したジョブのみ再試行できます。",
   skillUnsafePath: "スキルに安全でないパス、重複ファイル、またはリンクが含まれています。",

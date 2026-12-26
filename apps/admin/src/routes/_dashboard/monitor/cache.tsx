@@ -97,6 +97,7 @@ const NAMESPACE_ICONS: Record<CacheNamespaceId, IconSvgElement> = {
   idempotency: Shield01Icon,
   bull: ServerStack01Icon,
   jobLock: LockIcon,
+  storageInspection: Search01Icon,
   sseReplay: RotateLeft01Icon,
   serverNodes: ServerStack01Icon,
   ssoState: ShieldKeyIcon,
@@ -441,7 +442,12 @@ function CacheMonitorPage() {
                               : "bg-muted/70 text-muted-foreground group-hover:text-foreground",
                           )}
                         >
-                          <HugeiconsIcon icon={NamespaceIcon} size={13} strokeWidth={1.8} />
+                          <HugeiconsIcon
+                            aria-hidden
+                            icon={NamespaceIcon}
+                            size={13}
+                            strokeWidth={1.8}
+                          />
                         </span>
                         <span className="truncate text-sm font-medium text-foreground">
                           {spec.label}

@@ -122,3 +122,4 @@ export {
   agentKnowledgeSections,
   agentKnowledgeChunks,
 } from "./knowledge";
+export { sysStorageInspections, storageObjectCategories } from "./storage-inspections";

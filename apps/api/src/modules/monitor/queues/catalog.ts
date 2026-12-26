@@ -51,6 +51,11 @@ export const QUEUE_OPERATIONS_CATALOG = {
   ),
   // The one-second scan reconciliation loop owns dispatch and the upload deadline bounds retries.
   [QUEUE_NAMES.FILE_SCANS]: policy("db_managed", "/system/files", summary("fileId")),
+  [QUEUE_NAMES.STORAGE_INSPECTIONS]: policy(
+    "db_managed",
+    "/monitor/diagnostics",
+    summary("inspectionId"),
+  ),
   [QUEUE_NAMES.ATTACHMENT_PROBES]: policy("db_managed", "/system/files", summary("fileId")),
   [QUEUE_NAMES.ATTACHMENT_TRANSCRIPTIONS]: policy("db_managed", "/system/files", summary("taskId")),
   [QUEUE_NAMES.MAIL]: policy("redis_retained", null, summary("kind", "logId")),

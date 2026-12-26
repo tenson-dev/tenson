@@ -40,6 +40,7 @@ import { createJobFailureAlertHandler } from "../modules/jobs/alerts";
 import type { JobHandlerRegistry } from "../modules/jobs/registry";
 import type { ScheduledJobsWorkerHandle } from "../modules/jobs/worker";
 import { createMetering } from "../modules/metering/ingest";
+import { createStorageInspections } from "../modules/monitor/diagnostics/inspections";
 import { createLoginLockout } from "../modules/sessions/login-lockout";
 import { createSessionGovernanceService } from "../modules/sessions/service";
 import { createSettingsReader, type SettingsReader } from "../modules/settings/reader";
@@ -52,6 +53,7 @@ import {
   type ObjectStorageClient,
 } from "../modules/storage";
 import { purgeDerivatives } from "../modules/storage/derivatives";
+import type { StoragePrefix } from "../modules/storage/prefix-registry";
 import {
   createWebhooksModule,
   type WebhooksModule,
@@ -109,6 +111,7 @@ export interface BackgroundRuntime {
   readonly transcription?: ReturnType<typeof createTranscription>;
   readonly authzService: AuthzService;
   readonly objectStorage: ObjectStorageClient;
+  readonly storageInspections: ReturnType<typeof createStorageInspections>;
   readonly fileStorage: FileStorageService;
   readonly configValues: ConfigValues;
   readonly settings: SettingsReader;
@@ -151,6 +154,7 @@ export interface CreateBackgroundRuntimeDeps {
   readonly redis: Redis;
   readonly fieldCryptoKeyRing: FieldCryptoKeyRing;
   readonly objectStorage?: ObjectStorageClient;
+  readonly storagePrefixes?: readonly StoragePrefix[];
   readonly fileScanner?: FileScanner;
   readonly knowledge?: KnowledgeRuntimeConfig;
   readonly jobHandlerRegistry?: JobHandlerRegistry;
@@ -189,6 +193,14 @@ export function createBackgroundRuntime(deps: CreateBackgroundRuntimeDeps): Back
   const settings = createSettingsReader(configValues);
   const enableDemoModules = Boolean(deps.enableDemoModules);
   const queueRegistry = createQueueRegistry();
+  const storageInspections = createStorageInspections({
+    db: deps.db,
+    redis: deps.redis,
+    storage: objectStorage,
+    queueRegistry,
+    settings,
+    prefixes: deps.storagePrefixes,
+  });
   const agentAudit = createAgentAudit(deps.db, deps.redis, queueRegistry);
   const metering = createMetering(deps.db, deps.redis, queueRegistry);
   const datasetRuns = deps.agent
@@ -364,6 +376,7 @@ export function createBackgroundRuntime(deps: CreateBackgroundRuntimeDeps): Back
     authzService,
     objectStorage,
     fileStorage,
+    storageInspections,
     configValues,
     settings,
     eventHub,
@@ -423,6 +436,7 @@ export function createBackgroundRuntime(deps: CreateBackgroundRuntimeDeps): Back
         () => logger.error({ scope: "agent:provider-cleanup" }, "Could not reconcile remote files"),
       );
       if (fileStorage.isConfigured) {
+        await storageInspections.startWorker().waitUntilReady();
         stopImageCleanup ??= startReconciliation(
           60_000,
           (signal) => purgeDerivatives(deps.db, objectStorage, new Date(), signal),
@@ -559,6 +573,12 @@ export function createBackgroundRuntime(deps: CreateBackgroundRuntimeDeps): Back
           });
           await probeWorker?.close().catch(() => {
             logger.error({ scope: "agent:probe" }, "Could not close attachment inspection Worker");
+          });
+          await storageInspections.close().catch((err) => {
+            logger.error(
+              { scope: "storage:inspect", err },
+              "Could not close storage inspection Worker",
+            );
           });
           await scanWorker?.close().catch((err) => {
             logger.error({ scope: "storage:scan", err }, "Could not close File scan Worker");

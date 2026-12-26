@@ -9,12 +9,22 @@ export function createClamAvScanner({
 }: Pick<WorkerEnv, "CLAMAV_HOST" | "CLAMAV_PORT">): FileScanner | undefined {
   if (!host) return undefined;
 
+  const connect = (timeout: number) =>
+    new NodeClam().init({
+      clamscan: { active: false },
+      clamdscan: { host, port, timeout, localFallback: false, bypassTest: true },
+    });
+
   return {
+    async checkHealth(signal) {
+      const client = await connect(3000);
+      signal.throwIfAborted();
+      const socket = await client.ping();
+      socket.destroy();
+      signal.throwIfAborted();
+    },
     async scan(content, signal) {
-      const client = await new NodeClam().init({
-        clamscan: { active: false },
-        clamdscan: { host, port, timeout: 30_000, localFallback: false, bypassTest: true },
-      });
+      const client = await connect(30_000);
       signal.throwIfAborted();
       const { isInfected } = await client.scanStream(content);
       // clamd can return an indeterminate response, represented by null in node-clam.
