@@ -19,6 +19,7 @@ import {
   type AgentAuthContext,
   type AgentToolEntry,
 } from "./registry";
+import type { createEvidenceRecorder } from "./run-evidence";
 import type { DynamicToolsResult } from "./runtime";
 import { type BoundSkill, createSkillSource } from "./skills";
 
@@ -26,7 +27,14 @@ type Definition = Pick<
   typeof schema.agentDefinitions.$inferSelect,
   "id" | "slug" | "name" | "description"
 > &
-  NonNullable<typeof schema.agentDefinitions.$inferSelect.draft>;
+  NonNullable<typeof schema.agentDefinitions.$inferSelect.draft> & {
+    publishedVersionId: number;
+    versionNumber: number;
+  };
+type Execution = Pick<
+  DelegationTrace,
+  "definitionVersionId" | "definitionVersionNumber" | "modelId"
+>;
 type Reason = NonNullable<DelegationTrace["reason"]>;
 type Limits = Pick<Definition, "maxDelegationDepth" | "maxDelegationsPerRun">;
 export interface DelegationOptions {
@@ -58,8 +66,9 @@ export async function createDelegation(
   auth: AgentAuthContext,
   meter: AgentMeter | undefined,
   record: (entries: DelegationTrace[]) => Promise<void>,
+  evidence: ReturnType<typeof createEvidenceRecorder>,
 ) {
-  // Only the counter is shared. Parallel siblings must never appear on each
+  // Siblings share the budget and evidence sequence. They must never appear on each
   // other's call stack or consume each other's branch-specific depth limit.
   let totalDelegations = 0;
 
@@ -79,6 +88,7 @@ export async function createDelegation(
     const tools: AgentToolEntry[] = visible.map((target) =>
       defineAgentTool({
         name: toolName(target),
+        evidence: { kind: "delegation" },
         description: `Delegate a read-only task to ${target.name}. ${target.description}`,
         permission: PERMISSIONS.AGENT_CHAT,
         riskLevel: "read",
@@ -88,11 +98,13 @@ export async function createDelegation(
         executed.add(toolCallId!);
         const start = performance.now();
         const nested: DelegationTrace[] = [];
-        const result = await invoke(target, context, task, abortSignal!, nested).catch(() =>
-          blocked("DELEGATION_FAILED"),
+        const execution: Execution = {};
+        const result = await invoke(target, context, task, abortSignal!, nested, execution).catch(
+          () => blocked("DELEGATION_FAILED"),
         );
         const hidden = !result.ok && result.errorCode === "DELEGATION_FORBIDDEN";
         const entry: DelegationTrace = {
+          ...execution,
           slug: hidden ? null : target.slug,
           name: hidden ? null : target.name,
           parentSlug: parent.slug,
@@ -118,6 +130,7 @@ export async function createDelegation(
       task: string,
       signal: AbortSignal,
       nested: DelegationTrace[],
+      execution: Execution,
     ) {
       // Recheck the entire path after model inference. A disabled ancestor,
       // removed edge or tightened limit takes effect before another model call.
@@ -137,7 +150,10 @@ export async function createDelegation(
       if (totalDelegations >= maxDelegationsPerRun) return blocked("DELEGATION_LIMIT_EXCEEDED");
       totalDelegations++;
       signal.throwIfAborted();
+      execution.definitionVersionId = current.publishedVersionId;
+      execution.definitionVersionNumber = current.versionNumber;
       const adapter = await options.model(current);
+      execution.modelId = adapter.currentModel?.().modelId ?? current.modelId ?? adapter.model;
       const admission = await meteringMiddleware(
         meter,
         context,
@@ -146,7 +162,7 @@ export async function createDelegation(
         {
           activity: "delegation",
           parentSlug: parent.slug,
-          modelId: current.modelId ?? adapter.currentModel?.().modelId,
+          modelId: execution.modelId,
         },
         adapter,
       );
@@ -202,6 +218,14 @@ export async function createDelegation(
             admission.middleware,
             ...skillMiddleware(source, skills),
             children.middleware,
+            evidence(
+              {
+                agentSlug: current.slug,
+                definitionVersionNumber: current.versionNumber,
+                delegationPath: [...callStack.slice(1), current.slug],
+              },
+              registry,
+            ),
             registry.guard(context, skills.available, undefined, skills.loaded),
           ],
         });
@@ -209,6 +233,7 @@ export async function createDelegation(
         if (children.rejection) return blocked(children.rejection);
         return { ok: true as const, answer: redactChatText(answer.text) };
       } finally {
+        execution.modelId = adapter.currentModel?.().modelId ?? execution.modelId;
         await loaded.close();
       }
     }

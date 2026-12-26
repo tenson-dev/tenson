@@ -835,7 +835,13 @@ it("resumes confirmed writes with delivery and limits grants to the owner's appr
     .from(agentRuns)
     .where(inArray(agentRuns.runId, [interrupted.runId, resumed.runId]));
   expect(turns).toHaveLength(2);
-  for (const turn of turns) expect(turn).toMatchObject(published!);
+  for (const turn of turns)
+    expect(turn).toMatchObject({
+      ...published,
+      agentSlug: "copilot",
+      originThreadId: turn.threadId,
+      authzSnapshot: { authChannel: "automation", automationId: id, userId: turn.userId },
+    });
   expect((await history(id)).find((row) => row.runId === interrupted.runId)).toMatchObject({
     status: "completed",
     finishedAt: expect.any(String),

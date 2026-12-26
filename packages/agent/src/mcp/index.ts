@@ -422,6 +422,7 @@ export async function loadMcpToolEntries(
           };
 
           entries.push({
+            evidence: { kind: "mcp" },
             permission: primaryPermission!,
             additionalPermissions,
             riskLevel: isWrite ? "write" : "read",

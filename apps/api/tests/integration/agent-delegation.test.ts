@@ -366,6 +366,9 @@ it("inherits the requesting User's Authorization Snapshot, Data Scope and AI Met
     {
       slug: "specialist",
       name: "Department specialist",
+      definitionVersionNumber: 1,
+      definitionVersionId: expect.any(Number),
+      modelId: expect.any(String),
       depth: 1,
       parentSlug: "manager",
       status: "completed",
@@ -628,4 +631,45 @@ it("preserves nested traces in call order and never exposes a filtered sibling t
     { slug: null, depth: 2, parentSlug: "branch", reason: "DELEGATION_FORBIDDEN" },
     { slug: "leaf", depth: 2, parentSlug: "branch", status: "completed" },
   ]);
+});
+
+it("orders two levels of delegated tools on a single parent Run", async () => {
+  await create("deep-reader", { tools: ["getDepartmentTree"] });
+  await create("middle", { delegateAgentSlugs: ["deep-reader"] });
+  await create("root-agent", { delegateAgentSlugs: ["middle"] });
+  const { runId, delegations } = await run("root-agent", [
+    call("delegate_middle"),
+    call("delegate_deep_reader"),
+    call("__lazy__tool__discovery__", { toolNames: ["getDepartmentTree"] }),
+    call("getDepartmentTree", {}),
+    "Leaf answer",
+    "Middle answer",
+    "Done",
+  ]);
+  expect(delegations).toMatchObject([
+    { slug: "middle", definitionVersionNumber: 1 },
+    { slug: "deep-reader", definitionVersionNumber: 1 },
+  ]);
+  expect(
+    await h.db.$count(schema.agentRuns, eq(schema.agentRuns.originThreadId, "t-" + runId)),
+  ).toBe(1);
+  const detail = await (await analyst.request("/api/agent/runs/" + runId)).json();
+  expect(detail).toMatchObject({
+    toolCalls: [
+      { sequence: 1, kind: "delegation", agentSlug: "root-agent", delegationPath: [] },
+      { sequence: 2, kind: "delegation", agentSlug: "middle", delegationPath: ["middle"] },
+      { sequence: 3, agentSlug: "deep-reader", delegationPath: ["middle", "deep-reader"] },
+      {
+        sequence: 4,
+        kind: "builtin",
+        toolName: "getDepartmentTree",
+        agentSlug: "deep-reader",
+        delegationPath: ["middle", "deep-reader"],
+        definitionVersionNumber: 1,
+      },
+    ],
+  });
+  expect(JSON.stringify(detail)).not.toMatch(
+    /Private delegated question|Leaf answer|Middle answer/,
+  );
 });

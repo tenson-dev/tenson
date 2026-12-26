@@ -1062,8 +1062,16 @@ it("caps merged citations at the global Top-K and rechecks access for history", 
     defaults: { retrievalTopK: 1, minScore: 0.35 },
   });
   const participant = createAttachmentParticipantFactory(h, admin);
-  const reader = await participant("kbchat", [PERMISSIONS.AGENT_CHAT], "DEPT");
-  const blocked = await participant("kbblocked", [PERMISSIONS.AGENT_CHAT], "DEPT");
+  const reader = await participant(
+    "kbchat",
+    [PERMISSIONS.AGENT_CHAT, PERMISSIONS.AGENT_RUN_LIST],
+    "DEPT",
+  );
+  const blocked = await participant(
+    "kbblocked",
+    [PERMISSIONS.AGENT_CHAT, PERMISSIONS.AGENT_RUN_LIST],
+    "DEPT",
+  );
   const bind = async (text: string, roleId: number) => {
     const base = await create();
     await admin.json(base, "PUT", { ...fields, allowedRoleIds: [roleId] });
@@ -1104,6 +1112,22 @@ it("caps merged citations at the global Top-K and rechecks access for history", 
   const send = async (run: string) =>
     await (await reader.session.json(url, "POST", agentTurn("knowledge-thread", run))).text();
   const stream = await send("knowledge-run");
+  const evidence = async (actor: TestSession) =>
+    (await actor.request("/api/agent/runs/knowledge-run")).json();
+  const citation = {
+    knowledgeBaseId: visible,
+    knowledgeBaseName: fields.name,
+    documentName: "Leave entitlement.txt",
+    location: expect.any(Object),
+    ordinal: 1,
+    toolCallId: "kb-lookup",
+    agentSlug: slug,
+    definitionVersionNumber: 1,
+  };
+  expect(await evidence(reader.session)).toMatchObject({
+    retrievals: [{ ...citation, excerpt: "Leave entitlement", excerptRedacted: false }],
+    toolCalls: [{ outputSummary: { sourceCount: 1 } }],
+  });
   expect(names).toContain("searchKnowledgeBase");
   expect(stream).toContain("RUN_FINISHED");
   expect(stream).toContain("sources");
@@ -1141,6 +1165,38 @@ it("caps merged citations at the global Top-K and rechecks access for history", 
         }),
       ]),
     );
+  const parent = "kb-parent";
+  expect(
+    (
+      await admin.json(definitions, "POST", {
+        ...definition,
+        slug: parent,
+        knowledgeBaseIds: [],
+        delegateAgentSlugs: [slug],
+      })
+    ).status,
+  ).toBe(201);
+  adapter.setResponses([
+    { toolCalls: [{ name: "delegate_kb_chat", input: { task: "Check handbook" } }] },
+    { toolCalls: [{ id: "kb-lookup", name: "searchKnowledgeBase", input: { query: "Leave" } }] },
+    { text: "Child reply" },
+    { text: "Finished" },
+  ]);
+  const delegated = await reader.session.json(
+    "/api/agents/" + parent + "/chat",
+    "POST",
+    agentTurn("delegated-thread", "delegated-run"),
+  );
+  expect(await delegated.text()).toContain("RUN_FINISHED");
+  expect(
+    await (await reader.session.request("/api/agent/runs/delegated-run")).json(),
+  ).toMatchObject({
+    toolCalls: [
+      { kind: "delegation", sequence: 1 },
+      { toolCallId: "kb-lookup", sequence: 2, delegationPath: [slug], agentSlug: slug },
+    ],
+    retrievals: [{ ...citation, delegationPath: [slug], excerptRedacted: false }],
+  });
   for (const id of [visible, secondary]) {
     expect(
       (await admin.json(path + "/" + id, "PUT", { ...fields, allowedRoleIds: [blocked.roleId] }))
@@ -1158,6 +1214,16 @@ it("caps merged citations at the global Top-K and rechecks access for history", 
   expect(names).not.toContain("searchKnowledgeBase");
   expect(modelInput).not.toContain("Leave entitlement");
   expect(await history()).not.toContain("Leave entitlement");
+  const masked = { retrievals: [{ ...citation, excerpt: null, excerptRedacted: true }] };
+  expect(await evidence(reader.session)).toMatchObject(masked);
+  expect(await evidence(blocked.session)).toMatchObject({
+    retrievals: [{ ...citation, excerpt: "Leave entitlement", excerptRedacted: false }],
+  });
+  expect((await admin.json(path + "/" + visible, "DELETE")).status).toBe(200);
+  expect(await evidence(blocked.session)).toMatchObject(masked);
+  expect(await evidence(admin)).toMatchObject({
+    retrievals: [{ ...citation, excerpt: "Leave entitlement", excerptRedacted: false }],
+  });
 });
 
 it("withholds the in-flight search response when list permission is revoked during Rerank", async () => {

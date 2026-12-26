@@ -11,8 +11,10 @@ import { alias } from "drizzle-orm/pg-core";
 
 import { DomainError } from "../../../lib/errors";
 import { pendingInterrupt } from "../approvals/batch";
+import { readRunEvidence } from "./evidence";
 import {
   agentRunStatusSchema,
+  authorizationSummarySchema,
   runModelSchema,
   type AgentInterruptItemDto,
   type AgentRunDetailDto,
@@ -26,7 +28,6 @@ import {
 const {
   agentInterrupts: interrupts,
   agentRuns: runs,
-  agentThreads: threads,
   sysDepartments: departments,
   sysUsers: users,
 } = schema;
@@ -165,15 +166,15 @@ export function createAgentRunsService(
     >`coalesce(${runs.details}->'deliveryResults', '[]'::jsonb)`,
     runId: runs.runId,
     parentRunId: runs.parentRunId,
-    threadId: threads.id,
-    threadTitle: threads.title,
-    agentId: threads.agentId,
+    threadId: runs.originThreadId,
+    threadTitle: runs.threadTitleSnapshot,
+    agentId: runs.agentSlug,
     status: runs.status,
-    userId: threads.userId,
+    userId: runs.userId,
     userName: ownerUser.name,
     username: ownerUser.username,
     userArchived: sql<boolean>`${ownerUser.deletedAt} IS NOT NULL`,
-    deptId: threads.deptId,
+    deptId: runs.deptId,
     deptName: departments.name,
     startedAt: runs.startedAt,
     finishedAt: runs.finishedAt,
@@ -190,6 +191,10 @@ export function createAgentRunsService(
       .select({
         ...runSelection,
         ...(detail && {
+          definitionId: runs.definitionId,
+          definitionVersionId: runs.definitionVersionId,
+          definitionVersionNumber: runs.definitionVersionNumber,
+          authzSnapshot: runs.authzSnapshot,
           sandboxExecutions: runs.sandboxExecutions,
           delegations: sql<unknown>`${runs.details}->'delegations'`,
           model: sql<unknown>`jsonb_strip_nulls(jsonb_build_object(
@@ -199,9 +204,8 @@ export function createAgentRunsService(
         }),
       })
       .from(runs)
-      .innerJoin(threads, eq(runs.threadId, threads.id))
-      .leftJoin(ownerUser, eq(threads.userId, ownerUser.id))
-      .leftJoin(departments, eq(threads.deptId, departments.id))
+      .leftJoin(ownerUser, eq(runs.userId, ownerUser.id))
+      .leftJoin(departments, eq(runs.deptId, departments.id))
       .leftJoin(interruptSummary, eq(runs.runId, interruptSummary.runId));
   }
 
@@ -215,11 +219,12 @@ export function createAgentRunsService(
       triggerType: row.triggerType,
       skipDelivery: row.skipDelivery,
       deliveryResults: row.deliveryResults,
-      threadId: row.threadId,
-      threadTitle: row.threadTitle,
-      agentId: row.agentId,
+      // Migration 0004 backfilled these four fields before allowing the thread link to detach.
+      threadId: row.threadId!,
+      threadTitle: row.threadTitle!,
+      agentId: row.agentId!,
       status: normalizeRunStatus(row.status),
-      userId: row.userId,
+      userId: row.userId!,
       userName: row.userName,
       username: row.username,
       userArchived: Boolean(row.userArchived),
@@ -246,11 +251,13 @@ export function createAgentRunsService(
           : undefined;
 
     return withDataScope(
-      { deptId: threads.deptId, createdBy: threads.userId },
+      { deptId: runs.deptId, createdBy: runs.userId },
       actor,
       matchesKeyword(
         input.keyword,
-        threads.title,
+        runs.threadTitleSnapshot,
+        runs.originThreadId,
+        runs.agentSlug,
         ownerUser.name,
         ownerUser.username,
         departments.name,
@@ -282,9 +289,8 @@ export function createAgentRunsService(
       const matchingRuns = db
         .select({ runId: runs.runId })
         .from(runs)
-        .innerJoin(threads, eq(runs.threadId, threads.id))
-        .leftJoin(ownerUser, eq(threads.userId, ownerUser.id))
-        .leftJoin(departments, eq(threads.deptId, departments.id))
+        .leftJoin(ownerUser, eq(runs.userId, ownerUser.id))
+        .leftJoin(departments, eq(runs.deptId, departments.id))
         .leftJoin(interruptSummary, eq(runs.runId, interruptSummary.runId))
         .where(whereClause)
         .as("matching_agent_runs");
@@ -314,7 +320,7 @@ export function createAgentRunsService(
       const [row] = await selectRuns(true)
         .where(
           withDataScope(
-            { deptId: threads.deptId, createdBy: threads.userId },
+            { deptId: runs.deptId, createdBy: runs.userId },
             actor,
             eq(runs.runId, runId),
             automationId ? eq(runs.automationId, automationId) : undefined,
@@ -379,6 +385,11 @@ export function createAgentRunsService(
       const model = runModelSchema.safeParse(row.model);
       return {
         ...toRunItemDto(row),
+        definitionId: row.definitionId,
+        definitionVersionId: row.definitionVersionId,
+        definitionVersionNumber: row.definitionVersionNumber,
+        authzSnapshot: authorizationSummarySchema.nullable().parse(row.authzSnapshot),
+        ...(await readRunEvidence(db, row.runId, actor)),
         sandboxExecutions: sandboxExecution.array().parse(row.sandboxExecutions),
         ...(delegations.success && { delegations: delegations.data }),
         ...(model.success && { model: model.data }),

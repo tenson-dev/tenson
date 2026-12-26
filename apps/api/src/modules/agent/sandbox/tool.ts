@@ -50,6 +50,7 @@ export async function sandboxTools(
     additionalPermissions: [PERMISSIONS.AGENT_CHAT],
     riskLevel: "read",
     cache: false,
+    evidence: { kind: "sandbox" },
     resultMetadataSchema: sandboxCard,
   } as const;
   const codeInput = z.object({ language: sandboxLanguage, code: z.string().min(1).max(65536) });

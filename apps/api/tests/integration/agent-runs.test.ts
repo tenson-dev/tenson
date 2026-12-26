@@ -1,8 +1,14 @@
 import { schema } from "@tenson/db";
 import { DATA_SCOPES, PERMISSIONS } from "@tenson/shared";
+import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
-import { createApiTestHarness, type ApiTestHarness, type TestSession } from "../support/harness";
+import {
+  createApiTestHarness,
+  createTestSession,
+  type ApiTestHarness,
+  type TestSession,
+} from "../support/harness";
 
 interface AgentRunItem {
   runId: string;
@@ -115,6 +121,7 @@ beforeAll(async () => {
   };
 
   const deptRoleId = await createRole("runs_dept_mgr", DATA_SCOPES.DEPT, [
+    PERMISSIONS.AGENT_CHAT,
     PERMISSIONS.AGENT_RUN_LIST,
   ]);
   const selfRoleId = await createRole("runs_self_only", DATA_SCOPES.SELF, [
@@ -231,6 +238,11 @@ beforeAll(async () => {
     {
       runId: "run-alpha-1",
       threadId: tAlpha,
+      originThreadId: tAlpha,
+      threadTitleSnapshot: "Quarterly access review",
+      agentSlug: "copilot",
+      userId: deptAUserId,
+      deptId: deptAId,
       parentRunId: null,
       status: "completed",
       traceId: "trace-alpha-001",
@@ -241,6 +253,11 @@ beforeAll(async () => {
     {
       runId: "run-self-1",
       threadId: tSelf,
+      originThreadId: tSelf,
+      threadTitleSnapshot: "Personal status check",
+      agentSlug: "copilot",
+      userId: selfUserId,
+      deptId: deptAId,
       parentRunId: null,
       status: "interrupted",
       traceId: "trace-self-002",
@@ -251,6 +268,11 @@ beforeAll(async () => {
     {
       runId: "run-beta-1",
       threadId: tBeta,
+      originThreadId: tBeta,
+      threadTitleSnapshot: "Confidential finance audit",
+      agentSlug: "copilot",
+      userId: deptBUserId,
+      deptId: deptBId,
       parentRunId: null,
       status: "failed",
       traceId: "trace-beta-003",
@@ -476,4 +498,40 @@ describe("Agent Runs & HITL Approvals API (/api/agent/runs)", () => {
     expect(searchCanaryRes.status).toBe(200);
     expect(((await searchCanaryRes.json()) as AgentRunListResponse).total).toBe(0);
   });
+});
+
+it("blocks Impersonation even with agent:run:list", async () => {
+  const session = await admin.json(`/api/users/${deptAUserId}/impersonate`, "POST", {});
+  expect(session.status).toBe(200);
+  const actor = createTestSession(h.app, session.headers.getSetCookie());
+  for (const path of ["/api/agent/runs", "/api/agent/runs/run-alpha-1"])
+    expect((await actor.request(path)).status).toBe(403);
+});
+
+it("keeps the original title, Data Scope and resolved approvals when the owner deletes the thread", async () => {
+  const id = "thread-alpha-1";
+  await h.db
+    .update(schema.agentThreads)
+    .set({ title: "Changed", deptId: deptBId })
+    .where(eq(schema.agentThreads.id, id));
+  expect((await deptAManager.json("/api/agents/copilot/threads/" + id, "DELETE")).status).toBe(200);
+  const path = "/api/agent/runs/run-alpha-1";
+  expect((await selfUser.request(path)).status).toBe(404);
+  expect(await (await deptAManager.request(path)).json()).toMatchObject({
+    threadId: id,
+    threadTitle: "Quarterly access review",
+    userId: deptAUserId,
+    deptId: deptAId,
+    interruptCount: 2,
+  });
+  expect(
+    await (await deptAManager.request("/api/agent/runs?keyword=Quarterly")).json(),
+  ).toMatchObject({ total: 1, items: [{ runId: "run-alpha-1" }] });
+  expect(await h.db.$count(schema.agentMessages, eq(schema.agentMessages.threadId, id))).toBe(0);
+  expect(
+    await h.db
+      .select()
+      .from(schema.agentInterrupts)
+      .where(eq(schema.agentInterrupts.runId, "run-alpha-1")),
+  ).toMatchObject([{ threadId: null }, { threadId: null }]);
 });

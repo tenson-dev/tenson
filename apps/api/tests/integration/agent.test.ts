@@ -540,6 +540,8 @@ it("streams a keyed resume before the provider finishes and rejects the identica
     .from(schema.agentInterrupts)
     .where(eq(schema.agentInterrupts.idempotencyKey, key));
   expect(claims).toMatchObject([{ interruptId: form, status: "resolved" }]);
+  const evidence = await (await session.request("/api/agent/runs/stream-form")).json();
+  expect(evidence).toMatchObject({ status: "completed", toolCalls: [{ interruptId: form }] });
   const replay = await submit();
   expect(replay.status).toBe(409);
   expect(replay.headers.has("Idempotency-In-Flight")).toBe(false);

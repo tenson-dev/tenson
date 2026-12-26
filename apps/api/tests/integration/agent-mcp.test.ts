@@ -634,6 +634,11 @@ describe("Dynamic MCP Tool Sources integration", () => {
     expect(chatRes.status).toBe(200);
     const streamText = await chatRes.text();
     expect(streamText).toContain("Ticket TK-100 is open.");
+    const evidence = await (await admin.request("/api/agent/runs/run-mcp-read")).json();
+    expect(evidence).toMatchObject({
+      toolCalls: [{ kind: "mcp", riskLevel: "read", argsSummary: { id: "TK-100" } }],
+    });
+    expect(JSON.stringify(evidence)).not.toContain(secretToken);
     expect(mcpServer.executedTools).toContainEqual({
       name: "readTicket",
       args: { id: "TK-100" },

@@ -26200,6 +26200,79 @@ export interface components {
             cancelledInterruptCount: number;
         };
         AgentRunDetail: components["schemas"]["AgentRunItem"] & {
+            definitionId?: number | null;
+            definitionVersionId?: number | null;
+            definitionVersionNumber?: number | null;
+            authzSnapshot?: {
+                userId: string;
+                deptId: number | null;
+                deptName: string | null;
+                isSuperAdmin: boolean;
+                roleCodes: string[];
+                dataScopes: {
+                    roleCode: string;
+                    /** @enum {string} */
+                    dataScope: "ALL" | "CUSTOM" | "DEPT" | "DEPT_AND_CHILD" | "SELF";
+                    customDeptCount: number;
+                }[];
+                /** @enum {string} */
+                authChannel: "session" | "api_key" | "automation";
+                apiKeyId: string | null;
+                automationId: number | null;
+                apiKeyScoped: boolean;
+                permissionCount: number;
+            } | null;
+            toolCalls?: {
+                sequence: number;
+                toolCallId: string;
+                delegationPath: string[];
+                agentSlug: string;
+                definitionVersionNumber: number;
+                toolName: string;
+                /** @enum {string} */
+                kind: "builtin" | "mcp" | "skill" | "sandbox" | "delegation";
+                riskLevel: string | null;
+                status: string;
+                durationMs: number;
+                fromCache: boolean;
+                interruptId: string | null;
+                argsSummary?: unknown;
+                argsTruncated: boolean;
+                argsOriginalBytes: number | null;
+                outputSummary?: unknown;
+                outputTruncated: boolean;
+                outputOriginalBytes: number | null;
+                errorCode: string | null;
+                errorMessage: string | null;
+            }[];
+            retrievals?: {
+                knowledgeBaseId: number;
+                documentId: number;
+                documentName: string;
+                sectionId?: number | null;
+                /** @default [] */
+                headingPath: string[];
+                ordinal: number;
+                location: {
+                    /** @enum {string} */
+                    unit: "page" | "paragraph" | "line" | "row" | "slide";
+                    start: number;
+                    end: number;
+                    sheet?: string;
+                };
+                hybridScore: number;
+                rerankScore: number | null;
+                excerpt: string | null;
+                /** @enum {string} */
+                rerankStatus: "disabled" | "applied" | "degraded" | "skipped";
+                sequence: number;
+                toolCallId: string;
+                delegationPath: string[];
+                agentSlug: string;
+                definitionVersionNumber: number;
+                knowledgeBaseName: string;
+                excerptRedacted: boolean;
+            }[];
             sandboxExecutions: {
                 toolCallId: string;
                 /** @enum {string} */
@@ -26234,6 +26307,9 @@ export interface components {
             delegations?: {
                 slug: string | null;
                 name: string | null;
+                definitionVersionId?: number;
+                definitionVersionNumber?: number;
+                modelId?: string;
                 parentSlug: string;
                 depth: number;
                 /** @enum {string} */

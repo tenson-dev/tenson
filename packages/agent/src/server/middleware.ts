@@ -100,7 +100,7 @@ interface MiddlewareOptions {
   approval: ChatMiddleware;
   profile: AgentProfile;
   memory?: AgentMemory;
-  cache?: ChatMiddleware;
+  evidence: ChatMiddleware;
   attachments?: ChatMiddleware;
   compaction: CompactionOptions;
   maxVisibleSkills?: number;
@@ -183,7 +183,7 @@ export function composeMiddleware({
   approval,
   profile,
   memory,
-  cache,
+  evidence,
   attachments,
   compaction,
   maxVisibleSkills,
@@ -245,6 +245,7 @@ export function composeMiddleware({
         ]
       : []),
     ...(delegation ? [delegation] : []),
+    evidence,
     registry.guard(auth, names, evaluation.violations, loaded),
     approval,
     forms,
@@ -272,7 +273,6 @@ export function composeMiddleware({
       ],
     }),
     projection,
-    ...(cache ? [cache] : []),
     persistHistory,
     inference,
     evaluation.middleware,

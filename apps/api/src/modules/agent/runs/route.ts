@@ -54,7 +54,10 @@ export function createAgentRunsRoute(
   router.openapi(
     {
       ...listAgentRunsRoute,
-      middleware: runtime.protect({ permission: PERMISSIONS.AGENT_RUN_LIST }),
+      middleware: runtime.protect({
+        permission: PERMISSIONS.AGENT_RUN_LIST,
+        blockImpersonation: true,
+      }),
     },
     async (c) => {
       const query = c.req.valid("query");
@@ -67,7 +70,10 @@ export function createAgentRunsRoute(
   router.openapi(
     {
       ...getAgentRunDetailRoute,
-      middleware: runtime.protect({ permission: PERMISSIONS.AGENT_RUN_LIST }),
+      middleware: runtime.protect({
+        permission: PERMISSIONS.AGENT_RUN_LIST,
+        blockImpersonation: true,
+      }),
     },
     async (c) => {
       const { runId } = c.req.valid("param");

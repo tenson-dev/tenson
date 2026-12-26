@@ -4,6 +4,8 @@ import {
   automationTriggerType,
   sandboxExecution,
   delegationTrace,
+  dataScopeSchema,
+  knowledgeSourcesSchema,
   agentModelApis,
   modelFallbackReasons,
 } from "@tenson/shared";
@@ -109,8 +111,62 @@ export const runModelSchema = z.object({
     .default([]),
 });
 
+export const authorizationSummarySchema = z.object({
+  userId: z.string(),
+  deptId: z.int().nullable(),
+  deptName: z.string().nullable(),
+  isSuperAdmin: z.boolean(),
+  roleCodes: z.array(z.string()),
+  dataScopes: z.array(
+    z.object({ roleCode: z.string(), dataScope: dataScopeSchema, customDeptCount: z.int() }),
+  ),
+  authChannel: z.enum(["session", "api_key", "automation"]),
+  apiKeyId: z.string().nullable(),
+  automationId: z.int().nullable(),
+  apiKeyScoped: z.boolean(),
+  permissionCount: z.int(),
+});
+
+const evidenceFields = {
+  sequence: z.int(),
+  toolCallId: z.string(),
+  delegationPath: z.array(z.string()),
+  agentSlug: z.string(),
+  definitionVersionNumber: z.int(),
+};
+export const toolCallSchema = z.object({
+  ...evidenceFields,
+  toolName: z.string(),
+  kind: z.enum(["builtin", "mcp", "skill", "sandbox", "delegation"]),
+  riskLevel: z.string().nullable(),
+  status: z.string(),
+  durationMs: z.int(),
+  fromCache: z.boolean(),
+  interruptId: z.string().nullable(),
+  argsSummary: z.unknown().nullable(),
+  argsTruncated: z.boolean(),
+  argsOriginalBytes: z.int().nullable(),
+  outputSummary: z.unknown().nullable(),
+  outputTruncated: z.boolean(),
+  outputOriginalBytes: z.int().nullable(),
+  errorCode: z.string().nullable(),
+  errorMessage: z.string().nullable(),
+});
+export const retrievalSchema = knowledgeSourcesSchema.shape.sources.element.extend({
+  ...evidenceFields,
+  knowledgeBaseName: z.string(),
+  excerpt: z.string().nullable(),
+  excerptRedacted: z.boolean(),
+});
+
 export const agentRunDetailSchema = agentRunItemSchema
   .extend({
+    definitionId: z.int().nullable().optional(),
+    definitionVersionId: z.int().nullable().optional(),
+    definitionVersionNumber: z.int().nullable().optional(),
+    authzSnapshot: authorizationSummarySchema.nullable().optional(),
+    toolCalls: z.array(toolCallSchema).optional(),
+    retrievals: z.array(retrievalSchema).optional(),
     sandboxExecutions: z.array(sandboxExecution),
     traceUrl: z.string().nullable(),
     model: runModelSchema.optional(),

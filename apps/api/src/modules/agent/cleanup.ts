@@ -1,3 +1,4 @@
+import { purgeLockedThreads } from "@tenson/agent/server";
 import { type Database, schema } from "@tenson/db";
 import { LOG_CLEANUP_BATCH_SIZE, LOG_CLEANUP_MAX_DELETE_PER_TABLE } from "@tenson/shared";
 import type { Locale } from "@tenson/shared/i18n";
@@ -15,7 +16,6 @@ const MS_PER_DAY = 86_400_000;
 const {
   agentEvaluations: evaluations,
   agentInterrupts: interrupts,
-  agentMessages: snapshots,
   agentRuns: runs,
   agentThreads: threads,
 } = schema;
@@ -109,7 +109,7 @@ export async function executeExpiredAgentHistoryCleanup(input: AgentHistoryClean
   if (runsDays > 0) {
     const cutoffMs = now - runsDays * MS_PER_DAY;
     const eligibleRun = and(
-      notInArray(runs.status, ["running", "interrupted"]),
+      inArray(runs.status, ["completed", "failed", "aborted"]),
       isNotNull(runs.finishedAt),
       lte(runs.finishedAt, cutoffMs),
     );
@@ -172,16 +172,7 @@ export async function executeExpiredAgentHistoryCleanup(input: AgentHistoryClean
             .for("update", { skipLocked: true });
           if (!due.length) return { deleted: 0, blobKeys: [] as string[] };
           const threadIds = due.map((row) => row.id);
-          const messageRows = await tx
-            .select({ blobs: snapshots.blobs })
-            .from(snapshots)
-            .where(inArray(snapshots.threadId, threadIds));
-          const keys = messageRows.flatMap((row) => Object.values(row.blobs ?? {}));
-          for (const threadId of threadIds) {
-            await releaseMessageFiles(tx, threadId);
-          }
-          await tx.delete(threads).where(inArray(threads.id, threadIds));
-          return { deleted: due.length, blobKeys: keys };
+          return purgeLockedThreads(tx, threadIds, releaseMessageFiles);
         });
         for (const key of blobKeys) {
           try {

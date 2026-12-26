@@ -213,7 +213,17 @@ it("records only bounded execution metrics in Agent Run detail and Audit Log", a
     outputFileCount: 0,
   };
   const detail = await (await admin.request("/api/agent/runs/" + run)).json();
-  expect(detail).toMatchObject({ sandboxExecutions: [summary] });
+  expect(detail).toMatchObject({
+    sandboxExecutions: [summary],
+    toolCalls: [
+      {
+        kind: "sandbox",
+        status: "failed",
+        argsSummary: { language: "python" },
+        outputSummary: { timedOut: true },
+      },
+    ],
+  });
   expect(JSON.stringify(detail)).not.toMatch(/sensitive-code|hello|private/);
   await expect
     .poll(async () => {
