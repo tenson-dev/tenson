@@ -372,4 +372,5 @@ export default {
   kwServer: "服务, 宿主机, 内存, 磁盘",
   kwJobs: "定时任务, 调度, 作业",
   kwJobLogs: "任务日志, 执行日志, 堆栈, 定时任务",
+  kwQueues: "队列, 重试, 暂停, 失败任务",
 };

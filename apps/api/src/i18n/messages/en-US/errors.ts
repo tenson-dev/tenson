@@ -1,4 +1,8 @@
 export default {
+  queueRetryDenied: "This queue is managed by its owning module. Retries are unavailable here.",
+  queuePauseDenied: "This queue cannot be paused or resumed.",
+  queueJobNotFound: "Queue job not found.",
+  queueJobNotFailed: "Only failed jobs can be retried.",
   skillUnsafePath: "The skill contains an unsafe path, duplicate file or link.",
   skillBundleLimit:
     "Skill limits exceeded. Upload up to 10 MiB, with at most 256 files, 5 MiB each and 20 MiB total after extraction.",

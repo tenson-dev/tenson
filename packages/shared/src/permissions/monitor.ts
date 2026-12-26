@@ -13,6 +13,8 @@ const MONITOR_PERMISSIONS = {
   MONITOR_JOB_DELETE: "monitor:job:delete",
   MONITOR_JOB_RUN: "monitor:job:run",
   MONITOR_JOB_LOG_LIST: "monitor:job-log:list",
+  MONITOR_QUEUE_LIST: "monitor:queue:list",
+  MONITOR_QUEUE_OPERATE: "monitor:queue:operate",
 } as const;
 
 export const monitorPermissionModule = definePermissionModule({
@@ -119,6 +121,24 @@ export const monitorPermissionModule = definePermissionModule({
       icon: "list-checks",
       sortOrder: 50,
       menuKeywordKey: "kwJobLogs",
+    },
+    {
+      code: MONITOR_PERMISSIONS.MONITOR_QUEUE_LIST,
+      parentCode: MONITOR_PERMISSIONS.MONITOR,
+      type: PERMISSION_TYPES.MENU,
+      routeKey: "/monitor/queues",
+      icon: "layers",
+      sortOrder: 60,
+      menuKeywordKey: "kwQueues",
+    },
+    {
+      code: MONITOR_PERMISSIONS.MONITOR_QUEUE_OPERATE,
+      // Role selection includes a menu's descendants. Granting read access must leave retries and pauses opt-in.
+      parentCode: MONITOR_PERMISSIONS.MONITOR,
+      type: PERMISSION_TYPES.ACTION,
+      routeKey: null,
+      icon: null,
+      sortOrder: 61,
     },
   ],
   auditModules: [

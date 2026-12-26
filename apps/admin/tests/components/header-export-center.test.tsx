@@ -29,7 +29,7 @@ describe("HeaderExportCenter", () => {
     const html = renderToStaticMarkup(
       <QueryClientProvider client={queryClient}>
         <IntlProvider locale={locale} messages={messages} timeZone="Asia/Shanghai">
-          <HeaderExportCenter />
+          <HeaderExportCenter open={false} onOpenChange={() => undefined} />
         </IntlProvider>
       </QueryClientProvider>,
     );

@@ -18,6 +18,7 @@ import {
 import { createTrustedOriginMiddleware } from "../middlewares/trusted-origin";
 import { createApiKeyService } from "../modules/api-keys/service";
 import { type AuthzService } from "../modules/authz/service";
+import { createQueueMonitorService } from "../modules/monitor/queues/service";
 import { type SessionGovernanceService } from "../modules/sessions/service";
 import type { IdentityProvider } from "../modules/sso/providers";
 import { createSsoService } from "../modules/sso/service";
@@ -36,7 +37,7 @@ export interface RouteSecurityPolicy {
   permission?: PermissionCode | readonly PermissionCode[];
   /** Multi-permission matching mode (defaults to `"ALL"`). */
   mode?: PermissionCheckMode;
-  /** Optional Audit Log action string or `{ action, failClosedRequestFields, mutationsOnly }` config. */
+  /** Optional Audit Log action string or `{ action, failClosedRequestFields, omitRequestBody }` config. */
   audit?: string | ({ action: string } & AuditRouteOptions);
   /** Explicit rate-limit tier override (defaults to `"mutation"` on writes, `"general"` on reads). */
   rateTier?: RateLimitTier;
@@ -57,6 +58,7 @@ export interface ApiRuntime extends BackgroundRuntime {
   sessionGovernance: SessionGovernanceService;
   sso: ReturnType<typeof createSsoService>;
   apiKeys: ReturnType<typeof createApiKeyService>;
+  queueMonitor: ReturnType<typeof createQueueMonitorService>;
   checkSessionOrigin: MiddlewareHandler<AppBindings>;
   fieldCryptoKeyRing: FieldCryptoKeyRing;
   /** General IP-scoped rate limiter shared by public endpoints (e.g. `/api/auth-config`). */
@@ -96,6 +98,7 @@ export function createApiRuntime(deps: CreateApiRuntimeDeps): ApiRuntime {
   });
 
   const background = createBackgroundRuntime(deps);
+  const queueMonitor = createQueueMonitorService(deps.redis);
   const authzService = background.authzService;
   const sessionGovernance = background.sessionGovernance!;
   const checkSessionOrigin = createTrustedOriginMiddleware(deps.trustedOrigins ?? [deps.appUrl]);
@@ -134,6 +137,11 @@ export function createApiRuntime(deps: CreateApiRuntimeDeps): ApiRuntime {
 
   return {
     ...background,
+    queueMonitor,
+    async close() {
+      await queueMonitor.close();
+      await background.close();
+    },
     appUrl: deps.appUrl,
     db: deps.db,
     redis: deps.redis,

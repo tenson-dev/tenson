@@ -115,6 +115,8 @@ export default {
     [PERMISSIONS.MONITOR_JOB_DELETE]: "Delete scheduled job",
     [PERMISSIONS.MONITOR_JOB_RUN]: "Run scheduled job now",
     [PERMISSIONS.MONITOR_JOB_LOG_LIST]: "Job logs",
+    [PERMISSIONS.MONITOR_QUEUE_LIST]: "Queue monitor",
+    [PERMISSIONS.MONITOR_QUEUE_OPERATE]: "Retry jobs and pause or resume queues",
   } satisfies Record<PermissionCode, string>,
   auditModules: {
     "me:": "Personal center",
@@ -134,7 +136,7 @@ export default {
     "monitor:online:": "Online users",
     "monitor:cache:": "Cache monitoring",
     "monitor:job:": "Scheduled jobs",
-    "monitor:queue:": "Queue dashboard",
+    "monitor:queue:": "Queue monitor",
   } satisfies Record<AuditActionModuleValue, string>,
   cronPresets: {
     "* * * * *": { label: "Every minute", description: "Run at the start of every minute" },

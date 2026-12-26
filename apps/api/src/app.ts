@@ -37,7 +37,6 @@ import {
 import { createObservabilityController } from "./modules/agent/observability/config";
 import { maxSkillRequestBytes } from "./modules/agent/skills/bundle";
 import type { PublicCaptchaConfig } from "./modules/auth-config/route";
-import { createQueueBoardRoute, QUEUE_BOARD_BASE_PATH } from "./modules/jobs/board";
 
 type AgentAppOptions = Omit<AgentConfig, keyof AgentModelSource> & {
   adapters?: AgentAdapters;
@@ -180,22 +179,6 @@ export function createAppWithRuntime(deps: AppDeps): ApiAppInstance {
     },
   });
 
-  const bullBoardSecureHeaders = secureHeaders({
-    ...BASE_SECURE_HEADERS,
-    contentSecurityPolicy: {
-      defaultSrc: ["'self'"],
-      scriptSrc: ["'self'"],
-      styleSrc: ["'self'", "'unsafe-inline'"],
-      imgSrc: ["'self'", "data:", "blob:"],
-      fontSrc: ["'self'", "data:"],
-      connectSrc: ["'self'"],
-      baseUri: ["'self'"],
-      formAction: ["'self'"],
-      frameAncestors: ["'none'"],
-      objectSrc: ["'none'"],
-    },
-  });
-
   // OPENAPI_PUBLIC changes who can read the docs, never whether crawlers may index them.
   app.use("*", async (c, next) => {
     await next();
@@ -214,15 +197,7 @@ export function createAppWithRuntime(deps: AppDeps): ApiAppInstance {
 
   app.use("/reference", scalarSecureHeaders);
   app.use("/reference/*", scalarSecureHeaders);
-  app.use(QUEUE_BOARD_BASE_PATH, bullBoardSecureHeaders);
-  app.use(`${QUEUE_BOARD_BASE_PATH}/*`, bullBoardSecureHeaders);
-  app.use(
-    "*",
-    except(
-      ["/reference", "/reference/*", QUEUE_BOARD_BASE_PATH, `${QUEUE_BOARD_BASE_PATH}/*`],
-      apiSecureHeaders,
-    ),
-  );
+  app.use("*", except(["/reference", "/reference/*"], apiSecureHeaders));
 
   if (deps.corsAllowedOrigins?.length) {
     app.use(
@@ -298,7 +273,6 @@ export function createAppWithRuntime(deps: AppDeps): ApiAppInstance {
     enableDemoModules: deps.enableDemoModules,
   });
 
-  app.route("/", createQueueBoardRoute(runtime));
   const agent = mountAgentChat(app, runtime, agentConfig, deps.authSecret);
 
   const scrape = metrics?.scrape;

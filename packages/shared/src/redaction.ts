@@ -130,9 +130,7 @@ export function redactSensitiveData(value: unknown, options: RedactOptions = {})
 
 const QUOTED_KV_PATTERN =
   /(["'])([A-Za-z0-9_.-]{2,64})\1(\s*:\s*)(?:"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|[^\s,}\]]+)/g;
-// Formatters can receive an already sanitized error, so consume the full redaction marker.
-const PLAIN_KV_PATTERN =
-  /\b([A-Za-z][A-Za-z0-9_.-]{1,63})(\s*[:=]\s*)(?:"[^"]*"|'[^']*'|\[REDACTED\]|[^\s,;}\]]+)/g;
+const PLAIN_KEY_PATTERN = /\b([A-Za-z][A-Za-z0-9_.-]{1,63})\s*[:=]\s*/g;
 const BEARER_PATTERN = /\b(Bearer\s+)[A-Za-z0-9._~+/=-]+/gi;
 const URI_CREDENTIALS_PATTERN = /(\b[a-z][a-z0-9+.-]*:\/\/)([^/\s:@]*):([^/\s@]+)@/gi;
 
@@ -141,15 +139,27 @@ const URI_CREDENTIALS_PATTERN = /(\b[a-z][a-z0-9+.-]*:\/\/)([^/\s:@]*):([^/\s@]+
  * stack traces, log summaries) using the shared `isSensitiveKey` catalog as the single source of truth.
  */
 export function redactSensitiveText(raw: string): string {
-  return raw
+  const text = raw
     .replace(URI_CREDENTIALS_PATTERN, `$1$2:${REDACTED_VALUE}@`)
     .replace(BEARER_PATTERN, `$1${REDACTED_VALUE}`)
     .replace(QUOTED_KV_PATTERN, (match, quote: string, key: string, sep: string) =>
       isSensitiveKey(key) ? `${quote}${key}${quote}${sep}"${REDACTED_VALUE}"` : match,
-    )
-    .replace(PLAIN_KV_PATTERN, (match, key: string, sep: string) =>
-      isSensitiveKey(key) ? `${key}${sep}${REDACTED_VALUE}` : match,
     );
+
+  // Consume a value only for a sensitive key. Otherwise a prefix such as "Error:"
+  // can swallow the following password=... pair in a Worker stack trace.
+  const value = /"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|\[REDACTED\]|(?:[^\s,;&}\]]|&(?![\w.-]+=))+/y;
+  let result = "";
+  let cursor = 0;
+  for (const match of text.matchAll(PLAIN_KEY_PATTERN)) {
+    if (match.index < cursor || !isSensitiveKey(match[1]!)) continue;
+    const start = match.index + match[0].length;
+    value.lastIndex = start;
+    if (!value.test(text)) continue;
+    result += text.slice(cursor, start) + REDACTED_VALUE;
+    cursor = value.lastIndex;
+  }
+  return result + text.slice(cursor);
 }
 
 /**

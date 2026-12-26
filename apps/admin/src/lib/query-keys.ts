@@ -183,6 +183,10 @@ export const INVALIDATE_SCOPES = {
     ["get", "/api/monitor/jobs/options"],
     ["get", "/api/monitor/job-logs"],
   ],
+  queues: [
+    ["get", "/api/monitor/queues"],
+    ["get", "/api/monitor/queues/{queueName}/jobs"],
+  ],
   jobLogs: [["get", "/api/monitor/job-logs"]],
   online: [["get", "/api/monitor/online"]],
   // Dictionary lookups keep the labels for all Locales and project them in the consumer.

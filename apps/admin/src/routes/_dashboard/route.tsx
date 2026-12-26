@@ -169,6 +169,8 @@ function DashboardShell() {
   const hasChatPermission = useHasPermission(PERMISSIONS.AGENT_CHAT);
   const canUseCopilot = !session.impersonatedBy && hasChatPermission;
   const [copilotOpen, setCopilotOpen] = useState(false);
+  const [exportOpen, setExportOpen] = useState(false);
+  const exportLink = useLocation({ select: (location) => location.hash === "exports" });
   const [request, setRequest] = useState<ScheduleRequest>();
   const copilotStorageKey = `copilot.open.${session.sessionId}`;
   const setCopilotDrawerOpen = useCallback(
@@ -316,7 +318,14 @@ function DashboardShell() {
                     <TooltipContent side="bottom">{t("copilot.title")}</TooltipContent>
                   </Tooltip>
                 ) : null}
-                <HeaderExportCenter />
+                <HeaderExportCenter
+                  open={exportOpen || exportLink}
+                  onOpenChange={(open) => {
+                    setExportOpen(open);
+                    if (!open && exportLink)
+                      void router.navigate({ hash: "", search: true, replace: true });
+                  }}
+                />
                 <HeaderNoticeBell approvalsEnabled={canUseCopilot} />
                 <UserMenu
                   departmentName={authz?.deptName ?? null}

@@ -116,6 +116,7 @@ export const MENU_LEAF_KEYWORDS = {
   "/monitor/server": "kwServer",
   "/monitor/jobs": "kwJobs",
   "/monitor/job-logs": "kwJobLogs",
+  "/monitor/queues": "kwQueues",
 } as const satisfies Partial<Record<AdminRoutePath, keyof AdminMessages["shell"]>>;
 
 type MenuLeafRoutePath = keyof typeof MENU_LEAF_KEYWORDS;
@@ -155,6 +156,7 @@ export const MENU_LEAF_ICONS = {
   "/monitor/server": ServerStack01Icon,
   "/monitor/jobs": TimeScheduleIcon,
   "/monitor/job-logs": FileClockIcon,
+  "/monitor/queues": Layers01Icon,
 } as const satisfies Record<MenuLeafRoutePath, AdminMenuIcon>;
 
 /**
@@ -188,9 +190,10 @@ export const MENU_LEAF_SECTIONS = {
   "/monitor/cache": "runtime",
   "/monitor/jobs": "jobs",
   "/monitor/job-logs": "jobs",
+  "/monitor/queues": "jobs",
 } as const satisfies Partial<Record<MenuLeafRoutePath, string>>;
 
-function isMenuLeafRoutePath(routeKey: string | null): routeKey is MenuLeafRoutePath {
+export function isMenuLeafRoutePath(routeKey: string | null): routeKey is MenuLeafRoutePath {
   return routeKey !== null && Object.hasOwn(MENU_LEAF_KEYWORDS, routeKey);
 }
 

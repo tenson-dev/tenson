@@ -126,7 +126,7 @@ describe("Spec 08-03 — Async Export Jobs (>5,000 rows), BullMQ Worker, SSE pus
     await rustfs?.stop();
   });
 
-  it("streams 20,000 Users asynchronously to RustFS with bounded memory, pushes SSE within 2s, surfaces export-jobs in Bull Board, and enforces owner-only download", async () => {
+  it("streams 20,000 Users asynchronously to RustFS with bounded memory, pushes SSE within 2s, reports export-jobs in queue monitoring, and enforces owner-only download", async () => {
     const harness = await createApiTestHarness({
       seed: true,
       objectStorage: rustfs.storage,
@@ -282,13 +282,17 @@ describe("Spec 08-03 — Async Export Jobs (>5,000 rows), BullMQ Worker, SSE pus
         const heapDeltaMb = (heapAfter - heapBefore) / (1024 * 1024);
         expect(heapDeltaMb).toBeLessThan(250);
 
-        // Verify Bull Board auto-discovers export-jobs queue for Super Admin
-        const boardQueuesRes = await adminSession.request("/api/monitor/queues/api/queues");
-        expect(boardQueuesRes.status).toBe(200);
-        const boardQueuesBody = (await boardQueuesRes.json()) as {
-          queues: Array<{ name: string }>;
-        };
-        expect(boardQueuesBody.queues.some((q) => q.name === "export-jobs")).toBe(true);
+        const queues = await adminSession.request("/api/monitor/queues");
+        expect(queues.status).toBe(200);
+        expect(await queues.json()).toMatchObject({
+          items: expect.arrayContaining([
+            expect.objectContaining({
+              name: "export-jobs",
+              managementMode: "db_managed",
+              allowRetryFailed: false,
+            }),
+          ]),
+        });
 
         // Verify GET /api/exports for owner lists completed job with accurate totalRows & expiry
         const myExportsRes = await adminSession.request("/api/exports?page=1&pageSize=10");

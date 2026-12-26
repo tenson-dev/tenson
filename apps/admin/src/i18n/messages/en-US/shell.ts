@@ -385,4 +385,5 @@ export default {
   kwServer: "CPU, memory, disk, ECharts, server, monitor",
   kwJobs: "schedule, BullMQ, Cron, job, monitor",
   kwJobLogs: "job log, run log, stack trace, monitor",
+  kwQueues: "queues, retry, pause, failed jobs",
 };

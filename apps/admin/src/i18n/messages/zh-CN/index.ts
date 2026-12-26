@@ -12,6 +12,7 @@ import metering from "./metering";
 import notice from "./notice";
 import operations from "./operations";
 import preferences from "./preferences";
+import queues from "./queues";
 import realtime from "./realtime";
 import regional from "./regional";
 import shell from "./shell";
@@ -38,6 +39,7 @@ export default {
   notice,
   operations,
   preferences,
+  queues,
   realtime,
   regional,
   shell,
