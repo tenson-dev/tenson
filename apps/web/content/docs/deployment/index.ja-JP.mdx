@@ -1,0 +1,109 @@
+---
+title: Docker Compose による本番デプロイ
+description: 配布イメージまたはソースビルドを選び、DB を移行して Caddy で同一オリジンの HTTPS を提供します。
+icon: Server
+---
+
+単一ホストへの初回導入手順です。Docker Compose を用意し、管理画面のドメインをホストに向け、Caddy 用に 80 と 443 を開放します。外部 S3 または同梱の RustFS を選びます。以降はリポジトリのルートで同じ Bash セッションを使います。
+
+既存環境では先に[更新と移行](/ja-JP/docs/deployment/operations)を読み、Compose のプロジェクト名とボリュームを維持します。
+
+<Steps>
+<Step>
+
+## 1. 本番設定の準備
+
+```bash
+cp .env.production.example .env.production
+chmod 600 .env.production
+```
+
+| 設定                                                     | 指定内容                                                                  |
+| -------------------------------------------------------- | ------------------------------------------------------------------------- |
+| `APP_DOMAIN`、`APP_URL`                                  | 同一サイトを指定。例は `admin.example.com` と `https://admin.example.com` |
+| `POSTGRES_PASSWORD`、`REDIS_PASSWORD`                    | URL に使える別々のパスワード                                              |
+| `AUTH_SECRET`、`FIELD_ENCRYPTION_KEY`、`BLIND_INDEX_KEY` | 項目ごとに `openssl rand -hex 32` を実行し安全に保管                      |
+| `S3_ENDPOINT`、`S3_REGION`、`S3_BUCKET`                  | API と Worker が利用できる接続先、リージョン、バケット名                  |
+| `S3_ACCESS_KEY`、`S3_SECRET_KEY`                         | オブジェクトの読み書きと `HeadBucket` が可能な認証情報                    |
+
+内部接続先にブラウザから届かない場合は署名付き URL 用に `S3_PUBLIC_ENDPOINT` を設定します。同梱 RustFS では `COMPOSE_PROFILES=rustfs` を有効にし、`S3_ENDPOINT` に `http://rustfs:9000` を指定します。公開用には Caddy を指す別の HTTPS ドメインを使います。
+
+</Step>
+<Step>
+
+## 2. 設定の検証とイメージの準備
+
+```bash
+tenson_compose() { docker compose --env-file .env.production -f docker-compose.prod.yml "$@"; }
+tenson_compose config --quiet
+```
+
+API、Worker、移行処理は同じイメージを使います。管理画面には同じリリースの別イメージを使います。
+
+<Tabs items={["配布イメージを取得", "ソースからビルド"]}>
+<Tab value="配布イメージを取得">
+
+`.env.production` の `API_IMAGE` と `ADMIN_IMAGE` に[対象リリース](https://github.com/tenson-dev/tenson/releases)の完全なイメージ名とタグを指定し、`tenson_compose pull api admin` を実行します。
+
+</Tab>
+<Tab value="ソースからビルド">
+
+対象バージョンのソースディレクトリで `tenson_compose build api admin` を実行します。
+
+</Tab>
+</Tabs>
+
+</Step>
+<Step>
+
+## 3. DB 移行と権限の初期化
+
+<Callout type="warning">
+
+API と Worker は起動時に移行を行いません。`migrate` を単独で実行し、成功後に `seed` を実行します。本番の `seed` には毎回 `SEED_SUPER_ADMIN_PASSWORD` が必要です。
+
+</Callout>
+
+`tenson_compose run --rm migrate` で PostgreSQL を起動し移行します。外部 PostgreSQL 17 では事前に `ltree` と `vector` を有効にするか、移行ユーザーに拡張の作成権限を付与します。
+
+非公開の端末でスーパー管理者のメールアドレスと強力なパスワードを入力します。初回はルート部門、権限カタログ、既定のユーザー名が `admin` のスーパー管理者を作成します。再実行時は既存パスワードを維持してカタログを同期します。
+
+```bash
+read -r -p 'スーパー管理者のメールアドレス: ' SEED_SUPER_ADMIN_EMAIL
+read -r -s -p 'スーパー管理者のパスワード: ' SEED_SUPER_ADMIN_PASSWORD
+export SEED_SUPER_ADMIN_EMAIL SEED_SUPER_ADMIN_PASSWORD
+tenson_compose run --rm --no-deps \
+  --env SEED_SUPER_ADMIN_EMAIL --env SEED_SUPER_ADMIN_PASSWORD \
+  api node --conditions=production apps/api/dist/scripts/seed.js
+unset SEED_SUPER_ADMIN_EMAIL SEED_SUPER_ADMIN_PASSWORD
+```
+
+</Step>
+<Step>
+
+## 4. サービスの起動と HTTPS の確認
+
+初期化に成功したら Admin、API、Worker、Caddy を起動します。例のドメインは実際の `APP_DOMAIN` に置き換えます。
+
+```bash
+tenson_compose up -d
+tenson_compose ps
+curl -fsS https://admin.example.com/readyz
+```
+
+Caddy が証明書を取得し同一オリジンのリクエストを転送します。証明書が有効になり `/readyz` が HTTP 200 を返してから通信を流します。503 なら PostgreSQL、Redis、バケット権限、API の停止状態を確認します。
+
+</Step>
+</Steps>
+
+<Callout type="warning">
+
+`SIGTERM` を受けると API は準備状態を 503 にし、負荷分散の対象から外れるのを待って接続を閉じます。`SHUTDOWN_GRACE_PERIOD`（35 秒）は `SHUTDOWN_TIMEOUT_MS`（30000 ミリ秒）より長くし、後者は `SHUTDOWN_DRAIN_DELAY_MS`（2000 ミリ秒）より長くします。
+
+</Callout>
+
+## 運用
+
+- [更新、バックアップ、復旧](/ja-JP/docs/deployment/operations)
+- [複数レプリカの運用](/ja-JP/docs/deployment/kubernetes)
+- [公式サイトとドキュメントの独立配信](/ja-JP/docs/deployment/static-docs)

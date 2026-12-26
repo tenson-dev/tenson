@@ -1,0 +1,68 @@
+---
+title: Environment variable reference
+description: Compare development and production templates for required credentials, ports and optional services.
+icon: Settings
+---
+
+For local development, copy `.env.example` to `.env`. For production Compose, use `.env.production.example` to create `.env.production`. The tables cover common deployment settings from both templates.
+
+## Origins and processes
+
+| Variable                              | Purpose and constraints                                                                              |
+| ------------------------------------- | ---------------------------------------------------------------------------------------------------- |
+| `APP_URL`                             | Required Admin origin. Use `http://localhost:3000` locally and the public HTTPS origin in production |
+| `APP_DOMAIN`                          | Production Caddy hostname without the scheme                                                         |
+| `ADMIN_PORT`, `API_PORT`              | Local ports 3000 and 3001 respectively                                                               |
+| `CADDY_HTTP_PORT`, `CADDY_HTTPS_PORT` | Published production ports, default 80 and 443                                                       |
+| `ENABLE_EMBEDDED_WORKERS`             | Boolean. Development uses `true`, production defaults to `false` with a separate Worker              |
+| `SHUTDOWN_DRAIN_DELAY_MS`             | Drain delay in milliseconds, 0 locally and 2000 in production                                        |
+| `SHUTDOWN_TIMEOUT_MS`                 | Process exit timeout, default 30000 ms                                                               |
+| `SHUTDOWN_GRACE_PERIOD`               | Production shutdown grace period `35s`. Must exceed the process timeout                              |
+
+## Data and credentials
+
+| Variable                              | Purpose and constraints                                                               |
+| ------------------------------------- | ------------------------------------------------------------------------------------- |
+| `POSTGRES_PASSWORD`, `REDIS_PASSWORD` | Required in production. Generate separate URL-safe passwords                          |
+| `DATABASE_URL`, `REDIS_URL`           | Local URLs use ports 5432 and 6379. Production Compose builds URLs from service names |
+| `AUTH_SECRET`                         | Session and reset secret, at least 32 characters                                      |
+| `FIELD_ENCRYPTION_KEY`                | Required in production. Hex encoding of a 32-byte key                                 |
+| `BLIND_INDEX_KEY`                     | Required in production. Generate independently of the field key                       |
+| `S3_ENDPOINT`                         | Object storage URL for API and Worker, required in production                         |
+| `S3_PUBLIC_ENDPOINT`                  | Optional public origin for signed URLs. Defaults to `S3_ENDPOINT`                     |
+| `S3_ACCESS_KEY`, `S3_SECRET_KEY`      | Private bucket read/write credentials, required in production                         |
+| `S3_REGION`, `S3_BUCKET`              | Template values `us-east-1` and `tenson-uploads`                                      |
+| `S3_FORCE_PATH_STYLE`                 | Boolean for path-style access. Defaults to `true`. Adjust for your provider           |
+
+## Sign-in and mail
+
+| Variable                 | Purpose and constraints                                          |
+| ------------------------ | ---------------------------------------------------------------- |
+| `TRUSTED_ORIGINS`        | Additional trusted origins, comma-separated, empty by default    |
+| `CORS_ALLOWED_ORIGINS`   | Origins allowed to read cross-origin responses, empty by default |
+| `OIDC_PROVIDERS`         | JSON array of identity providers, locally `[]`                   |
+| `CAPTCHA_PROVIDER`       | Defaults to `none`. Also accepts `turnstile` or `altcha`         |
+| `MAIL_PROVIDER`          | Local `smtp`, production default `none`, optional `resend`       |
+| `MAIL_FROM`              | Sender address when mail is enabled                              |
+| `SMTP_HOST`, `SMTP_PORT` | Local Mailpit `127.0.0.1:11025`, production template port 587    |
+| `RESEND_API_KEY`         | Required for Resend                                              |
+
+## Models and monitoring
+
+| Variable                                           | Purpose and constraints                                                         |
+| -------------------------------------------------- | ------------------------------------------------------------------------------- |
+| `AI_MODEL_ALLOWED_HOSTS`                           | Allowed model hosts, empty by default                                           |
+| `AI_MCP_ALLOWED_HOSTS`, `AI_SANDBOX_ALLOWED_HOSTS` | Separate MCP and sandbox host lists, empty by default                           |
+| `OLLAMA_BASE_URL`                                  | Local `http://127.0.0.1:11434`, production template uses `host.docker.internal` |
+| `KNOWLEDGE_FTS`                                    | Full-text search strategy, default `builtin`                                    |
+| `KNOWLEDGE_PARSER_URL`, `KNOWLEDGE_PARSER_API_KEY` | External parser URL and credentials, empty by default                           |
+| `METRICS_TOKEN`                                    | Production metrics token, blank in the template                                 |
+| `OTEL_EXPORTER_OTLP_ENDPOINT`                      | Optional OTLP collector endpoint                                                |
+
+<Callout type="warning">
+
+Generate and store each production secret separately. Never reuse development keys. The frontend build embeds `VITE_*` variables, so keep credentials out of them.
+
+</Callout>
+
+[Production deployment](/en-US/docs/deployment) · [Static site variables](/en-US/docs/deployment/static-docs)

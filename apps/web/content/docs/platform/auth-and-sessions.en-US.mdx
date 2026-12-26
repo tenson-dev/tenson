@@ -1,0 +1,97 @@
+---
+title: Authentication, sessions and SSO
+description: Choose a sign-in method or API key and understand session issuance, revocation and impersonation.
+icon: KeyRound
+---
+
+For browser sessions, sign in with a password or enterprise single sign-on (SSO). For recurring calls from software, issue an API key with an expiration date and limited permissions.
+
+## Password sign-in
+
+<Steps>
+<Step>
+
+## 1. Read the sign-in policy
+
+`GET /api/auth-config` returns CAPTCHA settings and mail availability. Development defaults to `CAPTCHA_PROVIDER=none`. With Turnstile, the browser only needs the public site key.
+
+</Step>
+<Step>
+
+## 2. Submit credentials
+
+Send the username and password to `POST /api/auth/sign-in`. The server verifies the password with Argon2id. If the response includes `mfaRequired: true`, complete multi-factor authentication (MFA).
+
+`POST /api/auth/mfa/verify` accepts an enrolled factor or a single-use recovery code. Regenerating codes invalidates the old set.
+
+</Step>
+<Step>
+
+## 3. Verify the session
+
+After authentication the browser stores an HttpOnly cookie, `sid` over development HTTP or `__Host-sid` with Secure over HTTPS. Check the user, session and authorization snapshot with `GET /api/me`.
+
+</Step>
+</Steps>
+
+## Session lifetime
+
+| Action                                 | Effect on access                                              |
+| -------------------------------------- | ------------------------------------------------------------- |
+| `POST /api/auth/sign-out`              | Revokes the current session and clears its browser cookie     |
+| Disable a user or reset their password | Revokes that user's sessions                                  |
+| Change roles                           | Refreshes the authorization snapshot for subsequent requests  |
+| Rotate `AUTH_SECRET`                   | Invalidates existing sessions and unused password reset links |
+
+The server checks session and user status in PostgreSQL on the next request even if the browser misses a [revocation notice](/en-US/docs/platform/notices-and-realtime).
+
+<ImageZoom
+  src="/docs/showcase-users-rbac.png"
+  width={3200}
+  height={1920}
+  alt="Department tree beside a list of users, departments, roles and enabled states"
+  caption="Check user status first, then department and roles when diagnosing access problems."
+/>
+
+## Enterprise SSO
+
+Set `OIDC_PROVIDERS` to a JSON array in the API environment. Give each provider a unique `id`, a `name`, an HTTPS `issuer`, a `clientId` and a `clientSecret`.
+
+Register the callback with the provider. For `APP_URL` set to `https://admin.example.com` and provider ID `corp`, use this URL.
+
+```text
+https://admin.example.com/api/auth/sso/corp/callback
+```
+
+The provider must support authorization codes, PKCE S256 and signed ID tokens. Existing users reauthenticate to link identities. For `autoProvision`, set `deptId` and `roleId` to create users from verified email addresses at first sign-in.
+
+<Callout type="warning">
+
+If an email is already in use, have the existing user link their identity. Before automatic provisioning, restrict app access at the provider and review the initial role's [data scope](/en-US/docs/platform/rbac-and-data-scope).
+
+</Callout>
+
+## API keys and impersonation
+
+Send `Authorization: Bearer <key>`. A key can use only permissions shared by the key and the current user. The user's data scope still applies. Service accounts require API keys. The plaintext key appears only at issuance.
+
+Authorized operators can temporarily act as another user. The audit log records both identities. Impersonation blocks agent chat and changes to the target user's preferences.
+
+Call `POST /api/sessions/stop-impersonating` to stop. If the original session remains valid, the server restores your identity and rotates credentials.
+
+## Recover access
+
+With mail configured, request a reset link via `POST /api/auth/forgot-password`. Resetting a password preserves MFA. If you lose both your device and recovery codes, an administrator with `system:user:reset-mfa` can reset your factors.
+
+<Accordions>
+<Accordion title="The reset email never arrived">
+
+Check `GET /api/auth-config` for `mailConfigured`. Development sends mail to [Mailpit](http://127.0.0.1:18025). Production disables mail by default. Configure SMTP or Resend first.
+
+</Accordion>
+<Accordion title="A second factor is still required after reset">
+
+Passwords and factors are independent. Use a remaining recovery code once, enroll a working device and store new codes securely.
+
+</Accordion>
+</Accordions>

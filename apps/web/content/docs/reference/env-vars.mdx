@@ -1,0 +1,68 @@
+---
+title: 环境变量速查
+description: 按部署任务对照开发与生产模板，区分必要凭据、端口和可选服务。
+icon: Settings
+---
+
+本地开发复制 `.env.example` 为 `.env`。生产 Compose 使用 `.env.production.example` 和 `.env.production`。以下列出两套模板中部署时最常查的项。
+
+## 入口与进程
+
+| 名称                                  | 用途与约束                                                            |
+| ------------------------------------- | --------------------------------------------------------------------- |
+| `APP_URL`                             | 必填的后台来源，开发值 `http://localhost:3000`，生产填公开 HTTPS 来源 |
+| `APP_DOMAIN`                          | 生产 Caddy 使用的主机名，省略协议                                     |
+| `ADMIN_PORT`、`API_PORT`              | 本地端口，分别为 3000、3001                                           |
+| `CADDY_HTTP_PORT`、`CADDY_HTTPS_PORT` | 生产发布端口，默认 80、443                                            |
+| `ENABLE_EMBEDDED_WORKERS`             | 布尔值，开发为 `true`，生产默认 `false`，另启 Worker                  |
+| `SHUTDOWN_DRAIN_DELAY_MS`             | 摘流等待毫秒数，开发 0，生产 2000                                     |
+| `SHUTDOWN_TIMEOUT_MS`                 | 进程退出时限，默认 30000 毫秒                                         |
+| `SHUTDOWN_GRACE_PERIOD`               | 生产容器终止宽限期 `35s`，须长于进程时限                              |
+
+## 数据与凭据
+
+| 名称                                  | 用途与约束                                                 |
+| ------------------------------------- | ---------------------------------------------------------- |
+| `POSTGRES_PASSWORD`、`REDIS_PASSWORD` | 生产必填，分别生成 URL 安全的密码                          |
+| `DATABASE_URL`、`REDIS_URL`           | 连接 URL，本地指向 5432 和 6379，生产 Compose 按服务名生成 |
+| `AUTH_SECRET`                         | 会话与重置凭证使用的密钥，至少 32 个字符                   |
+| `FIELD_ENCRYPTION_KEY`                | 生产必填，32 字节密钥的十六进制表示                        |
+| `BLIND_INDEX_KEY`                     | 生产必填，与字段密钥分开生成                               |
+| `S3_ENDPOINT`                         | API 与 Worker 所用的对象存储 URL，生产必填                 |
+| `S3_PUBLIC_ENDPOINT`                  | 可选，外部访问签名地址的来源，留空使用 `S3_ENDPOINT`       |
+| `S3_ACCESS_KEY`、`S3_SECRET_KEY`      | 私有桶读写凭据，生产必填                                   |
+| `S3_REGION`、`S3_BUCKET`              | 模板值 `us-east-1` 和 `tenson-uploads`                     |
+| `S3_FORCE_PATH_STYLE`                 | 布尔值，默认 `true`，按存储服务调整                        |
+
+## 登录与邮件
+
+| 名称                     | 用途与约束                                          |
+| ------------------------ | --------------------------------------------------- |
+| `TRUSTED_ORIGINS`        | 额外的可信来源，逗号分隔，默认空                    |
+| `CORS_ALLOWED_ORIGINS`   | 跨来源读取列表，默认空                              |
+| `OIDC_PROVIDERS`         | 身份源 JSON 数组，本地默认 `[]`                     |
+| `CAPTCHA_PROVIDER`       | 默认 `none`，可选 `turnstile` 或 `altcha`           |
+| `MAIL_PROVIDER`          | 本地 `smtp`，生产默认 `none`，另可选 `resend`       |
+| `MAIL_FROM`              | 启用邮件时设置发件地址                              |
+| `SMTP_HOST`、`SMTP_PORT` | 本地 Mailpit 为 `127.0.0.1:11025`，生产模板端口 587 |
+| `RESEND_API_KEY`         | 选择 Resend 时填写                                  |
+
+## 模型与监控
+
+| 名称                                               | 用途与约束                                                         |
+| -------------------------------------------------- | ------------------------------------------------------------------ |
+| `AI_MODEL_ALLOWED_HOSTS`                           | 模型服务主机允许列表，默认空                                       |
+| `AI_MCP_ALLOWED_HOSTS`、`AI_SANDBOX_ALLOWED_HOSTS` | 分别限制 MCP 与沙箱服务，默认空                                    |
+| `OLLAMA_BASE_URL`                                  | 本地 `http://127.0.0.1:11434`，生产模板使用 `host.docker.internal` |
+| `KNOWLEDGE_FTS`                                    | 全文检索方案，默认 `builtin`                                       |
+| `KNOWLEDGE_PARSER_URL`、`KNOWLEDGE_PARSER_API_KEY` | 外部解析服务地址和凭据，默认空                                     |
+| `METRICS_TOKEN`                                    | 生产指标采集令牌，模板留空                                         |
+| `OTEL_EXPORTER_OTLP_ENDPOINT`                      | 可选的 OTLP 接收地址                                               |
+
+<Callout type="warning">
+
+不要沿用开发密钥。每个生产密钥单独生成并安全保存。`VITE_*` 变量会进入前端构建，不能存放凭据。
+
+</Callout>
+
+[生产部署](/docs/deployment) · [静态站点变量](/docs/deployment/static-docs)

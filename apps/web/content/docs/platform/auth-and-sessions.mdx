@@ -1,0 +1,97 @@
+---
+title: 认证、会话与单点登录
+description: 选择密码、单点登录或 API Key，理解会话签发、撤销和模拟登录的边界。
+icon: KeyRound
+---
+
+需要人在浏览器操作时，使用密码或企业单点登录（SSO）建立会话。需要程序定期调用接口时，签发有到期时间和权限限制的 API Key。
+
+## 密码登录
+
+<Steps>
+<Step>
+
+## 1. 获取登录策略
+
+`GET /api/auth-config` 返回验证码配置和邮件是否可用。开发模板默认 `CAPTCHA_PROVIDER=none`。使用 Turnstile 时，浏览器只需要站点公钥。
+
+</Step>
+<Step>
+
+## 2. 提交凭据
+
+向 `POST /api/auth/sign-in` 提交用户名和密码。服务端使用 Argon2id 校验密码。如果响应包含 `mfaRequired: true`，还需完成多因素认证（MFA）。
+
+`POST /api/auth/mfa/verify` 接受已绑定的验证方式或一次性恢复码。重新生成恢复码会使旧码失效。
+
+</Step>
+<Step>
+
+## 3. 确认会话
+
+认证成功后，浏览器保存 HttpOnly Cookie。HTTP 开发环境使用 `sid`，HTTPS 使用带 Secure 标记的 `__Host-sid`。通过 `GET /api/me` 核对当前用户、会话与权限快照。
+
+</Step>
+</Steps>
+
+## 会话何时结束
+
+| 操作                      | 对现有访问的影响                   |
+| ------------------------- | ---------------------------------- |
+| `POST /api/auth/sign-out` | 撤销当前会话并清除浏览器 Cookie    |
+| 停用用户、重置密码        | 撤销该用户的关联会话               |
+| 调整角色                  | 刷新权限快照，后续访问按新权限判断 |
+| 轮换 `AUTH_SECRET`        | 既有会话和未使用的密码重置链接失效 |
+
+服务端以 PostgreSQL 中的会话和用户状态为准。即使浏览器错过了[撤销通知](/docs/platform/notices-and-realtime)，下次请求也会重新验证。
+
+<ImageZoom
+  src="/docs/showcase-users-rbac.png"
+  width={3200}
+  height={1920}
+  alt="用户列表展示所属部门、角色和启停状态，左侧为部门树"
+  caption="排查登录和授权问题时，先确认用户状态，再核对所属部门和角色。"
+/>
+
+## 企业单点登录
+
+在 API 环境中将 `OIDC_PROVIDERS` 配置为 JSON 数组。每个身份源使用独立 `id`，并提供 `name`、HTTPS `issuer`、`clientId` 和 `clientSecret`。
+
+在身份源登记回调地址。若 `APP_URL` 为 `https://admin.example.com`，身份源标识为 `corp`，则回调为以下地址。
+
+```text
+https://admin.example.com/api/auth/sso/corp/callback
+```
+
+身份源需支持授权码流程、PKCE S256 和签名的 ID Token。已有用户通过重新认证绑定身份。启用 `autoProvision` 时指定 `deptId` 和 `roleId`，首次登录使用已验证邮箱创建用户。
+
+<Callout type="warning">
+
+邮箱冲突时，请让原用户主动绑定。自动预配前应在身份源限制可访问应用的人群，并检查初始角色的[数据范围](/docs/platform/rbac-and-data-scope)。
+
+</Callout>
+
+## API Key 与模拟登录
+
+程序使用 `Authorization: Bearer <key>`。有效权限取密钥授权与用户当前权限的交集，数据范围仍按用户计算。服务用户只能通过 API Key 访问。密钥明文仅在签发时展示。
+
+模拟登录允许有权限的操作者临时以目标用户身份处理问题。审计日志同时记录操作者和目标身份。期间不能使用智能体对话，也不能修改目标用户的个人偏好。
+
+调用 `POST /api/sessions/stop-impersonating` 结束模拟登录。原会话仍有效时，服务端恢复原身份并轮换凭据。
+
+## 找回访问权限
+
+配置邮件后，可通过 `POST /api/auth/forgot-password` 请求重置链接。重置密码保留 MFA。验证设备和恢复码都丢失时，由具备 `system:user:reset-mfa` 权限的管理员重置验证因子。
+
+<Accordions>
+<Accordion title="申请了重置链接却没有收到邮件">
+
+检查 `GET /api/auth-config` 的 `mailConfigured`。开发模板将邮件投递到 [Mailpit](http://127.0.0.1:18025)。生产模板默认关闭发信，需先配置 SMTP 或 Resend。
+
+</Accordion>
+<Accordion title="重置密码后仍然要求第二步验证">
+
+密码和验证因子独立管理。仍有恢复码时可以使用一次，随后重新绑定可用设备。请将新生成的恢复码保存在安全位置。
+
+</Accordion>
+</Accordions>

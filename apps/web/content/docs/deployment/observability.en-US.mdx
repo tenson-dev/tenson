@@ -1,0 +1,79 @@
+---
+title: Monitoring, tracing and alerts
+description: Diagnose failures with probes and request IDs and configure Prometheus, OpenTelemetry, job alerts and Sentry.
+icon: Activity
+---
+
+Determine whether one request, a replica or the whole service is affected. Record the time, request ID and release version to correlate logs, traces and alerts.
+
+## Check service availability
+
+| Signal           | Indicates                   | Check next                                          |
+| ---------------- | --------------------------- | --------------------------------------------------- |
+| API `/livez`     | Process responsiveness      | Container status and restarts                       |
+| API `/readyz`    | Readiness for traffic       | PostgreSQL, Redis, bucket access and shutdown state |
+| Admin `/healthz` | Page server readiness       | Server rendering process and rollout                |
+| Worker heartbeat | Background process activity | Backlog, last run and failure cause                 |
+
+In production `/readyz` returns 503 when the API starts draining. If this happens only during rollouts, compare replica change times before investigating dependencies.
+
+## Monitoring in Admin
+
+- `/monitor/online` lists active sessions within data scope. Forced sign-out affects the next request.
+- `/monitor/cache` shows Redis and managed caches. Check the impact before clearing them.
+- `/monitor/server` shows server health. Check metrics for each instance in multi-replica deployments.
+
+## Trace a request ID
+
+<Steps>
+<Step>
+
+## 1. Correlate browser and API requests
+
+Find the response header `X-Request-Id` in structured Pino logs. Check route, status, duration and service name. For writes, check the [audit log](/en-US/docs/platform/security-and-audit) too.
+
+</Step>
+<Step>
+
+## 2. Connect OpenTelemetry
+
+Set the collector endpoint for the API and Worker. This example assumes an OTLP HTTP collector on the same network.
+
+```text
+OTEL_EXPORTER_OTLP_ENDPOINT=http://otel-collector:4318
+SLOW_SQL_THRESHOLD_MS=500
+```
+
+Identify services with `OTEL_SERVICE_NAME`. Set `OTEL_EXPORTER_OTLP_HEADERS` for collector authentication. The slow SQL threshold defaults to 500 milliseconds.
+
+</Step>
+<Step>
+
+## 3. Scrape each replica
+
+Set a dedicated `METRICS_TOKEN` for the API. Have Prometheus scrape `/metrics` on each replica over the private network using Bearer authentication. Run this with the token set and direct local API access.
+
+```bash
+curl -fsS -H "Authorization: Bearer $METRICS_TOKEN" http://localhost:3001/metrics
+```
+
+Production Caddy keeps this path private. For a 404 on the public domain, check that the scrape target points directly to the API.
+
+</Step>
+</Steps>
+
+## Configure alerts
+
+| Scenario                          | Configuration                                        | Expected result                                 |
+| --------------------------------- | ---------------------------------------------------- | ----------------------------------------------- |
+| Scheduled job fails after retries | `MAIL_PROVIDER`, `MAIL_FROM`, `JOB_ALERT_EMAIL_TO`   | Recipients receive a redacted summary           |
+| API exception                     | `SENTRY_DSN`, `SENTRY_ENVIRONMENT`, `SENTRY_RELEASE` | Locate the exception by environment and release |
+| Browser exception                 | `VITE_SENTRY_DSN`, `VITE_SENTRY_RELEASE`             | New Admin build reports events for its release  |
+
+<Callout>
+
+Browser settings are embedded at build time. Rebuild after changing the release ID and use matching source maps. Remove credentials and raw business data before sharing diagnostics.
+
+</Callout>
+
+For answer quality, check [agent runs, feedback and evaluations](/en-US/docs/ai-agent/automations-and-runs). HTTP success confirms transport only.

@@ -1,0 +1,88 @@
+---
+title: Kubernetes / Helm 与多副本扩容
+description: 用 Helm 分开发布 API、Admin 和 Worker，在扩容前核算连接池并独立执行迁移。
+icon: Network
+---
+
+已有 Kubernetes 集群和外部 PostgreSQL、Redis、S3 时，可用 `ops/helm/tenson` 部署三个工作负载。以下命令在仓库根目录执行，示例命名空间为 `admin`。
+
+## 扩容前估算连接数
+
+Chart 默认运行 2 个 API、2 个 Admin 和 1 个 Worker。Admin 通过 HTTP 调用 API。数据库连接预算主要取决于 API 和 Worker。
+
+| 进程   | 每副本连接池配置     | 默认上限 |
+| ------ | -------------------- | -------- |
+| API    | `DB_POOL_MAX`        | 10       |
+| Worker | `DB_WORKER_POOL_MAX` | 5        |
+
+按默认值，两个 API 和一个 Worker 的连接池上限合计为 25。还需为滚动发布时重叠的副本、数据库任务和运维连接预留空间。
+
+## PgBouncer 的连接边界
+
+应用请求可以使用 PgBouncer 的事务池模式。数据范围通过查询条件表达，部门树更新使用事务级锁。
+
+<Callout type="warning">
+
+迁移使用会话级咨询锁。执行迁移的 Job 必须直连 PostgreSQL 主库。若应用的 `DATABASE_URL` 指向事务池，请为迁移准备包含直连地址的独立 Secret。
+
+</Callout>
+
+<Steps>
+<Step>
+
+## 1. 准备生产参数
+
+先创建命名空间和 `tenson-runtime` Secret，提供 `DATABASE_URL`、`REDIS_URL`、认证与字段密钥、盲索引密钥及对象存储配置。首次初始化另建 `tenson-seed`，包含 `SEED_SUPER_ADMIN_PASSWORD`。
+
+以 `ops/helm/tenson/values.yaml` 为基础准备 `values.production.yaml`。确保 `api.image`、`worker.image` 使用相同的 API 镜像，`admin.image` 使用同一发布版本。
+
+启用 Ingress 时，`appUrl` 应匹配 `ingress.host` 对应的 HTTPS 来源。配置 TLS Secret、`apiTrustedProxies` 和实际代理命名空间，关闭 SSE 响应缓冲。
+
+```bash
+chart=ops/helm/tenson
+helm lint "$chart" -f values.production.yaml
+```
+
+</Step>
+<Step>
+
+## 2. 单独执行数据库任务
+
+以下示例假定 `tenson-runtime` 直连主库。如使用连接池，创建迁移 Job 时额外传入 `--set runtimeSecret=tenson-migration`，将名称换成准备好的直连 Secret。
+
+```bash
+migration_job=$(helm template tenson "$chart" -f values.production.yaml \
+  --set databaseJob.operation=migrate --show-only templates/database-job.yaml |
+  kubectl -n admin create -f - -o name)
+kubectl -n admin wait --for=condition=complete --timeout=5m "$migration_job"
+```
+
+确认迁移成功后，首次安装或权限目录变更时执行初始化。已有管理员密码不会被覆盖。
+
+```bash
+seed_job=$(helm template tenson "$chart" -f values.production.yaml \
+  --set databaseJob.operation=seed --show-only templates/database-job.yaml |
+  kubectl -n admin create -f - -o name)
+kubectl -n admin wait --for=condition=complete --timeout=5m "$seed_job"
+```
+
+</Step>
+<Step>
+
+## 3. 发布应用副本
+
+保持 `databaseJob.operation` 为空。调整 `api.replicas`、`admin.replicas` 和 `worker.replicas` 后执行发布。
+
+```bash
+helm upgrade --install tenson "$chart" -n admin -f values.production.yaml
+kubectl -n admin get deployments,pods
+```
+
+检查 API 的 `/readyz` 和 Admin 的 `/healthz`，通过 Worker 心跳与任务记录确认消费正常。
+
+</Step>
+</Steps>
+
+## 滚动更新
+
+容器终止宽限期应大于进程超时，进程超时应大于摘流延迟。Chart 默认分别为 35 秒、30 秒和 3 秒。扩容后按副本[采集指标](/docs/deployment/observability)，核对连接占用和就绪状态。

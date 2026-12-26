@@ -1,0 +1,83 @@
+---
+title: Upgrades, migrations and recovery
+description: Back up PostgreSQL, Redis and object storage during maintenance, migrate an installation and restore it in isolation.
+icon: CircleArrowUp
+---
+
+Use this guide for existing installations. For first-time setup, follow [Docker Compose deployment](/en-US/docs/deployment). Before upgrading, read the [release notes](https://github.com/tenson-dev/tenson/releases) and record current images, configuration and Compose project name.
+
+## Choose a recovery point
+
+Install PostgreSQL client tools, `redis-cli`, `redis-check-rdb`, `rclone` and `shasum`. Run scripts from the repository root in a maintenance environment with access to all three stores.
+
+| Store          | Connection settings                                        | Backup contents              |
+| -------------- | ---------------------------------------------------------- | ---------------------------- |
+| PostgreSQL     | `PGHOST`, `PGUSER`, `PGDATABASE` and authentication        | One database dump            |
+| Redis          | `REDIS_HOST`, `REDISCLI_AUTH` and `REDIS_CA_FILE` for TLS  | RDB snapshot                 |
+| Object storage | `S3_SOURCE` and `S3_BACKUP_ROOT` in `remote:bucket` format | Current objects and metadata |
+
+<Callout type="warning">
+
+Backups run sequentially. Pause writes, let active jobs finish and stop the old API and Worker. Save matching field and blind index keys, bucket policies and cross-origin settings separately.
+
+</Callout>
+
+<Steps>
+<Step>
+
+## 1. Back up to a new directory
+
+The parent directory must exist. Choose a new target directory and unused object prefix. Replace `release-01` with a unique maintenance ID.
+
+```bash
+ops/backup.sh /srv/private-backups/tenson/release-01
+```
+
+Confirm success and retain `SHA256SUMS`, `objects.location`, `objects.sha256` and the data files. Recovery also requires the object copies in separate backup storage.
+
+</Step>
+<Step>
+
+## 2. Verify recoverability
+
+Test the backup using the isolated restore below, then return to production maintenance. Verify `.env.production` points to the original database. If paths or project names changed, specify the original `COMPOSE_PROJECT_NAME` explicitly.
+
+</Step>
+<Step>
+
+## 3. Apply target migrations
+
+Prepare API and Admin images from the same release. Workers and migrations use the API image. Connect directly to the PostgreSQL primary to apply pending scripts in order.
+
+```bash
+pnpm prod:config
+docker compose --env-file .env.production -f docker-compose.prod.yml run --rm migrate
+```
+
+Keep writes paused on failure. Check extension permissions, connectivity and locks. Verify completed steps before retrying.
+
+</Step>
+<Step>
+
+## 4. Start services and restore traffic
+
+If the permission catalog changed, sync it using the [production seed steps](/en-US/docs/deployment#3-migrate-the-database-and-seed-permissions). Run `pnpm prod:up` and check `/readyz`, sign-in, file downloads and Worker jobs.
+
+</Step>
+</Steps>
+
+## Restore in isolation
+
+Point `PGDATABASE` and related settings at an empty recovery database. Set `S3_RESTORE_TARGET` to an empty private bucket. Pass a Redis data directory that does not yet exist as the second argument.
+
+```bash
+ops/restore.sh /srv/private-backups/tenson/release-01 /srv/redis-recovery
+```
+
+The script verifies backup and object checksums, restores the database and objects and writes the Redis snapshot to `dump.rdb`. Start isolated Redis with `appendonly no`. Confirm snapshot loading before enabling persistence per policy.
+
+Start isolated services with matching keys and images. Verify user permissions, historical files, queues and job status. Record recovery time. If rollback requires an older schema, revert the application and all three stores to the same recovery point.
+
+## Downstream migrations
+
+After editing `packages/db/src/schema/`, run `pnpm db:generate` and review SQL and snapshots. Test `pnpm db:migrate` on both an empty database and a copy of old data. Keep released migrations unchanged.

@@ -1,0 +1,105 @@
+---
+title: Departments, RBAC and data scope
+description: Use roles to grant actions and data scope to limit which records each action can read or change.
+icon: ShieldCheck
+---
+
+Two users can open the same list and see different records. Role-based access control (RBAC) determines who can query the list. Data scope determines which rows the query returns.
+
+## How a request gets authorized
+
+Consider `GET /api/users` with an Admin session.
+
+1. The **session** identifies the caller. The API rejects invalid sessions.
+2. The **authorization snapshot** combines effective permissions, the department path and data scope rules from each role.
+3. The **permission check** requires `system:user:list`. Without it the API returns `403`.
+4. The **data scope filter** adds the allowed records to the SQL `WHERE` clause alongside the list filters.
+
+Specifying another department's ID still returns only authorized records.
+
+## Department paths with ltree
+
+PostgreSQL `ltree` represents the hierarchy as paths. For example, `1.12.48` is a descendant of `1.12`. The predicate `path <@ '1.12'::ltree` matches department `1.12` and all its descendants.
+
+A department cannot move under itself or a descendant. The server checks for cycles and updates the entire subtree in one transaction. A move can change which records users see through department rules.
+
+## Five data scopes
+
+Each role carries one rule. A user's effective scope is the union of all active role rules.
+
+| Rule                                        | Accessible records                                          |
+| ------------------------------------------- | ----------------------------------------------------------- |
+| All `ALL`                                   | Any department or creator                                   |
+| Custom `CUSTOM`                             | Selected departments only, excluding unselected descendants |
+| Own department `DEPT`                       | Records belonging to the user's department                  |
+| Department and descendants `DEPT_AND_CHILD` | Records in the user's department or any descendant          |
+| Self `SELF`                                 | Records the user created                                    |
+
+With both own-department and self rules, a user can see colleagues' records in the current department and their own records from before a transfer.
+
+<Callout type="warning">
+
+Regular users see no rows without an applicable rule. A lone `CUSTOM` rule with no selected departments also returns no rows. Super admins bypass permission and data scope checks.
+
+</Callout>
+
+<ImageZoom
+  src="/docs/showcase-dark-governance.png"
+  width={3200}
+  height={1920}
+  alt="Role list in dark mode showing all five rules in the data scope column"
+  caption="Check the scope of each active role, then combine the results for the user."
+/>
+
+## Authorize a business module
+
+Declare permissions on routes and apply data scope in queries. These excerpts show the authorization logic for the user list.
+
+```ts
+// apps/api/src/modules/users/route.ts
+import { PERMISSIONS } from "@tenson/shared";
+import { requireAuthzContext } from "../../middlewares/auth";
+
+router.openapi(
+  {
+    ...listUsersRoute,
+    middleware: runtime.protect({ permission: PERMISSIONS.SYSTEM_USER_LIST }),
+  },
+  async (c) => {
+    const query = c.req.valid("query");
+    const actor = requireAuthzContext(c);
+    const result = await service.list(query, actor);
+    return c.json(result, 200);
+  },
+);
+```
+
+After authentication, `runtime.protect` checks `system:user:list`. Passing this check allows the list request. Each row must still satisfy the data scope filter.
+
+Pass the authorization snapshot `actor` to `buildDataScopeFilter`. This query selects only visible user IDs for users who haven't been deleted.
+
+```ts
+// apps/api/src/modules/users/query.ts
+import { buildDataScopeFilter, schema, USER_DATA_SCOPE_COLS } from "@tenson/db";
+import { and, isNull } from "drizzle-orm";
+
+const scope = buildDataScopeFilter(USER_DATA_SCOPE_COLS, actor);
+const rows = await db
+  .select({ id: schema.sysUsers.id })
+  .from(schema.sysUsers)
+  .where(and(isNull(schema.sysUsers.deletedAt), scope));
+```
+
+For a new table, substitute its `{ deptId, createdBy }` columns for `USER_DATA_SCOPE_COLS`. On update and delete, combine the scope predicate with the target ID just as you would filter a list.
+
+## Permissions and static routes
+
+In `@tenson/shared`, `PERMISSIONS` provides permission codes and `PERMISSION_CATALOG` defines the core catalog. After adding a permission, run the [seed script](/en-US/docs/deployment#3-migrate-the-database-and-seed-permissions) to sync the catalog, then grant it to a role.
+
+Admin shows static routes and buttons according to permissions. The server enforces the same checks for direct API calls.
+
+## When authorization snapshots refresh
+
+Redis caches authorization snapshots. After a change to role permissions, user roles or a department subtree commits, the server invalidates affected snapshots. A rollback leaves them intact.
+
+Sessions stay active. The next request that needs a snapshot reloads it from PostgreSQL without another sign-in.

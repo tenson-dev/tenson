@@ -1,0 +1,80 @@
+---
+title: 通知公告、富文本与实时推送（SSE）
+description: 用 Tiptap 保存公告正文，按发布轮次确认已读，并通过 SSE 同步多端状态。
+icon: Bell
+---
+
+一条公告可以多次发布。每次发布都会产生新的发布序号。读者确认的是当前这一轮内容，因此撤回后重发，即使正文没变，也需要再次确认。
+
+## 正文格式
+
+公告使用 Tiptap JSON，存储为 PostgreSQL 的 `jsonb`。以下是包含一个段落的正文片段，可用作公告的 `content` 字段。
+
+```json
+{
+  "type": "doc",
+  "content": [
+    { "type": "paragraph", "content": [{ "type": "text", "text": "周六暂停服务两小时。" }] }
+  ]
+}
+```
+
+`@tenson/ui/blocks/rich-text-editor` 提供编辑器和只读视图。服务端校验节点、标记、嵌套深度和文本长度。公告允许段落、列表、表格等结构，不接受任意 HTML 或媒体节点。
+
+链接只允许 `http:`、`https:` 与 `mailto:`。粘贴内容无法保存时，检查节点类型和链接协议。
+
+## 从草稿到撤回
+
+| 状态   | 管理端可以做什么     | 收件箱           |
+| ------ | -------------------- | ---------------- |
+| 草稿   | 编辑、发布或删除     | 不可见           |
+| 已发布 | 查看、撤回           | 全体登录用户可见 |
+| 已撤回 | 更正、重新发布或删除 | 不可见           |
+
+编辑、发布、撤回或删除时，将最新的 `updatedAt` 原样作为 `expectedUpdatedAt` 查询参数传回。若其他人已经修改公告，请重新读取并核对内容。
+
+## 已读回执
+
+<Steps>
+<Step>
+
+## 1. 读取本轮序号
+
+从 `GET /api/notices/inbox` 或公告详情取得 `publicationNumber`。打开详情不会自动确认已读。
+
+</Step>
+<Step>
+
+## 2. 提交读者实际看到的版本
+
+向 `POST /api/notices/inbox/{id}/read` 发送当前轮次。例如，第二次发布对应以下请求体。
+
+```json
+{ "publicationNumber": 2 }
+```
+
+重复确认同一轮保留首次已读时间。若已撤回，接口返回 404。若已重新发布，旧序号返回 409，应展示新内容后再由读者确认。
+
+</Step>
+</Steps>
+
+## 实时推送
+
+后台通过 `GET /api/events/stream` 建立服务器发送事件（SSE）连接。多个 API 副本通过 Redis 传递事件，代理应关闭响应缓冲。
+
+| 事件               | 客户端处理                   |
+| ------------------ | ---------------------------- |
+| `notice.published` | 按新序号刷新收件箱和未读状态 |
+| `notice.revoked`   | 移除已撤回的轮次             |
+| `session.revoked`  | 停止使用已撤销的会话         |
+| `export.completed` | 提示用户查看导出结果         |
+
+<Callout>
+
+连接中断后应重新读取收件箱。一次推送只能提示状态变化，不能代替读者的已读回执。
+
+</Callout>
+
+## 为什么已读人数比名单长
+
+`GET /api/notices/{id}/readers` 需要 `system:notice:list` 和当前发布序号。`readCount` 是本轮全员已读人数，`total` 只统计[数据范围](/docs/platform/rbac-and-data-scope)内可见的读者。

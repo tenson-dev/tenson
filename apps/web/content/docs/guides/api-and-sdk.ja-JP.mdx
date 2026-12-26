@@ -1,0 +1,81 @@
+---
+title: OpenAPI 契約とフロントエンド SDK
+description: Hono ルートから OpenAPI 3.1 を生成し、型付きクライアントでデータ取得とエラー調査を行います。
+icon: CodeXml
+---
+
+Tenson は Hono と Zod でリクエストとレスポンスを定義します。管理画面は生成した TypeScript 型を使うため、引数や応答項目の変更後はクライアントを再生成します。
+
+## 現在の API を確認
+
+ローカルで `pnpm dev` を実行すると次の 2 つを利用できます。
+
+| アクセス先                                | 用途                         |
+| ----------------------------------------- | ---------------------------- |
+| [Scalar](http://localhost:3001/reference) | 引数、認証要件、応答例を確認 |
+| [OpenAPI JSON](http://localhost:3001/doc) | 機械可読な定義を取得         |
+
+<Callout type="warning">
+
+本番の `/doc` と `/reference` は既定でスーパー管理者のセッションが必要です。`OPENAPI_PUBLIC=true` で両方を公開できます。業務 API には各認可ポリシーが引き続き適用されます。
+
+</Callout>
+
+<Steps>
+<Step>
+
+## 1. 契約の定義
+
+モジュール内で `@hono/zod-openapi` を使い、パス、メソッド、リクエスト構造、公開可能な応答項目を定義します。`apps/api/src/app-routes.ts` に登録し、検索用の内部項目はサーバーに残します。
+
+たとえば `GET /api/users` には `system:user:list` が必要です。ルートで権限を確認し、クエリでは[データ範囲](/ja-JP/docs/platform/rbac-and-data-scope)と検索条件を組み合わせます。
+
+</Step>
+<Step>
+
+## 2. SDK の再生成
+
+リポジトリのルートで実行します。静的出力には PostgreSQL、Redis、バックグラウンド処理が不要です。
+
+```bash
+pnpm openapi:sync
+```
+
+`packages/api-client/src/generated/` の差分を確認します。`ApiPaths` と `ApiComponents` は `@tenson/api-client` からエクスポートされ、API の型を取り出せます。
+
+</Step>
+<Step>
+
+## 3. ブラウザでのデータ取得
+
+API と同一オリジンのブラウザでログインユーザーの情報を取得する例です。`fetchClient` は既定で認証情報を送信します。`apiQuery` は TanStack Query との連携に使います。
+
+```ts
+import { createApiClient } from "@tenson/api-client";
+
+const { fetchClient } = createApiClient();
+const { data, error } = await fetchClient.GET("/api/me");
+if (error) throw new Error(error.message);
+console.log(data);
+```
+
+管理画面では `apps/admin/src/lib/api.ts` が提供する `apiFetchClient` と `$api` を使い、言語、タイムゾーン、セッションの同期を維持します。
+
+</Step>
+</Steps>
+
+## エラー処理
+
+`code` で分岐し、翻訳済みの `message` を表示します。任意の `requestId` でログと照合できます。`details` の構造は API ごとに異なります。
+
+`UNAUTHORIZED` では再認証し、`FORBIDDEN` では権限を確認します。書き込みの競合時は[冪等性キーの規則](/ja-JP/docs/platform/security-and-audit)に沿って最初の処理状況を調べます。
+
+## 同期状態の確認
+
+```bash
+pnpm openapi:check
+```
+
+再生成後に Git で生成先の差分を確認します。意図した変更ならリクエスト項目、応答ステータス、呼び出し元を確認し、生成物を API の変更と一緒にバージョン管理します。
+
+一覧は[用語とエラーコード](/ja-JP/docs/reference/glossary-and-errors)を参照してください。

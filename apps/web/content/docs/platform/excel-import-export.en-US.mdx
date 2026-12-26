@@ -1,0 +1,77 @@
+---
+title: Excel imports and exports
+description: Define columns, conflict handling and export scope. Distinguish synchronous thresholds, hard limits and download permissions.
+icon: FileSpreadsheet
+---
+
+Import rules determine which records a workbook can change. Export rules determine which data can leave the system. Define them separately to keep write-only credentials out of exports.
+
+## Add Excel support to a list
+
+When [generating a module](/en-US/docs/guides/scaffolding), add `--with-import` and `--with-export` as needed. Each generates its own permissions and business definition.
+
+| Definition | Decisions                                                   | User management example                   |
+| ---------- | ----------------------------------------------------------- | ----------------------------------------- |
+| Import     | Columns, formats, required fields, match key and write mode | Require an initial password for new users |
+| Export     | Visible records, allowed columns, order and formatting      | Exclude passwords and mask phone numbers  |
+
+Enforce these definitions in both API requests and background jobs. Hiding a column in Admin provides no server-side access control.
+
+## Import a workbook
+
+<Steps>
+<Step>
+
+## 1. Download the current template
+
+Get the user template from `GET /api/users/import/template`. Enter data on the first sheet and check allowed values on the second. Department and role examples respect the caller's data scope.
+
+</Step>
+<Step>
+
+## 2. Choose a conflict policy
+
+The match key identifies one updatable record. A project module might match by project code, for example. Conflicts on other unique fields still produce errors.
+
+| Policy   | On match                     |
+| -------- | ---------------------------- |
+| `error`  | Reject the batch             |
+| `skip`   | Skip the row                 |
+| `update` | Update only permitted fields |
+
+User imports only create users. Send `POST /api/users/import` a `multipart/form-data` request with the workbook in `file`. Omit `conflictPolicy` or set it to `error`.
+
+</Step>
+<Step>
+
+## 3. Resolve validation errors
+
+By default, each `.xlsx` file is limited to 10 MiB and 5,000 data rows. The server checks format and expanded size before validating rows. Use original row numbers in the report to make corrections.
+
+Once the batch passes validation, the module rechecks permissions and conflicts inside the write transaction. Failed validation leaves no partial imports.
+
+</Step>
+</Steps>
+
+## Export row limits
+
+| Setting                | Default         | Effect                                                 |
+| ---------------------- | --------------- | ------------------------------------------------------ |
+| `sys.export.maxRows`   | `0` (unlimited) | Caps rows per export                                   |
+| `SYNC_EXPORT_MAX_ROWS` | `5000`          | Determines when an eligible export runs asynchronously |
+
+With an 8,000-row cap and a 5,000-row synchronous threshold, a standard list export of 6,000 rows starts a job. A request for 9,000 fails. Raising the threshold leaves the cap in place.
+
+## From list to download
+
+- Use `filtered` for filtered results or `selected` with unique record IDs for checked rows. Clear selections when filters change.
+- Synchronous exports return HTTP 200 with a workbook. Asynchronous exports return HTTP 202 with job details and use the language and time zone at submission.
+- Check progress at `GET /api/exports`. Once complete, `GET /api/exports/{id}/download-url` returns a download URL subject to authorization.
+
+<Callout>
+
+Files reflect data at execution. Export again for current results after records or permissions change. Downloads still require authorization from the source module.
+
+</Callout>
+
+`sys.export.retentionDays` defaults to seven days of retention. See [Real-time events](/en-US/docs/platform/notices-and-realtime) for completion and import progress.

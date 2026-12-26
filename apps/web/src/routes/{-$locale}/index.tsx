@@ -72,10 +72,10 @@ export const Route = createFileRoute("/{-$locale}/")({
 });
 
 const capabilities = [
-  ["identity", "identityNote", "auth-and-sessions", Fingerprint],
-  ["files", "filesNote", "files-and-attachments", FileSpreadsheet],
-  ["audit", "auditNote", "audit-and-crypto", History],
-  ["operations", "operationsNote", "async-jobs-and-scheduler", CalendarClock],
+  ["identity", "identityNote", "platform/auth-and-sessions", Fingerprint],
+  ["files", "filesNote", "platform/files-and-attachments", FileSpreadsheet],
+  ["audit", "auditNote", "platform/security-and-audit", History],
+  ["operations", "operationsNote", "platform/jobs-and-webhooks", CalendarClock],
 ] as const;
 
 function HomePage() {

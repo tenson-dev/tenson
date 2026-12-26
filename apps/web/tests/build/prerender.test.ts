@@ -72,6 +72,18 @@ function expectMachineAlternate(html: string, file: string, type: string) {
 describe("apps/web localized docs, Markdown, search and navigation", () => {
   const getSource = useDocsSource();
 
+  it("mounts both sides of each permanent redirect under the site prefix", () => {
+    const rules = readFileSync(path.join(WEB_ROOT, "public/_redirects"), "utf8")
+      .trim()
+      .split(/\r?\n/u);
+    expect(readOutput("_redirects").trim().split(/\r?\n/u)).toEqual(
+      rules.map((rule) => {
+        const [from, to] = rule.split(" ");
+        return `${configuredBasePath}${from} ${configuredBasePath}${to} 301`;
+      }),
+    );
+  });
+
   it("sets Cloudflare Pages media types and noindex only on machine endpoints", () => {
     const rules = readOutput("_headers")
       .trim()
@@ -138,7 +150,7 @@ describe("apps/web localized docs, Markdown, search and navigation", () => {
     }
   });
 
-  it.each(i18n.languages)("prerenders all five docs groups on the %s homepage", (locale) => {
+  it.each(i18n.languages)("prerenders all six docs groups on the %s homepage", (locale) => {
     const html = readOutput(prefix(locale) + "/index.html");
     const directory = html.match(/<[^>]+ id="dir-list"[^>]*>([\s\S]*?)<\/section>/u)?.[1];
     const links = Array.from(
@@ -146,7 +158,7 @@ describe("apps/web localized docs, Markdown, search and navigation", () => {
       (match) => match[1],
     );
     expect(links).toEqual(docUrls(locale).map((url) => withBasePath(url, configuredBasePath)));
-    expect(directory?.match(/ hidden(?:="")?(?=[\s>])/gu)).toHaveLength(4);
+    expect(directory?.match(/ hidden(?:="")?(?=[\s>])/gu)).toHaveLength(5);
   });
 
   it.each(i18n.languages)(
@@ -164,15 +176,15 @@ describe("apps/web localized docs, Markdown, search and navigation", () => {
       if (adminUrl) expect(home).toContain(`href="${adminUrl}"`);
       else expect(home).not.toContain('href="http://localhost:3000');
       const apiLink =
-        apiReferenceUrl ?? withBasePath(base + "/docs/api-and-conventions", configuredBasePath);
+        apiReferenceUrl ?? withBasePath(base + "/docs/guides/api-and-sdk", configuredBasePath);
       expect(home).toContain(`href="${apiLink}"`);
       expect(home).toContain(messages[locale].agentHeading);
       for (const slug of [
         "ai-agent",
-        "agent-knowledge",
-        "agent-metering",
+        "ai-agent/orchestration",
+        "ai-agent/metering-and-sandbox",
         "deployment",
-        "scaffolding",
+        "guides/scaffolding",
       ]) {
         expect(home).toContain(
           `href="${withBasePath(base + "/docs/" + slug, configuredBasePath)}"`,
@@ -180,6 +192,11 @@ describe("apps/web localized docs, Markdown, search and navigation", () => {
       }
       expect(home).toContain(messages[locale].scopes);
       expect(home).toContain("pnpm dev");
+
+      const hosting = readOutput(base + "/docs/deployment/static-docs.md");
+      for (const term of ["git fetch --unshallow", "/sitemap.xml", "<lastmod>", "lastModified"]) {
+        expect(hosting).toContain(term);
+      }
 
       const overview = readOutput(base + docsRoute + "/index.html");
       expect(overview).toContain(labels["Skip to Content(skip link)"]);
@@ -214,13 +231,26 @@ describe("apps/web localized docs, Markdown, search and navigation", () => {
     },
   );
 
+  it.each(i18n.languages)("highlights the parent section on nested pages in %s", (locale) => {
+    const base = prefix(locale) + docsRoute;
+    for (const slug of ["ai-agent/orchestration", "deployment/operations"]) {
+      const html = readOutput(`${base}/${slug}/index.html`);
+      const nav = html.match(/<nav class="selection-line"[^>]*>([\s\S]*?)<\/nav>/u)?.[1];
+      const active = nav?.match(/<a\b[^>]*aria-current="page"[^>]*>/gu);
+      expect(active).toHaveLength(1);
+      const target = withBasePath(`${base}/${slug.split("/")[0]}`, configuredBasePath);
+      expect(active?.[0]).toContain(`href="${target}"`);
+    }
+  });
+
   it("renders the Chinese sidebar groups and static search index when built", async () => {
     const docsHomeHtml = readOutput("docs/index.html");
     expect(docsHomeHtml).toContain("快速上手");
-    expect(docsHomeHtml).toContain("身份、权限与安全");
+    expect(docsHomeHtml).toContain("核心平台");
     expect(docsHomeHtml).toContain("AI 智能体");
-    expect(docsHomeHtml).toContain("核心业务与运维");
-    expect(docsHomeHtml).toContain("工程规范与部署");
+    expect(docsHomeHtml).toContain("开发指南");
+    expect(docsHomeHtml).toContain("自托管与运维");
+    expect(docsHomeHtml).toContain("参考手册");
     expect(docsHomeHtml).not.toContain(">On this page<");
     expect(docsHomeHtml).not.toContain(">Copy Markdown<");
     expect(docsHomeHtml).not.toContain(">Skip to Content<");
@@ -229,36 +259,61 @@ describe("apps/web localized docs, Markdown, search and navigation", () => {
   });
 
   it("prerenders article metadata, fenced code languages, and Markdown navigation", () => {
-    const security = readOutput("docs/api-security/index.html");
+    const security = readOutput("docs/platform/security-and-audit/index.html");
     const header = security.match(/<header class="doc-header">([\s\S]*?)<\/header>/)?.[1];
-    expect(header).toContain("身份、权限与安全");
-    expect(header).toContain('class="doc-status" data-status="updated"');
-    expect(security).toContain('class="doc-code-language">TSX</span>');
+    expect(header).toContain("核心平台");
+    expect(header).not.toContain(".mdx");
+    expect(header).not.toContain('class="doc-status"');
+    expect(readOutput("docs/guides/frontend-and-ui/index.html")).toContain(
+      'class="doc-code-language">TSX</span>',
+    );
     expect(security).toContain('class="doc-code-language">TEXT</span>');
 
     const deployment = readOutput("docs/deployment/index.html");
-    for (const language of ["BASH", "NGINX"]) {
-      expect(deployment).toContain(`class="doc-code-language">${language}</span>`);
+    expect(deployment).toContain('class="doc-code-language">BASH</span>');
+    expect(readOutput("docs/deployment/static-docs/index.html")).toContain(
+      'class="doc-code-language">NGINX</span>',
+    );
+
+    const upgrades = readOutput("docs/deployment/operations/index.html");
+    expect(upgrades).toContain('class="doc-code-language">BASH</span>');
+
+    for (const [page, asset] of [
+      ["docs", "showcase-agent-hitl.png"],
+      ["docs/platform/auth-and-sessions", "showcase-users-rbac.png"],
+      ["docs/ai-agent/metering-and-sandbox", "showcase-agent-metering.png"],
+      ["docs/platform/rbac-and-data-scope", "showcase-dark-governance.png"],
+    ] as const) {
+      const src = withBasePath(`/docs/${asset}`, configuredBasePath);
+      expect(readOutput(`${page}/index.html`)).toContain(`src="${src}"`);
+      expectOutputRefResolves(page, src);
+      expect(readOutput(`${page}.md`)).toContain(siteUrl + src);
     }
 
-    const upgrades = readOutput("docs/upgrade-and-migrations/index.html");
-    expect(upgrades).toContain('class="doc-code-language">BASH</span>');
+    const frontend = readOutput("docs/guides/frontend-and-ui.md");
+    expect(frontend).not.toContain("<TypeTable");
+    expect(frontend).toContain("onViewStateChange");
+
+    const deploymentMarkdown = readOutput("docs/deployment.md");
+    for (const command of ["tenson_compose pull api admin", "tenson_compose build api admin"]) {
+      expect(deployment).toContain(command);
+      expect(deploymentMarkdown).toContain(command);
+    }
+    expect(deploymentMarkdown).not.toMatch(/<\/?Tabs?\b/);
 
     const overview = readOutput("docs.md");
     expect(overview).toContain("### 快速上手");
     expect(overview).toContain(
       `[快速开始](${siteUrl}${withBasePath("/docs/getting-started", configuredBasePath)})`,
     );
-    expect(overview).not.toMatch(/<\/?Cards?\b/);
+    expect(overview).toContain("docker-compose.prod.yml");
+    expect(overview).not.toMatch(/<\/?(?:Cards?|Files?|Folder|ImageZoom)\b/);
   });
 
   it("resolves every root-relative asset and navigation URL against the configured base path", () => {
-    for (const htmlFile of [
-      "index.html",
-      "docs/index.html",
-      "en-US/docs/index.html",
-      "ja-JP/docs/index.html",
-    ]) {
+    const pages = i18n.languages.flatMap((locale) => [prefix(locale), ...docUrls(locale)]);
+    for (const page of pages) {
+      const htmlFile = page + "/index.html";
       const html = readOutput(htmlFile);
       const refs = Array.from(html.matchAll(/(?:href|src)="(\/[^"]*)"/g), (match) => match[1]!);
       expect(refs.length, htmlFile).toBeGreaterThan(0);
@@ -296,7 +351,7 @@ describe("apps/web localized docs, Markdown, search and navigation", () => {
     expect(sitemapXml).toContain("<urlset");
     expect(sitemapXml).toContain("<loc>https://");
     expect(sitemapXml).toContain('hreflang="x-default"');
-    expect(sitemapXml).toContain("/docs/downstream-customization");
+    expect(sitemapXml).toContain("/docs/guides/downstream-customization");
 
     const homeHtml = readOutput("index.html");
     expect(homeHtml).toContain('rel="canonical" href="https://');

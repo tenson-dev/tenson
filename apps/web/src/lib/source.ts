@@ -1,4 +1,4 @@
-import { findNeighbour, findPath } from "fumadocs-core/page-tree";
+import { findNeighbour } from "fumadocs-core/page-tree";
 import { llms, loader } from "fumadocs-core/source";
 import { lucideIconsPlugin } from "fumadocs-core/source/lucide-icons";
 import { slugsFromData, slugsPlugin } from "fumadocs-core/source/slugs";
@@ -10,6 +10,7 @@ import { messages } from "@/i18n/messages";
 import { stripBasePath, withBasePath } from "@/lib/base-path";
 import { resolveMarkdownLinks } from "@/lib/markdown-links";
 
+import { docGroups } from "./doc-groups";
 import { docs } from "./docs";
 import { absoluteUrl, appName, docsRoute, repositoryUrl } from "./shared";
 
@@ -42,11 +43,9 @@ function getDocLink(url: string | undefined) {
 
 export function getDocNavigation(url: string, locale: Locale) {
   const tree = source.getPageTree(locale);
-  const path = findPath(tree.children, (node) => node.type === "page" && node.url === url);
-  const group = path?.findLast((node) => node.type === "separator");
-  // 分组是目录中的分隔符，没有独立路由，面包屑用组内首篇文档作为入口。
-  const firstPage = group && tree.children[tree.children.indexOf(group) + 1];
-  if (typeof group?.name !== "string" || firstPage?.type !== "page") {
+  const group = docGroups(tree).find(({ pages }) => pages.some((page) => page.url === url));
+  const firstPage = group?.pages[0];
+  if (typeof group?.name !== "string" || !firstPage) {
     throw new Error(`Missing documentation group for ${url}`);
   }
   const { previous, next } = findNeighbour(tree, url);
@@ -80,11 +79,10 @@ function renderLlmsIndex(locale: Locale) {
         (file) => `- [${target} ${file}](${canonicalUrl(target, "/" + file)})`,
       ),
     ),
-    ...source.getPageTree(locale).children.map((node) => {
-      if (node.type !== "separator") return docsLlms.indexNode(node, locale);
-      if (typeof node.name !== "string")
+    ...docGroups(source.getPageTree(locale)).flatMap(({ name, pages }) => {
+      if (typeof name !== "string")
         throw new TypeError("llms.txt requires a plain-text section title");
-      return `\n## ${node.name}\n`;
+      return [`\n## ${name}\n`, ...pages.map((page) => docsLlms.indexNode(page, locale))];
     }),
   ].join("\n");
 }

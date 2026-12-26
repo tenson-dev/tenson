@@ -49,7 +49,12 @@ pnpm check              # Formatting, type-aware lint, architecture, typecheck, 
 pnpm openapi:check      # Verify OpenAPI 3.1 contract and generated SDK have zero drift
 pnpm test:unit          # Fast unit, component, architecture, and Plop tests (no Docker)
 pnpm test:integration   # API and DB integration tests (requires Docker)
+pnpm test:build         # Check Admin and website artifacts after pnpm build
+pnpm test:e2e           # Run Playwright with Chromium in an isolated test environment
+pnpm test:scaffold-e2e  # Run separately because generation temporarily changes the worktree
 ```
+
+[CI](./.github/workflows/ci.yml) detects changed paths and runs the relevant quality gates, scaffold checks, unit and integration tests, browser tests and Docker image builds. A separate job handles Sentry source maps.
 
 ## Pull Request Process
 

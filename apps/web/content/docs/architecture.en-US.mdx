@@ -1,70 +1,76 @@
 ---
-title: Architecture
-description: Learn how TanStack Start, the Hono API, the Worker and the static docs site fit together and where Tenson checks access.
+title: System architecture
+description: Follow browser requests, database transactions and background jobs to see where each service runs and where to add business logic.
 icon: Layers
 ---
 
-Tenson runs the admin interface, REST API and background jobs separately. The TanStack Start interface calls the Hono API through the same origin. The API checks the Session, Permissions and Data Scope. A separate Worker processes BullMQ jobs. The website and docs deploy independently as static files.
+Tenson runs a single-tenant back office. Admin and the API scale independently behind one browser origin. A separate static site serves the website and docs.
 
-## Runtime and same-origin routing
+## Runtime topology
 
 <Topology />
 
-Admin requests stay on the same origin in development and production. The browser can send an HttpOnly Session cookie without relaxing CORS or setting `SameSite=None`.
+| Service | Workload                                                       | Dependencies                              |
+| ------- | -------------------------------------------------------------- | ----------------------------------------- |
+| Admin   | Page rendering, forms and lists                                | API over HTTP                             |
+| API     | Authentication, authorization, reads, writes and event streams | PostgreSQL, Redis and object storage      |
+| Worker  | Scheduling, exports, file processing and asynchronous delivery | Data sources and keys shared with the API |
+| Web     | Prerendering, documentation search and Markdown                | Repository contents at build time         |
+
+Locally, `pnpm dev` uses the Vite proxy. Production Compose uses Caddy. The browser only needs the public Admin origin.
 
 ```text
-Dev
-  Browser → localhost:3000 (Vite)
-             ├─ /api/*, /doc, /reference → localhost:3001 (apps/api)
-             └─ * → apps/admin
-  Browser → localhost:3002 (apps/web)
-
-Production
-  Browser → Caddy (TLS)
-             ├─ /api/agents/*/chat* → api:3001 (POST / GET SSE, flush_interval -1, read_timeout 300s)
-             ├─ /api/events/stream* → api:3001 (flush_interval -1)
-             ├─ /api/*, /doc, /reference → api:3001
-             └─ * → admin:3000
-  Browser → Cloudflare Pages / Vercel / Nginx → apps/web/.output/public
+Browser → Admin domain
+         ├─ /api/*, /doc, /reference → API
+         └─ Pages and static assets → Admin
 ```
 
-## Application boundaries
+## A list request
 
-1. Admin uses `@tenson/api-client`. SSR forwards cookies to the API and passes renewed cookies back to the browser. PostgreSQL validates Sessions.
-2. Hono registers sign-in, sign-out and recovery routes, checks origins and enforces rate limits and CAPTCHA. `modules/sessions` uses native Argon2id. Redis handles Authorization Snapshots, rate limits, idempotency, queues and events.
-3. The website builds independently. The API link opens the guide unless `VITE_API_REFERENCE_URL` points to a deployed Scalar reference.
-4. In production, a separate worker processes scheduled jobs, imports, exports, automations and webhooks from Redis queues. Evaluation jobs run in the API process.
+<Steps>
+<Step>
 
-## AI Agent console, dynamic MCP and AI metering
+## 1. Load the page
 
-For setup and console workflows, see [Configure AI Agent](/en-US/docs/ai-agent).
+TanStack Start loads the Admin page from a static route. Server rendering and the browser use the same API through the [generated client](/en-US/docs/guides/api-and-sdk).
 
-The workspace and the side-panel Copilot share conversations. Choose a console by task.
+</Step>
+<Step>
 
-- [Agent Workspace and memory](/en-US/docs/agent-chat) · [My automations](/en-US/docs/agent-automations)
-- [Agent definitions and delegation](/en-US/docs/agent-definitions) · [Knowledge bases and retrieval](/en-US/docs/agent-knowledge) · [Agent Skills](/en-US/docs/agent-skills) · [MCP Tool Sources](/en-US/docs/agent-mcp)
-- [Runs and approvals](/en-US/docs/agent-runs) · [Metering](/en-US/docs/agent-metering)
+## 2. Check identity and permissions
 
-The API always mounts `/api/agent/*`, `/api/agents/*` and `/api/metering/*`. The sidebar and command palette reflect `agent:*` Permissions. The API enforces Permissions, Data Scope and Impersonation restrictions. Turning off `agent.chatEnabled` pauses new chat generation while management endpoints remain available.
+For `GET /api/users`, Hono validates the session and checks `system:user:list` against the authorization snapshot. Hiding controls helps prevent mistakes. The API checks direct requests too.
 
-Assign the required chat model under **Agent Settings → Model assignments**. Memory, evaluation and attachment transcription are optional. The API encrypts model credentials. Keep model and observability credentials out of `VITE_*`. **System Settings** (`/system/settings`) independently control export row and managed file storage limits.
+</Step>
+<Step>
 
-Admin uses only `@tenson/agent/client` and `@tenson/agent/ui`; architecture and bundle tests forbid importing `@tenson/agent/mcp` or `@tanstack/ai-mcp` in browser or Admin bundles. The API declares built-in tools with `defineAgentTool` and dynamically loads authorized remote **MCP Tool Sources** through `@tenson/agent/mcp` (`http` and `sse` only — `stdio` is rejected everywhere — with SSRF protection, optional `AI_MCP_ALLOWED_HOSTS` allowlist, record-bound encrypted auth headers, administrator-approved tool allowlists, and human-in-the-loop approval for write tools). Operational runs and approval diffs are inspectable at `/agent/runs` within **Data Scope** without exposing raw conversation transcripts.
+## 3. Restrict the query
 
-After a reload, `GET /api/agents/copilot/chat` restores history by `threadId` and resumes an active stream by `runId` and offset. On SIGTERM, `/readyz` returns 503. After `SHUTDOWN_DRAIN_DELAY_MS`, the API closes SSE streams, drains workers and queues, then disconnects Redis and PostgreSQL. The delay counts toward `SHUTDOWN_TIMEOUT_MS`; set the container grace period longer than that timeout.
+The query intersects business filters with [data scope](/en-US/docs/platform/rbac-and-data-scope) before sorting and pagination. PostgreSQL stores department paths as `ltree`. The response contract limits which fields the API returns.
 
-At runtime, agents combine packaged skills from `packages/agent/skills/` with enabled skills from `/agent/skills`, filtered by agent and User Permissions.
+</Step>
+</Steps>
 
-## Localization and time zones
+## When writes take effect
 
-Admin shares routes across `zh-CN`, `en-US` and `ja-JP`. SSR and hydration use the same [preferences](/en-US/docs/auth-and-sessions#preferences). Admin loads messages on demand with `use-intl`. API and workers create independent translators with `use-intl/core`. Only shared domain labels and preference utilities live in `@tenson/shared/i18n`. See [Localization](/en-US/docs/i18n-and-timezone).
+Once PostgreSQL commits a change, the server invalidates affected authorization snapshots. Subsequent requests use the new grants. Browsers can reload data on [real-time notifications](/en-US/docs/platform/notices-and-realtime).
 
-## Core design principles
+Use [domain events and outbound webhooks](/en-US/docs/platform/jobs-and-webhooks) for external integrations. The transaction commits, the delivery enters the queue and the recipient finishes processing at separate times.
 
-- **Separate API behind a same-origin proxy** — `apps/api` and `apps/admin` deploy independently, while Admin calls the API through a same-origin proxy so HttpOnly **Session** cookies never require relaxing CORS or `SameSite=None`. Cross-origin API access and cookie write origins are configured separately. See [Authentication and Sessions](/en-US/docs/auth-and-sessions) and [API security and idempotency](/en-US/docs/api-security).
-- **Static OpenAPI contracts over RPC generics** — Routes declare explicit request and response DTOs with `@hono/zod-openapi`, export `openapi.json` and generate flat `.d.ts` client types, keeping TypeScript fast at scale while preventing accidental leakage of sensitive columns. See [API contracts and conventions](/en-US/docs/api-and-conventions).
-- **`ltree` Departments and fail-closed Data Scope** — PostgreSQL `ltree` with GiST indexes replaces recursive CTEs, and `buildDataScopeFilter` enforces row-level isolation across reads, writes and administrative updates, denying access by default when no rule applies. See [Departments and RBAC](/en-US/docs/org-rbac-datascope).
-- **Code-owned permissions and static routes** — `PERMISSION_CATALOG` lives in `@tenson/shared` and syncs to the database by seed, while TanStack Router keeps static typed routes for compile-time safety and tree-shaking. The API remains the sole security boundary.
-- **Transactional consistency for files, Excel and security** — Typed **System Settings** live in code with database overrides only; attachment links, validated Excel batches, direct-upload quarantine checks and record-bound encrypted fields commit atomically with independent file and record authorization. See [Files and attachments](/en-US/docs/files-and-attachments), [Excel import and export](/en-US/docs/excel-import-export) and [Audit Logs and field encryption](/en-US/docs/audit-and-crypto).
-- **Business-agnostic core and single-tenant focus** — The core repository owns cross-cutting infrastructure, access governance and declarative extension seams without vertical domain coupling. The current release focuses on a clean single-tenant core while downstream teams build isolated business modules. See [Downstream customization and upstream sync](/en-US/docs/downstream-customization).
-- **Built-in AI governance with incremental setup** — Agents and AI metering ship enabled and boot without model credentials. Each run resolves **Model Assignments** from a single database snapshot so hot updates affect only subsequent runs, and personal **Agent Memory** stays in Account Center (`/account?tab=memories`) and is blocked during Impersonation.
+<Callout>
+
+If a saved record hasn't reached an external system, check the record and audit log before checking delivery. Resubmitting the form can duplicate the change.
+
+</Callout>
+
+## Deployment boundaries
+
+Development can run a Worker inside the API. Production Compose runs a separate Worker by default. Include both connection pools when sizing the database for more replicas.
+
+- [Docker Compose](/en-US/docs/deployment) runs services on one host and provides HTTPS.
+- [Kubernetes and Helm](/en-US/docs/deployment/kubernetes) let you scale API, Admin and Worker replicas separately.
+- [Static hosting](/en-US/docs/deployment/static-docs) requires only the Web build output.
+
+## Where to add business logic
+
+[Scaffold a module](/en-US/docs/guides/scaffolding) and implement its rules and authorization there. Agents call registered tools under the user's permissions and data scope. The shared runtime handles model interactions, approvals and metering.

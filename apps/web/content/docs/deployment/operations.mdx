@@ -1,0 +1,83 @@
+---
+title: 版本升级、数据库迁移与备份恢复
+description: 在维护窗口中备份 PostgreSQL、Redis 和对象存储，迁移现有实例，并在隔离环境恢复。
+icon: CircleArrowUp
+---
+
+本文用于升级已有实例。首次安装请按 [Docker Compose 部署指南](/docs/deployment)初始化。升级前阅读[目标版本说明](https://github.com/tenson-dev/tenson/releases)，记录当前镜像、配置和 Compose 项目名。
+
+## 确定恢复点
+
+备份需要 PostgreSQL 客户端、`redis-cli`、`redis-check-rdb`、`rclone` 和 `shasum`。在仓库根目录运行脚本，先准备有权限访问三种存储的维护环境。
+
+| 数据       | 连接配置                                                 | 保存的内容       |
+| ---------- | -------------------------------------------------------- | ---------------- |
+| PostgreSQL | `PGHOST`、`PGUSER`、`PGDATABASE` 和认证配置              | 单个数据库的转储 |
+| Redis      | `REDIS_HOST`、`REDISCLI_AUTH`，TLS 使用 `REDIS_CA_FILE`  | RDB 快照         |
+| 对象存储   | `S3_SOURCE`、`S3_BACKUP_ROOT`，使用 `remote:bucket` 格式 | 当前对象及元数据 |
+
+<Callout type="warning">
+
+三个存储依次备份。先暂停写入，等待在途任务结束，停止旧版 API 和 Worker。单独保留对应的字段密钥、盲索引密钥、桶策略和跨来源配置。
+
+</Callout>
+
+<Steps>
+<Step>
+
+## 1. 写入新的备份目录
+
+下例的父目录须已存在，目标目录和对应的对象备份前缀必须是新的。将 `release-01` 改成此次维护的唯一标识。
+
+```bash
+ops/backup.sh /srv/private-backups/tenson/release-01
+```
+
+确认脚本成功，并保留 `SHA256SUMS`、`objects.location`、`objects.sha256` 及数据文件。对象副本位于独立备份存储，只有本地目录无法完成恢复。
+
+</Step>
+<Step>
+
+## 2. 确认备份可恢复
+
+先按下方的隔离恢复流程验证副本，再回到生产维护环境。确认 `.env.production` 指向原数据库。若更换了目录或项目名，显式指定原有的 `COMPOSE_PROJECT_NAME`。
+
+</Step>
+<Step>
+
+## 3. 应用目标版本迁移
+
+准备同一版本的 API 与 Admin 镜像。Worker 和迁移任务共用 API 镜像。迁移器按顺序执行未应用的脚本，连接应直达 PostgreSQL 主库。
+
+```bash
+pnpm prod:config
+docker compose --env-file .env.production -f docker-compose.prod.yml run --rm migrate
+```
+
+若迁移失败，保持停写。检查数据库扩展权限、连接和锁占用，确认已执行的步骤后再重试。
+
+</Step>
+<Step>
+
+## 4. 启动并恢复流量
+
+权限目录变更时，先按[生产初始化步骤](/docs/deployment#3-迁移数据库并初始化权限)同步权限。然后运行 `pnpm prod:up`，检查 `/readyz`、登录、文件下载与 Worker 任务。
+
+</Step>
+</Steps>
+
+## 隔离恢复流程
+
+将 `PGDATABASE` 等连接参数切到空的恢复数据库。`S3_RESTORE_TARGET` 必须指向空的私有恢复桶。第二个参数指定尚不存在的 Redis 数据目录。
+
+```bash
+ops/restore.sh /srv/private-backups/tenson/release-01 /srv/redis-recovery
+```
+
+脚本检查备份与对象校验值，恢复数据库和对象，并将 Redis 快照写为 `dump.rdb`。首次启动独立 Redis 时使用 `appendonly no`，确认已加载快照后再按运行策略启用持久化。
+
+使用匹配的密钥与镜像启动隔离服务。核对用户权限、历史文件、队列和任务状态，记录恢复耗时。需要回退且旧版不能读取新结构时，将三个存储和应用一起切回同一恢复点。
+
+## 下游迁移
+
+修改 `packages/db/src/schema/` 后执行 `pnpm db:generate`，审阅 SQL 和快照。在空库和旧版数据副本上分别运行 `pnpm db:migrate`。已发布的迁移保持不变。
