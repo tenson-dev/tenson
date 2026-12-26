@@ -188,7 +188,7 @@ export function createRolesRoute(runtime: ApiRuntime) {
       const body = c.req.valid("json");
       const actor = requireAuthzContext(c);
       const created = await service.create(body, actor);
-      await runtime.webhooksModule.dispatch("role.created", {
+      await runtime.domainEventBus.publish("role.created", {
         id: created.id,
         code: created.code,
         name: created.name,
@@ -210,7 +210,7 @@ export function createRolesRoute(runtime: ApiRuntime) {
       const body = c.req.valid("json");
       const actor = requireAuthzContext(c);
       const updated = await service.update({ id, ...body }, actor);
-      await runtime.webhooksModule.dispatch("role.updated", {
+      await runtime.domainEventBus.publish("role.updated", {
         id: updated.id,
         code: updated.code,
         name: updated.name,
@@ -231,7 +231,7 @@ export function createRolesRoute(runtime: ApiRuntime) {
       const { id } = c.req.valid("param");
       const actor = requireAuthzContext(c);
       const result = await service.remove(id, actor);
-      await runtime.webhooksModule.dispatch("role.deleted", { id: result.id });
+      await runtime.domainEventBus.publish("role.deleted", { id: result.id });
       return c.json(result, 200);
     },
   );

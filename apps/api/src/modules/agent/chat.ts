@@ -70,7 +70,7 @@ export type AgentServices = Pick<
   | "enableDemoModules"
   | "eventHub"
   | "evaluations"
-  | "webhooksModule"
+  | "domainEventBus"
 > &
   Partial<Pick<ApiRuntime, "sessionGovernance">>;
 

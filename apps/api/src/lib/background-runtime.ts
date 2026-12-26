@@ -22,6 +22,8 @@ import {
 import { modelAccess, type ModelAccess } from "../modules/agent/models/connection";
 import { type AuthzService, createAuthzService } from "../modules/authz/service";
 import { type ConfigValues, createConfigValues } from "../modules/configs/values";
+import { createDomainEventBus, type DomainEventDefinition } from "../modules/domain-events";
+import { coreDomainEvents } from "../modules/domain-events/core";
 import { createRealtimeEventHub, type RealtimeEventHub } from "../modules/events/hub";
 import {
   createExportsModule,
@@ -115,6 +117,7 @@ export interface BackgroundRuntime {
   readonly jobsModule: JobsModule;
   readonly exportsModule: ExportsModule;
   readonly importsModule: ImportsModule;
+  readonly domainEventBus: ReturnType<typeof createDomainEventBus<typeof coreDomainEvents>>;
   readonly webhooksModule: WebhooksModule;
   readonly mailConfigured: boolean;
   readonly mailQueue: ReturnType<typeof createMailQueue>;
@@ -167,6 +170,7 @@ export interface CreateBackgroundRuntimeDeps {
   readonly mail?: MailNotificationAdapter;
   readonly permissionCodes?: readonly PermissionCode[];
   readonly enableDemoModules?: boolean;
+  readonly domainEvents?: readonly DomainEventDefinition[];
   readonly webhooks?: WebhooksModuleConfig;
   readonly ollamaBaseUrl?: string;
   readonly modelAllowedHosts?: readonly string[];
@@ -318,12 +322,21 @@ export function createBackgroundRuntime(deps: CreateBackgroundRuntimeDeps): Back
     asyncImportThresholdBytes: deps.asyncImportThresholdBytes,
   });
 
+  const domainEventBus = createDomainEventBus(coreDomainEvents);
+  for (const definition of deps.domainEvents ?? []) domainEventBus.registry.register(definition);
   const webhooksModule = createWebhooksModule({
+    settings,
+    eventHub,
+    registry: domainEventBus.registry,
     db: deps.db,
     redis: deps.redis,
     fieldCryptoKeyRing: deps.fieldCryptoKeyRing,
     queueRegistry,
     config: deps.webhooks,
+  });
+  domainEventBus.subscribe("webhooks", async (event, data) => {
+    if (event.webhookSubscribable !== false)
+      await webhooksModule.service.dispatch(event.type, data);
   });
 
   let closePromise: Promise<void> | null = null;
@@ -357,6 +370,7 @@ export function createBackgroundRuntime(deps: CreateBackgroundRuntimeDeps): Back
     jobsModule,
     exportsModule,
     importsModule,
+    domainEventBus,
     webhooksModule,
     agentAudit,
     datasetRuns,

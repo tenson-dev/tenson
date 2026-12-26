@@ -251,7 +251,7 @@ export function createNoticeService(db: Database, eventHub?: RealtimeEventHub) {
 
   return {
     async publishToUsers(
-      actorUserId: string,
+      actorUserId: string | null,
       recipientUserIds: string[],
       title: string,
       text: string,

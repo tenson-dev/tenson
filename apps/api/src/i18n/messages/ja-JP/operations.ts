@@ -35,7 +35,48 @@ export default {
     sourceDocumentStatus: "文書参照：ファイル #{fileIndex}（{status}）",
     sourceSheet: "シート #{sheet}",
   },
+  domainEvents: {
+    groups: {
+      user: "ユーザー",
+      role: "ロール",
+      department: "部門",
+      notice: "お知らせ",
+    },
+    user: {
+      created: {
+        label: "ユーザー作成",
+        description: "ユーザーまたはサービスアカウントが作成されました。",
+      },
+      updated: { label: "ユーザー更新", description: "ユーザー情報が変更されました。" },
+      status_changed: {
+        label: "ユーザー状態変更",
+        description: "ユーザーが有効または無効になりました。",
+      },
+      deleted: { label: "ユーザー削除", description: "ユーザーが削除されました。" },
+    },
+    role: {
+      created: { label: "ロール作成", description: "新しいロールが追加されました。" },
+      updated: { label: "ロール更新", description: "ロールの設定が変更されました。" },
+      deleted: { label: "ロール削除", description: "ロールが削除されました。" },
+    },
+    department: {
+      created: { label: "部門作成", description: "組織に部門が追加されました。" },
+      updated: { label: "部門更新", description: "部門情報または親部門が変更されました。" },
+      deleted: { label: "部門削除", description: "組織から部門が削除されました。" },
+    },
+    notice: {
+      published: { label: "お知らせ公開", description: "管理者がお知らせを公開しました。" },
+    },
+  },
+  webhookAlert: {
+    title: "Webhook ヘルスアラート",
+    body: "購読「{name}」で直近 {minutes} 分間に完了した {total} 件のうち {failed} 件がデッドレターになり、失敗率が {threshold}% を超えました。",
+  },
   cacheNamespaces: {
+    webhook: {
+      label: "Webhook ヘルスアラート",
+      description: "購読ごとの通知間隔を制御するロックです。",
+    },
     agent: { label: "会話", description: "保護された会話ロックと生成中の応答。" },
     metering: {
       label: "使用量の上限",

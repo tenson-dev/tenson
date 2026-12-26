@@ -35,7 +35,37 @@ export default {
     sourceDocumentStatus: "文档来源：文件 #{fileIndex}（{status}）",
     sourceSheet: "工作表 #{sheet}",
   },
+  domainEvents: {
+    groups: {
+      user: "用户",
+      role: "角色",
+      department: "部门",
+      notice: "通知公告",
+    },
+    user: {
+      created: { label: "用户已创建", description: "创建了用户或服务用户。" },
+      updated: { label: "用户已更新", description: "用户资料已修改。" },
+      status_changed: { label: "用户状态已变更", description: "用户已启用或停用。" },
+      deleted: { label: "用户已删除", description: "用户已从系统中删除。" },
+    },
+    role: {
+      created: { label: "角色已创建", description: "新增了可分配的角色。" },
+      updated: { label: "角色已更新", description: "角色配置已修改。" },
+      deleted: { label: "角色已删除", description: "角色已从系统中删除。" },
+    },
+    department: {
+      created: { label: "部门已创建", description: "组织树中新增了部门。" },
+      updated: { label: "部门已更新", description: "部门资料或上级部门已变更。" },
+      deleted: { label: "部门已删除", description: "部门已从组织树移除。" },
+    },
+    notice: { published: { label: "通知已发布", description: "管理员发布了一条通知。" } },
+  },
+  webhookAlert: {
+    title: "Webhook 健康告警",
+    body: "订阅「{name}」在最近 {minutes} 分钟内有 {total} 条投递结束，其中 {failed} 条进入死信，失败率超过 {threshold}%。",
+  },
   cacheNamespaces: {
+    webhook: { label: "Webhook 健康告警", description: "每个订阅的告警冷却锁。" },
     agent: { label: "对话", description: "受保护的对话锁和生成中的回复。" },
     metering: { label: "用量配额", description: "受保护的用量计数与请求时间窗口。" },
     authz: {

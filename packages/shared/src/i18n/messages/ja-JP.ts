@@ -177,6 +177,7 @@ export default {
       branding: "ブランド外観",
       security: "セキュリティ",
       retention: "データ保持",
+      webhook: "Webhook ヘルスアラート",
       limits: "エクスポート・容量上限",
       agent: "会話・実行ポリシー",
       agentMemory: "パーソナルメモリ",
@@ -221,6 +222,22 @@ export default {
         label: "エクスポートファイルの保持日数",
         description:
           "非同期エクスポートファイルをオブジェクトストレージに保存する日数です。1～365 の整数を入力してください。",
+      },
+      alertWindowMinutes: {
+        label: "集計期間（分）",
+        description: "この期間内に完了したテスト以外の配信を集計します。",
+      },
+      alertFailureRateThreshold: {
+        label: "失敗率のしきい値（%）",
+        description: "デッドレターの割合がこの値を超えた場合に通知します。",
+      },
+      alertMinDeliveries: {
+        label: "最小配信数",
+        description: "期間内の配信数がこの値に達するとアラートを判定します。",
+      },
+      alertCooldownMinutes: {
+        label: "通知間隔（分）",
+        description: "同じ購読に対する通知の最小間隔です。",
       },
       exportMaxRows: {
         label: "1 回のエクスポート最大行数",

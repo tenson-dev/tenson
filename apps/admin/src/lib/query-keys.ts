@@ -194,6 +194,7 @@ export const INVALIDATE_SCOPES = {
     ["get", "/api/agent/automations/cron-preview"],
     ["get", "/api/agents/evaluations/overview"],
     ["get", "/api/agents/evaluations/low-scores"],
+    ["get", "/api/webhooks/events"],
     ["get", "/api/permissions"],
     ...files,
     ["get", "/api/dictionaries"],

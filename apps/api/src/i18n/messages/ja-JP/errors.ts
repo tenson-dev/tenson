@@ -210,6 +210,8 @@ export default {
   chatUnconfigured: "選択したエージェントのチャットモデルを設定してください。",
   automationNameExists: "同じ名前の自動化がすでにあります",
   agentRunNotFound: "エージェント実行記録が見つかりません。",
+  webhookInvalidEvent: "無効な Webhook イベント種別です。",
+  webhookReplayLimit: "再送対象を 500 件以内に絞り込んでください。",
   webhookNotFound: "Webhook 購読が見つかりません。",
   webhookDeliveryNotFound: "Webhook 配信ログが見つかりません。",
   webhookUrlInvalid:

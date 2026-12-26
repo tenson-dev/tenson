@@ -296,7 +296,7 @@ export function createNoticesRoute(runtime: ApiRuntime) {
       const { id } = c.req.valid("param");
       const { expectedUpdatedAt } = c.req.valid("query");
       const published = await service.publish(id, expectedUpdatedAt, requireAuthContext(c).userId);
-      await runtime.webhooksModule.dispatch("notice.published", {
+      await runtime.domainEventBus.publish("notice.published", {
         id: published.id,
         title: published.title,
         publicationNumber: published.publicationNumber,

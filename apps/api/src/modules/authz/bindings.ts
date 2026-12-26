@@ -1,6 +1,6 @@
 import { type DbSelectable, schema } from "@tenson/db";
-import { type AuthzSnapshot, SUPER_ADMIN_ROLE_CODE } from "@tenson/shared";
-import { and, count, eq, inArray, notInArray, or, sql } from "drizzle-orm";
+import { type AuthzSnapshot, type PermissionCode, SUPER_ADMIN_ROLE_CODE } from "@tenson/shared";
+import { and, count, eq, isNull, inArray, notInArray, or, sql } from "drizzle-orm";
 
 import { DomainError } from "../../lib/errors";
 import type { DatabaseTransaction } from "./service";
@@ -232,4 +232,44 @@ export async function writeRoleBindings(
         .values(customDeptIds.map((deptId) => ({ roleId, deptId })));
     }
   }
+}
+
+export async function findActiveHumanUserIdsWithPermission(
+  db: DbSelectable,
+  permission: PermissionCode,
+) {
+  const {
+    sysUsers: users,
+    sysUserRoles: bindings,
+    sysRoles: roles,
+    sysRolePermissions: grants,
+    sysPermissions: permissions,
+  } = schema;
+  // Super Admins bypass grants, so a Role without explicit permissions must still qualify.
+  const rows = await db
+    .select({ id: users.id })
+    .from(users)
+    .innerJoin(bindings, eq(users.id, bindings.userId))
+    .innerJoin(roles, eq(bindings.roleId, roles.id))
+    .where(
+      and(
+        isNull(users.deletedAt),
+        eq(users.banned, false),
+        eq(users.serviceAccount, false),
+        eq(roles.status, "active"),
+        or(
+          eq(roles.code, SUPER_ADMIN_ROLE_CODE),
+          inArray(
+            roles.id,
+            db
+              .select({ roleId: grants.roleId })
+              .from(grants)
+              .innerJoin(permissions, eq(grants.permissionId, permissions.id))
+              .where(eq(permissions.code, permission)),
+          ),
+        ),
+      ),
+    )
+    .groupBy(users.id);
+  return rows.map((row) => row.id);
 }
