@@ -8,11 +8,11 @@ import {
   createApiTranslator,
   createApiFormatter,
   getSystemRegionalPreferences,
-} from "../../../lib/i18n";
-import type { MailNotificationAdapter } from "../../../lib/mail";
-import { logger } from "../../../lib/observability";
+} from "../../../lib/http/i18n";
+import type { MailNotificationAdapter } from "../../../lib/infra/mail";
+import { logger } from "../../../lib/infra/observability";
 import { withUserSnapshots } from "../../authz/service";
-import type { AgentConfig, AgentServices } from "../chat";
+import type { AgentConfig, AgentServices } from "../chat/runtime";
 import { awaitingDecision } from "./batch";
 import { assertApprovalTool } from "./decision";
 import { approvalRows } from "./service";

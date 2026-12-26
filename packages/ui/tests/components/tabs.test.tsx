@@ -25,7 +25,9 @@ it.each(["static", "render function"])(
     expect(indicators).toHaveLength(1);
     expect(indicators?.[0]).toContain('aria-hidden="true"');
     expect(indicators?.[0]).not.toMatch(/\sdata-visible[=\s>]/);
-    expect(html).toMatch(/<button[^>]*aria-selected="true"[^>]*>Overview<\/button>/);
+    expect(html).toMatch(
+      /<button[^>]*aria-selected="true"[^>]*>Overview<span[^>]*data-slot="tabs-indicator"[^>]*><\/span><\/button>/,
+    );
     expect(html).toMatch(/<button[^>]*aria-selected="false"[^>]*>Preferences<\/button>/);
   },
 );

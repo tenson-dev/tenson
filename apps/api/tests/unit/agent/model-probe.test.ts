@@ -10,9 +10,12 @@ import { parseBody } from "hono/utils/body";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 
 import { assertModelConnection } from "../../../src/modules/agent/models/connection";
-import { debugModel } from "../../../src/modules/agent/models/debug";
-import { probeModel } from "../../../src/modules/agent/models/probe";
-import { isModelTypeSupported, providers } from "../../../src/modules/agent/models/providers";
+import { debugModel } from "../../../src/modules/agent/models/debug/service";
+import {
+  isModelTypeSupported,
+  providers,
+} from "../../../src/modules/agent/models/providers/catalog";
+import { probeModel } from "../../../src/modules/agent/models/providers/probe";
 import { agentAdapter, clientOptions } from "../../../src/modules/agent/models/runtime";
 
 describe("model provider catalog", () => {

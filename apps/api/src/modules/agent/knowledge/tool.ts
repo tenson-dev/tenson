@@ -14,7 +14,7 @@ import {
 import { and, eq, exists, inArray } from "drizzle-orm";
 import { z } from "zod";
 
-import type { AgentServices } from "../chat";
+import type { AgentServices } from "../chat/runtime";
 import { knowledgeBinding, knowledgeScope, currentKnowledgeActor } from "./access";
 import { activeEmbedding } from "./assignments";
 import { publishedDocument } from "./documents";

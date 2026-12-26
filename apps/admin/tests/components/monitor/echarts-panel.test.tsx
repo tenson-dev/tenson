@@ -6,7 +6,7 @@ import {
   EChartsPanel,
   mountEChartsInstance,
 } from "@/components/monitor/echarts-panel";
-import { AdminColorSchemeContext, createAdminColorScheme } from "@/lib/color-scheme";
+import { AdminColorSchemeContext, createAdminColorScheme } from "@/lib/layout/color-scheme";
 
 describe("EChartsPanel SSR safety and theme-aware lifecycle", () => {
   it("renders cleanly under SSR without touching browser canvas or ResizeObserver APIs", () => {

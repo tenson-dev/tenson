@@ -18,10 +18,10 @@ import { act, type ReactNode, useState } from "react";
 import { IntlProvider } from "use-intl";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
-import { AttachmentExample } from "@/components/attachment-example";
-import { AttachmentList } from "@/components/attachment-list";
+import { AttachmentExample } from "@/components/attachments/attachment-example";
+import { AttachmentList } from "@/components/attachments/attachment-list";
 import { loadAdminMessages } from "@/i18n/messages";
-import { AuthzProvider, type AuthzMe } from "@/lib/authz";
+import { AuthzProvider, type AuthzMe } from "@/lib/auth/authz";
 
 import { captureDownloads } from "../../support/downloads";
 import { bindTestRegionalPreferences } from "../../support/regional-preferences";

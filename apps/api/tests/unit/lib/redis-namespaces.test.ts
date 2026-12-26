@@ -7,7 +7,7 @@ import {
   REDIS_NAMESPACE_IDS,
   REDIS_NAMESPACES,
   resolveRedisNamespaceForRawKey,
-} from "../../../src/lib/redis-namespaces";
+} from "../../../src/lib/redis/namespaces";
 
 describe("redis-namespaces registry", () => {
   it("keeps each batch in one Redis Cluster slot and its generation outside the clearable prefix", () => {

@@ -10,8 +10,8 @@ import { zipSync } from "fflate";
 import { afterAll, beforeAll, expect, it } from "vitest";
 
 import { parseWorkerEnv } from "../../src/env";
-import { checkKnowledgeFts } from "../../src/modules/agent/knowledge/fts";
-import type { KnowledgeRuntimeConfig } from "../../src/modules/agent/knowledge/worker";
+import { checkKnowledgeFts } from "../../src/modules/agent/knowledge/indexing/fts";
+import type { KnowledgeRuntimeConfig } from "../../src/modules/agent/knowledge/indexing/worker";
 import type { AgentModelScenes } from "../../src/modules/agent/models/schema";
 import { agentTurn } from "../support/agent-turn";
 import { createAttachmentParticipantFactory } from "../support/file-upload";

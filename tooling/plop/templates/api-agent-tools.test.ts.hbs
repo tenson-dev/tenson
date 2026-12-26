@@ -1,7 +1,7 @@
 import { PERMISSIONS, type AuthzSnapshot } from "@tenson/shared";
 import { expect, it, vi } from "vitest";
-import { builtinPolicies, builtinTools } from "../../../src/modules/agent/builtins";
-import type { AgentServices } from "../../../src/modules/agent/chat";
+import { builtinPolicies, builtinTools } from "../../../src/modules/agent/tools/builtins";
+import type { AgentServices } from "../../../src/modules/agent/chat/runtime";
 import { create{{pascalSingular}}Service } from "../../../src/modules/{{kebabPlural}}/service";
 
 vi.mock("../../../src/modules/{{kebabPlural}}/service", () => ({

@@ -17,36 +17,17 @@ import {
   hasPermissions,
   validateUploadFileMeta,
 } from "@tenson/shared";
-import {
-  and,
-  eq,
-  exists,
-  inArray,
-  isNull,
-  ne,
-  not,
-  notInArray,
-  or,
-  sql,
-  type SQL,
-} from "drizzle-orm";
+import { and, eq, exists, inArray, isNull, ne, not, notInArray, or, sql } from "drizzle-orm";
 
 import { DomainError } from "../../lib/errors";
 import type { DatabaseTransaction } from "../authz/service";
-import { retireDerivatives } from "../storage/derivatives";
-import { retireFileHandles } from "../storage/provider-handles";
-import {
-  chatAttachmentField,
-  hasAttachmentReference,
-  hasChatReference,
-  inChat,
-} from "./references";
+import { type AttachmentRegistry, hasAttachmentReference } from "./references";
 
 const { sysFiles, sysAttachments } = schema;
 
 export function lockAttachmentFiles(tx: DatabaseTransaction, ids: number[], skipRetiring = false) {
   // Business saves still reject a File being deleted (FOR UPDATE). KEY SHARE is
-  // compatible with a chat writer, so that case waits for its ordered NO KEY UPDATE
+  // compatible with a dependent reference writer, so that case waits for its ordered NO KEY UPDATE
   // locks and checks the committed references in a fresh statement.
   const candidates = skipRetiring
     ? tx
@@ -62,26 +43,6 @@ export function lockAttachmentFiles(tx: DatabaseTransaction, ids: number[], skip
     .where(inArray(sysFiles.id, candidates))
     .orderBy(sysFiles.id)
     .for("no key update");
-}
-
-// Both removal paths hold the File locks. Count all remaining chat references,
-// including those outside the current User's Data Scope, before retiring media.
-export async function removeChatReferences(
-  tx: DatabaseTransaction,
-  ids: number[],
-  selection?: SQL,
-) {
-  await tx
-    .delete(sysAttachments)
-    .where(and(inChat, inArray(sysAttachments.fileId, ids), selection));
-  const unlinked = await tx
-    .select({ id: sysFiles.id })
-    .from(sysFiles)
-    .where(and(inArray(sysFiles.id, ids), not(hasChatReference(tx, sysFiles.id))));
-  if (!unlinked.length) return;
-  const retired = unlinked.map((row) => row.id);
-  await retireDerivatives(tx, retired);
-  await retireFileHandles(tx, retired);
 }
 
 export async function writeAttachmentReferences(
@@ -121,6 +82,7 @@ type AttachmentSelections = Partial<Record<string, readonly number[]>>;
 
 /** Call inside the business transaction, after creating or locking the scoped record. */
 export async function syncAttachments(
+  { dependents }: AttachmentRegistry,
   tx: DatabaseTransaction,
   entity: AttachmentEntity,
   entityId: string,
@@ -257,14 +219,14 @@ export async function syncAttachments(
       .returning({ fileId: sysAttachments.fileId });
     if (removed.length) {
       // Retention counts all business records, including disabled modules and records
-      // outside the editor's Data Scope. Chat references alone cannot retain a Business Attachment.
+      // outside the editor's Data Scope. Dependent references alone cannot retain a Business Attachment.
       const business = tx
         .select({ id: sysAttachments.fileId })
         .from(sysAttachments)
         .where(
           and(
             eq(sysAttachments.fileId, sysFiles.id),
-            ne(sysAttachments.entityType, chatAttachmentField.entityType),
+            ...dependents.map(({ entityType }) => ne(sysAttachments.entityType, entityType)),
           ),
         );
       const expired = await tx
@@ -281,11 +243,10 @@ export async function syncAttachments(
           ),
         )
         .returning({ id: sysFiles.id });
-      if (expired.length)
-        await removeChatReferences(
-          tx,
-          expired.map(({ id }) => id),
-        );
+      if (expired.length) {
+        const expiredIds = expired.map(({ id }) => id);
+        for (const dependent of dependents) await dependent.remove(tx, expiredIds);
+      }
     }
   }
   return before;

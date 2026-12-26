@@ -6,7 +6,7 @@ import {
   createManagedQueueHandle,
   QUEUE_NAMES,
   type QueueRegistry,
-} from "../../lib/bullmq";
+} from "../../lib/infra/bullmq";
 
 export interface WebhookDeliveryQueuePayload {
   readonly deliveryId: string;

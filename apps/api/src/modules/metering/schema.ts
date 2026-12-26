@@ -2,7 +2,7 @@ import { z } from "@hono/zod-openapi";
 import { METRIC_CODES, QUOTA_PERIODS, QUOTA_SCOPES } from "@tenson/metering";
 import { validationMessage } from "@tenson/shared";
 
-import { paginationQueryFields } from "../../lib/list-query";
+import { paginationQueryFields } from "../../lib/http/list-query";
 
 const metricCode = z.enum(METRIC_CODES);
 const scopeType = z.enum(QUOTA_SCOPES);

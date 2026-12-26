@@ -3,8 +3,9 @@ import { Readable } from "node:stream";
 import { afterEach, expect, it, vi } from "vitest";
 
 import { parseWorkerEnv } from "../../../src/env";
-import type { ApiRuntime } from "../../../src/lib/runtime";
-import * as ssrf from "../../../src/lib/ssrf";
+import * as ssrf from "../../../src/lib/infra/ssrf";
+import type { ApiRuntime } from "../../../src/lib/runtime/api";
+import { createKnowledgeIndex } from "../../../src/modules/agent/knowledge/indexing/worker";
 import {
   ParserFailure,
   parseDocument,
@@ -13,7 +14,6 @@ import {
 import { tableRows } from "../../../src/modules/agent/knowledge/parsers/html-table";
 import { createDocumentParser } from "../../../src/modules/agent/knowledge/parsers/http";
 import { createKnowledgeRoute } from "../../../src/modules/agent/knowledge/route";
-import { createKnowledgeIndex } from "../../../src/modules/agent/knowledge/worker";
 import { samplePdf } from "../../support/pdf";
 
 const signal = new AbortController().signal;

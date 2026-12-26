@@ -1,7 +1,7 @@
 import { memoryMiddleware } from "@tanstack/ai-memory";
 
-import { redactChatText } from "../middleware";
-import type { AgentAuthContext } from "../registry";
+import { redactChatText } from "../execution/middleware";
+import type { AgentAuthContext } from "../tools/registry";
 import { memoryError } from "./errors";
 import type { MemoryModels } from "./models";
 import { recallMemory } from "./recall";

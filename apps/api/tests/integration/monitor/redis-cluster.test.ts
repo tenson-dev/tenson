@@ -1,8 +1,8 @@
 import { expect, it } from "vitest";
 
-import { createBullMQQueue, QUEUE_NAMES } from "../../../src/lib/bullmq";
-import { clearRedisNamespace, createRedisJsonCache } from "../../../src/lib/redis";
-import { REDIS_CACHE_NAMESPACES, REDIS_KEY_PREFIXES } from "../../../src/lib/redis-namespaces";
+import { createBullMQQueue, QUEUE_NAMES } from "../../../src/lib/infra/bullmq";
+import { clearRedisNamespace, createRedisJsonCache } from "../../../src/lib/redis/client";
+import { REDIS_CACHE_NAMESPACES, REDIS_KEY_PREFIXES } from "../../../src/lib/redis/namespaces";
 import { withRedisCluster } from "../../support/redis-cluster";
 
 it("runs cache scripts, batch invalidation and BullMQ writes in Redis Cluster slots", async () => {

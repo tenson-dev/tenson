@@ -17,19 +17,19 @@ import {
   QUEUE_NAMES,
   type QueueRegistry,
   wrapManagedWorker,
-} from "../../../lib/bullmq";
-import { logger } from "../../../lib/observability";
-import { readableChatFiles } from "../../attachments/chat";
+} from "../../../lib/infra/bullmq";
+import { logger } from "../../../lib/infra/observability";
 import type { AuthzService } from "../../authz/service";
 import type { SettingsReader } from "../../settings/reader";
 import type { ObjectStorageClient } from "../../storage";
-import { agentDraftFilter } from "../../storage/agent-draft";
-import { readMedia } from "../../storage/content";
-import { PROBE_VERSION, type Probe } from "../../storage/probes";
-import { loadAgentMediaPolicy } from "../policy";
-import { inspectRecording, withRecording } from "./audio";
-import { inspectImage } from "./images";
-import { readPdfPages } from "./pdf";
+import { readMedia } from "../../storage/transport/content";
+import { loadAgentMediaPolicy } from "../policy/settings";
+import { agentDraftFilter } from "./draft";
+import { inspectRecording, withRecording } from "./media/audio";
+import { inspectImage } from "./media/images";
+import { readPdfPages } from "./media/pdf";
+import { PROBE_VERSION, type Probe } from "./probes";
+import { readableChatFiles } from "./readability";
 import { attachmentPrincipal, currentAttachmentActor } from "./references";
 import { requireAttachmentThread } from "./service";
 

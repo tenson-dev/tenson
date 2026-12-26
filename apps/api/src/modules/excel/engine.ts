@@ -4,7 +4,7 @@ import { DEFAULT_SYNC_EXPORT_MAX_ROWS, maskPhone, XLSX_MIME_TYPE } from "@tenson
 import { DEFAULT_REGIONAL_PREFERENCES, type RegionalPreferences } from "@tenson/shared/i18n";
 import ExcelJS from "exceljs";
 
-import { createApiFormatter, createApiTranslator } from "../../lib/i18n";
+import { createApiFormatter, createApiTranslator } from "../../lib/http/i18n";
 import { createExcelDictTranslator, type ExcelDictTranslator } from "./dict-translator";
 
 export { DEFAULT_SYNC_EXPORT_MAX_ROWS, XLSX_MIME_TYPE };

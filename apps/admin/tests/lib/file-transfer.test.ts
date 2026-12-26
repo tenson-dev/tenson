@@ -13,8 +13,8 @@ import {
   executeBinaryDownload,
   executeControlledDownload,
   executeControlledUploadBatch,
-} from "@/lib/file-transfer";
-import { INVALIDATE_SCOPES } from "@/lib/query-keys";
+} from "@/lib/api/file-transfer";
+import { INVALIDATE_SCOPES } from "@/lib/api/query-keys";
 
 import { createExcelTestClient } from "../support/excel-client";
 import { bindTestRegionalPreferences } from "../support/regional-preferences";

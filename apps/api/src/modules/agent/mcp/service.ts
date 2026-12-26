@@ -33,12 +33,12 @@ import { and, inArray, asc, eq, gt, isNotNull, or, sql } from "drizzle-orm";
 
 import { truncateText } from "../../../lib/async-utils";
 import { DomainError, extractPgErrorCode, localizeError } from "../../../lib/errors";
-import { logger } from "../../../lib/observability";
+import { logger } from "../../../lib/infra/observability";
 import {
   createSafeNetworkFetch,
   isHostAllowlisted,
   resolveSafeNetworkTarget,
-} from "../../../lib/ssrf";
+} from "../../../lib/infra/ssrf";
 import { recordAuditDiff } from "../../../middlewares/audit";
 import { assertPermissionsWithinActorScope } from "../../authz/governance";
 import { checkBoundRoles, loadBindings, mcpBinding, resolveAgent } from "../definitions/access";

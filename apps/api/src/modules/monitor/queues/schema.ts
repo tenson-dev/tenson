@@ -1,8 +1,8 @@
 import { z } from "@hono/zod-openapi";
 import { MAX_QUEUE_RETRY_BATCH } from "@tenson/shared";
 
-import { QUEUE_NAMES } from "../../../lib/bullmq";
-import { paginationQueryFields } from "../../../lib/list-query";
+import { paginationQueryFields } from "../../../lib/http/list-query";
+import { QUEUE_NAMES } from "../../../lib/infra/bullmq";
 
 const queueName = z.enum(QUEUE_NAMES).openapi("QueueName");
 const jobId = z.string().min(1).max(256);

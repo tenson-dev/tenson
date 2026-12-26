@@ -43,25 +43,28 @@ import { z } from "zod";
 import {
   AutomationEditorDialog,
   type AutomationPreset,
-} from "../../../components/agent/automation-form";
+} from "../../../components/agent/automations/automation-form";
 import {
   RuleCard,
   AutomationDetailSheet,
   type RuleAction,
-} from "../../../components/agent/automation-rule";
-import { weekdays, type Automation } from "../../../components/agent/automation-schedule";
-import { ScheduleLaunch } from "../../../components/agent/schedule-launch";
-import { Can } from "../../../components/can";
-import { ConfirmActionDialog } from "../../../components/confirm-action-dialog";
-import { QueryErrorAlert } from "../../../components/query-error-alert";
-import { AdminPage } from "../../../components/server-data-table";
+} from "../../../components/agent/automations/automation-rule";
+import {
+  weekdays,
+  type Automation,
+} from "../../../components/agent/automations/automation-schedule";
+import { ScheduleLaunch } from "../../../components/agent/automations/schedule-launch";
+import { Can } from "../../../components/auth/can";
+import { ConfirmActionDialog } from "../../../components/feedback/confirm-action-dialog";
+import { QueryErrorAlert } from "../../../components/feedback/query-error-alert";
+import { AdminPage } from "../../../components/table/server-data-table";
 import { getAdminDocumentTitle } from "../../../i18n/document-title";
-import { $api } from "../../../lib/api";
-import { useApiAction } from "../../../lib/api-action";
-import { ApiHttpError } from "../../../lib/api-error";
-import { requirePermission, useHasPermission } from "../../../lib/authz";
-import { useConfirmAction } from "../../../lib/confirm-action";
-import { INVALIDATE_SCOPES } from "../../../lib/query-keys";
+import { useApiAction } from "../../../lib/api/api-action";
+import { ApiHttpError } from "../../../lib/api/api-error";
+import { $api } from "../../../lib/api/client";
+import { INVALIDATE_SCOPES } from "../../../lib/api/query-keys";
+import { requirePermission, useHasPermission } from "../../../lib/auth/authz";
+import { useConfirmAction } from "../../../lib/hooks/confirm-action";
 
 const statuses = ["all", "enabled", "paused"] as const;
 export const Route = createFileRoute("/_dashboard/agent/automations")({

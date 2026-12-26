@@ -4,10 +4,10 @@ import { and, eq, isNotNull } from "drizzle-orm";
 
 import { DomainError } from "../../../lib/errors";
 import { recordAuditDiff } from "../../../middlewares/audit";
-import { builtinTools } from "../builtins";
-import type { AgentServices } from "../chat";
+import type { AgentServices } from "../chat/runtime";
 import { resolveAgent } from "../definitions/access";
 import { createMcpServerService } from "../mcp/service";
+import { builtinTools } from "../tools/builtins";
 
 const {
   agentAutomations: rules,

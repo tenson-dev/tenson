@@ -6,9 +6,9 @@ import { alias } from "drizzle-orm/pg-core";
 import { streamSSE } from "hono/streaming";
 
 import { DomainError } from "../../lib/errors";
-import { getRequestPreferences } from "../../lib/i18n";
-import { createOpenAPIApp, errorResponses } from "../../lib/openapi";
-import type { ApiRuntime } from "../../lib/runtime";
+import { getRequestPreferences } from "../../lib/http/i18n";
+import { createOpenAPIApp, errorResponses } from "../../lib/http/openapi";
+import type { ApiRuntime } from "../../lib/runtime/api";
 import { requireAuthContext } from "../../middlewares/auth";
 import { activeSession } from "../sessions/service";
 

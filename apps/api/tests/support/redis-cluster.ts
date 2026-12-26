@@ -2,7 +2,7 @@ import { RedisContainer } from "@testcontainers/redis";
 import type { Redis } from "ioredis";
 import { vi } from "vitest";
 
-import { createRedisClient } from "../../src/lib/redis";
+import { createRedisClient } from "../../src/lib/redis/client";
 
 export async function withRedisCluster(run: (redis: Redis) => Promise<void>) {
   // One primary enforces CROSSSLOT for Lua and multi-key commands without requiring a routing proxy.

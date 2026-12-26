@@ -10,9 +10,9 @@ import type { Locale } from "@tenson/shared/i18n";
 import type { SSEStreamingApi } from "hono/streaming";
 import type { Redis } from "ioredis";
 
-import { createApiTranslator } from "../../lib/i18n";
-import { logger } from "../../lib/observability";
-import { REDIS_KEY_PREFIXES } from "../../lib/redis-namespaces";
+import { createApiTranslator } from "../../lib/http/i18n";
+import { logger } from "../../lib/infra/observability";
+import { REDIS_KEY_PREFIXES } from "../../lib/redis/namespaces";
 
 interface WireRealtimeMessage {
   readonly eventId: string | null;

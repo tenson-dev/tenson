@@ -5,7 +5,7 @@ import { ERROR_CODES, type ErrorCode, errorResponseSchema } from "@tenson/shared
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { createAppWithRuntime } from "../../../src/app";
-import { REDIS_KEY_PREFIXES } from "../../../src/lib/redis-namespaces";
+import { REDIS_KEY_PREFIXES } from "../../../src/lib/redis/namespaces";
 import {
   type ApiTestHarness,
   createApiTestHarness,

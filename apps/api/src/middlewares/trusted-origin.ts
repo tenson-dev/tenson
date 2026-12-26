@@ -2,7 +2,7 @@ import { cors } from "hono/cors";
 import { createMiddleware } from "hono/factory";
 
 import { DomainError } from "../lib/errors";
-import type { AppBindings } from "../lib/openapi";
+import type { AppBindings } from "../lib/http/openapi";
 
 const SAFE_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
 

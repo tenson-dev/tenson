@@ -5,6 +5,7 @@ import ExcelJS from "exceljs";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { projectJob } from "../../../../../tests/support/project-exports";
+import { storageExtensions } from "../../../src/lib/runtime/storage";
 import type { ExportJobItemDto, ExportJobListResponseDto } from "../../../src/modules/exports";
 import type { SettingsReader } from "../../../src/modules/settings/reader";
 import {
@@ -419,6 +420,7 @@ describe.each(["import", "export", "both"] as const)("Project Excel routes (%s)"
       expect(create.status).toBe(201);
       const [file] = await db.select().from(schema.sysFiles).where(eq(schema.sysFiles.id, id));
       const files = createFileStorageService({
+        extensions: storageExtensions,
         db,
         storage: rustfs.storage,
         settings: {

@@ -22,11 +22,11 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { createAppWithRuntime } from "../../../src/app";
 import { createOpenApiDocument } from "../../../src/app-routes";
 import { parseWorkerEnv } from "../../../src/env";
-import { createBackgroundRuntime } from "../../../src/lib/background-runtime";
-import { QUEUE_NAMES } from "../../../src/lib/bullmq";
-import type { MailMessage } from "../../../src/lib/mail";
+import { QUEUE_NAMES } from "../../../src/lib/infra/bullmq";
+import type { MailMessage } from "../../../src/lib/infra/mail";
+import { entities as attachmentEntities } from "../../../src/lib/runtime/attachments";
+import { createBackgroundRuntime } from "../../../src/lib/runtime/background-runtime";
 import { createAgentModelSource } from "../../../src/modules/agent/models/runtime";
-import { entities as attachmentEntities } from "../../../src/modules/attachments/references";
 import { preparePasswordReset } from "../../../src/modules/sessions/reset-mail";
 import { createS3ObjectStorageClient } from "../../../src/modules/storage";
 import {

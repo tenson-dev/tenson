@@ -12,8 +12,8 @@ import {
   createBullMQConnectionOptions,
   type ManagedWorkerHandle,
   wrapManagedWorker,
-} from "../../lib/bullmq";
-import { logger } from "../../lib/observability";
+} from "../../lib/infra/bullmq";
+import { logger } from "../../lib/infra/observability";
 import type { RealtimeEventHub } from "../events/hub";
 import type { SettingsReader } from "../settings/reader";
 import { alertIfUnhealthy } from "./health";

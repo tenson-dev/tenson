@@ -18,7 +18,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { AuditDiffSheet } from "@/components/logs/audit-diff-sheet";
 import { LoginLogDetailSheet } from "@/components/logs/login-log-detail-sheet";
-import { NoticeAttribution, NoticeInboxAttribution } from "@/components/notice-preview-dialog";
+import {
+  NoticeAttribution,
+  NoticeInboxAttribution,
+} from "@/components/notices/notice-preview-dialog";
 import en from "@/i18n/messages/en-US";
 import ja from "@/i18n/messages/ja-JP";
 import zh from "@/i18n/messages/zh-CN";
@@ -26,7 +29,7 @@ import zh from "@/i18n/messages/zh-CN";
 import { bindTestRegionalPreferences } from "../support/regional-preferences";
 
 const fetchAuditDetail = vi.hoisted(() => vi.fn<(request: Request) => Promise<Response>>());
-vi.mock("@/lib/api", async () => {
+vi.mock("@/lib/api/client", async () => {
   const { createApiClient } = await import("@tenson/api-client");
   return {
     $api: createApiClient({ baseUrl: "https://api.example.test", fetch: fetchAuditDetail })

@@ -15,10 +15,10 @@ import { eq, sql } from "drizzle-orm";
 import type { Redis } from "ioredis";
 
 import { DomainError } from "../../../lib/errors";
-import { logger, reloadAgentTelemetryObservers } from "../../../lib/observability";
-import { REDIS_KEY_PREFIXES } from "../../../lib/redis-namespaces";
-import type { ApiRuntime } from "../../../lib/runtime";
-import { isHostAllowlisted, resolveSafeNetworkTarget } from "../../../lib/ssrf";
+import { logger, reloadAgentTelemetryObservers } from "../../../lib/infra/observability";
+import { isHostAllowlisted, resolveSafeNetworkTarget } from "../../../lib/infra/ssrf";
+import { REDIS_KEY_PREFIXES } from "../../../lib/redis/namespaces";
+import type { ApiRuntime } from "../../../lib/runtime/api";
 import { recordAuditDiff } from "../../../middlewares/audit";
 
 export interface ObservabilityOptions {

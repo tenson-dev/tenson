@@ -1,10 +1,10 @@
 import type { Redis } from "ioredis";
 import { describe, expect, it, vi } from "vitest";
 
-import { logger } from "../../../src/lib/observability";
-import { createRedisJsonCache } from "../../../src/lib/redis";
-import type { GenerationCommands } from "../../../src/lib/redis-cache-generation";
-import { REDIS_CACHE_NAMESPACES } from "../../../src/lib/redis-namespaces";
+import { logger } from "../../../src/lib/infra/observability";
+import type { GenerationCommands } from "../../../src/lib/redis/cache-generation";
+import { createRedisJsonCache } from "../../../src/lib/redis/client";
+import { REDIS_CACHE_NAMESPACES } from "../../../src/lib/redis/namespaces";
 
 function createInMemoryRedisStub() {
   const store = new Map<string, { value: string; ttl: number }>();

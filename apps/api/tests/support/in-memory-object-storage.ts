@@ -9,7 +9,7 @@ import type {
   PresignedDownloadRequest,
   PresignedUploadRequest,
   UploadStreamRequest,
-} from "../../src/modules/storage/s3";
+} from "../../src/modules/storage/transport/s3";
 
 export interface StoredInMemoryObject {
   readonly lastModified: Date;

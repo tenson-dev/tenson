@@ -1,9 +1,9 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { PERMISSIONS } from "@tenson/shared";
 
-import { AgentModelsConsole } from "../../../components/agent/models-console";
+import { AgentModelsConsole } from "../../../components/agent/models/models-console";
 import { getAdminDocumentTitle } from "../../../i18n/document-title";
-import { requirePermission } from "../../../lib/authz";
+import { requirePermission } from "../../../lib/auth/authz";
 
 export const Route = createFileRoute("/_dashboard/agent/models")({
   beforeLoad: requirePermission(PERMISSIONS.AGENT_MODEL_LIST),

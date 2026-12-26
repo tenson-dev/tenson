@@ -32,7 +32,7 @@ describe("ADR-0011 authentication boundaries", () => {
     const tokenHashColumns =
       /\b(?:tokenHash|token_hash|secretEncrypted|secret_encrypted|codeHash|code_hash)\b/u;
     const credentialPrimitiveImport =
-      /["'][^"'\n]*\bsessions\/(?:cookie|password|token|mfa-crypto)(?:\.[cm]?[jt]s)?["']/u;
+      /["'][^"'\n]*\bsessions\/(?:cookie|password|token|mfa\/crypto)(?:\.[cm]?[jt]s)?["']/u;
     const unprojectedCredentialRead =
       /\bselect\s+\*\s+from\s+(?:(?:"public"|public)\.)?"?(?:sys_sessions|sys_password_reset_tokens|sys_mfa_totp|sys_mfa_webauthn_credentials|sys_mfa_recovery_codes|sys_mfa_challenges)\b|\.select\(\s*\)\s*\.from\(\s*(?:schema\.)?(?:sysSessions|sysPasswordResetTokens|sysMfaTotp|sysMfaWebauthnCredentials|sysMfaRecoveryCodes|sysMfaChallenges)\b/iu;
 

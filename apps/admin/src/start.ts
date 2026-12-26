@@ -1,7 +1,7 @@
 import { createSerializationAdapter } from "@tanstack/react-router";
 import { createStart } from "@tanstack/react-start";
 
-import { ApiHttpError } from "./lib/api-error";
+import { ApiHttpError } from "./lib/api/api-error";
 
 export const startInstance = createStart(() => ({
   serializationAdapters: [

@@ -41,11 +41,11 @@ import QRCode from "qrcode";
 import { useState } from "react";
 import { useTranslations } from "use-intl";
 
-import { $api } from "../../lib/api";
-import { useApiAction } from "../../lib/api-action";
-import { useAdminDateTime } from "../../lib/date";
-import { INVALIDATE_SCOPES } from "../../lib/query-keys";
-import { QueryErrorAlert } from "../query-error-alert";
+import { useApiAction } from "../../lib/api/api-action";
+import { $api } from "../../lib/api/client";
+import { INVALIDATE_SCOPES } from "../../lib/api/query-keys";
+import { useAdminDateTime } from "../../lib/i18n/date";
+import { QueryErrorAlert } from "../feedback/query-error-alert";
 import { useIdentityAccount } from "./external-identities";
 import { StepUpAuthDialog } from "./step-up-auth-dialog";
 

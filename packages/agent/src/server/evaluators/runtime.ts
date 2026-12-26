@@ -2,7 +2,7 @@ import type { ChatMiddleware, ChatMiddlewareContext, FinishInfo } from "@tanstac
 import type { AuthzSnapshot } from "@tenson/shared";
 
 import type { AgentRun, AgentScore } from "../observability/score-bridge";
-import type { AgentAuthContext } from "../registry";
+import type { AgentAuthContext } from "../tools/registry";
 import type { JudgeInput } from "./llm-judge";
 import type { GuardViolation, Rule } from "./rules";
 

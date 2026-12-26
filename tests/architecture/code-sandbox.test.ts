@@ -58,9 +58,23 @@ it("forbids host execution in both sandbox adapters and API Agent modules", () =
       files.filter((file) =>
         hostExecution(
           readFileSync(join(cwd, file), "utf8"),
-          dir === "apps/api/src/modules/agent" && file === "attachments/audio.ts",
+          dir === "apps/api/src/modules/agent" && file === "attachments/media/audio.ts",
         ),
       ),
     ).toEqual([]);
+  }
+});
+
+it("includes the standalone sandbox gateway in root type and test checks", () => {
+  const { scripts } = JSON.parse(readFileSync(join(repoRoot, "package.json"), "utf8")) as {
+    scripts: Record<string, string>;
+  };
+  expect(scripts.typecheck).toContain("tsc -p services/sandbox-gateway/tsconfig.json --noEmit");
+  expect(scripts["test:sandbox-gateway"]).toBe(
+    "node --import tsx --test services/sandbox-gateway/*.test.ts",
+  );
+  expect(scripts["repo:check"]).toContain("pnpm test:sandbox-gateway");
+  for (const name of ["test", "test:unit"]) {
+    expect(scripts[name]?.split(" ")).toContain("repo:check");
   }
 });

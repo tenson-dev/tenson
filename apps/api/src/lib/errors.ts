@@ -11,8 +11,8 @@ import { HTTPException } from "hono/http-exception";
 import type { ContentfulStatusCode } from "hono/utils/http-status";
 
 import type errorMessages from "../i18n/messages/zh-CN/errors";
-import { createApiTranslator, getRequestPreferences } from "./i18n";
-import type { AppBindings } from "./openapi";
+import { createApiTranslator, getRequestPreferences } from "./http/i18n";
+import type { AppBindings } from "./http/openapi";
 
 export type ErrorMessageKey = `errors.${keyof typeof errorMessages}` | ValidationKey;
 

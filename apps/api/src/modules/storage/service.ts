@@ -39,44 +39,35 @@ import {
 } from "drizzle-orm";
 
 import { DomainError, type ErrorMessageKey } from "../../lib/errors";
-import { logger } from "../../lib/observability";
+import { logger } from "../../lib/infra/observability";
 import { recordAuditDiff } from "../../middlewares/audit";
 import {
+  type AttachmentRegistry,
   type AttachmentTarget,
   hasAttachmentReference,
   visibleAttachmentReferences,
 } from "../attachments/references";
 import type { DatabaseTransaction } from "../authz/service";
 import type { SettingsReader } from "../settings/reader";
-import { agentDraftFilter, type AgentDraftScope } from "./agent-draft";
-import { matchesUploadContent, uploadLimits } from "./content";
-import { hasDerivatives, purgeDerivatives } from "./derivatives";
-import { probeReleasedDraft, needsProbe } from "./probes";
-import { assertStorageHasCapacity } from "./quota";
+import type { StorageExtensions } from "./extensions";
+import { assertStorageHasCapacity } from "./governance/quota";
+import type { FileDownloadUrlResponseDto, FileItemDto, PresignUploadResponseDto } from "./schema";
+import { matchesUploadContent, uploadLimits } from "./transport/content";
 import {
   DELETE_OBJECTS_BATCH_SIZE,
   generateObjectKey,
   type HeadObjectResult,
   type ObjectStorageClient,
   type UploadStreamRequest,
-} from "./s3";
-import type {
-  FileDownloadUrlResponseDto,
-  FileItemDto,
-  PresignUploadBody,
-  PresignUploadResponseDto,
-} from "./schema";
-
-// Chat drafts retain the original upload deadline until first use (ADR-0016).
-export const UPLOAD_TTL_MS = 24 * 60 * 60 * 1000;
-
-// Both immediate confirmation and a clean scan start the same source-based retention policy.
-export function releasedUploadState(file: Pick<schema.FileRow, "bizType" | "expiresAt">) {
-  return {
-    status: FILE_STATUSES.READY,
-    expiresAt: file.bizType === FILE_BIZ_TYPES.STANDALONE ? null : file.expiresAt,
-  };
-}
+} from "./transport/s3";
+import {
+  type CreatePresignedUploadInput,
+  type CreateManagedFileFromStreamInput,
+  type DraftBizType,
+  type DraftScope,
+  releasedUploadState,
+  UPLOAD_TTL_MS,
+} from "./uploads";
 
 export class ManagedFileUploadError extends Error {}
 
@@ -93,31 +84,9 @@ async function uploadManagedObject(storage: ObjectStorageClient, request: Upload
   }
 }
 
-export type CreatePresignedUploadInput =
-  | Readonly<PresignUploadBody>
-  | Readonly<
-      Omit<PresignUploadBody, "bizType"> & {
-        bizType: typeof FILE_BIZ_TYPES.AGENT_ATTACHMENT;
-        draft: AgentDraftScope;
-      }
-    >;
-
-export type CreateManagedFileFromStreamInput = {
-  readonly originalName: string;
-  readonly mimeType: string;
-  readonly extension: string;
-  readonly deptId: number;
-  readonly createdBy: string;
-  readonly expiresAt: Date;
-  readonly body: Readable | Uint8Array | Buffer;
-} & (
-  | { readonly bizType: typeof FILE_BIZ_TYPES.EXPORT_ARTIFACT }
-  | { readonly bizType: typeof FILE_BIZ_TYPES.IMPORT_ERROR_REPORT; readonly importModule: string }
-  | { readonly bizType: typeof FILE_BIZ_TYPES.IMPORT_SOURCE; readonly importModule: string }
-);
-
 export interface FileStorageServiceOptions {
   readonly db: Database;
+  readonly extensions: StorageExtensions;
   readonly storage: ObjectStorageClient;
   readonly settings: SettingsReader;
   readonly scanUploads?: boolean;
@@ -140,8 +109,8 @@ function fileMetadata(row: schema.FileRow) {
   };
 }
 
-function uploadAuditMetadata(file: schema.FileRow) {
-  if (file.bizType !== FILE_BIZ_TYPES.AGENT_ATTACHMENT) return fileMetadata(file);
+function uploadAuditMetadata(file: schema.FileRow, drafts: StorageExtensions["drafts"]) {
+  if (!Object.hasOwn(drafts, file.bizType)) return fileMetadata(file);
   // A private filename can itself contain sensitive text. Only the owner sees it in the UI.
   const { id, bizType, sizeBytes, status } = file;
   return { id, bizType, sizeBytes, status };
@@ -231,11 +200,12 @@ async function readDownloadFile(
   fileId: number,
   actor: AuthzSnapshot,
   downloadOptions: FileReadOptions,
+  references: AttachmentRegistry,
   enableDemoModules: boolean,
 ) {
   const { sysFiles } = schema;
   const target = downloadOptions.attachment;
-  const visible = visibleAttachmentReferences(db, actor, enableDemoModules);
+  const visible = visibleAttachmentReferences(references, db, actor, enableDemoModules);
   // Read the lifecycle and both reference checks in one snapshot. An unreadable
   // attachment must never inherit the permissions of a standalone file.
   const [result] = await db
@@ -333,17 +303,30 @@ export interface PurgeExpiredFilesResult {
 }
 
 export function createFileStorageService(options: FileStorageServiceOptions) {
-  const { db, storage, settings } = options;
+  const {
+    db,
+    storage,
+    settings,
+    extensions: { references, drafts, resources },
+  } = options;
+  const draftPolicy = (type: FileBizType) =>
+    Object.hasOwn(drafts, type) ? drafts[type as DraftBizType] : undefined;
+  const assertCapacity = (tx: DatabaseTransaction, bytes: number) =>
+    assertStorageHasCapacity(tx, settings, bytes, resources);
+  const onRelease = async (tx: DatabaseTransaction, file: schema.FileRow) => {
+    // Confirmation with scanning enabled keeps the reservation pending until a clean verdict.
+    if (file.status === FILE_STATUSES.READY) await draftPolicy(file.bizType)?.onRelease(tx, file);
+  };
   const enableDemoModules = Boolean(options.enableDemoModules);
   const maxUploadSizeBytes = options.maxUploadSizeBytes ?? DEFAULT_MAX_UPLOAD_FILE_SIZE_BYTES;
   const presignedUrlTtlSeconds =
     options.presignedUrlTtlSeconds ?? DEFAULT_PRESIGNED_URL_TTL_SECONDS;
 
-  async function readUpload(fileId: number, actor: AuthzSnapshot, draft?: AgentDraftScope) {
+  async function readUpload(fileId: number, actor: AuthzSnapshot, draft?: DraftScope) {
     const [existing] = await db
       .select()
       .from(schema.sysFiles)
-      .where(and(eq(schema.sysFiles.id, fileId), draft && agentDraftFilter(db, actor, draft)))
+      .where(and(eq(schema.sysFiles.id, fileId), draft && draft.filter(db, actor)))
       .limit(1);
 
     if (draft && !existing) throw DomainError.forbidden("errors.attachmentUnavailable");
@@ -373,7 +356,14 @@ export function createFileStorageService(options: FileStorageServiceOptions) {
         contentType: row.mimeType,
         expiresInSeconds: presignedUrlTtlSeconds,
       });
-    const candidate = await readDownloadFile(db, fileId, actor, downloadOptions, enableDemoModules);
+    const candidate = await readDownloadFile(
+      db,
+      fileId,
+      actor,
+      downloadOptions,
+      references,
+      enableDemoModules,
+    );
     const { row, downloadUrl } =
       candidate.bizType === FILE_BIZ_TYPES.STANDALONE
         ? await db.transaction(async (tx) => {
@@ -389,6 +379,7 @@ export function createFileStorageService(options: FileStorageServiceOptions) {
               fileId,
               actor,
               downloadOptions,
+              references,
               enableDemoModules,
             );
             return { row, downloadUrl: await sign(row) };
@@ -425,7 +416,7 @@ export function createFileStorageService(options: FileStorageServiceOptions) {
       fileName: input.fileName,
       mimeType: input.mimeType,
       sizeBytes: input.sizeBytes,
-      ...uploadLimits(input.bizType, maxUploadSizeBytes),
+      ...uploadLimits(maxUploadSizeBytes, draftPolicy(input.bizType)),
     });
 
     if (!validation.ok) {
@@ -455,20 +446,21 @@ export function createFileStorageService(options: FileStorageServiceOptions) {
     };
     // The quota lock covers both the reservation and its credential boundary.
     return db.transaction(async (tx) => {
-      await assertStorageHasCapacity(tx, settings, input.sizeBytes, { lock: true });
+      await assertCapacity(tx, input.sizeBytes);
       const [file] = await tx.insert(schema.sysFiles).values(reservation).returning();
       if (!file) throw new Error("Failed to insert sys_files record");
-      if (input.bizType === FILE_BIZ_TYPES.AGENT_ATTACHMENT) {
-        await tx.insert(schema.agentAttachmentDrafts).values({ ...input.draft, fileId: file.id });
-      }
+      if ("draft" in input) await input.draft.reserve(tx, file.id);
       return file;
     });
   }
   return {
+    references,
+    assertCapacity,
+    onRelease,
     // Server-produced attachments have no public PUT URL. The reservation keeps
-    // the same cleanup deadline, quota accounting and scan policy as a chat upload.
-    async storeAgentDraft(
-      input: Extract<CreatePresignedUploadInput, { draft: AgentDraftScope }>,
+    // the same cleanup deadline, quota accounting and scan policy as a presigned draft.
+    async storeDraft(
+      input: Extract<CreatePresignedUploadInput, { draft: DraftScope }>,
       actor: AuthzSnapshot,
       body: Uint8Array,
       signal: AbortSignal,
@@ -500,7 +492,7 @@ export function createFileStorageService(options: FileStorageServiceOptions) {
         expiresInSeconds: presignedUrlTtlSeconds,
       });
 
-      recordAuditDiff({ before: null, after: uploadAuditMetadata(created) });
+      recordAuditDiff({ before: null, after: uploadAuditMetadata(created, drafts) });
 
       return {
         fileId: created.id,
@@ -518,7 +510,7 @@ export function createFileStorageService(options: FileStorageServiceOptions) {
     async getUploadStatus(
       fileId: number,
       actor: AuthzSnapshot,
-      draft?: AgentDraftScope,
+      draft?: DraftScope,
     ): Promise<FileItemDto> {
       return toFileItemDto(await readUpload(fileId, actor, draft));
     },
@@ -526,11 +518,15 @@ export function createFileStorageService(options: FileStorageServiceOptions) {
     async confirmUpload(
       fileId: number,
       actor: AuthzSnapshot,
-      draft?: AgentDraftScope,
+      draft?: DraftScope,
     ): Promise<FileItemDto> {
       const existing = await readUpload(fileId, actor, draft);
       if (existing.status !== FILE_STATUSES.PENDING) {
-        if (draft && existing.status === FILE_STATUSES.READY && needsProbe(existing.mimeType)) {
+        if (
+          draft &&
+          existing.status === FILE_STATUSES.READY &&
+          draftPolicy(existing.bizType)?.needsInspection(existing.mimeType)
+        ) {
           // An explicit retry only requeues failed inspections. Never issue a
           // second upload or resurrect an expired or already bound draft.
           await db.transaction(async (tx) => {
@@ -538,11 +534,11 @@ export function createFileStorageService(options: FileStorageServiceOptions) {
             const [current] = await tx
               .select()
               .from(files)
-              .where(and(eq(files.id, fileId), agentDraftFilter(tx, actor, draft)))
+              .where(and(eq(files.id, fileId), draft.filter(tx, actor)))
               .for("share");
             if (!current) throw DomainError.forbidden("errors.attachmentUnavailable");
             assertConfirmable(current);
-            await probeReleasedDraft(tx, current);
+            await onRelease(tx, current);
           });
         }
         return toFileItemDto(existing);
@@ -555,7 +551,12 @@ export function createFileStorageService(options: FileStorageServiceOptions) {
 
       const error =
         uploadedObjectError(existing, head, maxUploadSizeBytes) ??
-        ((await matchesUploadContent(storage, existing, maxUploadSizeBytes))
+        ((await matchesUploadContent(
+          storage,
+          existing,
+          maxUploadSizeBytes,
+          draftPolicy(existing.bizType),
+        ))
           ? undefined
           : DomainError.badRequest("errors.uploadedFileTypeMismatch"));
       if (error) {
@@ -569,8 +570,8 @@ export function createFileStorageService(options: FileStorageServiceOptions) {
           .returning();
         if (retired) {
           recordAuditDiff({
-            before: uploadAuditMetadata(existing),
-            after: uploadAuditMetadata(retired),
+            before: uploadAuditMetadata(existing, drafts),
+            after: uploadAuditMetadata(retired, drafts),
           });
         }
         throw error;
@@ -580,7 +581,7 @@ export function createFileStorageService(options: FileStorageServiceOptions) {
         const [locked] = await tx
           .select()
           .from(schema.sysFiles)
-          .where(and(eq(schema.sysFiles.id, fileId), draft && agentDraftFilter(tx, actor, draft)))
+          .where(and(eq(schema.sysFiles.id, fileId), draft && draft.filter(tx, actor)))
           .for("update")
           .limit(1);
 
@@ -595,7 +596,7 @@ export function createFileStorageService(options: FileStorageServiceOptions) {
         }
 
         // The unexpired reservation already occupies the verified object size.
-        await assertStorageHasCapacity(tx, settings, 0, { lock: true });
+        await assertCapacity(tx, 0);
         // The global capacity lock may have taken us past the confirmation deadline.
         assertConfirmable(locked);
         const [saved] = await tx
@@ -612,12 +613,12 @@ export function createFileStorageService(options: FileStorageServiceOptions) {
         if (!saved) {
           throw DomainError.notFound("errors.fileRecordNotFound");
         }
-        await probeReleasedDraft(tx, saved);
-        return { before: uploadAuditMetadata(locked), updated: saved };
+        await onRelease(tx, saved);
+        return { before: uploadAuditMetadata(locked, drafts), updated: saved };
       });
 
       if (before) {
-        recordAuditDiff({ before, after: uploadAuditMetadata(updated) });
+        recordAuditDiff({ before, after: uploadAuditMetadata(updated, drafts) });
       }
 
       return toFileItemDto(updated);
@@ -733,7 +734,7 @@ export function createFileStorageService(options: FileStorageServiceOptions) {
           return toFileItemDto(file);
         };
         return await db.transaction(async (tx) => {
-          await assertStorageHasCapacity(tx, settings, sizeBytes, { lock: true });
+          await assertCapacity(tx, sizeBytes);
           const file = await markReady(tx);
           if (link) await link(tx, file);
           return file;
@@ -784,7 +785,7 @@ export function createFileStorageService(options: FileStorageServiceOptions) {
           and(
             inArray(files.bizType, [
               FILE_BIZ_TYPES.GENERAL_ATTACHMENT,
-              FILE_BIZ_TYPES.AGENT_ATTACHMENT,
+              ...(Object.keys(drafts) as DraftBizType[]),
               FILE_BIZ_TYPES.IMPORT_ERROR_REPORT,
               FILE_BIZ_TYPES.IMPORT_SOURCE,
             ]),
@@ -824,7 +825,7 @@ export function createFileStorageService(options: FileStorageServiceOptions) {
         return progress;
       }
 
-      await purgeDerivatives(db, storage, input.now, input.signal);
+      for (const resource of resources) await resource.purge(db, storage, input.now, input.signal);
       // Visit each candidate once per run, even if the object store rejects its deletion.
       let lastId = 0;
       while (true) {
@@ -868,25 +869,12 @@ export function createFileStorageService(options: FileStorageServiceOptions) {
                   lockedIds.map(({ id }) => id),
                 ),
                 not(hasAttachmentReference(tx)),
-                not(hasDerivatives(tx)),
+                ...resources.map((resource) => not(resource.blocksCleanup(tx))),
               ),
             )
             .returning({ id: files.id, objectKey: files.objectKey, bizType: files.bizType });
           if (retired.length) {
-            const probes = schema.agentAttachmentProbes;
-            await tx.delete(probes).where(
-              inArray(
-                probes.fileId,
-                retired.map(({ id }) => id),
-              ),
-            );
-          }
-          const draftIds = retired
-            .filter((file) => file.bizType === FILE_BIZ_TYPES.AGENT_ATTACHMENT)
-            .map(({ id }) => id);
-          if (draftIds.length) {
-            const drafts = schema.agentAttachmentDrafts;
-            await tx.delete(drafts).where(inArray(drafts.fileId, draftIds));
+            for (const resource of resources) await resource.onRetire(tx, retired);
           }
           return retired;
         });

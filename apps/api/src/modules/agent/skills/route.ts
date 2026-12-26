@@ -15,8 +15,8 @@ import {
   errorResponses,
   jsonResponse,
   requiredJsonBody,
-} from "../../../lib/openapi";
-import type { ApiRuntime } from "../../../lib/runtime";
+} from "../../../lib/http/openapi";
+import type { ApiRuntime } from "../../../lib/runtime/api";
 import { requireAuthzContext } from "../../../middlewares/auth";
 import { permissionCatalogItemSchema } from "../../roles/schema";
 import { createRoleService } from "../../roles/service";

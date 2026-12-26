@@ -9,7 +9,7 @@ import {
 import { and, desc, eq, inArray, isNull, ne, sql } from "drizzle-orm";
 
 import { DomainError } from "../../../lib/errors";
-import type { ApiRuntime } from "../../../lib/runtime";
+import type { ApiRuntime } from "../../../lib/runtime/api";
 import { recordAuditDiff, recordCommittedAuditDiff } from "../../../middlewares/audit";
 import { lockAttachmentFiles, writeAttachmentReferences } from "../../attachments/service";
 import { knowledgeReference, knowledgeScope } from "./access";

@@ -16,8 +16,8 @@ import { getTableName } from "drizzle-orm";
 import { parsePhoneNumberFromString } from "libphonenumber-js/min";
 
 import { DomainError } from "../../lib/errors";
-import { paginationQueryFields, sortOrderSchema } from "../../lib/list-query";
-import { logger } from "../../lib/observability";
+import { paginationQueryFields, sortOrderSchema } from "../../lib/http/list-query";
+import { logger } from "../../lib/infra/observability";
 
 // Excel 和列表检索没有地区选择器，禁止按界面语言推断区号。
 export function isInternationalPhoneNumber(value: string) {

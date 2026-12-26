@@ -15,7 +15,7 @@ import { eq } from "drizzle-orm";
 import { expect, vi } from "vitest";
 
 import { parseWorkerEnv } from "../../../src/env";
-import { createLogger } from "../../../src/lib/observability";
+import { createLogger } from "../../../src/lib/infra/observability";
 import { createS3ObjectStorageClient } from "../../../src/modules/storage";
 import { uploadAgentDraft } from "../../support/agent-attachments";
 import { agentTurn } from "../../support/agent-turn";

@@ -8,13 +8,17 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { IntlProvider } from "use-intl";
 import { describe, expect, it } from "vitest";
 
-import { DataTableDictionaryFilter } from "@/components/data-table-dictionary-filter";
-import { DictSelect, DictTag, DictTagView } from "@/components/dict-tag";
+import { DataTableDictionaryFilter } from "@/components/table/data-table-dictionary-filter";
+import { DictSelect, DictTag, DictTagView } from "@/components/table/dict-tag";
 import en from "@/i18n/messages/en-US";
 import ja from "@/i18n/messages/ja-JP";
 import zh from "@/i18n/messages/zh-CN";
-import type { DictPublicItem } from "@/lib/dict";
-import { DICT_LOOKUP_QUERY_KEY, INVALIDATE_SCOPES, invalidateQueryScope } from "@/lib/query-keys";
+import {
+  DICT_LOOKUP_QUERY_KEY,
+  INVALIDATE_SCOPES,
+  invalidateQueryScope,
+} from "@/lib/api/query-keys";
+import type { DictPublicItem } from "@/lib/table/dict";
 
 const SAMPLE_ITEMS: DictPublicItem[] = [
   {

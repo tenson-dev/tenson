@@ -8,7 +8,7 @@ import {
   initialTexts,
   queryDocument,
   readDocument,
-} from "../../../src/modules/agent/attachments/documents";
+} from "../../../src/modules/agent/attachments/media/documents";
 
 const signal = new AbortController().signal;
 

@@ -6,14 +6,14 @@ import { PERMISSIONS, REALTIME_EVENT_TYPES } from "@tenson/shared";
 import { and, eq } from "drizzle-orm";
 
 import { DomainError } from "../../../lib/errors";
-import type { ApiRuntime } from "../../../lib/runtime";
+import type { ApiRuntime } from "../../../lib/runtime/api";
 import { recordAuditDiff } from "../../../middlewares/audit";
 import { canRunAutomation } from "../automations/access";
-import { builtinTools } from "../builtins";
-import type { AgentServices } from "../chat";
+import type { AgentServices } from "../chat/runtime";
 import { resolveAgent } from "../definitions/access";
 import { createMcpServerService } from "../mcp/service";
-import { agentPrincipal } from "../principal";
+import { agentPrincipal } from "../policy/principal";
+import { builtinTools } from "../tools/builtins";
 import { awaitingDecision, queuedKey } from "./batch";
 import type { Decision } from "./schema";
 import { approvalRows, approvalScope, type ApprovalRow } from "./service";

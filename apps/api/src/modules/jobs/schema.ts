@@ -14,7 +14,7 @@ import {
   validationMessage,
 } from "@tenson/shared";
 
-import { paginationQueryFields, sortOrderSchema } from "../../lib/list-query";
+import { paginationQueryFields, sortOrderSchema } from "../../lib/http/list-query";
 
 export const scheduledJobStatusSchema = z.enum(SCHEDULED_JOB_STATUS_VALUES);
 export const jobTriggerTypeSchema = z.enum(JOB_TRIGGER_TYPE_VALUES);

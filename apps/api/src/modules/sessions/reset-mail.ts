@@ -5,8 +5,8 @@ import type { RegionalPreferences } from "@tenson/shared/i18n";
 import { siteNameSetting } from "@tenson/shared/settings";
 import { and, eq, gt, isNotNull, isNull, lt, sql } from "drizzle-orm";
 
-import { createApiFormatter, createApiTranslator } from "../../lib/i18n";
-import type { MailNotificationAdapter } from "../../lib/mail";
+import { createApiFormatter, createApiTranslator } from "../../lib/http/i18n";
+import type { MailNotificationAdapter } from "../../lib/infra/mail";
 import type { SettingsReader } from "../settings/reader";
 import { hashToken } from "./store";
 

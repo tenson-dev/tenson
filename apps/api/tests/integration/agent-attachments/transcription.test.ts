@@ -13,12 +13,12 @@ import sharp from "sharp";
 import { expect, vi } from "vitest";
 
 import { parseWorkerEnv } from "../../../src/env";
-import { createBullMQQueue, QUEUE_NAMES } from "../../../src/lib/bullmq";
-import { startWorkerProcess } from "../../../src/lib/process-host";
+import { createBullMQQueue, QUEUE_NAMES } from "../../../src/lib/infra/bullmq";
+import { startWorkerProcess } from "../../../src/lib/runtime/process-host";
 import {
   purgeTranscripts,
   readSegments,
-} from "../../../src/modules/agent/attachments/transcript-store";
+} from "../../../src/modules/agent/attachments/transcription/store";
 import { encryptCredential } from "../../../src/modules/agent/models/credentials";
 import { createS3ObjectStorageClient } from "../../../src/modules/storage";
 import { agentAttachmentPath, uploadAgentDraft } from "../../support/agent-attachments";

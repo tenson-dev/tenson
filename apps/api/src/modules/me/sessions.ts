@@ -1,7 +1,7 @@
 import { createRoute, z } from "@hono/zod-openapi";
 
-import { errorResponses, createOpenAPIApp, jsonResponse } from "../../lib/openapi";
-import type { ApiRuntime } from "../../lib/runtime";
+import { errorResponses, createOpenAPIApp, jsonResponse } from "../../lib/http/openapi";
+import type { ApiRuntime } from "../../lib/runtime/api";
 import { requireAuthContext } from "../../middlewares/auth";
 import { ownActiveSessionSchema, sessionRevocationResponseSchema } from "../sessions/schema";
 

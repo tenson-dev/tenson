@@ -1,7 +1,7 @@
 import { z } from "@hono/zod-openapi";
 import { WEBHOOK_DELIVERY_STATUSES } from "@tenson/shared";
 
-import { paginationQueryFields } from "../../lib/list-query";
+import { paginationQueryFields } from "../../lib/http/list-query";
 
 const eventType = z.string().min(1);
 export const webhookIdParamSchema = z.object({

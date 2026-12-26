@@ -3,6 +3,7 @@ import { REALTIME_EVENT_TYPES } from "@tenson/shared";
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
+import { storageExtensions } from "../../../src/lib/runtime/storage";
 import { createConfigValues } from "../../../src/modules/configs/values";
 import { executeExpiredExportsCleanup } from "../../../src/modules/exports/cleanup";
 import { exportQueueJobId } from "../../../src/modules/exports/queue";
@@ -270,7 +271,12 @@ describe("Selected Export Jobs", () => {
       const settings = createSettingsReader(createConfigValues(harness.db, harness.redis));
       const result = await executeExpiredExportsCleanup({
         db: harness.db,
-        fileStorage: createFileStorageService({ db: harness.db, storage: client, settings }),
+        fileStorage: createFileStorageService({
+          extensions: storageExtensions,
+          db: harness.db,
+          storage: client,
+          settings,
+        }),
         settings,
         locale: "en-US",
         signal: new AbortController().signal,

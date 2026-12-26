@@ -5,8 +5,8 @@ import {
   errorResponses,
   jsonResponse,
   requiredJsonBody,
-} from "../../lib/openapi";
-import type { ApiRuntime } from "../../lib/runtime";
+} from "../../lib/http/openapi";
+import type { ApiRuntime } from "../../lib/runtime/api";
 import { requireAuthContext } from "../../middlewares/auth";
 import {
   mfaCurrentPasswordBodySchema,
@@ -20,7 +20,7 @@ import {
   totpSetupResponseSchema,
   totpVerifyBodySchema,
   totpVerifyResponseSchema,
-} from "../sessions/mfa-schema";
+} from "../sessions/mfa/schema";
 
 const passkeyIdParamSchema = z.object({ id: z.string().min(1) });
 

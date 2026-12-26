@@ -4,7 +4,7 @@ import { DATA_SCOPES, PERMISSIONS } from "@tenson/shared";
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, expect, it } from "vitest";
 
-import { executeExpiredAgentHistoryCleanup } from "../../src/modules/agent/cleanup";
+import { executeExpiredAgentHistoryCleanup } from "../../src/modules/agent/chat/cleanup";
 import { agentTurn } from "../support/agent-turn";
 import {
   type ApiTestHarness,

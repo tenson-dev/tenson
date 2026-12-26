@@ -20,12 +20,12 @@ import { schema } from "@tenson/db";
 import { allowSessionModelOverrideSetting } from "@tenson/shared/settings";
 import { and, eq, inArray, or, sql } from "drizzle-orm";
 
-import { logger } from "../../../lib/observability";
-import type { ApiRuntime } from "../../../lib/runtime";
-import { createSafeNetworkFetch } from "../../../lib/ssrf";
+import { logger } from "../../../lib/infra/observability";
+import { createSafeNetworkFetch } from "../../../lib/infra/ssrf";
+import type { ApiRuntime } from "../../../lib/runtime/api";
 import { resolveStrictSetting, type SettingsReader } from "../../settings/reader";
 import { connectionBase, modelAccess, modelHeaders, type RemoteConnection } from "./connection";
-import { modelContextWindow } from "./providers";
+import { modelContextWindow } from "./providers/catalog";
 import { automaticCandidate, sessionModelApi, supportsAssignmentEffort } from "./reasoning";
 import { supportsScene, validateMemorySlots } from "./scenes";
 import type { AgentModelScenes } from "./schema";

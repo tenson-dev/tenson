@@ -9,7 +9,7 @@ import {
   automationDeliveryResult,
 } from "@tenson/shared";
 
-import { paginationQueryFields } from "../../../lib/list-query";
+import { paginationQueryFields } from "../../../lib/http/list-query";
 import { agentRunStatusSchema } from "../runs/schema";
 
 export const params = z.object({ id: z.coerce.number().int().positive() });

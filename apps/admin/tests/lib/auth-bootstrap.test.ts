@@ -6,7 +6,7 @@ import {
   type AdminBootstrap,
   createAdminAuthBootstrap,
   evaluateProtectedRoute,
-} from "@/lib/auth-bootstrap";
+} from "@/lib/auth/auth-bootstrap";
 
 const sampleBootstrap: AdminBootstrap = {
   userId: "user_1",

@@ -8,7 +8,7 @@ import {
   type RichTextNode,
 } from "@tenson/shared";
 
-import { paginationQueryFields, sortOrderSchema } from "../../lib/list-query";
+import { paginationQueryFields, sortOrderSchema } from "../../lib/http/list-query";
 
 export const richTextMarkSchema = z
   .object({

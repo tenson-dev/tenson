@@ -6,7 +6,7 @@ import {
   createSafeNetworkFetch,
   isHostAllowlisted,
   resolveSafeNetworkTarget,
-} from "../../../lib/ssrf";
+} from "../../../lib/infra/ssrf";
 import { maxSkillUploadBytes, parseSkillBundle } from "./bundle";
 
 interface SkillSource {

@@ -11,7 +11,7 @@ import { and, isNull, arrayContains, eq, inArray, or, sql } from "drizzle-orm";
 import { DomainError } from "../../../lib/errors";
 import { recordAuditDiff } from "../../../middlewares/audit";
 import { resolveStrictSettings, type SettingsReader } from "../../settings/reader";
-import { markKnowledgeBasesForReindex } from "../knowledge/index-state";
+import { markKnowledgeBasesForReindex } from "../knowledge/indexing/index-state";
 import { connectionBase, type ModelAccess } from "./connection";
 import {
   assignmentEfforts,

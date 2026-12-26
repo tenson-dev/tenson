@@ -3,7 +3,7 @@ import { schema } from "@tenson/db";
 import { DATA_SCOPES, PERMISSIONS } from "@tenson/shared";
 import { afterAll, assert, beforeAll, expect, it } from "vitest";
 
-import { seedSystem } from "../../src/lib/seed";
+import { seedSystem } from "../../src/lib/runtime/seed";
 import { publishSettings, publishBindings } from "../support/agent-definition";
 import { agentTurn } from "../support/agent-turn";
 import {

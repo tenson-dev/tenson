@@ -1,4 +1,7 @@
 {
   "extends": "./tooling/tsconfig/node.json",
+  "compilerOptions": {
+    "paths": { "@tenson/agent/code-mode": ["./packages/agent/src/code-mode/index.ts"] }
+  },
   "include": ["vitest.config.ts", "tests/**/*.ts", "tooling/tests/**/*.ts"]
 }

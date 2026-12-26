@@ -14,12 +14,12 @@ import { ScrollArea } from "@tenson/ui/components/scroll-area";
 import { useEffect, useState } from "react";
 import { useTranslations } from "use-intl";
 
-import { $api } from "../../lib/api";
-import { formatApiErrorMessage } from "../../lib/api-error";
-import { useAdminDateTime } from "../../lib/date";
-import { defineTableSearch } from "../../lib/table-search";
-import { QueryErrorAlert } from "../query-error-alert";
-import { ServerDataTable } from "../server-data-table";
+import { formatApiErrorMessage } from "../../lib/api/api-error";
+import { $api } from "../../lib/api/client";
+import { useAdminDateTime } from "../../lib/i18n/date";
+import { defineTableSearch } from "../../lib/table/table-search";
+import { QueryErrorAlert } from "../feedback/query-error-alert";
+import { ServerDataTable } from "../table/server-data-table";
 import type { NoticeItem } from "./notice-modals";
 
 const readersTableSearch = defineTableSearch({});

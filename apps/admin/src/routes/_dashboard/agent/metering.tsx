@@ -10,8 +10,8 @@ import { Button } from "@tenson/ui/components/button";
 import { useState } from "react";
 import { useTranslations } from "use-intl";
 
-import { Can } from "../../../components/can";
-import { ConfirmActionDialog } from "../../../components/confirm-action-dialog";
+import { Can } from "../../../components/auth/can";
+import { ConfirmActionDialog } from "../../../components/feedback/confirm-action-dialog";
 import { DepartmentUsage } from "../../../components/metering/department-usage";
 import {
   metrics,
@@ -20,15 +20,15 @@ import {
   useQuotaLabels,
 } from "../../../components/metering/options";
 import { QuotaDialog } from "../../../components/metering/quota-dialog";
-import { rowActionIcons } from "../../../components/row-action-icons";
-import { AdminPage, ServerDataTable } from "../../../components/server-data-table";
+import { rowActionIcons } from "../../../components/table/row-action-icons";
+import { AdminPage, ServerDataTable } from "../../../components/table/server-data-table";
 import { getAdminDocumentTitle } from "../../../i18n/document-title";
-import { $api } from "../../../lib/api";
-import { requirePermission, useHasPermission } from "../../../lib/authz";
-import { useConfirmAction } from "../../../lib/confirm-action";
-import { useAdminFormat } from "../../../lib/format";
-import { INVALIDATE_SCOPES } from "../../../lib/query-keys";
-import { defineTableSearch, enumFilter } from "../../../lib/table-search";
+import { $api } from "../../../lib/api/client";
+import { INVALIDATE_SCOPES } from "../../../lib/api/query-keys";
+import { requirePermission, useHasPermission } from "../../../lib/auth/authz";
+import { useConfirmAction } from "../../../lib/hooks/confirm-action";
+import { useAdminFormat } from "../../../lib/i18n/format";
+import { defineTableSearch, enumFilter } from "../../../lib/table/table-search";
 
 const search = defineTableSearch({
   filters: { scopeType: enumFilter(scopes), metricCode: enumFilter(metrics) },

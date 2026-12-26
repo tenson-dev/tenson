@@ -9,7 +9,7 @@ import {
   initTelemetry,
   isApiSentryEnabled,
   runWithRequestLogContext,
-} from "../../../src/lib/observability";
+} from "../../../src/lib/infra/observability";
 import { createInMemorySentryTransport } from "../../support/sentry-transport";
 
 describe("Spec 09-02 — Backend Sentry adapter, ALS correlation & app.onError", () => {

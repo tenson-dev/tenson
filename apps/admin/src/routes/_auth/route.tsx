@@ -1,7 +1,7 @@
 import { createFileRoute, Outlet, redirect, useLocation } from "@tanstack/react-router";
 
-import { AuthBrand } from "../../components/brand-mark";
-import { LocaleMenu } from "../../components/locale-menu";
+import { AuthBrand } from "../../components/layout/brand-mark";
+import { LocaleMenu } from "../../components/layout/locale-menu";
 
 export const Route = createFileRoute("/_auth")({
   beforeLoad: ({ context, location }) => {

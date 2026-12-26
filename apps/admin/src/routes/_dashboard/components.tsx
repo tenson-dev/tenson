@@ -35,13 +35,13 @@ import { TimeInput } from "@tenson/ui/components/time-input";
 import { type ReactNode, useMemo, useState } from "react";
 import { useLocale, useTranslations } from "use-intl";
 
-import { Can } from "../../components/can";
 import {
   ControlledFileUploader,
   type UploadedFileItem,
-} from "../../components/controlled-file-uploader";
+} from "../../components/attachments/controlled-file-uploader";
+import { Can } from "../../components/auth/can";
 import { getAdminDocumentTitle } from "../../i18n/document-title";
-import { isDemoModulesEnabled } from "../../lib/demo-modules";
+import { isDemoModulesEnabled } from "../../lib/runtime/demo-modules";
 
 export const Route = createFileRoute("/_dashboard/components")({
   beforeLoad: () => {

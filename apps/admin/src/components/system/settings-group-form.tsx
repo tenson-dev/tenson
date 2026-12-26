@@ -29,12 +29,12 @@ import { cn } from "@tenson/ui/lib/utils";
 import { useTranslations } from "use-intl";
 import type { $ZodIssue } from "zod/v4/core";
 
-import { useApiAction } from "../../lib/api-action";
-import { useConfirmAction } from "../../lib/confirm-action";
-import { INVALIDATE_SCOPES } from "../../lib/query-keys";
-import { formValidation, useAdminForm } from "../admin-form";
-import { ConfirmActionDialog } from "../confirm-action-dialog";
-import { TimeZoneCombobox } from "../time-zone-combobox";
+import { useApiAction } from "../../lib/api/api-action";
+import { INVALIDATE_SCOPES } from "../../lib/api/query-keys";
+import { useConfirmAction } from "../../lib/hooks/confirm-action";
+import { ConfirmActionDialog } from "../feedback/confirm-action-dialog";
+import { formValidation, useAdminForm } from "../form/admin-form";
+import { TimeZoneCombobox } from "../form/time-zone-combobox";
 
 type SettingItem = ApiComponents["schemas"]["SystemSettingItem"];
 type DraftValue = SettingValue | null | undefined;

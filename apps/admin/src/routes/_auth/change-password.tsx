@@ -4,12 +4,12 @@ import { Button } from "@tenson/ui/components/button";
 import { useTranslations } from "use-intl";
 
 import { ChangePasswordPanel } from "../../components/account/change-password";
-import { AuthPageHeading } from "../../components/auth-page-heading";
-import { useConfirmLeave } from "../../components/unsaved-changes";
+import { AuthPageHeading } from "../../components/auth/auth-page-heading";
+import { useConfirmLeave } from "../../components/form/unsaved-changes";
 import { getAdminDocumentTitle } from "../../i18n/document-title";
-import { useApiAction } from "../../lib/api-action";
-import { rejectFailedBootstrap } from "../../lib/auth-bootstrap";
-import { sanitizeRedirectTarget } from "../../lib/redirect";
+import { useApiAction } from "../../lib/api/api-action";
+import { rejectFailedBootstrap } from "../../lib/auth/auth-bootstrap";
+import { sanitizeRedirectTarget } from "../../lib/auth/redirect";
 
 export const Route = createFileRoute("/_auth/change-password")({
   validateSearch: (search: Record<string, unknown>): { redirect?: string } => {

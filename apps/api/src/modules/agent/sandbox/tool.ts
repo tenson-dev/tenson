@@ -19,7 +19,7 @@ import {
 import { and, eq, sql } from "drizzle-orm";
 import { z } from "zod";
 
-import type { AgentServices } from "../chat";
+import type { AgentServices } from "../chat/runtime";
 import { builtinSkills } from "../skills/builtins";
 import { connectSandbox, type SandboxOptions } from "./config";
 import { executionInputs, scriptInput, storeOutputs, bindOutputs } from "./files";

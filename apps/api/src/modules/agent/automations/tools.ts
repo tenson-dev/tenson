@@ -9,11 +9,11 @@ import {
 } from "@tenson/shared";
 import { z } from "zod";
 
-import { computeNextRunAt } from "../../../lib/cron";
+import { computeNextRunAt } from "../../../lib/infra/cron";
 import { runWithAuditContext } from "../../../middlewares/audit";
-import type { AgentServices } from "../chat";
-import { loadAgentAutomationPolicy } from "../policy";
-import { requireToolPrincipal } from "../principal";
+import type { AgentServices } from "../chat/runtime";
+import { requireToolPrincipal } from "../policy/principal";
+import { loadAgentAutomationPolicy } from "../policy/settings";
 import { authorizeAutomation } from "./access";
 import { createAutomationService, normalizeAutomationCron } from "./service";
 

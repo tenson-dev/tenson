@@ -60,7 +60,7 @@ Copilot finds a contractor within the operator’s Data Scope, pauses for human 
 - **Agent Memory and Agent Automations** — Review and delete personal memories across threads, schedule work at `/agent/automations` and handle asynchronous human-in-the-loop (HITL) approvals in the Notification Center inbox.
 - **Runs and evaluation** — Inspect Agent Runs and approvals at `/agent/runs`, trace calls with Phoenix or Langfuse and compare models and prompts offline with Evaluation Datasets.
 - **AI Metering** — The always-on module records requests, tokens and model evaluations by default. View usage and set quotas at `/agent/metering` across four scopes (global, Department, User and agent).
-- **Downstream extensions** — Implement tools and forms in your own module and register them declaratively in [`custom-tools.ts`](./apps/api/src/modules/agent/custom-tools.ts), following [ADR-0028](./docs/adr/0028-business-agnostic-foundation-boundary.md).
+- **Downstream extensions** — Implement tools and forms in your own module and register them declaratively in [`custom-tools.ts`](./apps/api/src/modules/agent/tools/custom-tools.ts), following [ADR-0028](./docs/adr/0028-business-agnostic-foundation-boundary.md).
 
 ### Admin Workspace, Content & Engineering
 

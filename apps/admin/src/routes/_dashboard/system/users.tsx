@@ -21,23 +21,11 @@ import { memo, type Ref, useMemo, useRef, useState } from "react";
 import { useTranslations } from "use-intl";
 
 import { ApiKeysPanel } from "../../../components/account/api-keys-panel";
-import { preloadPhoneInput } from "../../../components/admin-form";
-import { useRegisterAgentPageContext } from "../../../components/agent/page-context";
-import { Can } from "../../../components/can";
-import { ConfirmActionDialog } from "../../../components/confirm-action-dialog";
-import { DataTableDictionaryFilter } from "../../../components/data-table-dictionary-filter";
-import {
-  DepartmentFilterSidebar,
-  useDepartmentTree,
-} from "../../../components/department-filter-sidebar";
-import { DictTag } from "../../../components/dict-tag";
+import { useRegisterAgentPageContext } from "../../../components/agent/chat/page-context";
+import { Can } from "../../../components/auth/can";
+import { ConfirmActionDialog } from "../../../components/feedback/confirm-action-dialog";
+import { preloadPhoneInput } from "../../../components/form/admin-form";
 import { LogDateRangeFilter } from "../../../components/logs/log-date-range-filter";
-import { rowActionIcons } from "../../../components/row-action-icons";
-import {
-  AdminPage,
-  ServerDataTable,
-  type ServerTableSelectionHandle,
-} from "../../../components/server-data-table";
 import { UserBatchStatusActions } from "../../../components/system/user-batch-status-actions";
 import { UserImportDialog } from "../../../components/system/user-import-dialog";
 import {
@@ -48,19 +36,31 @@ import {
   RevealPhoneDialog,
   type UserItem,
 } from "../../../components/system/user-modals";
-import { TableExportButton } from "../../../components/table-export-button";
+import { DataTableDictionaryFilter } from "../../../components/table/data-table-dictionary-filter";
+import {
+  DepartmentFilterSidebar,
+  useDepartmentTree,
+} from "../../../components/table/department-filter-sidebar";
+import { DictTag } from "../../../components/table/dict-tag";
+import { rowActionIcons } from "../../../components/table/row-action-icons";
+import {
+  AdminPage,
+  ServerDataTable,
+  type ServerTableSelectionHandle,
+} from "../../../components/table/server-data-table";
+import { TableExportButton } from "../../../components/table/table-export-button";
 import { getAdminDocumentTitle } from "../../../i18n/document-title";
 import { createAdminTranslator } from "../../../i18n/messages";
 import { useAdminPreferences } from "../../../i18n/preferences-provider";
-import { $api } from "../../../lib/api";
-import { useApiAction } from "../../../lib/api-action";
-import { formatApiErrorMessage } from "../../../lib/api-error";
-import { requirePermission, useAuthz, useHasPermission } from "../../../lib/authz";
-import { useConfirmAction } from "../../../lib/confirm-action";
-import { useAdminDateTime } from "../../../lib/date";
-import { useBinaryDownload } from "../../../lib/file-transfer";
-import { INVALIDATE_SCOPES } from "../../../lib/query-keys";
-import { usersTableSearch } from "../../../lib/users-table-search";
+import { useApiAction } from "../../../lib/api/api-action";
+import { formatApiErrorMessage } from "../../../lib/api/api-error";
+import { $api } from "../../../lib/api/client";
+import { useBinaryDownload } from "../../../lib/api/file-transfer";
+import { INVALIDATE_SCOPES } from "../../../lib/api/query-keys";
+import { requirePermission, useAuthz, useHasPermission } from "../../../lib/auth/authz";
+import { useConfirmAction } from "../../../lib/hooks/confirm-action";
+import { useAdminDateTime } from "../../../lib/i18n/date";
+import { usersTableSearch } from "../../../lib/users/table-search";
 
 const EMPTY_ROLES: AssignableRole[] = [];
 

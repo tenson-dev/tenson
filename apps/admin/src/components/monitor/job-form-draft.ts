@@ -17,8 +17,8 @@ import {
 import { useEffect, useState } from "react";
 import { z } from "zod";
 
-import { clampInteger, clampOptionalInteger } from "../../lib/sort-order";
-import { formValidation, useAdminForm } from "../admin-form";
+import { clampInteger, clampOptionalInteger } from "../../lib/table/sort-order";
+import { formValidation, useAdminForm } from "../form/admin-form";
 
 export type ScheduledJobItem = ApiComponents["schemas"]["ScheduledJobItem"];
 export type JobHandlerDescriptor = ApiComponents["schemas"]["JobHandlerDescriptor"];

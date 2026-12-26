@@ -6,8 +6,8 @@ import {
   createOpenAPIApp,
   jsonResponse,
   requiredJsonBody,
-} from "../../lib/openapi";
-import type { ApiRuntime } from "../../lib/runtime";
+} from "../../lib/http/openapi";
+import type { ApiRuntime } from "../../lib/runtime/api";
 import { requireAuthContext, requireAuthzContext } from "../../middlewares/auth";
 import {
   createNoticeBodySchema,

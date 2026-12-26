@@ -11,7 +11,7 @@ import { deriveKey } from "altcha-lib/algorithms/sha";
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
-import { REDIS_KEY_PREFIXES } from "../../../src/lib/redis-namespaces";
+import { REDIS_KEY_PREFIXES } from "../../../src/lib/redis/namespaces";
 import { prepareUserInserts } from "../../../src/modules/sessions/credentials";
 import {
   createApiTestHarness,

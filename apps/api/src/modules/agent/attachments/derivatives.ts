@@ -9,11 +9,10 @@ import {
 import { and, eq, gt, inArray, sql } from "drizzle-orm";
 
 import { DomainError } from "../../../lib/errors";
-import type { ApiRuntime } from "../../../lib/runtime";
-import { readMedia } from "../../storage/content";
-import { DERIVATIVE_VERSION } from "../../storage/derivatives";
-import { assertStorageHasCapacity } from "../../storage/quota";
-import { renderImage } from "./images";
+import type { ApiRuntime } from "../../../lib/runtime/api";
+import { readMedia } from "../../storage/transport/content";
+import { DERIVATIVE_VERSION } from "./derivative-cleanup";
+import { renderImage } from "./media/images";
 import {
   type AttachmentIdentity,
   metadata,
@@ -140,7 +139,7 @@ async function prepare(
         );
     const objectKey = "agent-derivatives/" + claim.owner.generation + ".webp";
     await withOriginal(runtime, input, async (tx) => {
-      await assertStorageHasCapacity(tx, runtime.settings, data.length, { lock: true });
+      await runtime.fileStorage.assertCapacity(tx, data.length);
       const [reserved] = await tx
         .update(copies)
         .set({

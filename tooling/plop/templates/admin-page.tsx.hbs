@@ -16,28 +16,28 @@ import { useState } from "react";
 import { {{#if hasTranslations}}useLocale, {{/if}}useTranslations } from "use-intl";
 
 {{#if hasDictField}}
-import { DictTag } from "../../../components/dict-tag";
+import { DictTag } from "../../../components/table/dict-tag";
 {{/if}}
 {{#if hasDictFilterField}}
-import { DataTableDictionaryFilter } from "../../../components/data-table-dictionary-filter";
+import { DataTableDictionaryFilter } from "../../../components/table/data-table-dictionary-filter";
 {{/if}}
 {{#if withExport}}
-import { TableExportButton } from "../../../components/table-export-button";
-import { useBinaryDownload } from "../../../lib/file-transfer";
+import { TableExportButton } from "../../../components/table/table-export-button";
+import { useBinaryDownload } from "../../../lib/api/file-transfer";
 import type { ApiPaths } from "@tenson/api-client";
 {{/if}}
 {{#if withImport}}
 import { {{pascalSingular}}ImportDialog } from "../../../components/{{group}}/{{kebabSingular}}-import-dialog";
 {{/if}}
-import { Can } from "../../../components/can";
-import { ConfirmActionDialog } from "../../../components/confirm-action-dialog";
+import { Can } from "../../../components/auth/can";
+import { ConfirmActionDialog } from "../../../components/feedback/confirm-action-dialog";
 {{#if (or enableDataScope hasDeptField)}}
 import {
   {{#if enableDataScope}}DepartmentFilterSidebar,{{/if}}
   useDepartmentTree,
-} from "../../../components/department-filter-sidebar";
+} from "../../../components/table/department-filter-sidebar";
 {{/if}}
-import { AdminPage, ServerDataTable } from "../../../components/server-data-table";
+import { AdminPage, ServerDataTable } from "../../../components/table/server-data-table";
 import {
   {{pascalSingular}}FormDialog,
   {{#if hasAttachments}}
@@ -46,17 +46,17 @@ import {
   type {{pascalSingular}}Item,
 } from "../../../components/{{group}}/{{kebabSingular}}-form-dialog";
 import { createAdminTranslator } from "../../../i18n/messages";
-import { $api } from "../../../lib/api";
-import { requirePermission, {{#if enableDataScope}}useAuthz, {{/if}}useHasPermission } from "../../../lib/authz";
-import { useConfirmAction } from "../../../lib/confirm-action";
+import { $api } from "../../../lib/api/client";
+import { requirePermission, {{#if enableDataScope}}useAuthz, {{/if}}useHasPermission } from "../../../lib/auth/authz";
+import { useConfirmAction } from "../../../lib/hooks/confirm-action";
 {{#if needsFormatDateTime}}
-import { useAdminDateTime } from "../../../lib/date";
+import { useAdminDateTime } from "../../../lib/i18n/date";
 {{/if}}
 {{#if hasAttachments}}
-import { QueryErrorAlert } from "../../../components/query-error-alert";
-import { useAttachmentQueryOptions } from "../../../lib/attachment-query";
+import { QueryErrorAlert } from "../../../components/feedback/query-error-alert";
+import { useAttachmentQueryOptions } from "../../../lib/attachments/query";
 {{/if}}
-import { INVALIDATE_SCOPES } from "../../../lib/query-keys";
+import { INVALIDATE_SCOPES } from "../../../lib/api/query-keys";
 import {
   {{#if hasBooleanFilterField}}
   booleanStringFilter,
@@ -71,7 +71,7 @@ import {
   {{#if (or hasSearchableField hasDictFilterField)}}
   stringFilter,
   {{/if}}
-} from "../../../lib/table-search";
+} from "../../../lib/table/table-search";
 
 const {{camelPlural}}TableSearch = defineTableSearch({
   sortBy: [{{{joinQuoted sortableFieldNames}}}] as const,

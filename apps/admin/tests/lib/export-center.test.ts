@@ -10,7 +10,7 @@ import {
   EXPORT_POLL_OPEN_INTERVAL_MS,
   resolveExportJobViewState,
   resolveExportPollInterval,
-} from "@/lib/export-center";
+} from "@/lib/excel/export-center";
 
 import { projectJob, projectNames } from "../../../../tests/support/project-exports";
 

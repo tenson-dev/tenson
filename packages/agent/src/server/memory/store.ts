@@ -3,7 +3,7 @@ import { createHash } from "node:crypto";
 import { type Database, type DatabaseTransaction, schema } from "@tenson/db";
 import { and, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 
-import type { AgentAuthContext } from "../registry";
+import type { AgentAuthContext } from "../tools/registry";
 import { MemoryError, type MemoryPhase } from "./errors";
 
 const { agentMemories: facts, agentMemoryOwners: owners } = schema;

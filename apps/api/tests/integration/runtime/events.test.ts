@@ -4,7 +4,7 @@ import path from "node:path";
 import { REALTIME_EVENT_TYPES, SESSION_REVOKE_REASONS } from "@tenson/shared";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
-import { createRedisClient } from "../../../src/lib/redis";
+import { createRedisClient } from "../../../src/lib/redis/client";
 import { noticeItemSchema, type NoticeItemDto } from "../../../src/modules/notices/schema";
 import { type ApiTestHarness, createApiTestHarness, waitForCondition } from "../../support/harness";
 import { writeNoticeUrl } from "../../support/notices";

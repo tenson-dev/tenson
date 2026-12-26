@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { resolveLogTimeWindow } from "../../../src/modules/agent/system-tools";
+import { resolveLogTimeWindow } from "../../../src/modules/agent/tools/system-tools";
 
 describe("resolveLogTimeWindow", () => {
   it("converts date-only boundaries using the requester's time zone", () => {

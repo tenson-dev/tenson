@@ -40,14 +40,14 @@ import { useEffect, useMemo, useState } from "react";
 import { useTimeZone, useTranslations } from "use-intl";
 import { z } from "zod";
 
-import { $api } from "../../lib/api";
-import { useApiAction } from "../../lib/api-action";
-import { useConfirmAction } from "../../lib/confirm-action";
-import { DATE_TIME_INPUT_PATTERN, parseDateTimeInput, useAdminDateTime } from "../../lib/date";
-import { INVALIDATE_SCOPES } from "../../lib/query-keys";
-import { formValidation, useAdminForm } from "../admin-form";
-import { ConfirmActionDialog } from "../confirm-action-dialog";
-import { QueryErrorAlert } from "../query-error-alert";
+import { useApiAction } from "../../lib/api/api-action";
+import { $api } from "../../lib/api/client";
+import { INVALIDATE_SCOPES } from "../../lib/api/query-keys";
+import { useConfirmAction } from "../../lib/hooks/confirm-action";
+import { DATE_TIME_INPUT_PATTERN, parseDateTimeInput, useAdminDateTime } from "../../lib/i18n/date";
+import { ConfirmActionDialog } from "../feedback/confirm-action-dialog";
+import { QueryErrorAlert } from "../feedback/query-error-alert";
+import { formValidation, useAdminForm } from "../form/admin-form";
 
 type ApiKey = ApiComponents["schemas"]["ApiKey"];
 

@@ -11,10 +11,10 @@ import {
 import { every } from "hono/combine";
 
 import { DomainError } from "../../lib/errors";
-import { getRequestPreferences } from "../../lib/i18n";
-import { paginationQueryFields } from "../../lib/list-query";
-import { createOpenAPIApp, errorResponses, jsonResponse } from "../../lib/openapi";
-import type { ApiRuntime } from "../../lib/runtime";
+import { getRequestPreferences } from "../../lib/http/i18n";
+import { paginationQueryFields } from "../../lib/http/list-query";
+import { createOpenAPIApp, errorResponses, jsonResponse } from "../../lib/http/openapi";
+import type { ApiRuntime } from "../../lib/runtime/api";
 import { requireAuthzContext } from "../../middlewares/auth";
 import { buildAttachmentContentDisposition } from "../storage";
 import { fileDownloadUrlResponseSchema } from "../storage/schema";

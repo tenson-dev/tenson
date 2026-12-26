@@ -21,10 +21,15 @@ import { toast } from "@tenson/ui/components/toast";
 import { useTranslations } from "use-intl";
 import { z } from "zod";
 
-import { $api } from "../../lib/api";
-import { INVALIDATE_SCOPES } from "../../lib/query-keys";
-import { changedFields, formValidation, useAdminForm, useDialogFormAction } from "../admin-form";
-import { QueryErrorAlert } from "../query-error-alert";
+import { $api } from "../../lib/api/client";
+import { INVALIDATE_SCOPES } from "../../lib/api/query-keys";
+import { QueryErrorAlert } from "../feedback/query-error-alert";
+import {
+  changedFields,
+  formValidation,
+  useAdminForm,
+  useDialogFormAction,
+} from "../form/admin-form";
 
 export type UserItem = ApiComponents["schemas"]["UserItem"];
 export type AssignableRole = ApiComponents["schemas"]["RoleOptionsResponse"]["items"][number];

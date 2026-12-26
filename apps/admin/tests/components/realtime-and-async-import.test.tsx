@@ -2,8 +2,8 @@
 import { IMPORT_JOB_STATUSES, XLSX_MIME_TYPE } from "@tenson/shared";
 import { describe, expect, it, vi } from "vitest";
 
-import { createImportController } from "@/lib/import-controller";
-import { type ImportRealtimeEvent } from "@/lib/import-realtime";
+import { createImportController } from "@/lib/excel/import-controller";
+import { type ImportRealtimeEvent } from "@/lib/excel/import-realtime";
 
 describe("Async ImportController progress and completion feedback", () => {
   it("tracks 202 Accepted async import progress via realtime events and resolves on completion", async () => {

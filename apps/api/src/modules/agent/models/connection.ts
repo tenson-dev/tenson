@@ -3,9 +3,13 @@ import { addAbortListener } from "node:events";
 import type { FieldCryptoKeyRing, schema } from "@tenson/db";
 
 import { DomainError } from "../../../lib/errors";
-import { assertSafeNetworkUrl, createSafeNetworkFetch, isHostAllowlisted } from "../../../lib/ssrf";
+import {
+  assertSafeNetworkUrl,
+  createSafeNetworkFetch,
+  isHostAllowlisted,
+} from "../../../lib/infra/ssrf";
 import { decryptCredential } from "./credentials";
-import { DEFAULT_OLLAMA_BASE_URL, providers } from "./providers";
+import { DEFAULT_OLLAMA_BASE_URL, providers } from "./providers/catalog";
 import type { AgentModelConnectionBody } from "./schema";
 
 export type RemoteConnection = Omit<AgentModelConnectionBody, "name">;

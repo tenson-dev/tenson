@@ -12,7 +12,7 @@ import {
   loadAgentMediaPolicy,
   loadAgentRunPolicy,
   loadMeteringEnforcementMode,
-} from "../../../src/modules/agent/policy";
+} from "../../../src/modules/agent/policy/settings";
 import type { ConfigValues } from "../../../src/modules/configs/values";
 import { createSettingsReader } from "../../../src/modules/settings/reader";
 

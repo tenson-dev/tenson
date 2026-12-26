@@ -8,6 +8,7 @@ import { and, count, desc, eq, getTableColumns, inArray, sql } from "drizzle-orm
 import type { Redis } from "ioredis";
 
 import { withTimeout } from "../../../lib/async-utils";
+import { DomainError } from "../../../lib/errors";
 import {
   BULLMQ_KEY_PREFIX,
   createBullMQConnectionOptions,
@@ -16,13 +17,15 @@ import {
   QUEUE_NAMES,
   type QueueRegistry,
   wrapManagedWorker,
-} from "../../../lib/bullmq";
-import { DomainError } from "../../../lib/errors";
-import { RELEASE_LOCK_LUA, RENEW_LOCK_LUA } from "../../../lib/redis-lock";
-import { REDIS_KEY_PREFIXES } from "../../../lib/redis-namespaces";
+} from "../../../lib/infra/bullmq";
+import { RELEASE_LOCK_LUA, RENEW_LOCK_LUA } from "../../../lib/redis/lock";
+import { REDIS_KEY_PREFIXES } from "../../../lib/redis/namespaces";
 import { resolveStrictSetting, type SettingsReader } from "../../settings/reader";
-import { createStoragePrefixRegistry, type StoragePrefix } from "../../storage/prefix-registry";
-import type { ObjectStorageClient } from "../../storage/s3";
+import {
+  createStoragePrefixRegistry,
+  type StoragePrefix,
+} from "../../storage/governance/prefix-registry";
+import type { ObjectStorageClient } from "../../storage/transport/s3";
 import { scanStorage } from "./scan";
 
 const table = schema.sysStorageInspections;

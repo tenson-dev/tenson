@@ -7,11 +7,11 @@ import { describe, expect, it, vi } from "vitest";
 
 import { scanStorage } from "../../../src/modules/monitor/diagnostics/scan";
 import { probeHealth } from "../../../src/modules/monitor/diagnostics/snapshot";
-import { StoragePrefixRegistry } from "../../../src/modules/storage/prefix-registry";
+import { StoragePrefixRegistry } from "../../../src/modules/storage/governance/prefix-registry";
 import {
   createS3ObjectStorageClient,
   type ObjectStorageClient,
-} from "../../../src/modules/storage/s3";
+} from "../../../src/modules/storage/transport/s3";
 import { createInMemoryObjectStorageClient } from "../../support/in-memory-object-storage";
 
 const now = new Date("2026-04-02T00:00:00Z");

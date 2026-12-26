@@ -9,8 +9,8 @@ export {
   type Observers,
 } from "./observability/score-bridge";
 export { defineFormInterrupt } from "../interrupts";
-export type { AgentForm } from "./forms";
-export type { AgentAuditEvent } from "./approval";
+export type { AgentForm } from "./interrupts/forms";
+export type { AgentAuditEvent } from "./interrupts/approval";
 export { createOpenaiChat, OPENAI_CHAT_MODELS } from "@tanstack/ai-openai";
 export { openaiCompatibleText, type CompatibleApi } from "@tanstack/ai-openai/compatible";
 export {
@@ -28,14 +28,14 @@ export {
   skillPermissionFilter,
   storedSkillFilter,
   runtimeSkillFilter,
-} from "./skills";
+} from "./tools/skills";
 export {
   createAgentRuntime,
   type AgentRuntime,
   type DynamicToolsResult,
   type RuntimeOptions,
   type RuntimePolicy,
-} from "./runtime";
+} from "./execution/runtime";
 export {
   defineAgentProfile,
   defineAgentTool,
@@ -47,7 +47,7 @@ export {
   type AgentToolEntry,
   type AgentToolPolicy,
   type ToolSkillBinding,
-} from "./registry";
+} from "./tools/registry";
 export {
   createAgentMemory,
   type AgentMemory,
@@ -55,36 +55,44 @@ export {
   MemoryError,
   deleteApiKeyMemories,
 } from "./memory";
-export { optimize } from "./compaction";
+export { optimize } from "./execution/compaction";
 export {
   createChatPersistence,
   purgeLockedThreads,
   findFeedbackTarget,
   threadOwner,
   type StoreOptions,
-} from "./persistence";
-export { createStreamDelivery, threadLocks, ThreadBusyError } from "./delivery";
-export { meteringMiddleware, redactChatText, type AgentMeter } from "./middleware";
+} from "./persistence/persistence";
+export { createStreamDelivery, threadLocks, ThreadBusyError } from "./execution/delivery";
+export { meteringMiddleware, redactChatText, type AgentMeter } from "./execution/middleware";
 export { createMemoryModels, type MemoryModels } from "./memory/models";
 
-export { validateWriteApproval, ResumeError, type QueuedApproval } from "./resume-guard";
-export { recoverExpiredRuns } from "./runs";
-export { ChatRejected, type AgentModelOverride, type ResolvedAgentModel } from "./protocol";
+export { validateWriteApproval, ResumeError, type QueuedApproval } from "./interrupts/resume-guard";
+export { recoverExpiredRuns } from "./execution/runs";
+export {
+  ChatRejected,
+  type AgentModelOverride,
+  type ResolvedAgentModel,
+} from "./execution/protocol";
 export {
   type AttachmentOperations,
   type AttachmentInputs,
   type AttachmentContext,
   type AttachmentSelection,
-} from "./attachments";
-export { attachmentToolPolicy } from "./attachment-tools";
-export { attachmentPage, type AttachmentPage, type AttachmentQuery } from "./attachment-query";
-export { documentTokens, type AttachmentMaterial } from "./attachment-budget";
-export { RUN_DEADLINE_MS, isAgentRunCancelled } from "./delivery";
-export { createLanguageAdapter, type LanguageOptions } from "./language-adapter";
+} from "./attachments/attachments";
+export { attachmentToolPolicy } from "./attachments/attachment-tools";
+export {
+  attachmentPage,
+  type AttachmentPage,
+  type AttachmentQuery,
+} from "./attachments/attachment-query";
+export { documentTokens, type AttachmentMaterial } from "./attachments/attachment-budget";
+export { RUN_DEADLINE_MS, isAgentRunCancelled } from "./execution/delivery";
+export { createLanguageAdapter, type LanguageOptions } from "./models/language-adapter";
 export {
   createFallbackAdapter,
   type RunAdapter,
   type ModelCandidate,
   type OnModelFallback,
   type ModelFailure,
-} from "./model-fallback";
+} from "./models/model-fallback";

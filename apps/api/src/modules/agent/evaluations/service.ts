@@ -3,7 +3,7 @@ import type { AuthzSnapshot } from "@tenson/shared";
 import { and, desc, eq, exists, isNotNull, isNull, or, sql } from "drizzle-orm";
 
 import { DomainError, extractPgConstraintName } from "../../../lib/errors";
-import type { ApiRuntime } from "../../../lib/runtime";
+import type { ApiRuntime } from "../../../lib/runtime/api";
 import { recordAuditDiff, recordCommittedAuditDiff } from "../../../middlewares/audit";
 import { registeredFor, visibleTo } from "../definitions/access";
 import type { DatasetBody, RunBody } from "./schema";

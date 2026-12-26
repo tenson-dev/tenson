@@ -7,7 +7,11 @@ import { REDACTED_VALUE } from "@tenson/shared";
 import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 
-import { createLogger, initTelemetry, type TelemetryHandle } from "../../../src/lib/observability";
+import {
+  createLogger,
+  initTelemetry,
+  type TelemetryHandle,
+} from "../../../src/lib/infra/observability";
 import type { ApiTestHarness } from "../../support/harness";
 
 function createMemoryLogSink() {

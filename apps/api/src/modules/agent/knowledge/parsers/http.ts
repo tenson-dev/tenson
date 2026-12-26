@@ -4,7 +4,7 @@ import { extname } from "node:path";
 import pLimit from "p-limit";
 
 import type { WorkerEnv } from "../../../../env";
-import { createSafeNetworkFetch } from "../../../../lib/ssrf";
+import { createSafeNetworkFetch } from "../../../../lib/infra/ssrf";
 import { DEFAULT_MAX_IMPORT_TOTAL_CHARS } from "../../../excel/import";
 import { docling } from "./docling";
 import {

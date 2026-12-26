@@ -32,7 +32,8 @@ import { and, asc, desc, eq{{#if (or withExport hasDeptField)}}, inArray{{/if}}{
 import type { z } from "zod";
 {{#if hasAttachments}}
 import { listFileCandidates } from "../attachments/candidates";
-import { readAttachments, syncAttachments } from "../attachments/service";
+import { syncAttachments } from "../../lib/runtime/attachments";
+import { readAttachments } from "../attachments/service";
 import { {{camelSingular}}Attachments } from "./attachments";
 {{/if}}
 {{#if hasTranslations}}

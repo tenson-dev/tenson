@@ -5,7 +5,7 @@ import { eq, inArray } from "drizzle-orm";
 import { afterAll, beforeAll, expect, it } from "vitest";
 
 import { parseWorkerEnv } from "../../src/env";
-import type { MailNotificationAdapter } from "../../src/lib/mail";
+import type { MailNotificationAdapter } from "../../src/lib/infra/mail";
 import { agentTurn } from "../support/agent-turn";
 import {
   waitForCondition,

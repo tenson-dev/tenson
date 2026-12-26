@@ -5,7 +5,7 @@ import { and, desc, eq, inArray } from "drizzle-orm";
 import ExcelJS from "exceljs";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
-import { logger } from "../../../src/lib/observability";
+import { logger } from "../../../src/lib/infra/observability";
 import { extractExcelCellText, XLSX_MIME_TYPE } from "../../../src/modules/excel";
 import { prepareUserInsert } from "../../../src/modules/sessions/credentials";
 import { commitDuringImport } from "../../support/concurrent-import";

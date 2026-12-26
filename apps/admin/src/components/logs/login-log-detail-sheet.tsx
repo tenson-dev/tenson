@@ -12,8 +12,8 @@ import {
 } from "@tenson/ui/components/sheet";
 import { useTranslations } from "use-intl";
 
-import { useAdminDateTime } from "../../lib/date";
-import { DictTag } from "../dict-tag";
+import { useAdminDateTime } from "../../lib/i18n/date";
+import { DictTag } from "../table/dict-tag";
 
 type LoginLogItem = ApiComponents["schemas"]["LoginLogItem"];
 

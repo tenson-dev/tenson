@@ -5,9 +5,9 @@ import { eq } from "drizzle-orm";
 import { strToU8, zipSync } from "fflate";
 import { describe, expect } from "vitest";
 
+import { syncAttachments } from "../../../src/lib/runtime/attachments";
 import { attachmentExample } from "../../../src/modules/attachment-examples/definition";
 import { listFileCandidates } from "../../../src/modules/attachments/candidates";
-import { syncAttachments } from "../../../src/modules/attachments/service";
 import type { AuditLogDetailDto, AuditLogItemDto } from "../../../src/modules/logs/schema";
 import type { FileDownloadUrlResponseDto } from "../../../src/modules/storage";
 import { attachmentTest as it, records } from "../../support/attachments";

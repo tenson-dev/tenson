@@ -15,34 +15,34 @@ import { and, desc, eq, isNotNull, isNull, sql, type SQL } from "drizzle-orm";
 import type { Context } from "hono";
 
 import { DomainError } from "../../lib/errors";
-import { getRequestPreferences } from "../../lib/i18n";
-import { logger } from "../../lib/observability";
+import { getRequestPreferences } from "../../lib/http/i18n";
 import {
   type AppBindings,
   createOpenAPIApp,
   errorResponses,
   jsonResponse,
   requiredJsonBody,
-} from "../../lib/openapi";
-import { REDIS_KEY_PREFIXES } from "../../lib/redis-namespaces";
-import type { ApiRuntime } from "../../lib/runtime";
+} from "../../lib/http/openapi";
+import { logger } from "../../lib/infra/observability";
+import { REDIS_KEY_PREFIXES } from "../../lib/redis/namespaces";
+import type { ApiRuntime } from "../../lib/runtime/api";
 import { requireAuthContext, requireAuthzContext } from "../../middlewares/auth";
 import {
   currentAttachmentActor,
   releaseMessageFiles,
   visibleMessageFiles,
 } from "./attachments/references";
+import {
+  buildThreadMarkdownDisposition,
+  collectTranscriptAttachmentSelections,
+  renderThreadMarkdown,
+} from "./chat/thread-export";
+import { handleVoiceDictation } from "./chat/transcribe";
 import { agentSlug, resolveAgent } from "./definitions/access";
 import { chatConfig } from "./definitions/service";
 import { listPendingOAuthSources } from "./mcp/oauth";
 import { loadAgentCapabilities } from "./models/scenes";
 import { agentCapabilities } from "./models/schema";
-import {
-  buildThreadMarkdownDisposition,
-  collectTranscriptAttachmentSelections,
-  renderThreadMarkdown,
-} from "./thread-export";
-import { handleVoiceDictation } from "./transcribe";
 
 export function reportAgentStoreError(err: unknown) {
   if (err instanceof MemoryError) {

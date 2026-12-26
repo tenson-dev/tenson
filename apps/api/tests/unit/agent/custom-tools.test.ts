@@ -3,9 +3,9 @@ import { PERMISSIONS } from "@tenson/shared";
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
 
-import { builtinPolicies, builtinTools } from "../../../src/modules/agent/builtins";
-import type { AgentServices } from "../../../src/modules/agent/chat";
-import type { CustomAgentToolProvider } from "../../../src/modules/agent/custom-tools";
+import type { AgentServices } from "../../../src/modules/agent/chat/runtime";
+import { builtinPolicies, builtinTools } from "../../../src/modules/agent/tools/builtins";
+import type { CustomAgentToolProvider } from "../../../src/modules/agent/tools/custom-tools";
 
 const fakeRuntime = {
   jobsModule: { service: {} },

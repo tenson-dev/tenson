@@ -5,12 +5,12 @@ import { useState } from "react";
 import { useTranslations } from "use-intl";
 import { z } from "zod";
 
-import { formValidation, useAdminForm } from "../../components/admin-form";
-import { AuthCaptcha, captchaRequired } from "../../components/auth-captcha";
-import { AuthPageHeading } from "../../components/auth-page-heading";
+import { AuthCaptcha, captchaRequired } from "../../components/auth/auth-captcha";
+import { AuthPageHeading } from "../../components/auth/auth-page-heading";
+import { formValidation, useAdminForm } from "../../components/form/admin-form";
 import { getAdminDocumentTitle } from "../../i18n/document-title";
-import { useApiAction } from "../../lib/api-action";
-import { adminAuth } from "../../lib/auth-bootstrap";
+import { useApiAction } from "../../lib/api/api-action";
+import { adminAuth } from "../../lib/auth/auth-bootstrap";
 
 export const Route = createFileRoute("/_auth/forgot-password")({
   loader: () => adminAuth.getAuthConfig(),

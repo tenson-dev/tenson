@@ -9,10 +9,10 @@ import { act, type ReactNode } from "react";
 import { IntlProvider } from "use-intl";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
-import { AttachmentField, useAttachmentField } from "@/components/attachment-field";
+import { AttachmentField, useAttachmentField } from "@/components/attachments/attachment-field";
 import { FileUploadAction } from "@/components/system/file-upload-action";
 import messages from "@/i18n/messages/zh-CN";
-import { AuthzProvider, type AuthzMe } from "@/lib/authz";
+import { AuthzProvider, type AuthzMe } from "@/lib/auth/authz";
 
 import { captureDownloads } from "../../support/downloads";
 import { bindTestRegionalPreferences } from "../../support/regional-preferences";

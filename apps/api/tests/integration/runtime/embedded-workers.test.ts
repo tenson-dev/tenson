@@ -6,7 +6,7 @@ import { JOB_LOG_STATUSES } from "@tenson/shared";
 import { eq } from "drizzle-orm";
 import { afterEach, describe, expect, it } from "vitest";
 
-import { startApiProcess, startWorkerProcess } from "../../../src/lib/process-host";
+import { startApiProcess, startWorkerProcess } from "../../../src/lib/runtime/process-host";
 import {
   type ApiTestHarness,
   createApiTestHarness,

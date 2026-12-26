@@ -2,7 +2,7 @@ import { unzipSync } from "fflate";
 import { SaxesParser, type SaxesTagNS } from "saxes";
 
 import { inspectZipArchiveSafety } from "../../../excel/import";
-import { DocumentError } from "../../attachments/office";
+import { DocumentError } from "../../attachments/media/office";
 import type { Block } from "./types";
 
 const namespaces = new Set([

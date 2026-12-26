@@ -28,17 +28,26 @@ import {
 import { type ReactNode, useRef, useState } from "react";
 import { useTranslations } from "use-intl";
 
-import { $api } from "../../lib/api";
-import { useHasPermission } from "../../lib/authz";
-import { useConfirmAction } from "../../lib/confirm-action";
-import { useAdminDateTime } from "../../lib/date";
-import { useAdminFormat } from "../../lib/format";
-import { INVALIDATE_SCOPES } from "../../lib/query-keys";
-import { defineTableSearch, enumFilter, isoDateFilter, stringFilter } from "../../lib/table-search";
-import { ConfirmActionDialog } from "../confirm-action-dialog";
+import { $api } from "../../lib/api/client";
+import { INVALIDATE_SCOPES } from "../../lib/api/query-keys";
+import { useHasPermission } from "../../lib/auth/authz";
+import { useConfirmAction } from "../../lib/hooks/confirm-action";
+import { useAdminDateTime } from "../../lib/i18n/date";
+import { useAdminFormat } from "../../lib/i18n/format";
+import {
+  defineTableSearch,
+  enumFilter,
+  isoDateFilter,
+  stringFilter,
+} from "../../lib/table/table-search";
+import { ConfirmActionDialog } from "../feedback/confirm-action-dialog";
+import { RefreshButton } from "../feedback/refresh-button";
 import { LogDateRangeFilter } from "../logs/log-date-range-filter";
-import { RefreshButton } from "../refresh-button";
-import { AdminPage, ServerDataTable, type ServerTableSelectionHandle } from "../server-data-table";
+import {
+  AdminPage,
+  ServerDataTable,
+  type ServerTableSelectionHandle,
+} from "../table/server-data-table";
 
 type Queue = ApiComponents["schemas"]["QueueOverview"];
 type Job = ApiComponents["schemas"]["QueueJob"];

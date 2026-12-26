@@ -13,14 +13,14 @@ import {
 import { and, eq } from "drizzle-orm";
 
 import { DomainError } from "../../../lib/errors";
-import { paginationQueryFields } from "../../../lib/list-query";
+import { paginationQueryFields } from "../../../lib/http/list-query";
 import {
   createOpenAPIApp,
   errorResponses,
   jsonResponse,
   requiredJsonBody,
-} from "../../../lib/openapi";
-import type { ApiRuntime } from "../../../lib/runtime";
+} from "../../../lib/http/openapi";
+import type { ApiRuntime } from "../../../lib/runtime/api";
 import { requireAuthzContext } from "../../../middlewares/auth";
 import { listFileCandidates } from "../../attachments/candidates";
 import { candidateQuerySchema, fileCandidatesSchema } from "../../attachments/schema";

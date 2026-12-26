@@ -13,11 +13,11 @@ import {
 import { Skeleton } from "@tenson/ui/components/skeleton";
 import { useTranslations } from "use-intl";
 
-import { $api } from "../../lib/api";
-import { useAdminDateTime } from "../../lib/date";
-import { useAdminFormat } from "../../lib/format";
-import { Can } from "../can";
-import { QueryErrorAlert } from "../query-error-alert";
+import { $api } from "../../lib/api/client";
+import { useAdminDateTime } from "../../lib/i18n/date";
+import { useAdminFormat } from "../../lib/i18n/format";
+import { Can } from "../auth/can";
+import { QueryErrorAlert } from "../feedback/query-error-alert";
 import { DiagnosticDownload } from "./diagnostic-download";
 
 export type Inspection = ApiComponents["schemas"]["StorageInspection"];

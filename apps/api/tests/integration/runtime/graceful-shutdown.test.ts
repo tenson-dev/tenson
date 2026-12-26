@@ -9,9 +9,9 @@ import { REALTIME_EVENT_TYPES } from "@tenson/shared";
 import { desc, eq, sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
-import { createBackgroundRuntime } from "../../../src/lib/background-runtime";
-import { createQueueRegistry } from "../../../src/lib/bullmq";
-import { createAgentAudit } from "../../../src/modules/agent/audit";
+import { createQueueRegistry } from "../../../src/lib/infra/bullmq";
+import { createBackgroundRuntime } from "../../../src/lib/runtime/background-runtime";
+import { createAgentAudit } from "../../../src/modules/agent/observability/audit";
 import { createS3ObjectStorageClient } from "../../../src/modules/storage";
 import { agentTurn } from "../../support/agent-turn";
 import { uploadAttachment } from "../../support/file-upload";

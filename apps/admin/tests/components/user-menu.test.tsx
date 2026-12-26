@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { getUserInitials } from "@/components/user-menu";
+import { getUserInitials } from "@/components/layout/user-menu";
 
 describe("getUserInitials", () => {
   it("uses the first character for CJK names", () => {

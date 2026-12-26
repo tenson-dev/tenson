@@ -10,7 +10,7 @@ import {
   isHostAllowlisted,
   isValidAllowedHostEntry,
   resolveSafeNetworkTarget,
-} from "../../src/lib/ssrf";
+} from "../../src/lib/infra/ssrf";
 
 describe("generalized SSRF guard with allowedHosts", () => {
   it("blocks private, loopback, link-local, metadata, and internal addresses by default", async () => {

@@ -10,8 +10,8 @@ import type { DatabaseTransaction } from "@tenson/db";
 import { z } from "zod";
 
 import { tokenUsage, type AgentMeter, type ModelPricing } from "../../usage";
-import type { RunAdapter } from "../model-fallback";
-import type { AgentAuthContext } from "../registry";
+import type { RunAdapter } from "../models/model-fallback";
+import type { AgentAuthContext } from "../tools/registry";
 import { MemoryError, modelCall, type MemoryPhase } from "./errors";
 
 const memoryItemSchema = z.object({

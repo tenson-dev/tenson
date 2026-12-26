@@ -6,7 +6,10 @@ import { describe, expect, it } from "vitest";
 import { ChangePasswordPanel } from "@/components/account/change-password";
 import { LoginDeviceList } from "@/components/account/login-devices";
 import zh from "@/i18n/messages/zh-CN";
-import { createChangePasswordFormSchema, createResetPasswordFormSchema } from "@/lib/password-form";
+import {
+  createChangePasswordFormSchema,
+  createResetPasswordFormSchema,
+} from "@/lib/auth/password-form";
 
 describe("账号安全表单", () => {
   it("修改和重置密码都要求两次输入一致", () => {

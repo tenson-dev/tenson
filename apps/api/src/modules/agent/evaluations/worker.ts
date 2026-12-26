@@ -10,14 +10,14 @@ import {
   QUEUE_NAMES,
   wrapManagedWorker,
   type QueueRegistry,
-} from "../../../lib/bullmq";
-import type { ApiRuntime } from "../../../lib/runtime";
+} from "../../../lib/infra/bullmq";
+import type { ApiRuntime } from "../../../lib/runtime/api";
 import type { SettingsReader } from "../../settings/reader";
 import { registeredFor, visibleTo } from "../definitions/access";
-import { createAgentMeter } from "../meter";
 import type { AgentModelSource } from "../models/runtime";
-import { loadAgentEvaluationPolicy } from "../policy";
-import { agentPrincipal } from "../principal";
+import { createAgentMeter } from "../observability/meter";
+import { agentPrincipal } from "../policy/principal";
+import { loadAgentEvaluationPolicy } from "../policy/settings";
 import { regressionTarget } from "./target";
 
 const { agentEvalRuns: runs, agentEvalRunItems: items, agentEvalDatasets: datasets } = schema;

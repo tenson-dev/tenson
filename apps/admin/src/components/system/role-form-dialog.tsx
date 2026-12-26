@@ -12,10 +12,10 @@ import { type DeptTreeNode, DeptTreeSelect } from "@tenson/ui/blocks/dept-tree-s
 import { useTranslations } from "use-intl";
 import { z } from "zod";
 
-import { useConfirmAction } from "../../lib/confirm-action";
-import { INVALIDATE_SCOPES } from "../../lib/query-keys";
-import { formValidation, useAdminForm, useDialogFormAction } from "../admin-form";
-import { ConfirmActionDialog } from "../confirm-action-dialog";
+import { INVALIDATE_SCOPES } from "../../lib/api/query-keys";
+import { useConfirmAction } from "../../lib/hooks/confirm-action";
+import { ConfirmActionDialog } from "../feedback/confirm-action-dialog";
+import { formValidation, useAdminForm, useDialogFormAction } from "../form/admin-form";
 import { PermissionMatrix } from "./permission-matrix";
 import { roleDiff, cloneRole, type PermissionTreeNode, type RoleItem } from "./role-matrix";
 

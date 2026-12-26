@@ -8,11 +8,11 @@ import { eq, inArray } from "drizzle-orm";
 import type { Redis } from "ioredis";
 import { z } from "zod";
 
-import { createRedisJsonCache } from "../../lib/redis";
+import { createRedisJsonCache } from "../../lib/redis/client";
 import {
   CONFIG_PUBLIC_SETTINGS_CACHE_ID,
   REDIS_CACHE_NAMESPACES,
-} from "../../lib/redis-namespaces";
+} from "../../lib/redis/namespaces";
 import { systemConfigValueShape } from "./schema";
 
 const configValueSchema = z.object(systemConfigValueShape);

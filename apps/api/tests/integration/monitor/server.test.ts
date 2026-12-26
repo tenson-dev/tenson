@@ -5,7 +5,7 @@ import { resolve } from "node:path";
 
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
-import { startApiProcess } from "../../../src/lib/process-host";
+import { startApiProcess } from "../../../src/lib/runtime/process-host";
 import { serverMonitorResponseSchema } from "../../../src/modules/monitor/server/schema";
 import { normalizeDiskTelemetry } from "../../../src/modules/monitor/server/service";
 import {

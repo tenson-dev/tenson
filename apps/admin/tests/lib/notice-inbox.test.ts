@@ -1,10 +1,10 @@
 import { QueryClient, QueryObserver } from "@tanstack/react-query";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { $api } from "@/lib/api";
-import { noticeInboxDetailOptions, syncNoticeInbox } from "@/lib/notice-inbox";
+import { $api } from "@/lib/api/client";
+import { noticeInboxDetailOptions, syncNoticeInbox } from "@/lib/notices/inbox";
 
-vi.mock("@/lib/api", async () => {
+vi.mock("@/lib/api/client", async () => {
   const { createApiClient } = await import("@tenson/api-client");
   const client = createApiClient({
     baseUrl: "http://localhost",

@@ -8,7 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { AgentMemoriesPanel } from "@/components/account/agent-memories-panel";
 import en from "@/i18n/messages/en-US";
-import type { DashboardSession } from "@/lib/auth-bootstrap";
+import type { DashboardSession } from "@/lib/auth/auth-bootstrap";
 import { AccountView } from "@/routes/_dashboard/account";
 
 import { bindTestRegionalPreferences } from "../../support/regional-preferences";
@@ -16,7 +16,7 @@ import { bindTestRegionalPreferences } from "../../support/regional-preferences"
 const { api, server, calls } = await vi.hoisted(() => import("../../support/api-server"));
 const permissionState = vi.hoisted(() => ({ permitted: true }));
 
-vi.mock("@/lib/authz", () => ({
+vi.mock("@/lib/auth/authz", () => ({
   useAuthz: () => ({
     isSuperAdmin: false,
     permissions: permissionState.permitted ? [PERMISSIONS.AGENT_CHAT] : [],

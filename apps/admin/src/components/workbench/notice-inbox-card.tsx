@@ -13,13 +13,13 @@ import { cn } from "@tenson/ui/lib/utils";
 import { useState } from "react";
 import { useTranslations } from "use-intl";
 
-import { $api } from "../../lib/api";
-import type { NoticePublication } from "../../lib/notice-inbox";
-import { usePageBounds } from "../../lib/use-page-bounds";
-import { DictTag } from "../dict-tag";
-import { NoticeInboxDetailDialog, useMarkNoticeRead } from "../notice-inbox-reader";
-import { NoticeInboxAttribution, preloadNoticePreview } from "../notice-preview-dialog";
-import { QueryErrorAlert } from "../query-error-alert";
+import { $api } from "../../lib/api/client";
+import { usePageBounds } from "../../lib/hooks/use-page-bounds";
+import type { NoticePublication } from "../../lib/notices/inbox";
+import { QueryErrorAlert } from "../feedback/query-error-alert";
+import { NoticeInboxDetailDialog, useMarkNoticeRead } from "../notices/notice-inbox-reader";
+import { NoticeInboxAttribution, preloadNoticePreview } from "../notices/notice-preview-dialog";
+import { DictTag } from "../table/dict-tag";
 
 const INBOX_PAGE_SIZE = 6;
 type NoticeFilter = "all" | "unread";

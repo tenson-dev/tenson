@@ -13,8 +13,8 @@ import { eq, like } from "drizzle-orm";
 import ExcelJS from "exceljs";
 import { afterEach, describe, expect, it } from "vitest";
 
-import { createBackgroundRuntime } from "../../../src/lib/background-runtime";
-import { productionExcel } from "../../../src/lib/excel-modules";
+import { createBackgroundRuntime } from "../../../src/lib/runtime/background-runtime";
+import { productionExcel } from "../../../src/lib/runtime/excel-modules";
 import {
   type ApiTestHarness,
   createApiTestHarness,

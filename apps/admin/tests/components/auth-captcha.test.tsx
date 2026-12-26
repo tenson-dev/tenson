@@ -2,9 +2,9 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { IntlProvider } from "use-intl";
 import { expect, it } from "vitest";
 
-import { AuthCaptcha, captchaRequired } from "@/components/auth-captcha";
+import { AuthCaptcha, captchaRequired } from "@/components/auth/auth-captcha";
 import en from "@/i18n/messages/en-US";
-import { AdminColorSchemeContext, createAdminColorScheme } from "@/lib/color-scheme";
+import { AdminColorSchemeContext, createAdminColorScheme } from "@/lib/layout/color-scheme";
 
 it("renders Turnstile only when the runtime configuration enables it", () => {
   const render = (provider: "none" | "cloudflare-turnstile") => {

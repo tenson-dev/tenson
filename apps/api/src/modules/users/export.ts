@@ -2,7 +2,7 @@ import type { Database, FieldCryptoKeyRing } from "@tenson/db";
 import { DICT_CODES, EXPORT_BIZ_TYPES, PERMISSIONS, USER_EXPORT_COLUMNS } from "@tenson/shared";
 import type { RegionalPreferences } from "@tenson/shared/i18n";
 
-import { createApiTranslator } from "../../lib/i18n";
+import { createApiTranslator } from "../../lib/http/i18n";
 import { buildTimestampedExcelFileName, type ExcelColumnDef } from "../excel";
 import { type AnyExportDefinition, defineExportDefinition } from "../exports/registry";
 import { defineExportRequest } from "../exports/schema";

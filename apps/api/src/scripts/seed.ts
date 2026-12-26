@@ -1,7 +1,7 @@
 import { createDb, createDbPool } from "@tenson/db";
 
 import { loadAndParseSeedEnv } from "../env";
-import { seedSystem } from "../lib/seed";
+import { seedSystem } from "../lib/runtime/seed";
 
 async function main() {
   const env = loadAndParseSeedEnv();

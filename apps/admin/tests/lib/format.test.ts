@@ -5,7 +5,7 @@ import {
   createAdminFormat,
   resolveServerRefreshInterval,
   SERVER_REFRESH_INTERVAL_OPTIONS,
-} from "@/lib/format";
+} from "@/lib/i18n/format";
 
 const { formatBytes, formatDuration, formatTtl } = createAdminFormat(
   createFormatter({ locale: "zh-CN" }).number,
