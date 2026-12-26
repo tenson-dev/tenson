@@ -281,6 +281,10 @@ describe("Open-source baseline and repository hygiene", () => {
     expect(prTitleWorkflow).toContain("name: Conventional PR Title");
     expect(prTitleWorkflow).toContain("edited");
     expect(prTitleWorkflow).toContain("node tooling/check-commit.ts --pr-title");
+
+    const ciWorkflow = readFileSync(resolve(repoRoot, ".github/workflows/ci.yml"), "utf8");
+    expect(ciWorkflow).toContain("detect-changes:");
+    expect(ciWorkflow).toContain("node tooling/ci-changes.ts");
   });
 
   it("enforces strict SemVer 2.0.0 core/prerelease tags (without +build), manifest alignment, and non-empty release notes", () => {
