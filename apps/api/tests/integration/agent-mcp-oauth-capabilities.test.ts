@@ -7,6 +7,7 @@ import { DATA_SCOPES, PERMISSIONS } from "@tenson/shared";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { parseWorkerEnv } from "../../src/env";
+import { publishBindings } from "../support/agent-definition";
 import { agentTurn } from "../support/agent-turn";
 import {
   TEST_BASE_URL,
@@ -152,7 +153,6 @@ describe("MCP personal capabilities", () => {
     transport: "http",
     url: origin + "/mcp",
     status: "active",
-    agentIds: ["copilot"],
     timeoutMs: 5000,
     requiredPermissions: [],
   });
@@ -195,6 +195,7 @@ describe("MCP personal capabilities", () => {
         })
       ).status,
     ).toBe(200);
+    await publishBindings(admin, "mcpServerIds", ["library"]);
     adapter.setResponses([
       { toolCalls: [{ name: "mcp__library__read_resource", input: { uri: resource.uri } }] },
       { text: "Read guide" },
@@ -239,17 +240,18 @@ describe("MCP personal capabilities", () => {
         })
       ).status,
     ).toBe(201);
-    const put = (agentIds: string[]) =>
+    const put = () =>
       admin.json(path, "PUT", {
         ...config(),
-        agentIds,
+
         toolPolicy: [],
         promptPolicy: [
           { ...prompt, enabled: true },
           { name: "hidden", enabled: false },
         ],
       });
-    expect((await put(["copilot"])).status).toBe(200);
+    expect((await put()).status).toBe(200);
+    await publishBindings(admin, "mcpServerIds", [slug]);
     const resolve = (name: string, args: Record<string, string>) =>
       admin.json(promptsPath + "/resolve", "POST", { slug, name, arguments: args });
     expect(await (await admin.request(promptsPath)).json()).toMatchObject({
@@ -263,9 +265,9 @@ describe("MCP personal capabilities", () => {
     expect((await resolve("hidden", {})).status).toBe(404);
     expect((await resolve("summary", {})).status).toBe(400);
     expect((await resolve("summary", { topic: "fees", other: "bad" })).status).toBe(400);
-    await put([]);
+    await publishBindings(admin, "mcpServerIds", []);
     expect((await resolve("summary", { topic: "fees" })).status).toBe(404);
-    await put(["copilot"]);
+    await publishBindings(admin, "mcpServerIds", [slug]);
     await admin.json(path + "/status", "PATCH", { status: "disabled" });
     expect((await resolve("summary", { topic: "fees" })).status).toBe(404);
   });
@@ -301,6 +303,7 @@ describe("MCP personal capabilities", () => {
         })
       ).status,
     ).toBe(200);
+    await publishBindings(admin, "mcpServerIds", [slug]);
     const catalog = async () => (await admin.request(promptsPath)).json();
     expect(await catalog()).toMatchObject({ authNeeded: [{ slug }], prompts: [] });
     expect(await (await admin.json(path + "/test", "POST")).json()).toMatchObject({
@@ -375,6 +378,7 @@ describe("MCP personal capabilities", () => {
         })
       ).status,
     ).toBe(200);
+    await publishBindings(admin, "mcpServerIds", [slug, "restricted"]);
     expect(await (await reader.request(promptsPath)).json()).toMatchObject({
       prompts: [],
       authNeeded: [{ slug }],

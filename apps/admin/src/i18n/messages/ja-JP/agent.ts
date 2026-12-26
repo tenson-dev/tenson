@@ -367,6 +367,27 @@ export default {
     },
   },
   definitions: {
+    published: "公開済み",
+    draft: "下書き",
+    history: "バージョン履歴",
+    publish: "公開",
+    saveDraft: "下書き保存",
+    discard: "下書きを破棄",
+    discardHint: "未公開の設定を削除します。基本情報とロールの設定は維持されます。",
+    releaseNote: "リリースノート",
+    immediate:
+      "下書き保存時にも名前、説明、状態、公開ロールはすぐに反映されます。初回公開までチャットは利用できません。",
+    metadata: "基本情報とロールのみ保存",
+    from: "比較元",
+    to: "比較先",
+    rollback: "v{number} に戻す",
+    rollbackNote: "ロールバックの理由",
+    restored: "v{number} から復元",
+    repair: "下書きに読み込んで修正",
+    replaceDraft: "下書きを置き換えて修正",
+    identical: "設定に変更はありません。",
+    codeMode: "コードモード",
+
     title: "エージェント定義",
     subtitle:
       "組み込み・カスタムエージェントのプロンプト、既定モデル、アクセスロール、連携リソースを管理します。",
@@ -894,7 +915,7 @@ export default {
     replaceTitle: "同じ識別子のスキルがあります",
     replaceHelp:
       "「{file}」で既存のファイルを上書きしますか？連携先、有効状態、必要な権限は維持されます。有効な場合、新しい内容がすぐに反映されます。",
-    description: "スキルをインポートし、利用できるエージェントと必要な権限を設定します。",
+    description: "スキルをインポートして権限を設定します。連携はエージェント定義で管理します。",
     permissionsHelp: "選択した権限をすべて持つユーザーが利用できます。",
     choose: "ファイルを選択",
     stepOne: "インポート",

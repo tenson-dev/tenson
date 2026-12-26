@@ -1,9 +1,8 @@
 import { createRoute } from "@hono/zod-openapi";
-import { schema } from "@tenson/db";
 import { PERMISSIONS, sanitizeSentryUrl } from "@tenson/shared";
-import { isNull } from "drizzle-orm";
 import { z } from "zod";
 
+import { DomainError } from "../../../lib/errors";
 import { getRequestPreferences } from "../../../lib/i18n";
 import {
   createOpenAPIApp,
@@ -43,6 +42,18 @@ const listMcpServers = createRoute({
   },
 });
 
+const getMcpServer = createRoute({
+  method: "get",
+  path: "/api/agents/mcp-servers/{slug}",
+  tags,
+  summary: "Read an MCP tool source and its Agent Definition bindings",
+  request: { params: mcpServerSlugParamSchema },
+  responses: {
+    200: jsonResponse("Configured MCP tool source", mcpServerItemSchema),
+    ...errorResponses(400, 401, 403, 404),
+  },
+});
+
 const exportMcpServers = createRoute({
   method: "get",
   path: "/api/agents/mcp-servers/export",
@@ -65,7 +76,6 @@ const mcpOptions = createRoute({
       "MCP options",
       z
         .object({
-          agents: z.array(z.object({ slug: agentSlug, name: z.string() })),
           permissions: z.array(permissionCatalogItemSchema),
         })
         .openapi("AgentMcpOptions"),
@@ -218,6 +228,7 @@ export const mcpServerRouteContracts = [
   listMcpServers,
   exportMcpServers,
   mcpOptions,
+  getMcpServer,
   changeStatus,
   createMcpServer,
   updateMcpServer,
@@ -314,16 +325,11 @@ export function createMcpServerRoute(
       }),
     },
     async (c) => {
-      const definitions = schema.agentDefinitions;
-      const [agents, permissions] = await Promise.all([
-        runtime.db
-          .select({ slug: definitions.slug, name: definitions.name })
-          .from(definitions)
-          .where(isNull(definitions.deletedAt))
-          .orderBy(definitions.name),
-        createRoleService(runtime.db, runtime.authzService).listPermissions(),
-      ]);
-      return c.json({ agents, permissions }, 200);
+      const permissions = await createRoleService(
+        runtime.db,
+        runtime.authzService,
+      ).listPermissions();
+      return c.json({ permissions }, 200);
     },
   );
 
@@ -357,6 +363,21 @@ export function createMcpServerRoute(
       const actor = requireAuthzContext(c);
       const items = await service.list(actor);
       return c.json(items, 200);
+    },
+  );
+
+  router.openapi(
+    {
+      ...getMcpServer,
+      middleware: runtime.protect({
+        permission: PERMISSIONS.AGENT_MCP_LIST,
+        blockImpersonation: true,
+      }),
+    },
+    async (c) => {
+      const [item] = await service.list(requireAuthzContext(c), c.req.valid("param").slug);
+      if (!item) throw DomainError.notFound("errors.notFound");
+      return c.json(item, 200);
     },
   );
 

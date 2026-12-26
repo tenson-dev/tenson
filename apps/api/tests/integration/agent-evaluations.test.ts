@@ -16,6 +16,7 @@ import {
   dataset,
   run,
 } from "../../src/modules/agent/evaluations/schema";
+import { publishSettings, privateDefinition } from "../support/agent-definition";
 import { agentTurn } from "../support/agent-turn";
 import {
   createApiTestHarness,
@@ -301,10 +302,7 @@ it("runs isolated, metered Evaluation Dataset batches, compares stable case IDs 
     (await admin.json(url + "/runs", "POST", { agentSlug: "copilot", modelId: "missing" })).status,
   ).toBe(400);
   expect((await admin.json(url + "/runs", "POST", { agentSlug: "missing" })).status).toBe(404);
-  await h.db
-    .update(schema.agentDefinitions)
-    .set({ systemPrompt: "Synthetic case instructions" })
-    .where(eq(schema.agentDefinitions.slug, "copilot"));
+  await publishSettings(admin, { systemPrompt: "Synthetic case instructions" });
   const before = calls.length;
   const count = await h.db.$count(schema.agentRuns);
   async function execute(modelId?: string) {
@@ -586,13 +584,7 @@ it("keeps failed cases out of the pass count and scopes dataset history, detail 
 
   // Keep every row in the reviewer's own Data Scope to isolate Role visibility.
   const slug = "private-evaluation";
-  await h.db.insert(schema.agentDefinitions).values({
-    slug,
-    name: "Private",
-    status: "active",
-    tools: [],
-    allowedRoleIds: [h.seeded!.superAdminRole.id],
-  });
+  await privateDefinition(admin, slug, h.seeded!.superAdminRole.id);
   const scope = { createdBy: user.id, deptId: h.seeded!.rootDepartment.id, cases: created.cases };
   const shared = crypto.randomUUID();
   const restricted = crypto.randomUUID();

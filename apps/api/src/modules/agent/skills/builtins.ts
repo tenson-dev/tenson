@@ -3,7 +3,7 @@ import type { schema } from "@tenson/db";
 import { PERMISSIONS } from "@tenson/shared";
 
 type Definition = Pick<
-  typeof schema.agentDefinitions.$inferSelect,
+  typeof schema.agentDefinitionVersions.$inferSelect,
   "departmentAuditSkill" | "tools"
 >;
 type Mode = "chat" | "automation" | "delegation";

@@ -37,7 +37,12 @@ export async function queuedBatch(
   >,
   key: string,
 ) {
-  if (interrupt.status !== "pending" || interrupt.idempotencyKey !== queuedKey(key)) return;
+  if (
+    interrupt.threadId === null ||
+    interrupt.status !== "pending" ||
+    interrupt.idempotencyKey !== queuedKey(key)
+  )
+    return;
   // The SDK consumes a generation as one batch. Earlier decisions remain reserved until the last sibling arrives.
   const siblings = await db
     .select({

@@ -40,7 +40,17 @@ export default {
     sourceSheet: "Sheet #{sheet}",
   },
   domainEvents: {
+    agent: {
+      definition: {
+        published: { label: "Agent Definition published", description: "A new version is live." },
+        rolled_back: {
+          label: "Agent Definition rolled back",
+          description: "A historical configuration was published as a new version.",
+        },
+      },
+    },
     groups: {
+      agent: "Agents",
       user: "Users",
       role: "Roles",
       department: "Departments",

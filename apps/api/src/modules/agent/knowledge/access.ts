@@ -29,14 +29,14 @@ export function knowledgeScope(actor: AuthzSnapshot) {
 
 export function knowledgeBinding(db: DbSelectable, actor: AuthzSnapshot, definitionId?: number) {
   if (definitionId === undefined) return;
-  const { agentDefinitionKnowledgeBases: links, agentDefinitions: definitions } = schema;
+  const { agentDefinitionVersions: versions, agentDefinitions: definitions } = schema;
   return inArray(
     bases.id,
     db
-      .select({ id: links.knowledgeBaseId })
-      .from(links)
-      .innerJoin(definitions, eq(definitions.id, links.definitionId))
-      .where(and(eq(links.definitionId, definitionId), visibleTo(actor))),
+      .select({ id: sql<number>`unnest(${versions.knowledgeBaseIds})` })
+      .from(versions)
+      .innerJoin(definitions, eq(definitions.publishedVersionId, versions.id))
+      .where(and(eq(definitions.id, definitionId), visibleTo(actor))),
   );
 }
 

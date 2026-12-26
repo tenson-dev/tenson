@@ -21,7 +21,6 @@ const source = {
   customHeaders: { "X-Team": "north" },
   timeoutMs: 5000,
   requiredPermissions: [PERMISSIONS.SYSTEM_USER_LIST],
-  agentIds: ["copilot"],
 };
 const tool = { name: "read", enabled: true, riskLevel: "read", description: "Read a report" };
 
@@ -88,7 +87,6 @@ describe("MCP Tool Source JSON export", () => {
           customHeaders: {},
           timeoutMs: 10000,
           requiredPermissions: [],
-          agentIds: ["copilot"],
           toolPolicy: [],
         },
       ],

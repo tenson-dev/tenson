@@ -4,6 +4,7 @@ import { DATA_SCOPES, PERMISSIONS } from "@tenson/shared";
 import { strToU8, unzipSync, zipSync } from "fflate";
 import { afterAll, beforeAll, expect, it } from "vitest";
 
+import { publishBindings } from "../support/agent-definition";
 import { agentTurn } from "../support/agent-turn";
 import {
   TEST_BASE_URL,
@@ -52,11 +53,11 @@ beforeAll(async () => {
     (
       await owner.json(base + "/" + slug, "PATCH", {
         status: "active",
-        agentIds: ["copilot"],
         requiredPermissions: [PERMISSIONS.SYSTEM_USER_LIST],
       })
     ).status,
   ).toBe(200);
+  await publishBindings(owner, "skillIds", [slug]);
 });
 afterAll(async () => {
   await h?.dispose();

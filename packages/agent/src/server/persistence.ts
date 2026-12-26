@@ -115,6 +115,7 @@ function interruptRecord(
   row: typeof interrupts.$inferSelect,
 ): InterruptRecord & { expiresAt?: Date } {
   const { interruptId, threadId, runId, status, requestedAt, resolvedAt, payload, response } = row;
+  if (threadId === null) throw new Error("Detached interrupt cannot resume");
   return {
     interruptId,
     threadId,

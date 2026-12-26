@@ -66,6 +66,9 @@ export const INVALIDATE_SCOPES = {
   ],
   agentObservability: [["get", "/api/agents/settings/observability"]],
   agentDefinitions: [
+    ["get", "/api/agents/definitions/{slug}/versions"],
+    ["get", "/api/agents/definitions/{slug}/diff"],
+    ["get", "/api/agents/{agentId}/prompts"],
     ["get", "/api/agent/automations/options"],
     ["get", "/api/agents/evaluations/datasets"],
     ["get", "/api/agents/definitions/options"],
@@ -76,7 +79,9 @@ export const INVALIDATE_SCOPES = {
     ["get", "/api/agents/skills/options"],
     ["get", "/api/agents/mcp-servers/options"],
     ["get", "/api/agents/skills"],
+    ["get", "/api/agents/skills/{slug}"],
     ["get", "/api/agents/mcp-servers"],
+    ["get", "/api/agents/mcp-servers/{slug}"],
   ],
   agentModels: [
     ["get", "/api/agents/evaluations/datasets"],
@@ -89,6 +94,7 @@ export const INVALIDATE_SCOPES = {
   ],
   agentSkills: [
     ["get", "/api/agents/skills"],
+    ["get", "/api/agents/skills/{slug}"],
     ["get", "/api/agents/{agentId}/skills"],
     ["get", "/api/agents/definitions"],
     ["get", "/api/agents/definitions/options"],
@@ -98,6 +104,7 @@ export const INVALIDATE_SCOPES = {
     ["get", "/api/agents/{agentId}/prompts"],
     ["get", "/api/agents/{agentId}/capabilities"],
     ["get", "/api/agents/mcp-servers"],
+    ["get", "/api/agents/mcp-servers/{slug}"],
     ["get", "/api/agents/definitions"],
     ["get", "/api/agents/definitions/options"],
   ],

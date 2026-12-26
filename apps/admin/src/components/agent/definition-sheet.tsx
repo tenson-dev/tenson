@@ -1,23 +1,29 @@
 import { useSelector } from "@tanstack/react-form";
 import type { ApiComponents } from "@tenson/api-client";
 import { delegationDepth, delegationsPerRun, modelProtocols } from "@tenson/shared";
+import { Button } from "@tenson/ui/components/button";
 import {
   SegmentedControl,
   SegmentedControlIndicator,
   SegmentedControlItem,
 } from "@tenson/ui/components/segmented-control";
+import { useRef } from "react";
 import { useTranslations } from "use-intl";
 import { z } from "zod";
 
+import { useApiAction } from "../../lib/api-action";
+import { useConfirmAction } from "../../lib/confirm-action";
 import { INVALIDATE_SCOPES } from "../../lib/query-keys";
 import { useAdminForm, useDialogFormAction } from "../admin-form";
+import { ConfirmActionDialog } from "../confirm-action-dialog";
 import { useEffortOptions } from "./model-catalog";
 import { ModelFallbackFields } from "./model-fallback-fields";
 import { protocolLabels } from "./model-protocols";
 
 export type Definition = ApiComponents["schemas"]["AgentDefinition"];
 type Options = ApiComponents["schemas"]["AgentDefinitionOptions"];
-type Input = Omit<Definition, "isBuiltin">;
+type Input = Omit<Definition, "isBuiltin" | "draft" | "publishedVersion"> &
+  Omit<ApiComponents["schemas"]["AgentDefinitionConfig"], "bindingSnapshots" | "modelName">;
 const initial: Input = {
   slug: "",
   name: "",
@@ -56,24 +62,48 @@ export function DefinitionSheet({
   const scenes = useTranslations("agent.settings.scenes");
   const debug = useTranslations("agent.models.debug");
   const action = useDialogFormAction(onClose);
+  const metadata = useApiAction();
+  const pending = action.pending || metadata.pending;
 
-  const { isBuiltin: builtin, ...defaults } = editing ?? { ...initial, isBuiltin: false };
+  const builtin = !!editing?.isBuiltin;
+  const intent = useRef<"draft" | "publish">("publish");
+  const discard = useConfirmAction<string>();
+  const source = editing?.draft ?? editing?.publishedVersion?.config;
+  const {
+    bindingSnapshots,
+    modelName: _name,
+    ...behavior
+  } = source ?? { ...initial, bindingSnapshots: null, modelName: null };
+  const defaults: Input = editing
+    ? {
+        ...behavior,
+        name: editing.name,
+        description: editing.description,
+        slug: editing.slug,
+        status: editing.status,
+        allowedRoleIds: editing.allowedRoleIds,
+      }
+    : initial;
+  const messages = {
+    fallbackError: t("saveFailed"),
+    successMessage: t("saved"),
+    invalidateKeys: INVALIDATE_SCOPES.agentDefinitions,
+  };
+
   const form = useAdminForm({
-    defaultValues: defaults,
+    defaultValues: { ...defaults, releaseNote: "" },
     onSubmit: async ({ value }) => {
-      const { slug, ...body } = value;
-      const messages = {
-        fallbackError: t("saveFailed"),
-        successMessage: t("saved"),
-        invalidateKeys: INVALIDATE_SCOPES.agentDefinitions,
-      };
+      const { slug, ...body } = { ...value, mode: intent.current };
       if (editing)
         await action.run(
           (api) => api.PUT("/api/agents/definitions/{slug}", { params: { path: { slug } }, body }),
           messages,
         );
       else
-        await action.run((api) => api.POST("/api/agents/definitions", { body: value }), messages);
+        await action.run(
+          (api) => api.POST("/api/agents/definitions", { body: { ...body, slug } }),
+          messages,
+        );
     },
   });
   const slug = useSelector(form.store, (state) => state.values.slug);
@@ -95,23 +125,85 @@ export function DefinitionSheet({
   const levels = constrained ?? (config ? efforts?.[config.api] : undefined);
   const makeEfforts = useEffortOptions();
   const effortOptions = makeEfforts(levels, required);
-  const tools = options.tools.filter((name) => builtin || name !== "reviewDepartmentAudit");
+  const tools = [
+    ...new Set([
+      ...options.tools.filter((name) => builtin || name !== "reviewDepartmentAudit"),
+      ...defaults.tools,
+    ]),
+  ];
+  function resources(key: "skills" | "knowledgeBases" | "mcpServers", ids: number[]) {
+    const available = choices(options[key]);
+    return [
+      ...available,
+      ...ids
+        .filter((id) => !available.some((item) => item.value === id))
+        .map((value) => ({
+          value,
+          label: t("unavailable", { slug: bindingSnapshots?.[key][value] ?? String(value) }),
+        })),
+    ];
+  }
+  const skillOptions = resources("skills", defaults.skillIds);
+  const serverOptions = resources("mcpServers", defaults.mcpServerIds);
+  const baseOptions = resources("knowledgeBases", defaults.knowledgeBaseIds);
+  for (const id of config ? [config.modelId, ...(config.fallbackModelIds ?? [])] : []) {
+    if (!languages.some((item) => item.value === id))
+      languages.push({
+        value: id,
+        label: t("unavailable", { slug: bindingSnapshots?.models[id] ?? id }),
+      });
+  }
+  const blocked = unavailable.length > 0 || (required && !config?.reasoningEffort);
+
   const hasDelegation = agents.length > 0 || unavailable.length > 0;
   const hasAccessSection = !builtin || hasDelegation;
   const hasResourcesSection =
     tools.length > 0 ||
+    defaults.codeModeEnabled ||
+    defaults.departmentAuditSkill ||
     options.codeModeEnabled ||
     options.departmentAuditSkill ||
-    options.knowledgeBases.length > 0 ||
-    options.skills.length > 0 ||
-    options.mcpServers.length > 0;
+    baseOptions.length > 0 ||
+    skillOptions.length > 0 ||
+    serverOptions.length > 0;
   return (
     <form.AppForm>
       <form.Sheet
         title={t(editing ? "edit" : "create")}
         onClose={onClose}
-        submitLabel={common("save")}
-        submitDisabled={unavailable.length > 0 || (required && !config?.reasoningEffort)}
+        submitLabel={t("publish")}
+        submitDisabled={blocked || pending}
+        footerAction={
+          <>
+            {editing?.draft && (
+              <Button
+                variant="ghost"
+                size="sm"
+                type="button"
+                disabled={pending}
+                onClick={() => discard.request(editing.slug)}
+              >
+                {t("discard")}
+              </Button>
+            )}
+            <Button
+              variant="secondary"
+              type="button"
+              disabled={blocked || pending}
+              size="sm"
+              onClick={async () => {
+                intent.current = "draft";
+                try {
+                  await form.handleSubmit();
+                } finally {
+                  intent.current = "publish";
+                }
+              }}
+            >
+              {t("saveDraft")}
+            </Button>
+          </>
+        }
       >
         <div className="space-y-4">
           <h3 className="text-sm font-medium">{t("sectionBasic")}</h3>
@@ -171,6 +263,28 @@ export function DefinitionSheet({
               />
             )}
           </form.AppField>
+          <p className="text-xs text-muted-foreground">{t("immediate")}</p>
+          {editing && (
+            <Button
+              size="sm"
+              variant="outline"
+              type="button"
+              disabled={pending}
+              onClick={() => {
+                const { slug, name, status, description, allowedRoleIds } = form.state.values;
+                void metadata.run(
+                  (api) =>
+                    api.PATCH("/api/agents/definitions/{slug}", {
+                      params: { path: { slug } },
+                      body: { name, status, description, allowedRoleIds },
+                    }),
+                  messages,
+                );
+              }}
+            >
+              {t("metadata")}
+            </Button>
+          )}
           <form.AppField name="systemPrompt">
             {(field) => (
               <field.Textarea
@@ -290,7 +404,7 @@ export function DefinitionSheet({
                 fields="modelConfig"
                 languages={languages}
                 canUpdate
-                disabled={action.pending}
+                disabled={pending}
               />
             </>
           )}
@@ -383,7 +497,7 @@ export function DefinitionSheet({
                 )}
               </form.AppField>
             )}
-            {options.codeModeEnabled && (
+            {(options.codeModeEnabled || defaults.codeModeEnabled) && (
               <form.AppField name="codeModeEnabled">
                 {(field) => (
                   <field.Switch
@@ -393,7 +507,7 @@ export function DefinitionSheet({
                 )}
               </form.AppField>
             )}
-            {options.departmentAuditSkill && (
+            {(options.departmentAuditSkill || defaults.departmentAuditSkill) && (
               <form.AppField name="departmentAuditSkill">
                 {(field) => (
                   <field.Switch
@@ -403,33 +517,40 @@ export function DefinitionSheet({
                 )}
               </form.AppField>
             )}
-            {options.knowledgeBases.length > 0 && (
+            {baseOptions.length > 0 && (
               <form.AppField name="knowledgeBaseIds">
-                {(field) => (
-                  <field.CheckboxGroup
-                    label={t("knowledgeBases")}
-                    items={choices(options.knowledgeBases)}
-                  />
-                )}
+                {(field) => <field.CheckboxGroup label={t("knowledgeBases")} items={baseOptions} />}
               </form.AppField>
             )}
-            {options.skills.length > 0 && (
+            {skillOptions.length > 0 && (
               <form.AppField name="skillIds">
-                {(field) => (
-                  <field.CheckboxGroup label={t("skills")} items={choices(options.skills)} />
-                )}
+                {(field) => <field.CheckboxGroup label={t("skills")} items={skillOptions} />}
               </form.AppField>
             )}
-            {options.mcpServers.length > 0 && (
+            {serverOptions.length > 0 && (
               <form.AppField name="mcpServerIds">
-                {(field) => (
-                  <field.CheckboxGroup label={t("mcp")} items={choices(options.mcpServers)} />
-                )}
+                {(field) => <field.CheckboxGroup label={t("mcp")} items={serverOptions} />}
               </form.AppField>
             )}
           </div>
         )}
+        <form.AppField name="releaseNote">
+          {(field) => <field.Text label={t("releaseNote")} maxLength={1024} />}
+        </form.AppField>
       </form.Sheet>
+      <ConfirmActionDialog
+        controller={discard}
+        title={t("discard")}
+        description={t("discardHint")}
+        confirmText={t("discard")}
+        onConfirm={(slug, run) =>
+          run(
+            (api) =>
+              api.DELETE("/api/agents/definitions/{slug}/draft", { params: { path: { slug } } }),
+            { ...messages, onSuccess: onClose },
+          )
+        }
+      />
     </form.AppForm>
   );
 }

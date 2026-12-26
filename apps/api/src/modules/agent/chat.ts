@@ -26,7 +26,7 @@ import type { ApiRuntime } from "../../lib/runtime";
 import { requireAuthContext, requireAuthzContext } from "../../middlewares/auth";
 import { createAttachmentOperations } from "./attachments/runtime";
 import { builtinTools } from "./builtins";
-import { resolveAgent, visibleTo } from "./definitions/access";
+import { publishedAgents, resolveAgent, visibleTo } from "./definitions/access";
 import { chatConfig } from "./definitions/service";
 import { departmentReview, reviewPolicy } from "./department-audit";
 import { knowledgeTools, knowledgeHistory } from "./knowledge/tool";
@@ -137,10 +137,9 @@ export function createDefinitionRuntime(
         root: definition,
         builtinSkills: (target) => bindSkills(target, "delegation"),
         visible: (slugs, auth) =>
-          runtime.db
-            .select()
-            .from(schema.agentDefinitions)
-            .where(and(inArray(schema.agentDefinitions.slug, slugs), visibleTo(auth))),
+          publishedAgents(runtime.db).where(
+            and(inArray(schema.agentDefinitions.slug, slugs), visibleTo(auth)),
+          ),
         async model(target) {
           const { adapter } = await config.loadRunModels(
             target.slug,

@@ -165,7 +165,7 @@ export function createAgentRunsService(
     >`coalesce(${runs.details}->'deliveryResults', '[]'::jsonb)`,
     runId: runs.runId,
     parentRunId: runs.parentRunId,
-    threadId: runs.threadId,
+    threadId: threads.id,
     threadTitle: threads.title,
     agentId: threads.agentId,
     status: runs.status,

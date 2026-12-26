@@ -6,6 +6,8 @@ import {
 } from "@tenson/shared";
 import { sql } from "drizzle-orm";
 import {
+  type AnyPgColumn,
+  foreignKey,
   bigint,
   bigserial,
   boolean,
@@ -180,19 +182,18 @@ export const agentModelAssignments = pgTable(
   ],
 );
 
-export const agentDefinitions = pgTable(
-  "agent_definitions",
+export const agentDefinitionVersions = pgTable(
+  "agent_definition_versions",
   {
     id: bigserial("id", { mode: "number" }).primaryKey(),
-    slug: text("slug").notNull().unique(),
-    name: text("name").notNull(),
-    description: text("description").notNull().default(""),
-    systemPrompt: text("system_prompt").notNull().default(""),
-    status: text("status", { enum: ["active", "disabled"] })
+    definitionId: bigint("definition_id", { mode: "number" })
       .notNull()
-      .default("disabled"),
-    isBuiltin: boolean("is_builtin").notNull().default(false),
-    modelId: text("model_id").references(() => agentModels.id),
+      .references((): AnyPgColumn => agentDefinitions.id),
+    versionNumber: integer("version_number").notNull(),
+    // Catalog entries can be retired. Historical identifiers and labels must survive deletion.
+    modelName: text("model_name"),
+    systemPrompt: text("system_prompt").notNull().default(""),
+    modelId: text("model_id"),
     api: text("api", { enum: agentModelApis }),
     reasoningEffort: text("reasoning_effort", { enum: agentReasoningEfforts }),
     fallbackModelIds: text("fallback_model_ids").array().notNull().default([]),
@@ -207,6 +208,71 @@ export const agentDefinitions = pgTable(
     stopAfterWrite: boolean("stop_after_write"),
     codeModeEnabled: boolean("code_mode_enabled").notNull().default(false),
     departmentAuditSkill: boolean("department_audit_skill").notNull().default(false),
+
+    knowledgeBaseIds: bigint("knowledge_base_ids", { mode: "number" })
+      .array()
+      .notNull()
+      .default([]),
+    skillIds: bigint("skill_ids", { mode: "number" }).array().notNull().default([]),
+    mcpServerIds: bigint("mcp_server_ids", { mode: "number" }).array().notNull().default([]),
+    bindingSnapshots: jsonb("binding_snapshots")
+      .$type<{
+        models: Record<string, string>;
+        skills: Record<string, string>;
+        mcpServers: Record<string, string>;
+        knowledgeBases: Record<string, string>;
+      }>()
+      .notNull(),
+    releaseNote: text("release_note").notNull().default(""),
+    rolledBackFromVersion: integer("rolled_back_from_version"),
+    createdBy: text("created_by").references(() => sysUsers.id),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (t) => [
+    unique("agent_version_number").on(t.definitionId, t.versionNumber),
+    unique("agent_version_owner").on(t.definitionId, t.id),
+    check(
+      "agent_version_order",
+      sql`${t.versionNumber}>0 AND (${t.rolledBackFromVersion} IS NULL OR ${t.rolledBackFromVersion} BETWEEN 1 AND ${t.versionNumber}-1)`,
+    ),
+    check(
+      "agent_definition_versions_model",
+      sql`(${t.modelId} IS NULL AND ${t.api} IS NULL AND ${t.reasoningEffort} IS NULL AND cardinality(${t.fallbackModelIds}) = 0 AND ${t.attemptTimeoutMs} IS NULL) OR (${t.modelId} IS NOT NULL AND ${t.api} IS NOT NULL AND ${t.api} IN ('responses', 'chat-completions', 'anthropic', 'gemini') AND NOT (${t.modelId} = ANY(${t.fallbackModelIds})) AND (${t.attemptTimeoutMs} IS NULL OR ${t.attemptTimeoutMs} > 0))`,
+    ),
+    check(
+      "agent_definition_versions_delegation_depth",
+      sql`${t.maxDelegationDepth} BETWEEN 1 AND 5`,
+    ),
+    check(
+      "agent_definition_versions_delegations_per_run",
+      sql`${t.maxDelegationsPerRun} BETWEEN 1 AND 20`,
+    ),
+  ],
+);
+type DefinitionDraft = Omit<
+  typeof agentDefinitionVersions.$inferSelect,
+  | "id"
+  | "definitionId"
+  | "versionNumber"
+  | "releaseNote"
+  | "rolledBackFromVersion"
+  | "createdBy"
+  | "createdAt"
+>;
+
+export const agentDefinitions = pgTable(
+  "agent_definitions",
+  {
+    id: bigserial("id", { mode: "number" }).primaryKey(),
+    slug: text("slug").notNull().unique(),
+    name: text("name").notNull(),
+    description: text("description").notNull().default(""),
+    status: text("status", { enum: ["active", "disabled"] })
+      .notNull()
+      .default("disabled"),
+    isBuiltin: boolean("is_builtin").notNull().default(false),
+    publishedVersionId: bigint("published_version_id", { mode: "number" }),
+    draft: jsonb("draft").$type<DefinitionDraft>(),
     allowedRoleIds: bigint("allowed_role_ids", { mode: "number" })
       .array()
       .notNull()
@@ -222,13 +288,12 @@ export const agentDefinitions = pgTable(
       "agent_definitions_builtin",
       sql`${t.isBuiltin} = (${t.slug} = 'copilot') AND (NOT ${t.isBuiltin} OR (${t.deletedAt} IS NULL AND ${t.status} = 'active' AND cardinality(${t.allowedRoleIds}) = 0))`,
     ),
-    check(
-      "agent_definitions_model",
-      sql`(${t.modelId} IS NULL AND ${t.api} IS NULL AND ${t.reasoningEffort} IS NULL AND cardinality(${t.fallbackModelIds}) = 0 AND ${t.attemptTimeoutMs} IS NULL) OR (${t.modelId} IS NOT NULL AND ${t.api} IS NOT NULL AND ${t.api} IN ('responses', 'chat-completions', 'anthropic', 'gemini') AND NOT (${t.modelId} = ANY(${t.fallbackModelIds})) AND (${t.attemptTimeoutMs} IS NULL OR ${t.attemptTimeoutMs} > 0))`,
-    ),
-    check("agent_definitions_delegation_depth", sql`${t.maxDelegationDepth} BETWEEN 1 AND 5`),
-    check("agent_definitions_delegations_per_run", sql`${t.maxDelegationsPerRun} BETWEEN 1 AND 20`),
-    index("agent_definitions_model_idx").on(t.modelId),
+    // A pointer cannot publish another definition's version.
+    foreignKey({
+      name: "agent_definitions_published_fk",
+      columns: [t.id, t.publishedVersionId],
+      foreignColumns: [agentDefinitionVersions.definitionId, agentDefinitionVersions.id],
+    }),
   ],
 );
 
@@ -258,7 +323,6 @@ export const agentSkills = pgTable("agent_skills", {
   fileCount: integer("file_count").notNull(),
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
   requiredPermissions: text("required_permissions").array().$type<PermissionCode[]>().notNull(),
-  agentIds: text("agent_ids").array().notNull(),
   status: text("status", { enum: ["active", "disabled"] })
     .notNull()
     .default("disabled"),
@@ -454,12 +518,24 @@ export const agentAutomationGrants = pgTable(
 export const agentRuns = pgTable(
   "agent_runs",
   {
+    definitionVersionId: bigint("definition_version_id", { mode: "number" }).references(
+      () => agentDefinitionVersions.id,
+    ),
+    definitionVersionNumber: integer("definition_version_number"),
+    definitionId: bigint("definition_id", { mode: "number" }).references(() => agentDefinitions.id),
+    agentSlug: text("agent_slug"),
+    userId: text("user_id"),
+    deptId: bigint("dept_id", { mode: "number" }),
+    apiKeyId: text("api_key_id"),
+    originThreadId: text("origin_thread_id"),
+    threadTitleSnapshot: text("thread_title_snapshot"),
+    authzSnapshot: jsonb("authz_snapshot"),
     runId: text("run_id").primaryKey(),
     automationId: bigint("automation_id", { mode: "number" }).references(
       () => agentAutomations.id,
       { onDelete: "set null" },
     ),
-    threadId: threadReference().notNull(),
+    threadId: text("thread_id").references(() => agentThreads.id, { onDelete: "set null" }),
     parentRunId: text("parent_run_id"),
     submittedMessageId: text("submitted_message_id"),
     requestFingerprint: text("request_fingerprint"),
@@ -506,7 +582,7 @@ export const agentInterrupts = pgTable(
   "agent_interrupts",
   {
     interruptId: text("interrupt_id").primaryKey(),
-    threadId: threadReference().notNull(),
+    threadId: text("thread_id").references(() => agentThreads.id, { onDelete: "set null" }),
     runId: text("run_id").notNull(),
     status: text("status", { enum: ["pending", "resolved", "cancelled"] })
       .notNull()
@@ -600,10 +676,6 @@ export const agentMcpServers = pgTable(
       .$type<PermissionCode[]>()
       .notNull()
       .default(sql`'{}'::text[]`),
-    agentIds: text("agent_ids")
-      .array()
-      .notNull()
-      .default(sql`ARRAY['copilot']::text[]`),
     toolPolicy: jsonb("tool_policy").$type<McpToolPolicyEntry[]>().notNull().default([]),
     timeoutMs: integer("timeout_ms").notNull().default(10_000),
     status: text("status", { enum: ["active", "disabled"] })
@@ -648,6 +720,10 @@ export type NewAgentMcpServerRow = typeof agentMcpServers.$inferInsert;
 export const agentEvaluations = pgTable(
   "agent_evaluations",
   {
+    definitionVersionId: bigint("definition_version_id", { mode: "number" }).references(
+      () => agentDefinitionVersions.id,
+    ),
+    definitionVersionNumber: integer("definition_version_number"),
     id: uuid("id").primaryKey().defaultRandom(),
     deliveryId: text("delivery_id").notNull().unique(),
     runId: text("run_id").notNull(),
@@ -703,6 +779,14 @@ export const agentEvalDatasets = pgTable(
 export const agentEvalRuns = pgTable(
   "agent_eval_runs",
   {
+    definitionVersionId: bigint("definition_version_id", { mode: "number" }).references(
+      () => agentDefinitionVersions.id,
+    ),
+    definitionVersionNumber: integer("definition_version_number"),
+    isDraft: boolean("is_draft").notNull().default(false),
+    baseVersionNumber: integer("base_version_number"),
+    promptSnapshot: text("prompt_snapshot"),
+    configSnapshot: jsonb("config_snapshot"),
     id: uuid("id").primaryKey().defaultRandom(),
     datasetId: uuid("dataset_id")
       .notNull()
@@ -759,5 +843,63 @@ export const agentEvalRunItems = pgTable(
   (t) => [
     check("agent_eval_run_items_status_check", sql`${t.status} IN ('completed','failed')`),
     unique().on(t.evalRunId, t.caseId),
+  ],
+);
+
+function evidenceColumns() {
+  return {
+    runId: text("run_id")
+      .notNull()
+      .references(() => agentRuns.runId, { onDelete: "cascade" }),
+    sequence: integer("sequence").notNull(),
+    toolCallId: text("tool_call_id").notNull(),
+    delegationPath: text("delegation_path").array().notNull().default([]),
+    agentSlug: text("agent_slug").notNull(),
+    definitionVersionNumber: integer("definition_version_number").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  };
+}
+export const agentRunToolCalls = pgTable(
+  "agent_run_tool_calls",
+  {
+    ...evidenceColumns(),
+    toolName: text("tool_name").notNull(),
+    kind: text("kind", { enum: ["builtin", "mcp", "skill", "sandbox", "delegation"] }).notNull(),
+    riskLevel: text("risk_level"),
+    status: text("status").notNull(),
+    durationMs: integer("duration_ms").notNull(),
+    fromCache: boolean("from_cache").notNull().default(false),
+    interruptId: text("interrupt_id"),
+    argsSummary: jsonb("args_summary"),
+    argsTruncated: boolean("args_truncated").notNull().default(false),
+    argsOriginalBytes: integer("args_original_bytes"),
+    outputSummary: jsonb("output_summary"),
+    outputTruncated: boolean("output_truncated").notNull().default(false),
+    outputOriginalBytes: integer("output_original_bytes"),
+    errorCode: text("error_code"),
+    errorMessage: text("error_message"),
+  },
+  (t) => [primaryKey({ columns: [t.runId, t.sequence] })],
+);
+export const agentRunRetrievals = pgTable(
+  "agent_run_retrievals",
+  {
+    ...evidenceColumns(),
+    knowledgeBaseId: bigint("knowledge_base_id", { mode: "number" }).notNull(),
+    knowledgeBaseName: text("knowledge_base_name").notNull(),
+    documentId: bigint("document_id", { mode: "number" }).notNull(),
+    documentName: text("document_name").notNull(),
+    sectionId: bigint("section_id", { mode: "number" }),
+    headingPath: text("heading_path").array().notNull(),
+    ordinal: integer("ordinal").notNull(),
+    location: jsonb("location").notNull(),
+    hybridScore: doublePrecision("hybrid_score").notNull(),
+    rerankScore: doublePrecision("rerank_score"),
+    rerankStatus: text("rerank_status").notNull(),
+    excerpt: text("excerpt").notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.runId, t.sequence] }),
+    check("agent_run_excerpt_limit", sql`char_length(${t.excerpt}) <= 500`),
   ],
 );

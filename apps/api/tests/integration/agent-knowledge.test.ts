@@ -995,7 +995,10 @@ it("limits Agent Definition choices and both sides of a binding change to the ed
   expect((await options()).knowledgeBases).toContainEqual({ id, name: fields.name });
   const result = await editor.session.json(definitions, "POST", input);
   expect(result.status).toBe(201);
-  expect(await result.json()).toMatchObject(input);
+  expect(await result.json()).toMatchObject({
+    slug: input.slug,
+    publishedVersion: { config: { knowledgeBaseIds: [id] } },
+  });
   expect(
     (await admin.json(base, "PUT", { ...fields, allowedRoleIds: [other.roleId] })).status,
   ).toBe(200);
@@ -1010,7 +1013,12 @@ it("limits Agent Definition choices and both sides of a binding change to the ed
   ).toBe(403);
   expect((await admin.request(base, { method: "DELETE" })).status).toBe(200);
   expect(await (await admin.request(definitions)).json()).toContainEqual(
-    expect.objectContaining({ slug: input.slug, knowledgeBaseIds: [] }),
+    expect.objectContaining({
+      slug: input.slug,
+      publishedVersion: expect.objectContaining({
+        config: expect.objectContaining({ knowledgeBaseIds: [id] }),
+      }),
+    }),
   );
 });
 

@@ -1,5 +1,8 @@
 export {
   agentDefinitions,
+  agentDefinitionVersions,
+  agentRunToolCalls,
+  agentRunRetrievals,
   agentEvaluations,
   agentEvalDatasets,
   agentEvalRuns,
@@ -116,7 +119,6 @@ export {
   type WebhookSubscriptionRow,
 } from "./webhooks";
 export {
-  agentDefinitionKnowledgeBases,
   agentKnowledgeBases,
   agentKnowledgeDocuments,
   agentKnowledgeSections,

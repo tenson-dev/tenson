@@ -20,6 +20,7 @@ function record({
   finishedAt,
   details,
 }: typeof runs.$inferSelect): RunRecord {
+  if (threadId === null) throw new Error("Detached run cannot resume");
   if (!isRunStatus(status)) throw new Error("Invalid run status");
   return {
     ...(details as Partial<RunRecord>),
@@ -205,7 +206,7 @@ async function updateRun(
   // crashed producer leaves only running reservations visible to the Worker.
   return db.transaction(async (tx) => {
     const row = await write(tx);
-    if (!row?.parentRunId) return row;
+    if (!row?.parentRunId || row.threadId === null) return row;
     const { claimAt } = row.details as { claimAt?: string };
     // The first authorized dispatch consumes retry eligibility for the whole batch.
     if (!claimAt) return row;
@@ -306,7 +307,7 @@ function candidates({ db }: RecoveryOptions, threadId?: string, expiredOnly = tr
   return db
     .select({
       owner: { userId: threads.userId, agentId: threads.agentId, apiKeyId: threads.apiKeyId },
-      run: { threadId: runs.threadId, runId: runs.runId, startedAt: runs.startedAt },
+      run: { threadId: threads.id, runId: runs.runId, startedAt: runs.startedAt },
     })
     .from(runs)
     .innerJoin(threads, eq(threads.id, runs.threadId))

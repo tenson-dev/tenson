@@ -184,6 +184,8 @@ export default {
   revokeSelf: "不能强退当前登录的自己",
   revokeUserWithCurrentSession: "不能强退包含当前正在使用会话的用户",
   auditLogNotFound: "审计日志不存在",
+  agentDefinitionResourceDisabled: "引用的资源已停用。",
+  agentDefinitionDrift: "历史配置的引用或权限已变更，请载入草稿修复。",
   agentDelegationCycle: "委派关系不能形成循环。",
   agentDelegationUnavailable: "只能委派给已启用的智能体。",
   approvalExpired: "审批已过期",

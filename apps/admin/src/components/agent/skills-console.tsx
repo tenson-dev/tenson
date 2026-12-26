@@ -11,7 +11,6 @@ import { PERMISSIONS } from "@tenson/shared";
 import { DataTableRowActions } from "@tenson/ui/blocks/data-table";
 import { DictBadge } from "@tenson/ui/blocks/dict-badge";
 import { Alert, AlertDescription, AlertTitle } from "@tenson/ui/components/alert";
-import { Badge } from "@tenson/ui/components/badge";
 import { Button } from "@tenson/ui/components/button";
 import {
   InputGroup,
@@ -36,6 +35,7 @@ import { ConfirmActionDialog } from "../confirm-action-dialog";
 import { QueryErrorAlert } from "../query-error-alert";
 import { rowActionIcons } from "../row-action-icons";
 import { AdminPage } from "../server-data-table";
+import { BoundAgents } from "./bound-agents";
 import { SkillFilesSheet } from "./skill-files-sheet";
 import { SkillImportSheet } from "./skill-import-sheet";
 import { useSkillSync, SkillSettingsSheet } from "./skill-settings-sheet";
@@ -109,7 +109,6 @@ export function AgentSkillsConsole({ impersonated = false }: { impersonated?: bo
     );
   });
 
-  const names = new Map(options.data?.agents.map((agent) => [agent.slug, agent.name]));
   function skillCard(item: Skill) {
     const active = item.status === "active";
     return (
@@ -152,13 +151,7 @@ export function AgentSkillsConsole({ impersonated = false }: { impersonated?: bo
         />
         <div className="flex min-h-11 items-center justify-between gap-2 rounded-b-xl border-t border-border/60 bg-muted/25 px-4 py-2">
           <div className="flex min-w-0 flex-wrap gap-1 text-xs text-muted-foreground transition-opacity group-data-disabled:opacity-65">
-            {item.agentIds.length
-              ? item.agentIds.map((slug) => (
-                  <Badge key={slug} className="max-w-full" variant="outline">
-                    <span className="truncate">{names.get(slug) ?? slug}</span>
-                  </Badge>
-                ))
-              : t("noAgents")}
+            <BoundAgents agents={item.boundAgents} />
           </div>
           <DataTableRowActions<Skill, Skill>
             row={item}

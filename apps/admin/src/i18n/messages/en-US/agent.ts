@@ -367,6 +367,28 @@ export default {
     },
   },
   definitions: {
+    published: "Published",
+    draft: "Draft",
+    history: "Version history",
+    publish: "Publish",
+    saveDraft: "Save draft",
+    discard: "Discard draft",
+    discardHint:
+      "Unpublished settings will be deleted. Basic information and role visibility will stay in effect.",
+    releaseNote: "Release note",
+    immediate:
+      "Saving a draft immediately applies the name, description, status and visible roles. Chat requires a published version.",
+    metadata: "Save basic information and roles only",
+    from: "Compare from",
+    to: "Compare to",
+    rollback: "Roll back to v{number}",
+    rollbackNote: "Rollback note",
+    restored: "From v{number}",
+    repair: "Load draft to repair",
+    replaceDraft: "Replace draft and repair",
+    identical: "These configurations are identical.",
+    codeMode: "Code mode",
+
     title: "Agent Definitions",
     subtitle:
       "Configure prompts, default models, role access, and bound resources for built-in and custom agents.",
@@ -895,7 +917,7 @@ export default {
     replaceTitle: "This skill is already installed",
     replaceHelp:
       "Replace the installed files with “{file}”? Linked agents, status and permissions will stay the same. If enabled, the new content takes effect immediately.",
-    description: "Import skill bundles and choose which agents and users can use them.",
+    description: "Import skill bundles and set permissions. Manage bindings in Agent Definitions.",
     permissionsHelp: "Users need every selected permission.",
     choose: "Choose a file",
     stepOne: "Import",

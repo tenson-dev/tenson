@@ -11,6 +11,7 @@ import { afterAll, beforeAll, it, expect } from "vitest";
 import { parseWorkerEnv } from "../../src/env";
 import { createS3ObjectStorageClient } from "../../src/modules/storage";
 import { agentAttachmentPath, uploadAgentDraft } from "../support/agent-attachments";
+import { publishSettings } from "../support/agent-definition";
 import { agentTurn } from "../support/agent-turn";
 import { attachmentTest } from "../support/attachments";
 import { createAttachmentParticipantFactory } from "../support/file-upload";
@@ -113,20 +114,10 @@ it("defaults off, protects the destination, and tests saved settings without ech
     await (await admin.json(path, "PUT", { ...settings, credential: null })).json(),
   ).toMatchObject({ hasCredential: false });
 });
-const definitions = "/api/agents/definitions";
+
 const chat = "/api/agents/copilot/chat";
 async function enableCode(session: TestSession, enabled = true) {
-  const [definition] = (await (await session.request(definitions)).json()) as Record<
-    string,
-    unknown
-  >[];
-  const { slug, isBuiltin, ...fields } = definition!;
-  expect(isBuiltin).toBe(true);
-  const saved = await session.json(definitions + "/" + slug, "PUT", {
-    ...fields,
-    codeModeEnabled: enabled,
-  });
-  expect(await saved.json()).toMatchObject({ codeModeEnabled: enabled });
+  await publishSettings(session, { codeModeEnabled: enabled });
 }
 it("offers execution only with a reachable platform, enabled definition and authorized non-impersonated Session", async () => {
   async function tools(session: TestSession) {

@@ -36,7 +36,20 @@ export default {
     sourceSheet: "シート #{sheet}",
   },
   domainEvents: {
+    agent: {
+      definition: {
+        published: {
+          label: "エージェント定義を公開",
+          description: "新しいバージョンが有効になりました。",
+        },
+        rolled_back: {
+          label: "エージェント定義をロールバック",
+          description: "過去の設定を新しいバージョンとして公開しました。",
+        },
+      },
+    },
     groups: {
+      agent: "エージェント",
       user: "ユーザー",
       role: "ロール",
       department: "部門",

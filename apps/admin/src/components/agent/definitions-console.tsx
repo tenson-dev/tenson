@@ -27,7 +27,7 @@ import { useTranslations } from "use-intl";
 
 import { $api } from "../../lib/api";
 import { useApiAction } from "../../lib/api-action";
-import { useHasPermission } from "../../lib/authz";
+import { useAuthz, useHasPermission } from "../../lib/authz";
 import { useConfirmAction } from "../../lib/confirm-action";
 import { INVALIDATE_SCOPES } from "../../lib/query-keys";
 import { Can } from "../can";
@@ -35,6 +35,7 @@ import { ConfirmActionDialog } from "../confirm-action-dialog";
 import { QueryErrorAlert } from "../query-error-alert";
 import { rowActionIcons } from "../row-action-icons";
 import { AdminPage } from "../server-data-table";
+import { DefinitionHistory } from "./definition-history";
 import { DefinitionSheet, type Definition } from "./definition-sheet";
 
 const empty: Definition[] = [];
@@ -54,6 +55,8 @@ export function AgentDefinitionsConsole({ impersonated = false }: { impersonated
     {},
     { enabled: !impersonated },
   );
+  const [history, setHistory] = useState<Definition | null>(null);
+  const superAdmin = useAuthz()?.isSuperAdmin;
   const toggle = useApiAction();
   const [statusFilter, setStatusFilter] = useState<(typeof statuses)[number]>("all");
   const [search, setSearch] = useState("");
@@ -69,10 +72,11 @@ export function AgentDefinitionsConsole({ impersonated = false }: { impersonated
     );
   }
   const items = list.data ?? empty;
-  const counts = Map.groupBy(items, (item) => item.status);
+  const effectiveStatus = (item: Definition) => (item.publishedVersion ? item.status : "disabled");
+  const counts = Map.groupBy(items, effectiveStatus);
   const keyword = search.trim().toLowerCase();
   const visible = items.filter((item) => {
-    if (statusFilter !== "all" && item.status !== statusFilter) return false;
+    if (statusFilter !== "all" && effectiveStatus(item) !== statusFilter) return false;
     if (!keyword) return true;
     return [item.name, item.slug, item.description].some((text) =>
       text.toLowerCase().includes(keyword),
@@ -80,7 +84,8 @@ export function AgentDefinitionsConsole({ impersonated = false }: { impersonated
   });
 
   function definitionCard(item: Definition) {
-    const config = item.modelConfig;
+    const settings = item.publishedVersion?.config ?? item.draft;
+    const config = settings?.modelConfig;
     const model = config ? options.data?.models.find((m) => m.id === config.modelId) : undefined;
     const modelName = !config ? t("global") : model?.displayName || model?.name || "—";
     const roleIds = item.allowedRoleIds;
@@ -92,43 +97,47 @@ export function AgentDefinitionsConsole({ impersonated = false }: { impersonated
       : roleIds.length === 1 && roleNames?.length
         ? roleNames[0]
         : t("roleCount", { count: roleIds.length });
-    const stats = [
-      {
-        key: "tools",
-        count: item.tools.length,
-        label: t("statTools", { count: item.tools.length }),
-      },
-      {
-        key: "bases",
-        count: item.knowledgeBaseIds.length,
-        label: t("statKnowledgeBases", { count: item.knowledgeBaseIds.length }),
-      },
-      {
-        key: "skills",
-        count: item.skillIds.length + Number(item.departmentAuditSkill),
-        label: t("statSkills", { count: item.skillIds.length + Number(item.departmentAuditSkill) }),
-      },
-      {
-        key: "mcp",
-        count: item.mcpServerIds.length,
-        label: t("statMcp", { count: item.mcpServerIds.length }),
-      },
-      {
-        key: "delegates",
-        count: item.delegateAgentSlugs.length,
-        label: t("statDelegates", { count: item.delegateAgentSlugs.length }),
-      },
-    ].filter((entry) => entry.count > 0);
+    const stats = !settings
+      ? []
+      : [
+          {
+            key: "tools",
+            count: settings.tools.length,
+            label: t("statTools", { count: settings.tools.length }),
+          },
+          {
+            key: "bases",
+            count: settings.knowledgeBaseIds.length,
+            label: t("statKnowledgeBases", { count: settings.knowledgeBaseIds.length }),
+          },
+          {
+            key: "skills",
+            count: settings.skillIds.length + Number(settings.departmentAuditSkill),
+            label: t("statSkills", {
+              count: settings.skillIds.length + Number(settings.departmentAuditSkill),
+            }),
+          },
+          {
+            key: "mcp",
+            count: settings.mcpServerIds.length,
+            label: t("statMcp", { count: settings.mcpServerIds.length }),
+          },
+          {
+            key: "delegates",
+            count: settings.delegateAgentSlugs.length,
+            label: t("statDelegates", { count: settings.delegateAgentSlugs.length }),
+          },
+        ].filter((entry) => entry.count > 0);
     const description = item.description.trim();
 
     return (
       <article
         key={item.slug}
         aria-label={item.name}
-        data-disabled={item.status !== "active" ? "" : undefined}
+        data-disabled={effectiveStatus(item) !== "active" ? "" : undefined}
         className="group relative flex min-w-0 flex-col rounded-xl border bg-card text-card-foreground shadow-xs transition-[border-color,box-shadow,background-color] has-[>button]:hover:border-foreground/25 has-[>button]:hover:shadow-sm"
       >
-        {canUpdate && options.data ? (
+        {canUpdate && (!item.isBuiltin || superAdmin) && options.data ? (
           <Button
             variant="link"
             aria-label={t("editNamed", { name: item.name })}
@@ -158,6 +167,10 @@ export function AgentDefinitionsConsole({ impersonated = false }: { impersonated
                 >
                   {item.name}
                 </h3>
+                {item.publishedVersion && (
+                  <Badge variant="secondary">v{item.publishedVersion.versionNumber}</Badge>
+                )}
+                {item.draft && <Badge variant="outline">{t("draft")}</Badge>}
                 {item.isBuiltin ? (
                   <Badge variant="outline" className="h-4.5 shrink-0 px-1.5 text-[11px]">
                     {t("builtin")}
@@ -174,18 +187,18 @@ export function AgentDefinitionsConsole({ impersonated = false }: { impersonated
             <div className="relative z-10 flex shrink-0 items-center">
               {canUpdate && !item.isBuiltin ? (
                 <Switch
-                  checked={item.status === "active"}
-                  disabled={toggle.pending}
-                  aria-label={t(item.status === "active" ? "disable" : "enable", {
+                  checked={effectiveStatus(item) === "active"}
+                  disabled={toggle.pending || !item.publishedVersion}
+                  aria-label={t(effectiveStatus(item) === "active" ? "disable" : "enable", {
                     name: item.name,
                   })}
                   onCheckedChange={(checked) => {
-                    const { slug, isBuiltin: _builtin, ...body } = item;
+                    const { slug } = item;
                     void toggle.run(
                       (api) =>
-                        api.PUT("/api/agents/definitions/{slug}", {
+                        api.PATCH("/api/agents/definitions/{slug}", {
                           params: { path: { slug } },
-                          body: { ...body, status: checked ? "active" : "disabled" },
+                          body: { status: checked ? "active" : "disabled" },
                         }),
                       {
                         fallbackError: t("saveFailed"),
@@ -196,8 +209,8 @@ export function AgentDefinitionsConsole({ impersonated = false }: { impersonated
                   }}
                 />
               ) : (
-                <DictBadge variant={item.status === "active" ? "success" : "secondary"}>
-                  {skills(item.status === "active" ? "statusActive" : "statusDisabled")}
+                <DictBadge variant={effectiveStatus(item) === "active" ? "success" : "secondary"}>
+                  {skills(effectiveStatus(item) === "active" ? "statusActive" : "statusDisabled")}
                 </DictBadge>
               )}
             </div>
@@ -249,6 +262,14 @@ export function AgentDefinitionsConsole({ impersonated = false }: { impersonated
             className="relative z-10 shrink-0"
             maxInline={0}
             actions={[
+              {
+                id: "history",
+                menuIcon: rowActionIcons.viewLogs,
+                label: t("history"),
+                hidden: !item.publishedVersion,
+                onSelect: setHistory,
+                inline: false,
+              },
               {
                 id: "delete",
                 menuIcon: rowActionIcons.delete,
@@ -384,6 +405,17 @@ export function AgentDefinitionsConsole({ impersonated = false }: { impersonated
           </div>
         </TabsContent>
       </Tabs>
+      {history && (
+        <DefinitionHistory
+          item={history}
+          canUpdate={canUpdate && (!history.isBuiltin || !!superAdmin)}
+          onClose={() => setHistory(null)}
+          onRepair={(item) => {
+            setHistory(null);
+            setEditing(item);
+          }}
+        />
+      )}
       {editing && options.data && (
         <DefinitionSheet
           editing={editing === "create" ? null : editing}

@@ -8,6 +8,7 @@ import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { createMcpServerService } from "../../src/modules/agent/mcp/service";
+import { privateDefinition, publishBindings } from "../support/agent-definition";
 import { agentTurn } from "../support/agent-turn";
 import {
   type ApiTestHarness,
@@ -198,6 +199,7 @@ describe("Dynamic MCP Tool Sources integration", () => {
     mcpServer = await startEphemeralMcpServer("http://" + otherHost);
     h = await createApiTestHarness({
       seed: true,
+      rateLimit: { mutation: { windowMs: 60_000, max: 150 } },
       agent: {
         adapter,
         mcpAllowedHosts: [mcpServer.hostPort, otherHost, "127.0.0.1:1"],
@@ -379,7 +381,6 @@ describe("Dynamic MCP Tool Sources integration", () => {
       transport: "sse",
       url: `http://${mcpServer.hostPort}/sse`,
       status: "active",
-      agentIds: ["copilot", "support"],
       timeoutMs: 5000,
       requiredPermissions: [],
       customHeaders: { "X-Tenant": "north" },
@@ -392,7 +393,7 @@ describe("Dynamic MCP Tool Sources integration", () => {
         authHeaderName: "Authorization",
         authHeaderValue: "Bearer example-value",
       });
-    expect((await create()).status).toBe(400);
+
     expect(
       (
         await admin.json("/api/agents/definitions", "POST", {
@@ -417,19 +418,22 @@ describe("Dynamic MCP Tool Sources integration", () => {
     const created = await create();
     expect(created.status).toBe(201);
     expect(await created.json()).toMatchObject({
-      agentIds: ["copilot", "support"],
+      boundAgents: [],
       status: "active",
     });
+    await publishBindings(admin, "mcpServerIds", ["support"], "support");
     async function update(auth: Record<string, unknown>, expected?: string) {
       const result = await admin.json(path + "/support", "PUT", {
         ...fields,
-        agentIds: ["support"],
         toolPolicy: [],
         ...auth,
       });
       expect(result.status).toBe(200);
       const item = await result.json();
-      expect(item).toMatchObject({ agentIds: ["support"], authMode: expected ? "header" : "none" });
+      expect(item).toMatchObject({
+        boundAgents: [expect.objectContaining({ slug: "support", published: true })],
+        authMode: expected ? "header" : "none",
+      });
       expect(JSON.stringify(item)).not.toContain("example-value");
       expect(item).toMatchObject({ lastTestedAt: null, lastTestError: null });
       mcpServer.sseHeaders.length = 0;
@@ -466,7 +470,6 @@ describe("Dynamic MCP Tool Sources integration", () => {
         await admin.json(path + "/briefings", "PUT", {
           ...server,
           status: "active",
-          agentIds: ["copilot"],
           requiredPermissions: [],
           toolPolicy: [
             { name: "readTicket", enabled: true, riskLevel: "read" },
@@ -475,6 +478,7 @@ describe("Dynamic MCP Tool Sources integration", () => {
         })
       ).status,
     ).toBe(200);
+    await publishBindings(admin, "mcpServerIds", ["briefings"]);
     await seedTestChatModel(h.db);
     await h.agentAutomations!.start();
     const created = await admin.json("/api/agent/automations", "POST", {
@@ -577,7 +581,6 @@ describe("Dynamic MCP Tool Sources integration", () => {
       transport: "http",
       url: mcpServer.url,
       requiredPermissions: [PERMISSIONS.SYSTEM_USER_LIST],
-      agentIds: ["copilot"],
       timeoutMs: 5_000,
       status: "active",
       toolPolicy: [
@@ -603,12 +606,12 @@ describe("Dynamic MCP Tool Sources integration", () => {
       transport: "http",
       url: "http://127.0.0.1:1/mcp",
       requiredPermissions: [],
-      agentIds: ["copilot"],
       timeoutMs: 1_000,
       status: "active",
       toolPolicy: [{ name: "ping", enabled: true, riskLevel: "read" }],
     });
     expect(brokenActivate.status).toBe(200);
+    await publishBindings(admin, "mcpServerIds", ["helpdesk", "broken-gateway"]);
 
     // Run a chat turn invoking the approved read MCP tool; broken server degrades gracefully.
     adapter.setResponses([
@@ -710,14 +713,13 @@ describe("Dynamic MCP Tool Sources integration", () => {
       clearAuthHeaders: true,
       authHeaders: { "x-mcp-token": "replacement-token" },
       requiredPermissions: [PERMISSIONS.SYSTEM_USER_LIST],
-      agentIds: ["copilot"],
       timeoutMs: 5_000,
       status: "active",
       toolPolicy: [{ name: "readTicket", enabled: true, riskLevel: "read" }],
     });
     expect(conflictRes.status).toBe(400);
 
-    // recheckAuthorization must reject approval when agentIds no longer includes activeAgentId.
+    // Approval must observe a publication that revoked the binding.
     const mcpService = createMcpServerService({
       db: h.db,
       fieldCryptoKeyRing: h.fieldCryptoKeyRing,
@@ -744,10 +746,7 @@ describe("Dynamic MCP Tool Sources integration", () => {
       expect(await writeEntry.authorizeApproval!(authContext, { id: "TK-1" }, { id: "TK-1" })).toBe(
         true,
       );
-      await h.db
-        .update(schema.agentMcpServers)
-        .set({ agentIds: [] })
-        .where(eq(schema.agentMcpServers.slug, "helpdesk"));
+      await publishBindings(admin, "mcpServerIds", []);
       expect(await writeEntry.authorizeApproval!(authContext, { id: "TK-1" }, { id: "TK-1" })).toBe(
         false,
       );
@@ -840,9 +839,6 @@ describe("Dynamic MCP Tool Sources integration", () => {
     const options = await operator.session.request("/api/agents/mcp-servers/options");
     expect(options.status).toBe(200);
     expect(await options.json()).toMatchObject({
-      agents: expect.arrayContaining([
-        expect.objectContaining({ slug: "copilot", name: expect.any(String) }),
-      ]),
       permissions: expect.arrayContaining([
         expect.objectContaining({ code: PERMISSIONS.SYSTEM_USER_LIST }),
       ]),
@@ -911,7 +907,6 @@ describe("Dynamic MCP Tool Sources integration", () => {
           transport: "http",
           url: mcpServer.url,
           requiredPermissions: [PERMISSIONS.SYSTEM_USER_DELETE],
-          agentIds: ["copilot"],
           toolPolicy: [],
           timeoutMs: 5_000,
           status: "disabled",
@@ -930,13 +925,7 @@ describe("Dynamic MCP Tool Sources integration", () => {
       requiredPermissions: [PERMISSIONS.SYSTEM_USER_LIST],
     });
 
-    await h.db.insert(schema.agentDefinitions).values({
-      slug: "private-mcp-agent",
-      name: "Private",
-      status: "active",
-      tools: [],
-      allowedRoleIds: [h.seeded!.superAdminRole.id],
-    });
+    await privateDefinition(admin, "private-mcp-agent", h.seeded!.superAdminRole.id);
     const privatePath = "/api/agents/mcp-servers/private-mcp";
     expect(
       (
@@ -945,10 +934,11 @@ describe("Dynamic MCP Tool Sources integration", () => {
           name: "Private",
           transport: "http",
           url: mcpServer.url,
-          agentIds: ["private-mcp-agent"],
+          status: "active",
         })
       ).status,
     ).toBe(201);
+    await publishBindings(admin, "mcpServerIds", ["private-mcp"], "private-mcp-agent");
     expect(
       (await operator.session.json(privatePath + "/status", "PATCH", { status: "active" })).status,
     ).toBe(403);

@@ -36,12 +36,13 @@ export default {
     sourceSheet: "工作表 #{sheet}",
   },
   domainEvents: {
-    groups: {
-      user: "用户",
-      role: "角色",
-      department: "部门",
-      notice: "通知公告",
+    agent: {
+      definition: {
+        published: { label: "智能体定义已发布", description: "新版本已生效。" },
+        rolled_back: { label: "智能体定义已回滚", description: "已将历史配置发布为新版本。" },
+      },
     },
+    groups: { agent: "智能体", user: "用户", role: "角色", department: "部门", notice: "通知公告" },
     user: {
       created: { label: "用户已创建", description: "创建了用户或服务用户。" },
       updated: { label: "用户已更新", description: "用户资料已修改。" },

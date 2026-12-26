@@ -4,16 +4,7 @@ import { readFile } from "node:fs/promises";
 import { assertSafeResourcePath, parseSkill, type SkillSource } from "@tanstack/ai-skills";
 import { type Database, schema } from "@tenson/db";
 import { skillScriptLanguage, type PermissionCode } from "@tenson/shared";
-import {
-  and,
-  arrayContained,
-  arrayContains,
-  eq,
-  inArray,
-  notInArray,
-  sql,
-  type SQL,
-} from "drizzle-orm";
+import { and, arrayContained, eq, inArray, notInArray, sql, type SQL } from "drizzle-orm";
 
 const skills = schema.agentSkills;
 const files = schema.agentSkillFiles;
@@ -84,7 +75,9 @@ export function runtimeSkillFilter(
   return and(
     eq(skills.status, "active"),
     storedSkillFilter(permissions, builtins),
-    arrayContains(skills.agentIds, [agentId]),
+    sql`${skills.id} IN (SELECT unnest(v.skill_ids) FROM ${schema.agentDefinitions} d
+         JOIN ${schema.agentDefinitionVersions} v ON v.id = d.published_version_id
+         WHERE d.slug = ${agentId} AND d.deleted_at IS NULL AND d.status = 'active')`,
   );
 }
 

@@ -22,7 +22,11 @@ import {
 import type { DynamicToolsResult } from "./runtime";
 import { type BoundSkill, createSkillSource } from "./skills";
 
-type Definition = typeof schema.agentDefinitions.$inferSelect;
+type Definition = Pick<
+  typeof schema.agentDefinitions.$inferSelect,
+  "id" | "slug" | "name" | "description"
+> &
+  NonNullable<typeof schema.agentDefinitions.$inferSelect.draft>;
 type Reason = NonNullable<DelegationTrace["reason"]>;
 type Limits = Pick<Definition, "maxDelegationDepth" | "maxDelegationsPerRun">;
 export interface DelegationOptions {

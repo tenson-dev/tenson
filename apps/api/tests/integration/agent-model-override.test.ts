@@ -419,6 +419,27 @@ it("supports policy-gated session model and reasoning effort overrides with stri
   ).toBe(409);
   expect(await caps()).toMatchObject({ defaultChat: { modelId: defaultModel.id } });
 
+  const expertPath = "/api/agents/definitions/expert";
+  const { slug: _slug, ...settings } = definition;
+  expect((await admin.json(expertPath, "PUT", { ...settings, modelConfig: null })).status).toBe(
+    200,
+  );
+  expect((await admin.json(expertPath, "PUT", { ...settings, mode: "draft" })).status).toBe(200);
+  const removeModel = () =>
+    admin.request("/api/agents/models/" + reasoningModel.id, { method: "DELETE" });
+  expect((await removeModel()).status).toBe(409);
+  expect((await admin.json(expertPath + "/draft", "DELETE")).status).toBe(200);
+  expect((await removeModel()).status).toBe(200);
+  expect(await (await admin.request(expertPath + "/versions/1")).json()).toMatchObject({
+    config: {
+      modelName: "gpt-oss:20b",
+      bindingSnapshots: { models: { [reasoningModel.id]: "GPT OSS 20B" } },
+    },
+  });
+  expect((await admin.json(expertPath + "/rollback", "POST", { versionNumber: 1 })).status).toBe(
+    409,
+  );
+
   // 5. Impersonation session is blocked from chat overrides.
   const imp = await admin.json(`/api/users/${user.id}/impersonate`, "POST");
   expect(imp.status).toBe(200);

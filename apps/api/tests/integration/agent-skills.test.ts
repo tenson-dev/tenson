@@ -13,6 +13,7 @@ import { strToU8, zipSync } from "fflate";
 import { afterAll, beforeAll, expect, it } from "vitest";
 
 import { parseWorkerEnv } from "../../src/env";
+import { privateDefinition, publishBindings } from "../support/agent-definition";
 import { reportedTokenCounts } from "../support/agent-usage";
 import {
   TEST_BASE_URL,
@@ -32,7 +33,6 @@ const procedure = {
   description: "Department review",
   contentMd: "Private instructions",
   requiredPermissions: [PERMISSIONS.SYSTEM_USER_DELETE],
-  agentIds: ["copilot"],
   status: "active",
 };
 const call = (name: string, input: unknown) => ({ toolCalls: [{ name, input }] });
@@ -152,6 +152,7 @@ it("filters the catalog, refuses guessed load_skill calls and rechecks DB restri
   const slug = "private-guide";
   expect((await analyst.json(management, "POST", { slug, ...procedure })).status).toBe(403);
   expect((await owner.json(management, "POST", { slug, ...procedure })).status).toBe(201);
+  await publishBindings(owner, "skillIds", [slug]);
   const reserved = await owner.json(
     management,
     "POST",
@@ -398,19 +399,13 @@ it("enforces granular agent:skill:* permissions, actor scope, impersonation bloc
     description: "Review active Users in the Department",
     contentMd: secretBody,
     requiredPermissions: [PERMISSIONS.SYSTEM_USER_LIST],
-    agentIds: ["copilot"] as const,
     status: "active" as const,
   };
 
-  await h.db.insert(schema.agentDefinitions).values({
-    slug: "private-skill-agent",
-    name: "Private",
-    status: "active",
-    tools: [],
-    allowedRoleIds: [h.seeded!.superAdminRole.id],
-  });
-  const restricted = { ...basePayload, slug: "private-guide", agentIds: ["private-skill-agent"] };
+  await privateDefinition(owner, "private-skill-agent", h.seeded!.superAdminRole.id);
+  const restricted = { ...basePayload, slug: "private-guide" };
   expect((await owner.json(management, "POST", restricted)).status).toBe(201);
+  await publishBindings(owner, "skillIds", [restricted.slug], "private-skill-agent");
   const restrictedPath = management + "/" + restricted.slug;
   expect((await editor.session.json(restrictedPath, "PATCH", { status: "disabled" })).status).toBe(
     403,
@@ -463,7 +458,7 @@ it("enforces granular agent:skill:* permissions, actor scope, impersonation bloc
     ).status,
   ).toBe(403);
   expect((await editor.session.request(management + "/options")).status).toBe(200);
-  // 4. Reader sees the created skill in GET /api/agents/skills, and analyst immediately sees it in /api/agents/copilot/skills.
+  await publishBindings(owner, "skillIds", [slug]);
   const listed = (await (await reader.session.request(management)).json()) as Array<{
     slug: string;
   }>;
@@ -620,7 +615,7 @@ it("installs a disabled bundle and exposes only metadata in the managed catalog 
     sourceKind: "upload",
     version: "2",
     status: "disabled",
-    agentIds: [],
+    boundAgents: [],
     requiredPermissions: [],
     fileCount: 2,
     hasScripts: true,
@@ -652,7 +647,9 @@ it.each(["dept-audit-export", "schedule"])(
       expect.objectContaining({
         slug,
         isBuiltin: true,
-        agentIds: expect.arrayContaining(["copilot"]),
+        boundAgents: expect.arrayContaining([
+          expect.objectContaining({ slug: "copilot", published: true }),
+        ]),
       }),
     );
     expect((await upload(owner, slug)).status).toBe(400);
@@ -667,7 +664,6 @@ it("only overwrites on confirmation, preserving bindings, status and Permission 
   const slug = "review-package";
   const resource = management + "/" + slug;
   const governance = {
-    agentIds: ["copilot"],
     requiredPermissions: [PERMISSIONS.SYSTEM_USER_DELETE],
     status: "active",
   };
@@ -677,6 +673,7 @@ it("only overwrites on confirmation, preserving bindings, status and Permission 
   expect((await owner.json(resource, "PATCH", { contentMd: "changed" })).status).toBe(400);
   expect((await owner.json(resource, "PATCH", { agentIds: ["not-registered"] })).status).toBe(400);
   expect((await owner.json(resource, "PATCH", governance)).status).toBe(200);
+  await publishBindings(owner, "skillIds", [slug]);
   expect((await upload(owner, slug)).status).toBe(409);
   const replaced = await upload(owner, slug, true);
   expect(replaced.status).toBe(200);

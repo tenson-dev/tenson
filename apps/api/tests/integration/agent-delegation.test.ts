@@ -7,6 +7,7 @@ import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, expect, it } from "vitest";
 
 import { parseWorkerEnv } from "../../src/env";
+import { publishBindings } from "../support/agent-definition";
 import { agentTurn } from "../support/agent-turn";
 import { createApiTestHarness, type ApiTestHarness, type TestSession } from "../support/harness";
 
@@ -208,7 +209,7 @@ async function run(slug: string, script: Step[], session = analyst) {
   return { stream, delegations, runId, traceId: row!.traceId };
 }
 
-it("protects the complete delegation graph, validates limits and retires incoming edges", async () => {
+it("protects the complete delegation graph, validates limits and preserves historical edges", async () => {
   await create("c");
   await create("b", { delegateAgentSlugs: ["c"] });
   await create("a", { delegateAgentSlugs: ["b"] });
@@ -231,8 +232,8 @@ it("protects the complete delegation graph, validates limits and retires incomin
   expect((await update("copilot", ["b"])).status).toBe(409);
   expect((await admin.request(definitions + "/b", { method: "DELETE" })).status).toBe(200);
   expect((await update("a", ["b"])).status).toBe(400);
-  const rows = await h.db.select().from(table);
-  expect(rows.filter((r) => r.delegateAgentSlugs.includes("b"))).toEqual([]);
+  const rows = await h.db.select().from(schema.agentDefinitionVersions);
+  expect(rows.some((r) => r.delegateAgentSlugs.includes("b"))).toBe(true);
   const audit = await h.db
     .select()
     .from(schema.sysAuditLogs)
@@ -251,9 +252,31 @@ it("protects the complete delegation graph, validates limits and retires incomin
   expect(concurrent.map((r) => r.status).sort((a, b) => a - b)).toEqual([200, 409]);
 });
 
+it("revalidates historical delegates against the live graph and current status", async () => {
+  await create("historical-child");
+  await create("historical-parent", { delegateAgentSlugs: ["historical-child"] });
+  expect((await update("historical-parent", [])).status).toBe(200);
+  const rollback = () =>
+    admin.json(definitions + "/historical-parent/rollback", "POST", { versionNumber: 1 });
+  expect((await update("historical-child", ["historical-parent"])).status).toBe(200);
+  const cycle = await rollback();
+  expect(cycle.status).toBe(409);
+  expect(await cycle.json()).toMatchObject({ details: [{ field: "delegateAgentSlugs" }] });
+  expect((await update("historical-child", [], { status: "disabled" })).status).toBe(200);
+  const disabled = await rollback();
+  expect(disabled.status).toBe(409);
+  expect(await disabled.json()).toMatchObject({
+    details: [{ field: "delegateAgentSlugs", reference: "historical-child" }],
+  });
+  expect((await update("historical-child", [])).status).toBe(200);
+  expect(await (await rollback()).json()).toMatchObject({
+    publishedVersion: { versionNumber: 3, rolledBackFromVersion: 1 },
+  });
+});
+
 it("filters options and rejects Role, built-in, packaged and managed Agent Skill and MCP Tool Source overreach", async () => {
   const requiredPermissions = [PERMISSIONS.SYSTEM_ROLE_LIST];
-  const resource = { slug: "restricted", name: "Restricted", agentIds: [], requiredPermissions };
+  const resource = { slug: "restricted", name: "Restricted", requiredPermissions };
   const skill = await admin.json("/api/agents/skills", "POST", {
     ...resource,
     description: "Private",
@@ -262,6 +285,7 @@ it("filters options and rejects Role, built-in, packaged and managed Agent Skill
   });
   const mcp = await admin.json("/api/agents/mcp-servers", "POST", {
     ...resource,
+    status: "active",
     url: "http://127.0.0.1:1/mcp",
     transport: "http",
   });
@@ -427,9 +451,25 @@ it("detects an ancestor added mid-run without advertising it or starting another
   await create("origin", { delegateAgentSlugs: ["nested"] });
   const { delegations } = await run("origin", [
     call("delegate_nested", { task: "Review" }, async () => {
+      // Manufacture an invalid publication outside the API without modifying the original version.
+      const versions = schema.agentDefinitionVersions;
+      const [previous] = await h.db
+        .select({ version: versions })
+        .from(table)
+        .innerJoin(versions, eq(versions.id, table.publishedVersionId))
+        .where(eq(table.slug, "nested"));
+      const { id: _id, createdAt: _created, ...config } = previous!.version;
+      const [next] = await h.db
+        .insert(versions)
+        .values({
+          ...config,
+          versionNumber: config.versionNumber + 1,
+          delegateAgentSlugs: ["origin"],
+        })
+        .returning();
       await h.db
         .update(table)
-        .set({ delegateAgentSlugs: ["origin"] })
+        .set({ publishedVersionId: next!.id })
         .where(eq(table.slug, "nested"));
     }),
     call("delegate_origin"),
@@ -442,7 +482,7 @@ it("detects an ancestor added mid-run without advertising it or starting another
     status: "blocked",
     reason: "DELEGATION_CYCLE_DETECTED",
   });
-  await h.db.update(table).set({ delegateAgentSlugs: [] }).where(eq(table.slug, "nested"));
+  await update("nested", []);
 });
 
 it("rejects access revoked during inference and keeps the guessed name out of the trace", async () => {
@@ -549,11 +589,11 @@ it("filters bound Agent Skills and loads only the authorized procedure", async (
       description: slug + " instructions",
       contentMd: slug + " body",
       requiredPermissions: [permission],
-      agentIds: ["expert"],
       status: "active",
     });
     expect(res.status).toBe(201);
   }
+  await publishBindings(admin, "skillIds", ["procedure", "secret"], "expert");
   await run("planner", [
     call("delegate_expert"),
     call("load_skill", { name: "procedure" }),
