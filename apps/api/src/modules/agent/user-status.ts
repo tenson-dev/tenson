@@ -126,7 +126,7 @@ export function userStatusTools(runtime: AgentServices) {
           after: auditStatus(after),
         }),
     );
-    await runtime.webhooksModule.dispatch("user.status_changed", {
+    await runtime.domainEventBus.publish("user.status_changed", {
       id,
       username: result.username,
       banned: result.banned,

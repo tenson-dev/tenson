@@ -1,19 +1,9 @@
 import { z } from "@hono/zod-openapi";
-import {
-  WEBHOOK_DELIVERY_STATUSES,
-  WEBHOOK_EVENT_TYPES,
-  WEBHOOK_SUBSCRIBABLE_EVENT_TYPES,
-} from "@tenson/shared";
+import { WEBHOOK_DELIVERY_STATUSES } from "@tenson/shared";
 
 import { paginationQueryFields } from "../../lib/list-query";
 
-const subscribableEventSchema = z.enum(
-  WEBHOOK_SUBSCRIBABLE_EVENT_TYPES as [
-    (typeof WEBHOOK_SUBSCRIBABLE_EVENT_TYPES)[number],
-    ...(typeof WEBHOOK_SUBSCRIBABLE_EVENT_TYPES)[number][],
-  ],
-);
-
+const eventType = z.string().min(1);
 export const webhookIdParamSchema = z.object({
   id: z.coerce.number().int().positive(),
 });
@@ -48,7 +38,7 @@ export const createWebhookBodySchema = z
   .strictObject({
     name: z.string().trim().min(1).max(100),
     url: z.url().max(500),
-    events: z.array(subscribableEventSchema).min(1).max(50),
+    events: z.array(eventType).min(1).max(50),
     enabled: z.boolean().default(true),
     timeoutMs: z.number().int().min(1000).max(30000).default(10000),
     maxAttempts: z.number().int().min(1).max(10).default(5),
@@ -59,7 +49,7 @@ export const updateWebhookBodySchema = z
   .strictObject({
     name: z.string().trim().min(1).max(100).optional(),
     url: z.url().max(500).optional(),
-    events: z.array(subscribableEventSchema).min(1).max(50).optional(),
+    events: z.array(eventType).min(1).max(50).optional(),
     enabled: z.boolean().optional(),
     timeoutMs: z.number().int().min(1000).max(30000).optional(),
     maxAttempts: z.number().int().min(1).max(10).optional(),
@@ -75,7 +65,14 @@ export const listWebhooksQuerySchema = z.object({
 
 export const listWebhooksResponseSchema = z
   .object({
-    items: z.array(webhookSubscriptionItemSchema),
+    items: z.array(
+      webhookSubscriptionItemSchema
+        .extend({
+          healthStatus: z.enum(["healthy", "degraded", "unhealthy"]),
+          deadLetterCount24h: z.int().nonnegative(),
+        })
+        .openapi("WebhookSubscriptionHealth"),
+    ),
     total: z.number().int().nonnegative(),
     page: z.number().int().min(1),
     pageSize: z.number().int().min(1),
@@ -119,12 +116,60 @@ export const webhookDeliveryDetailSchema = webhookDeliveryItemSchema
   })
   .openapi("WebhookDeliveryDetail");
 
-export const listWebhookDeliveriesQuerySchema = z.object({
-  ...paginationQueryFields(),
-  subscriptionId: z.coerce.number().int().positive().optional(),
-  eventType: z.enum(WEBHOOK_EVENT_TYPES).optional(),
-  status: z.enum(WEBHOOK_DELIVERY_STATUSES).optional(),
-});
+const deliveryFilters = {
+  eventType: eventType.optional(),
+  createdFrom: z.iso.datetime({ offset: true }).optional(),
+  createdTo: z.iso.datetime({ offset: true }).optional(),
+};
+
+function orderedDates({ createdFrom, createdTo }: { createdFrom?: string; createdTo?: string }) {
+  return !createdFrom || !createdTo || Date.parse(createdFrom) <= Date.parse(createdTo);
+}
+
+export const listWebhookDeliveriesQuerySchema = z
+  .object({
+    ...paginationQueryFields(),
+    ...deliveryFilters,
+    subscriptionId: z.coerce.number().int().positive().optional(),
+    status: z.enum(WEBHOOK_DELIVERY_STATUSES).optional(),
+  })
+  .refine(orderedDates);
+
+export const MAX_REPLAY_BATCH = 500;
+const replayOptions = {
+  dryRun: z
+    .boolean()
+    .default(false)
+    .describe("Preview without writing deliveries. enqueued is zero during preview."),
+  excludeAlreadyReplayed: z.boolean().default(true),
+};
+export const batchReplayBodySchema = z
+  .union([
+    z.strictObject({
+      ...replayOptions,
+      deliveryIds: z.array(z.string().min(1)).min(1).max(MAX_REPLAY_BATCH),
+    }),
+    z.strictObject({
+      ...replayOptions,
+      filters: z
+        .strictObject({
+          ...deliveryFilters,
+          subscriptionId: z.int().positive().optional(),
+          status: z.enum(["dead_letter", "failed"]).default("dead_letter"),
+        })
+        .refine(orderedDates),
+    }),
+  ])
+  .openapi("WebhookBatchReplayRequest");
+const count = z.int().nonnegative();
+export const batchReplayResponseSchema = z
+  .object({
+    matched: count,
+    enqueued: count,
+    skippedDisabled: count,
+    skippedAlreadyReplayed: count,
+  })
+  .openapi("WebhookBatchReplayResponse");
 
 export const listWebhookDeliveriesResponseSchema = z
   .object({
@@ -137,6 +182,20 @@ export const listWebhookDeliveriesResponseSchema = z
 
 export const webhookEventCatalogResponseSchema = z
   .object({
-    events: z.array(z.string()),
+    groups: z.array(
+      z.object({
+        group: z.string(),
+        label: z.string(),
+        events: z.array(
+          z.object({
+            type: z.string(),
+            labelKey: z.string(),
+            descriptionKey: z.string(),
+            label: z.string(),
+            description: z.string(),
+          }),
+        ),
+      }),
+    ),
   })
   .openapi("WebhookEventCatalogResponse");

@@ -1,0 +1,1 @@
+CREATE INDEX "sys_webhook_deliveries_replay_status_idx" ON "sys_webhook_deliveries" USING btree ("replayed_from_id","status") WHERE "sys_webhook_deliveries"."replayed_from_id" is not null;

@@ -306,7 +306,7 @@ describe("Outbound Webhooks — SSRF Guard, HMAC-SHA256 Signing, Retries, Dead-L
       .select()
       .from(schema.sysWebhookSubscriptions)
       .where(eq(schema.sysWebhookSubscriptions.id, sub.id));
-    expect(subAfterFail?.consecutiveFailures).toBeGreaterThanOrEqual(1);
+    expect(subAfterFail?.consecutiveFailures).toBe(1);
 
     // Recover receiver -> manually replay dead-letter delivery
     statusCode = 200;
@@ -640,6 +640,8 @@ describe("Outbound Webhooks — SSRF Guard, HMAC-SHA256 Signing, Retries, Dead-L
 
     const outageWorker = createWebhookDeliveriesWorker({
       db: flakyDb,
+      settings: harness.settings,
+      eventHub: harness.eventHub,
       redis: harness.redis,
       fieldCryptoKeyRing: harness.fieldCryptoKeyRing,
       queue: harness.webhooksModule.queue,

@@ -39,7 +39,54 @@ export default {
     sourceDocumentStatus: "Document source: File #{fileIndex} ({status})",
     sourceSheet: "Sheet #{sheet}",
   },
+  domainEvents: {
+    groups: {
+      user: "Users",
+      role: "Roles",
+      department: "Departments",
+      notice: "Notices",
+    },
+    user: {
+      created: { label: "User created", description: "A User or Service Account was created." },
+      updated: { label: "User updated", description: "A User profile changed." },
+      status_changed: {
+        label: "User status changed",
+        description: "A User was enabled or disabled.",
+      },
+      deleted: { label: "User deleted", description: "A User was removed." },
+    },
+    role: {
+      created: { label: "Role created", description: "A new Role was added." },
+      updated: { label: "Role updated", description: "Role settings changed." },
+      deleted: { label: "Role deleted", description: "A Role was removed." },
+    },
+    department: {
+      created: {
+        label: "Department created",
+        description: "A Department was added to the organization.",
+      },
+      updated: {
+        label: "Department updated",
+        description: "Department details or its parent changed.",
+      },
+      deleted: {
+        label: "Department deleted",
+        description: "A Department was removed from the organization.",
+      },
+    },
+    notice: {
+      published: { label: "Notice published", description: "An administrator published a Notice." },
+    },
+  },
+  webhookAlert: {
+    title: "Webhook health alerts",
+    body: "In the last {minutes} minutes, {failed} of {total} completed deliveries for “{name}” became dead letters. The failure rate exceeded {threshold}%.",
+  },
   cacheNamespaces: {
+    webhook: {
+      label: "Webhook health alerts",
+      description: "Per-subscription alert cooldown locks.",
+    },
     agent: {
       label: "Conversations",
       description: "Protected conversation locks and active responses.",

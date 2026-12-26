@@ -70,7 +70,10 @@ describe("Last active Super Admin", () => {
           case "disable":
             return session.json(`${path}/status`, "POST", { banned: true });
           case "batch disable":
-            return session.json("/api/users/status", "POST", { userIds: [target], banned: true });
+            return session.json("/api/users/status", "POST", {
+              userIds: [target],
+              banned: true,
+            });
           case "delete":
             return session.json(path, "DELETE");
           case "remove Role":

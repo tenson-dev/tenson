@@ -80,6 +80,9 @@ export const sysWebhookDeliveries = pgTable(
     ),
     index("sys_webhook_deliveries_status_created_idx").on(table.status, table.createdAt),
     index("sys_webhook_deliveries_event_type_idx").on(table.eventType),
+    index("sys_webhook_deliveries_replay_status_idx")
+      .on(table.replayedFromId, table.status)
+      .where(sql`${table.replayedFromId} is not null`),
     check(
       "sys_webhook_deliveries_status_chk",
       sql`${table.status} IN ('pending', 'delivering', 'succeeded', 'failed', 'dead_letter')`,
