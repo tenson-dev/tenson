@@ -8,6 +8,7 @@ const SYSTEM_PERMISSIONS = {
   SYSTEM_DEPT_UPDATE: "system:dept:update",
   SYSTEM_DEPT_DELETE: "system:dept:delete",
 
+  SYSTEM_AUTHZ_DIAGNOSE: "system:authz:diagnose",
   SYSTEM_ROLE_LIST: "system:role:list",
   SYSTEM_ROLE_CREATE: "system:role:create",
   SYSTEM_ROLE_UPDATE: "system:role:update",
@@ -102,6 +103,15 @@ export const systemPermissionModule = definePermissionModule({
       routeKey: null,
       icon: null,
       sortOrder: 30,
+    },
+    {
+      code: SYSTEM_PERMISSIONS.SYSTEM_AUTHZ_DIAGNOSE,
+      parentCode: SYSTEM_PERMISSIONS.SYSTEM,
+      type: PERMISSION_TYPES.MENU,
+      routeKey: "/system/access-diagnostics",
+      icon: "shield",
+      sortOrder: 25,
+      menuKeywordKey: "kwAccessDiagnosis",
     },
     {
       code: SYSTEM_PERMISSIONS.SYSTEM_ROLE_LIST,

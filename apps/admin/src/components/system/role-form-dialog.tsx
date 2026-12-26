@@ -1,27 +1,25 @@
 import type { ApiComponents } from "@tenson/api-client";
-import { validationMessage } from "@tenson/shared";
 import {
+  validationMessage,
   collectSubtreeValues,
   DATA_SCOPES,
   DATA_SCOPE_VALUES,
   type DataScope,
   dataScopeSchema,
   type PermissionCode,
-  type TreeNode,
 } from "@tenson/shared";
 import { type DeptTreeNode, DeptTreeSelect } from "@tenson/ui/blocks/dept-tree-select";
-import { Checkbox } from "@tenson/ui/components/checkbox";
-import { ScrollArea } from "@tenson/ui/components/scroll-area";
 import { useTranslations } from "use-intl";
 import { z } from "zod";
 
+import { useConfirmAction } from "../../lib/confirm-action";
 import { INVALIDATE_SCOPES } from "../../lib/query-keys";
 import { formValidation, useAdminForm, useDialogFormAction } from "../admin-form";
+import { ConfirmActionDialog } from "../confirm-action-dialog";
+import { PermissionMatrix } from "./permission-matrix";
+import { roleDiff, cloneRole, type PermissionTreeNode, type RoleItem } from "./role-matrix";
 
-export type RoleItem = ApiComponents["schemas"]["RoleItem"];
-export type PermissionCatalogItem = ApiComponents["schemas"]["PermissionCatalogItem"];
-export type PermissionTreeNode = TreeNode<PermissionCatalogItem>;
-
+type RoleUpdate = Required<ApiComponents["schemas"]["UpdateRoleBody"]>;
 const roleFormSchema = z.object({
   code: z
     .string()
@@ -43,65 +41,126 @@ const roleFormSchema = z.object({
 export interface RoleFormDialogProps {
   open: boolean;
   editingRole: RoleItem | null;
+  cloneSource: RoleItem | null;
+  deptNames: ReadonlyMap<number, string>;
   permissionTree: readonly PermissionTreeNode[];
   deptTreeOptions: readonly DeptTreeNode[];
   isSuperAdmin: boolean;
   heldPermSet: ReadonlySet<string>;
+  grantableScopes?: readonly DataScope[];
   onOpenChange: (open: boolean) => void;
 }
 
 export function RoleFormDialog(props: RoleFormDialogProps) {
   if (!props.open) return null;
-  return <RoleFormDialogBody {...props} key={props.editingRole?.id ?? "create"} />;
+  return <RoleFormDialogBody {...props} />;
 }
 
 function RoleFormDialogBody({
-  open,
+  cloneSource,
+  deptNames,
   editingRole,
   permissionTree,
   deptTreeOptions,
   isSuperAdmin,
   heldPermSet,
+  grantableScopes,
   onOpenChange,
 }: RoleFormDialogProps) {
   const tSystem = useTranslations("system");
   const tScope = useTranslations("dataScopes");
   const tPermissions = useTranslations("permissions");
-  const dataScopeItems = DATA_SCOPE_VALUES.map((value) => ({ value, label: tScope(value) }));
+  const allowedScopes = isSuperAdmin || !grantableScopes ? DATA_SCOPE_VALUES : grantableScopes;
+  const dataScopeItems = DATA_SCOPE_VALUES.filter(
+    (value) => allowedScopes.includes(value) || editingRole?.dataScope === value,
+  ).map((value) => ({ value, label: tScope(value) }));
   const action = useDialogFormAction(() => onOpenChange(false));
 
+  const allCodes = permissionTree.flatMap((root) =>
+    collectSubtreeValues(root, (node) => node.code),
+  );
+  const initial =
+    editingRole ??
+    (cloneSource
+      ? cloneRole(cloneSource, allCodes, tSystem("roles.copyName", { name: cloneSource.name }))
+      : null);
+  const grantable = isSuperAdmin ? new Set(allCodes) : heldPermSet;
+  const confirmation = useConfirmAction<{ body: RoleUpdate; description: string }>();
+  const updateOptions = {
+    fallbackError: tSystem("roles.updateFailed"),
+    successMessage: tSystem("roles.updated"),
+    invalidateKeys: INVALIDATE_SCOPES.roles,
+  };
+  function describeChanges(before: RoleItem, body: RoleUpdate) {
+    const diff = roleDiff(before, body);
+    if (!diff) return null;
+    const labels = new Map<string, string>();
+    for (const root of permissionTree) {
+      for (const code of collectSubtreeValues(root, (node) => node.code)) {
+        labels.set(
+          code,
+          tPermissions(root.code as PermissionCode) +
+            " / " +
+            tPermissions(code as PermissionCode) +
+            " · " +
+            code,
+        );
+      }
+    }
+    const lines = [tSystem("roles.impact", { count: before.userCount })];
+    if (before.status !== body.status) {
+      const status = (value: RoleItem["status"]) =>
+        tSystem(value === "active" ? "common.enabled" : "common.disabled");
+      lines.push(
+        tSystem("common.status") + " · " + status(before.status) + " → " + status(body.status),
+      );
+    }
+    if (before.dataScope !== body.dataScope)
+      lines.push(
+        tSystem("roles.scope") + " · " + tScope(before.dataScope) + " → " + tScope(body.dataScope),
+      );
+    for (const [title, values] of [
+      [tSystem("roles.addedDepts"), diff.addedDepts.map((id) => deptNames.get(id))],
+      [tSystem("roles.removedDepts"), diff.removedDepts.map((id) => deptNames.get(id))],
+      [tSystem("roles.added"), diff.added.map((code) => labels.get(code))],
+      [tSystem("roles.removed"), diff.removed.map((code) => labels.get(code))],
+    ] as const) {
+      if (values.length) lines.push("", title, ...values.map((value) => "• " + value));
+    }
+    return lines.join("\n");
+  }
   const form = useAdminForm({
     defaultValues: {
-      code: editingRole?.code ?? "",
-      name: editingRole?.name ?? "",
+      code: initial?.code ?? "",
+      name: initial?.name ?? "",
       status: (editingRole?.status ?? "active") as "active" | "disabled",
-      dataScope: (editingRole?.dataScope ?? DATA_SCOPES.SELF) as DataScope,
-      permCodes: [...(editingRole?.permissionCodes ?? [])],
-      customDeptIds: [...(editingRole?.customDeptIds ?? [])],
+      dataScope: (initial?.dataScope ?? DATA_SCOPES.SELF) as DataScope,
+      permCodes: [...(initial?.permissionCodes ?? [])],
+      customDeptIds: [...(initial?.customDeptIds ?? [])],
     },
     ...formValidation(roleFormSchema),
     onSubmit: async ({ value }) => {
       const effectiveCustomDepts =
         value.dataScope === DATA_SCOPES.CUSTOM ? value.customDeptIds : [];
+      const body = {
+        name: value.name.trim(),
+        status: value.status,
+        dataScope: value.dataScope,
+        permissionCodes: value.permCodes,
+        customDeptIds: effectiveCustomDepts,
+      };
       if (editingRole) {
-        await action.run(
-          (api) =>
-            api.PATCH("/api/roles/{id}", {
-              params: { path: { id: editingRole.id } },
-              body: {
-                name: value.name.trim(),
-                status: value.status,
-                dataScope: value.dataScope,
-                permissionCodes: value.permCodes,
-                customDeptIds: effectiveCustomDepts,
-              },
-            }),
-          {
-            fallbackError: tSystem("roles.updateFailed"),
-            successMessage: tSystem("roles.updated"),
-            invalidateKeys: INVALIDATE_SCOPES.roles,
-          },
-        );
+        const description = describeChanges(editingRole, body);
+        if (description) confirmation.request({ body, description });
+        else
+          await action.run(
+            (api) =>
+              api.PATCH("/api/roles/{id}", {
+                params: { path: { id: editingRole.id } },
+                body: { name: body.name },
+              }),
+            updateOptions,
+          );
         return;
       }
 
@@ -110,11 +169,7 @@ function RoleFormDialogBody({
           api.POST("/api/roles", {
             body: {
               code: value.code.trim().toLowerCase(),
-              name: value.name.trim(),
-              status: value.status,
-              dataScope: value.dataScope,
-              permissionCodes: value.permCodes,
-              customDeptIds: effectiveCustomDepts,
+              ...body,
             },
           }),
         {
@@ -126,46 +181,12 @@ function RoleFormDialogBody({
     },
   });
 
-  const renderPermissionNodes = (
-    nodes: readonly PermissionTreeNode[],
-    depth: number,
-    selectedCodes: readonly string[],
-    onToggle: (node: PermissionTreeNode, checked: boolean) => void,
-  ) =>
-    nodes.map((node) => {
-      const checked = selectedCodes.includes(node.code);
-      const disabled = !isSuperAdmin && !heldPermSet.has(node.code);
-      const checkboxId = `role-perm-${node.id}`;
-      return (
-        <div key={node.id}>
-          <label
-            className="flex cursor-pointer items-center gap-2 rounded px-2 py-1 text-xs hover:bg-muted"
-            htmlFor={checkboxId}
-            style={{ paddingInlineStart: `${depth * 18 + 8}px` }}
-          >
-            <Checkbox
-              checked={checked}
-              disabled={disabled}
-              id={checkboxId}
-              onCheckedChange={(next) => onToggle(node, next === true)}
-            />
-            <span className="font-medium">{tPermissions(node.code as PermissionCode)}</span>
-            <code className="text-[10px] text-muted-foreground">{node.code}</code>
-          </label>
-          {node.children.length > 0
-            ? renderPermissionNodes(node.children, depth + 1, selectedCodes, onToggle)
-            : null}
-        </div>
-      );
-    });
-
   return (
     <form.AppForm>
-      <form.Dialog
-        contentClassName="sm:max-w-2xl"
-        description={tSystem("roles.grantHelp")}
-        onOpenChange={onOpenChange}
-        open={open}
+      <form.Sheet
+        contentClassName="data-[side=right]:sm:max-w-5xl"
+        footerNote={<p className="text-xs text-muted-foreground">{tSystem("roles.grantHelp")}</p>}
+        onClose={() => onOpenChange(false)}
         submitLabel={tSystem("roles.save")}
         title={
           editingRole
@@ -246,51 +267,44 @@ function RoleFormDialogBody({
         </form.Subscribe>
 
         <form.AppField name="permCodes">
-          {(field) => {
-            const handleTogglePermissionNode = (node: PermissionTreeNode, checked: boolean) => {
-              const affected = collectSubtreeValues(node, (item) => item.code).filter(
-                (itemCode) => isSuperAdmin || heldPermSet.has(itemCode),
-              );
-              field.handleChange((prev) => {
-                const next = new Set(prev);
-                for (const itemCode of affected) {
-                  if (checked) {
-                    next.add(itemCode);
-                  } else {
-                    next.delete(itemCode);
-                  }
-                }
-                return Array.from(next);
-              });
-            };
-
-            return (
-              <field.Control
-                group
-                label={tSystem("roles.permissions")}
-                labelAction={
-                  <span className="text-xs text-muted-foreground">
-                    {tSystem("roles.selectedPermissions", { count: field.state.value.length })}
-                  </span>
-                }
-              >
-                {() => (
-                  <ScrollArea className="max-h-64 rounded-lg border bg-background">
-                    <div className="p-2 pe-3">
-                      {renderPermissionNodes(
-                        permissionTree,
-                        0,
-                        field.state.value,
-                        handleTogglePermissionNode,
-                      )}
-                    </div>
-                  </ScrollArea>
-                )}
-              </field.Control>
-            );
-          }}
+          {(field) => (
+            <field.Control
+              group
+              label={tSystem("roles.permissions")}
+              labelAction={
+                <span className="text-xs text-muted-foreground">
+                  {tSystem("roles.selectedPermissions", { count: field.state.value.length })}
+                </span>
+              }
+            >
+              {() => (
+                <PermissionMatrix
+                  tree={permissionTree}
+                  grantable={grantable}
+                  value={field.state.value}
+                  onChange={field.handleChange}
+                />
+              )}
+            </field.Control>
+          )}
         </form.AppField>
-      </form.Dialog>
+      </form.Sheet>
+      {editingRole && (
+        <ConfirmActionDialog
+          controller={confirmation}
+          variant="default"
+          title={tSystem("roles.review")}
+          description={(target) => target.description}
+          confirmText={tSystem("roles.save")}
+          onConfirm={({ body }, run) =>
+            run(
+              (api) =>
+                api.PATCH("/api/roles/{id}", { params: { path: { id: editingRole.id } }, body }),
+              { ...updateOptions, onSuccess: () => onOpenChange(false) },
+            )
+          }
+        />
+      )}
     </form.AppForm>
   );
 }

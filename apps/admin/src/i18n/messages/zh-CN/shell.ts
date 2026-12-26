@@ -346,6 +346,7 @@ export default {
   kwDashboard: "首页, 概览, 健康",
   kwComponents: "组件, 示例, 分段控件, 日期选择",
   kwDepartments: "组织, 架构, 部门树",
+  kwAccessDiagnosis: "权限, 数据范围, 访问诊断",
   kwRoles: "权限, 角色, 数据范围",
   kwUsers: "人员, 用户, 封禁, 重置密码",
   kwDictionaries: "字典, 枚举, 标签",

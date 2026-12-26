@@ -362,6 +362,7 @@ export default {
   kwDashboard: "ホーム, 概要, 稼働状況",
   kwComponents: "コンポーネント, サンプル, 日時入力",
   kwDepartments: "組織, 組織図, 部門, 部署",
+  kwAccessDiagnosis: "権限, データ範囲, アクセス診断",
   kwRoles: "権限, ロール, 役割, データ範囲",
   kwUsers: "ユーザー, 利用者, 利用停止, パスワード再設定",
   kwDictionaries: "辞書, ラベル, 選択肢",

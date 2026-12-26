@@ -154,7 +154,7 @@ export function createRolesRoute(runtime: ApiRuntime) {
     },
     async (c) => {
       const query = c.req.valid("query");
-      const result = await service.list(query);
+      const result = await service.list(query, requireAuthzContext(c));
       return c.json(result, 200);
     },
   );
@@ -164,14 +164,14 @@ export function createRolesRoute(runtime: ApiRuntime) {
       ...listRoleOptionsRoute,
       middleware: runtime.protect({ permission: ROLE_LIST_READ_PERMISSIONS, mode: "ANY" }),
     },
-    async (c) => c.json(await service.listOptions(), 200),
+    async (c) => c.json(await service.listOptions(requireAuthzContext(c)), 200),
   );
 
   router.openapi(
     { ...getRoleRoute, middleware: runtime.protect({ permission: PERMISSIONS.SYSTEM_ROLE_LIST }) },
     async (c) => {
       const { id } = c.req.valid("param");
-      const role = await service.getById(id);
+      const role = await service.get(id, requireAuthzContext(c));
       return c.json(role, 200);
     },
   );

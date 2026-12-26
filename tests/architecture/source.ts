@@ -153,11 +153,33 @@ function classError(node: ts.StringLiteralLike | ts.TemplateLiteralToken, admin:
     : "请使用 has-data-disabled: 属性变体";
 }
 
+const UNICODE_ICON_RE = /[▸▾▶▼◀▲►◄▻◅◁▷△▽✕✖✗✘✓✔└├☰⋮]/u;
+
+function unicodeIconError(node: ts.Node) {
+  if (!ts.isJsxText(node) && !ts.isStringLiteralLike(node) && !ts.isTemplateLiteralToken(node)) {
+    return;
+  }
+  const match = UNICODE_ICON_RE.exec(node.text);
+  if (!match) return;
+  const inJsxAttr = ts.findAncestor(node, ts.isJsxAttribute);
+  if (inJsxAttr) return;
+  const inJsxContent =
+    ts.isJsxText(node) ||
+    Boolean(ts.findAncestor(node, (parent) => ts.isJsxElement(parent) || ts.isJsxFragment(parent)));
+  if (!inJsxContent) return;
+  return `请使用 @hugeicons/core-free-icons 图标组件替代硬编码 Unicode 符号（${match[0]}）`;
+}
+
 export function checkSource(file: string, text: string) {
   const dir = file.split("/").slice(0, 2).join("/");
   const source = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true);
   const problems: string[] = [];
   const styles = file.startsWith("apps/admin/src/") || file.startsWith("packages/ui/src/");
+  const uiTsx =
+    file.endsWith(".tsx") &&
+    (file.startsWith("apps/admin/src/") ||
+      file.startsWith("apps/web/src/") ||
+      file.startsWith("packages/ui/src/"));
   function report(node: ts.Node, error: string) {
     const { line } = source.getLineAndCharacterOfPosition(node.getStart());
     problems.push(`${file}:${line + 1} — ${error}`);
@@ -165,6 +187,10 @@ export function checkSource(file: string, text: string) {
   function visit(node: ts.Node) {
     const standard = standardLibraryError(file, node);
     if (standard) report(node, standard);
+    if (uiTsx) {
+      const iconError = unicodeIconError(node);
+      if (iconError) report(node, iconError);
+    }
     if (ts.isStringLiteralLike(node) && isModuleSpecifier(node)) {
       const specifier = node.text.split("?")[0]!;
       const locale = file.match(/^apps\/(?:api|admin)\/src\/i18n\/messages\/([^/]+)\//u)?.[1];

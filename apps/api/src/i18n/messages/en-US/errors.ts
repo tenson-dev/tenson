@@ -13,6 +13,7 @@ export default {
   skillInvalidDocument: "Check the name, description and instructions in SKILL.md.",
   skillMissingDocument: "SKILL.md is missing from the root of the skill.",
   apiKeyExpiry: "Choose a future expiry date.",
+  diagnosisDepartmentDenied: "This Department cannot be checked.",
   apiKeyNotFound: "API key not found.",
   serviceAccountRequired: "Select a Service Account.",
   serviceAccountInteractive: "Service Accounts cannot sign in interactively.",
