@@ -14,6 +14,7 @@ export default {
   skillInvalidDocument: "SKILL.md の名前、説明、本文を確認してください。",
   skillMissingDocument: "スキルのルートに SKILL.md がありません。",
   apiKeyExpiry: "将来の有効期限を指定してください。",
+  diagnosisDepartmentDenied: "この部門は確認できません。",
   apiKeyNotFound: "API キーが見つかりません。",
   serviceAccountRequired: "サービスアカウントを選択してください。",
   serviceAccountInteractive: "サービスアカウントで対話型ログインはできません。",

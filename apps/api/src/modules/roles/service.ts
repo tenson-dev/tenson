@@ -11,6 +11,7 @@ import {
   loadRoleBindingsByRoleId,
   writeRoleBindings,
 } from "../authz/bindings";
+import { governableRoleFilter } from "../authz/governance";
 import { assertRoleGovernableByActor, type AuthzService } from "../authz/service";
 import type {
   roleListQuerySchema,
@@ -59,13 +60,16 @@ function roleAuditSnapshot({
 }
 
 export function createRoleService(db: Database, authzService: AuthzService) {
-  async function hydrateRoles(roleRows: schema.RoleRow[]): Promise<RoleItemDto[]> {
+  async function hydrateRoles(
+    source: DbSelectable,
+    roleRows: schema.RoleRow[],
+  ): Promise<RoleItemDto[]> {
     if (roleRows.length === 0) return [];
     const roleIds = roleRows.map((row) => row.id);
 
     const [bindingsByRole, userCountByRole] = await Promise.all([
-      loadRoleBindingsByRoleId(db, roleIds),
-      countUsersByRoleId(db, roleIds),
+      loadRoleBindingsByRoleId(source, roleIds),
+      countUsersByRoleId(source, roleIds),
     ]);
 
     return roleRows.map((role) => {
@@ -137,49 +141,70 @@ export function createRoleService(db: Database, authzService: AuthzService) {
       }));
     },
 
-    async listOptions() {
+    async listOptions(actor: AuthzSnapshot) {
       const { id, name, code } = schema.sysRoles;
-      const items = await db.select({ id, name, code }).from(schema.sysRoles).orderBy(asc(id));
+      const items = await db
+        .select({ id, name, code })
+        .from(schema.sysRoles)
+        .where(governableRoleFilter(db, actor))
+        .orderBy(asc(id));
       return { items };
     },
 
-    async list(input: ListRolesInput) {
-      const whereClause = and(
-        matchesKeyword(input.keyword, schema.sysRoles.name, schema.sysRoles.code),
-        input.status ? eq(schema.sysRoles.status, input.status) : undefined,
+    async list(input: ListRolesInput, actor: AuthzSnapshot) {
+      return db.transaction(
+        async (tx) => {
+          // 授权过滤、总数与绑定明细必须来自同一快照，避免并发提权后返回未通过筛选的权限。
+          const whereClause = and(
+            governableRoleFilter(tx, actor),
+            matchesKeyword(input.keyword, schema.sysRoles.name, schema.sysRoles.code),
+            input.status ? eq(schema.sysRoles.status, input.status) : undefined,
+          );
+          const order = input.sortOrder === "asc" ? asc : desc;
+
+          const [total, rows] = await Promise.all([
+            tx.$count(schema.sysRoles, whereClause),
+            tx
+              .select()
+              .from(schema.sysRoles)
+              .where(whereClause)
+              .orderBy(order(schema.sysRoles[input.sortBy]), asc(schema.sysRoles.id))
+              .limit(input.pageSize)
+              .offset((input.page - 1) * input.pageSize),
+          ]);
+
+          return {
+            items: await hydrateRoles(tx, rows),
+            total,
+            page: input.page,
+            pageSize: input.pageSize,
+          };
+        },
+        { isolationLevel: "repeatable read", accessMode: "read only" },
       );
-      const order = input.sortOrder === "asc" ? asc : desc;
-
-      const [total, rows] = await Promise.all([
-        db.$count(schema.sysRoles, whereClause),
-        db
-          .select()
-          .from(schema.sysRoles)
-          .where(whereClause)
-          .orderBy(order(schema.sysRoles[input.sortBy]), asc(schema.sysRoles.id))
-          .limit(input.pageSize)
-          .offset((input.page - 1) * input.pageSize),
-      ]);
-
-      return {
-        items: await hydrateRoles(rows),
-        total,
-        page: input.page,
-        pageSize: input.pageSize,
-      };
     },
 
-    async getById(id: number): Promise<RoleItemDto> {
-      const [row] = await db
-        .select()
-        .from(schema.sysRoles)
-        .where(eq(schema.sysRoles.id, id))
-        .limit(1);
-      if (!row) {
-        throw DomainError.notFound("errors.roleNotFound");
-      }
-      const hydrated = await hydrateRoles([row]);
-      return hydrated[0]!;
+    async get(id: number | string, actor: AuthzSnapshot): Promise<RoleItemDto> {
+      return db.transaction(
+        async (tx) => {
+          const [row] = await tx
+            .select()
+            .from(schema.sysRoles)
+            .where(
+              and(
+                typeof id === "number" ? eq(schema.sysRoles.id, id) : eq(schema.sysRoles.code, id),
+                governableRoleFilter(tx, actor),
+              ),
+            )
+            .limit(1);
+          if (!row) {
+            throw DomainError.notFound("errors.roleNotFound");
+          }
+          const hydrated = await hydrateRoles(tx, [row]);
+          return hydrated[0]!;
+        },
+        { isolationLevel: "repeatable read", accessMode: "read only" },
+      );
     },
 
     async create(input: CreateRoleInput, actor: AuthzSnapshot): Promise<RoleItemDto> {

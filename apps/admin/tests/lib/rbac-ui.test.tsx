@@ -271,10 +271,11 @@ describe("RBAC menu derivation, filtering, <Can>, and /403 route permission guar
     ]);
     const systemChildren = allMenus.find((item) => item.id === "system")?.children ?? [];
     // The generator appends business pages after the built-in System pages.
-    const systemDefaults = systemChildren.slice(0, 9);
+    const systemDefaults = systemChildren.slice(0, 10);
     expect(systemDefaults.map((child) => child.to)).toEqual([
       "/system/users",
       "/system/roles",
+      "/system/access-diagnostics",
       "/system/departments",
       "/system/notices",
       "/system/files",
@@ -284,6 +285,7 @@ describe("RBAC menu derivation, filtering, <Can>, and /403 route permission guar
       "/system/settings",
     ]);
     expect(systemDefaults.map((child) => child.section)).toEqual([
+      "identity",
       "identity",
       "identity",
       "identity",

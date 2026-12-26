@@ -23,6 +23,7 @@ import { createDepartmentService } from "./service";
 
 const DEPARTMENT_TREE_READ_PERMISSIONS = [
   PERMISSIONS.SYSTEM_DEPT_LIST,
+  PERMISSIONS.SYSTEM_AUTHZ_DIAGNOSE,
   PERMISSIONS.SYSTEM_ROLE_LIST,
   PERMISSIONS.SYSTEM_ROLE_CREATE,
   PERMISSIONS.SYSTEM_ROLE_UPDATE,
@@ -121,7 +122,7 @@ export function createDepartmentsRoute(runtime: ApiRuntime) {
     },
     async (c) => {
       const query = c.req.valid("query");
-      const items = await service.list(query);
+      const items = await service.list(query, requireAuthzContext(c));
       return c.json({ items }, 200);
     },
   );

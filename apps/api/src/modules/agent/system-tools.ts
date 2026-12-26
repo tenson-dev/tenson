@@ -1,5 +1,5 @@
 import { defineAgentTool, redactChatText, type AgentAuthContext } from "@tenson/agent/server";
-import { filterDeptIdsInDataScope, schema, USER_DATA_SCOPE_COLS, withDataScope } from "@tenson/db";
+import { schema, USER_DATA_SCOPE_COLS, withDataScope } from "@tenson/db";
 import {
   DATA_SCOPE_VALUES,
   isLtreeDescendantOrEqual,
@@ -8,7 +8,7 @@ import {
 } from "@tenson/shared";
 import { DEFAULT_TIMEZONE, isTimeZone } from "@tenson/shared/i18n";
 import { isSensitiveConfigKey, systemSettings } from "@tenson/shared/settings";
-import { eq, inArray, isNull, sql } from "drizzle-orm";
+import { inArray, isNull, sql } from "drizzle-orm";
 import { z } from "zod";
 
 import { DomainError } from "../../lib/errors";
@@ -177,23 +177,13 @@ export function systemReadonlyTools(runtime: AgentServices) {
   const logsService = createLogsService(db);
   const settingsService = createSettingsService(db, configValues);
 
-  async function resolveRole(ref: { id?: number; code?: string }) {
-    if (ref.id !== undefined) {
-      try {
-        return await roleService.getById(ref.id);
-      } catch (error) {
-        if (error instanceof DomainError && error.status === 404) return null;
-        throw error;
-      }
+  async function resolveRole(context: AgentAuthContext, ref: { id?: number; code?: string }) {
+    try {
+      return await roleService.get(ref.id ?? ref.code!.trim().toLowerCase(), context);
+    } catch (error) {
+      if (error instanceof DomainError && error.status === 404) return null;
+      throw error;
     }
-    const normalizedCode = ref.code?.trim().toLowerCase();
-    if (!normalizedCode) return null;
-    const [row] = await db
-      .select({ id: schema.sysRoles.id })
-      .from(schema.sysRoles)
-      .where(eq(schema.sysRoles.code, normalizedCode))
-      .limit(1);
-    return row ? roleService.getById(row.id) : null;
   }
 
   const getDepartmentTree = defineAgentTool({
@@ -228,13 +218,7 @@ export function systemReadonlyTools(runtime: AgentServices) {
     }),
   }).server(async (input, { context }) => {
     assertNotImpersonated(context);
-    const allDepartments = await departmentService.list({});
-    const visibleIds = await filterDeptIdsInDataScope(
-      db,
-      context,
-      allDepartments.map((dept) => dept.id),
-    );
-    const visibleDepartments = allDepartments.filter((dept) => visibleIds.has(dept.id));
+    const visibleDepartments = await departmentService.list({}, context);
 
     let scopedDepartments = visibleDepartments;
     if (input.deptId !== undefined) {
@@ -368,14 +352,17 @@ export function systemReadonlyTools(runtime: AgentServices) {
     }),
   }).server(async (input, { context }) => {
     assertNotImpersonated(context);
-    const result = await roleService.list({
-      keyword: input.keyword,
-      status: input.status,
-      page: input.page ?? 1,
-      pageSize: input.pageSize ?? 20,
-      sortBy: "id",
-      sortOrder: "asc",
-    });
+    const result = await roleService.list(
+      {
+        keyword: input.keyword,
+        status: input.status,
+        page: input.page ?? 1,
+        pageSize: input.pageSize ?? 20,
+        sortBy: "id",
+        sortOrder: "asc",
+      },
+      context,
+    );
     return {
       total: result.total,
       page: result.page,
@@ -412,7 +399,7 @@ export function systemReadonlyTools(runtime: AgentServices) {
     }),
   }).server(async (input, { context }) => {
     assertNotImpersonated(context);
-    const role = await resolveRole(input);
+    const role = await resolveRole(context, input);
     if (!role) return { found: false, role: null };
     return {
       found: true,
@@ -470,8 +457,8 @@ export function systemReadonlyTools(runtime: AgentServices) {
   }).server(async (input, { context }) => {
     assertNotImpersonated(context);
     const [left, right] = await Promise.all([
-      resolveRole({ id: input.leftRoleId, code: input.leftRoleCode }),
-      resolveRole({ id: input.rightRoleId, code: input.rightRoleCode }),
+      resolveRole(context, { id: input.leftRoleId, code: input.leftRoleCode }),
+      resolveRole(context, { id: input.rightRoleId, code: input.rightRoleCode }),
     ]);
     const missing: Array<"left" | "right"> = [];
     if (!left) missing.push("left");

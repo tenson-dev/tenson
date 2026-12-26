@@ -108,6 +108,8 @@ const UserList = memo(function UserList({
 }: UserListProps) {
   const tSystem = useTranslations("system");
   const credentials = useTranslations("credentials");
+  const canDiagnose = useHasPermission(PERMISSIONS.SYSTEM_AUTHZ_DIAGNOSE);
+  const navigate = useNavigate();
   const canManageKeys = useHasPermission(PERMISSIONS.SYSTEM_USER_MANAGE_API_KEYS);
   const preferences = useAdminPreferences();
   const formatDateTime = useAdminDateTime();
@@ -295,6 +297,14 @@ const UserList = memo(function UserList({
             label: tSystem("common.edit"),
             hidden: !canUpdateUser,
             onSelect: (targetRow) => onEdit(targetRow.original),
+          },
+          {
+            id: "diagnose",
+            label: tSystem("diagnosis.title"),
+            menuIcon: rowActionIcons.diagnose,
+            hidden: !canDiagnose,
+            onSelect: () =>
+              void navigate({ to: "/system/access-diagnostics", search: { userId: user.id } }),
           },
           {
             id: "toggle-status",

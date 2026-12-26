@@ -95,7 +95,7 @@ function DepartmentsPage() {
   };
 
   const openCreateModal = (defaultParentId: number | null) => {
-    setCreateParentId(defaultParentId ?? departments[0]?.id ?? null);
+    setCreateParentId(defaultParentId ?? (treeOptions.length === 1 ? treeOptions[0]!.id : null));
     setCreateOpen(true);
   };
 
@@ -107,7 +107,7 @@ function DepartmentsPage() {
       collapseLabel: tSystem("departments.collapseChildren"),
       cell: ({ row }) => {
         const dept = row.original;
-        const isRoot = dept.parentId === null;
+        const isRoot = dept.isRoot;
         return (
           <>
             <span className="font-medium text-foreground">{dept.name}</span>
@@ -157,7 +157,7 @@ function DepartmentsPage() {
       maxInline: 2,
       actions: (targetRow) => {
         const dept = targetRow.original;
-        const isRoot = dept.parentId === null;
+        const isRoot = dept.isRoot;
         return [
           {
             id: "create-child",

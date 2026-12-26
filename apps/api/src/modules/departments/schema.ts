@@ -7,6 +7,7 @@ export const departmentItemSchema = z
   .object({
     id: z.number().int(),
     parentId: z.number().int().nullable(),
+    isRoot: z.boolean(),
     name: z.string(),
     path: z.string(),
     sortOrder: z.number().int(),

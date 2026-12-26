@@ -38,9 +38,12 @@ import {
   Combobox as UiCombobox,
   ComboboxContent,
   ComboboxEmpty,
+  ComboboxGroup,
   ComboboxInput,
   ComboboxItem,
+  ComboboxLabel,
   ComboboxList,
+  ComboboxSeparator,
 } from "@tenson/ui/components/combobox";
 import {
   DatePicker as UiDatePicker,
@@ -807,28 +810,57 @@ function ComboboxField<T extends string>({
   showClear = true,
   emptyMessage,
   className,
+  contentClassName,
   ...presentation
 }: FieldPresentation & {
-  items: readonly { value: T; label: string; disabled?: boolean }[];
+  items: readonly {
+    value: T;
+    label: string;
+    disabled?: boolean;
+    group?: string;
+    content?: ReactNode;
+  }[];
   disabled?: boolean;
   placeholder?: string;
   showClear?: boolean;
   emptyMessage?: string;
   className?: string;
+  contentClassName?: string;
 }) {
   const field = useFieldContext<T | null>();
   const locale = useLocale();
-  const mutableItems = items.map((item) => ({
-    value: item.value,
-    label: item.label,
-    disabled: item.disabled,
-  }));
+  const contentByValue = new Map(items.map((item) => [item.value, item.content]));
+  const hasGroups = items.some((item) => item.group !== undefined);
+  type DataItem = { value: T; label: string; disabled?: boolean };
+  type DataGroup = { type: "group"; label: string; items: DataItem[] };
+  type DataEntry = DataItem | DataGroup;
+  const comboboxItems: DataEntry[] = hasGroups
+    ? Array.from(Map.groupBy(items, (item) => item.group ?? "")).flatMap<DataEntry>(
+        ([group, groupItems]): DataEntry[] => {
+          const mapped: DataItem[] = groupItems.map(({ value, label, disabled: itemDisabled }) => ({
+            value,
+            label,
+            disabled: itemDisabled,
+          }));
+          return group ? [{ type: "group" as const, label: group, items: mapped }] : mapped;
+        },
+      )
+    : items.map(({ value, label, disabled: itemDisabled }) => ({
+        value,
+        label,
+        disabled: itemDisabled,
+      }));
+  const renderItem = (item: DataItem) => (
+    <ComboboxItem disabled={item.disabled} key={item.value} label={item.label} value={item.value}>
+      {contentByValue.get(item.value) ?? item.label}
+    </ComboboxItem>
+  );
   return (
     <Control {...presentation}>
       {(attrs) => (
         <UiCombobox<T, false>
           disabled={disabled}
-          items={mutableItems}
+          items={comboboxItems}
           locale={locale}
           name={field.name}
           onOpenChange={(open) => {
@@ -846,18 +878,19 @@ function ComboboxField<T extends string>({
             required={presentation.required}
             showClear={showClear}
           />
-          <ComboboxContent>
+          <ComboboxContent className={contentClassName}>
             <ComboboxList>
-              {mutableItems.map((item) => (
-                <ComboboxItem
-                  disabled={item.disabled}
-                  key={item.value}
-                  label={item.label}
-                  value={item.value}
-                >
-                  {item.label}
-                </ComboboxItem>
-              ))}
+              {(entry: DataEntry, index: number) =>
+                "type" in entry ? (
+                  <ComboboxGroup key={entry.label}>
+                    {index > 0 && <ComboboxSeparator />}
+                    <ComboboxLabel className="py-1.5 font-medium">{entry.label}</ComboboxLabel>
+                    {entry.items.map(renderItem)}
+                  </ComboboxGroup>
+                ) : (
+                  renderItem(entry)
+                )
+              }
             </ComboboxList>
             <ComboboxEmpty>{emptyMessage}</ComboboxEmpty>
           </ComboboxContent>
@@ -1225,6 +1258,7 @@ function BoundDialog(props: Omit<FormDialogProps, "onSubmit" | "pending" | "isDi
 }
 
 function BoundSheet({
+  contentClassName,
   title,
   onClose,
   submitLabel,
@@ -1233,7 +1267,10 @@ function BoundSheet({
   footerAction,
   footerNote,
   children,
-}: Pick<FormDialogProps, "title" | "submitLabel" | "submitPendingLabel" | "children"> & {
+}: Pick<
+  FormDialogProps,
+  "title" | "submitLabel" | "submitPendingLabel" | "children" | "contentClassName"
+> & {
   onClose: () => void;
   footerAction?: ReactNode;
   footerNote?: ReactNode;
@@ -1269,7 +1306,7 @@ function BoundSheet({
       >
         <SheetContent
           side="right"
-          className="data-[side=right]:w-full data-[side=right]:sm:max-w-xl"
+          className={cn("data-[side=right]:w-full data-[side=right]:sm:max-w-xl", contentClassName)}
         >
           <SheetHeader>
             <SheetTitle>{title}</SheetTitle>

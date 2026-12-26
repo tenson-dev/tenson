@@ -63,6 +63,7 @@ export function buildTree<T extends FlatTreeRecord>(flat: readonly T[]): TreeNod
         continue;
       }
     }
+    node.parentId = null;
     roots.push(node);
   }
 

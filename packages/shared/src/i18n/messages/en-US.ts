@@ -9,6 +9,7 @@ export default {
     [PERMISSIONS.SYSTEM_DEPT_CREATE]: "Add department",
     [PERMISSIONS.SYSTEM_DEPT_UPDATE]: "Edit department",
     [PERMISSIONS.SYSTEM_DEPT_DELETE]: "Delete department",
+    [PERMISSIONS.SYSTEM_AUTHZ_DIAGNOSE]: "Access Diagnosis",
     [PERMISSIONS.SYSTEM_ROLE_LIST]: "Roles",
     [PERMISSIONS.SYSTEM_ROLE_CREATE]: "Add role",
     [PERMISSIONS.SYSTEM_ROLE_UPDATE]: "Edit role",

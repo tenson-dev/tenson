@@ -150,8 +150,13 @@ beforeAll(async () => {
   const roleReaderId = await createRole({
     name: "Role Reader",
     code: "role_reader_tools",
-    dataScope: DATA_SCOPES.SELF,
-    permissionCodes: [PERMISSIONS.AGENT_CHAT, PERMISSIONS.SYSTEM_ROLE_LIST],
+    dataScope: DATA_SCOPES.DEPT_AND_CHILD,
+    permissionCodes: [
+      PERMISSIONS.AGENT_CHAT,
+      PERMISSIONS.SYSTEM_ROLE_LIST,
+      PERMISSIONS.SYSTEM_DEPT_LIST,
+      PERMISSIONS.SYSTEM_ROLE_CREATE,
+    ],
   });
   const deptScopeId = await createRole({
     name: "Dept Scope",
@@ -196,7 +201,7 @@ beforeAll(async () => {
     permissionCodes: [
       PERMISSIONS.AGENT_CHAT,
       PERMISSIONS.SYSTEM_ROLE_LIST,
-      PERMISSIONS.LOG_AUDIT_LIST,
+      PERMISSIONS.SYSTEM_ROLE_CREATE,
     ],
     customDeptIds: [betaDeptId],
   });
@@ -372,13 +377,18 @@ it("scopes Department tree visibility and User counts strictly by Data Scope wit
   const customTree = parseToolResult<typeof adminTree>(customRes.toolMessages);
   expect(customTree.departments.map((d) => d.id)).toEqual([betaDeptId]);
 
-  // SELF user sees zero departments.
+  // SELF keeps the home Department without granting access to other Users.
   const selfRes = await runTurn(selfDeptUser, "dept-self", [
     discover(["getDepartmentTree"]),
     call("getDepartmentTree", {}),
   ]);
   const selfTree = parseToolResult<typeof adminTree>(selfRes.toolMessages);
-  expect(selfTree).toEqual({ found: true, totalDepartments: 0, totalUsers: 0, departments: [] });
+  expect(selfTree).toMatchObject({
+    found: true,
+    totalDepartments: 1,
+    totalUsers: 0,
+    departments: [{ id: alphaDeptId, parentId: null, depth: 0 }],
+  });
 
   // Out-of-scope deptId response matches non-existent deptId identically (no existence leak).
   const outOfScopeRes = await runTurn(deptOnlyUser, "dept-oos", [
@@ -432,7 +442,7 @@ it("lists, inspects, and diffs Roles exclusively for Users with SYSTEM_ROLE_LIST
     dataScopeChanged: true,
     statusChanged: false,
     onlyInLeft: [PERMISSIONS.SYSTEM_DEPT_LIST],
-    onlyInRight: [PERMISSIONS.LOG_AUDIT_LIST],
+    onlyInRight: [PERMISSIONS.SYSTEM_ROLE_CREATE],
     commonCount: 2,
     customDeptDiff: { onlyInLeft: [], onlyInRight: [betaDeptId] },
   });

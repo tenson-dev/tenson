@@ -179,7 +179,7 @@ function loadActiveRoleBindings(db: DbSelectable, roles: AssignedRoles) {
   );
 }
 
-function buildUserAuthzSnapshot(
+export function buildUserAuthzSnapshot(
   userId: string,
   department: Pick<AuthzSnapshot, "deptId" | "deptPath" | "deptName"> | undefined,
   roles: AssignedRoles,
@@ -426,6 +426,7 @@ export function createAuthzService(
   }
 
   return {
+    permissionCodes: permissionCodes ?? ALL_PERMISSION_CODES,
     async getSnapshot(userId: string): Promise<AuthzSnapshot> {
       return snapshotCache.getOrLoad(userId, async (normalizedUserId) => ({
         value: await loadUserAuthzSnapshot(db, normalizedUserId, permissionCodes),

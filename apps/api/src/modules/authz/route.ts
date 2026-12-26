@@ -1,9 +1,18 @@
 import { createRoute } from "@hono/zod-openapi";
+import { PERMISSIONS } from "@tenson/shared";
 
 import { errorResponses, createOpenAPIApp, jsonResponse } from "../../lib/openapi";
 import type { ApiRuntime } from "../../lib/runtime";
 import { requireAuthzContext } from "../../middlewares/auth";
-import { authzMeResponseSchema, toAuthzMeResponseDto } from "./schema";
+import { diagnoseAccess, searchDiagnosisUsers } from "./diagnosis";
+import {
+  diagnosisSearchSchema,
+  diagnosisUsersSchema,
+  diagnosisQuerySchema,
+  accessDiagnosisSchema,
+  authzMeResponseSchema,
+  toAuthzMeResponseDto,
+} from "./schema";
 
 const getAuthzMeRoute = createRoute({
   method: "get",
@@ -19,7 +28,29 @@ const getAuthzMeRoute = createRoute({
   },
 });
 
-export const authzRouteContracts = [getAuthzMeRoute];
+const searchUsersRoute = createRoute({
+  method: "get",
+  path: "/api/authz/diagnosis/users",
+  tags: ["Authz"],
+  summary: "Search Users in scope for Access Diagnosis",
+  request: { query: diagnosisSearchSchema },
+  responses: {
+    200: jsonResponse("Visible Users", diagnosisUsersSchema),
+    ...errorResponses(400, 401, 403),
+  },
+});
+const diagnosisRoute = createRoute({
+  method: "get",
+  path: "/api/authz/diagnosis",
+  tags: ["Authz"],
+  summary: "Explain effective Permissions and Data Scope",
+  request: { query: diagnosisQuerySchema },
+  responses: {
+    200: jsonResponse("Access Diagnosis", accessDiagnosisSchema),
+    ...errorResponses(400, 401, 403, 404),
+  },
+});
+export const authzRouteContracts = [getAuthzMeRoute, searchUsersRoute, diagnosisRoute];
 
 export function createAuthzRoute(runtime: ApiRuntime) {
   const router = createOpenAPIApp();
@@ -30,5 +61,22 @@ export function createAuthzRoute(runtime: ApiRuntime) {
     return c.json(toAuthzMeResponseDto(authz), 200);
   });
 
+  const policy = { permission: PERMISSIONS.SYSTEM_AUTHZ_DIAGNOSE };
+  router.openapi({ ...searchUsersRoute, middleware: runtime.protect(policy) }, async (c) => {
+    return c.json(
+      await searchDiagnosisUsers(runtime.db, requireAuthzContext(c), c.req.valid("query").keyword),
+      200,
+    );
+  });
+  router.openapi({ ...diagnosisRoute, middleware: runtime.protect(policy) }, async (c) => {
+    const result = await diagnoseAccess(
+      runtime.db,
+      requireAuthzContext(c),
+      Boolean(c.get("auth")?.impersonatedBy),
+      c.req.valid("query"),
+      runtime.authzService.permissionCodes,
+    );
+    return c.json(result, 200);
+  });
   return router;
 }

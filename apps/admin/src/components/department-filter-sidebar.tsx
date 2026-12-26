@@ -40,14 +40,14 @@ export function DepartmentFilterSidebar({
 }: DepartmentFilterSidebarProps) {
   const tSystem = useTranslations("system.departments");
   const locale = useUiLocale();
+  const title = label ?? tSystem("filterByDepartment");
   return (
     <aside className="space-y-2">
-      <div className="text-xs font-medium text-muted-foreground">
-        {label ?? tSystem("filterByDepartment")}
-      </div>
+      <div className="text-xs font-medium text-muted-foreground">{title}</div>
       <DeptTreeSelect
         allowClear
         locale={locale}
+        labels={{ treeLabel: title }}
         mode="single"
         nodes={nodes}
         onChange={onChange}

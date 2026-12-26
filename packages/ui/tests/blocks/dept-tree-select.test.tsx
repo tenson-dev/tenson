@@ -3,6 +3,21 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 
 describe("@tenson/ui DeptTreeSelect SSR contract", () => {
+  it("announces visible siblings and depths independently of missing parents", () => {
+    const html = renderToStaticMarkup(
+      <DeptTreeSelect
+        nodes={[
+          { id: 2, name: "A", parentId: 1 },
+          { id: 3, name: "B", parentId: null },
+        ]}
+        value={null}
+        onChange={() => {}}
+      />,
+    );
+    expect(html.match(/aria-level="1"/g)).toHaveLength(2);
+    expect(html.match(/aria-setsize="2"/g)).toHaveLength(2);
+    expect(html).toContain('aria-posinset="2"');
+  });
   it("renders DeptTreeSelect with @tenson/ui Checkbox and Input primitives", () => {
     const html = renderToStaticMarkup(
       <DeptTreeSelect

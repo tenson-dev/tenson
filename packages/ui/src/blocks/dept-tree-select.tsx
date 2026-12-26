@@ -1,5 +1,7 @@
 "use client";
 
+import { ArrowRight01Icon } from "@hugeicons/core-free-icons";
+import { HugeiconsIcon } from "@hugeicons/react";
 import { cn } from "cn";
 import * as React from "react";
 
@@ -242,7 +244,7 @@ export function DeptTreeSelect(props: DeptTreeSelectProps) {
   );
 
   const renderNodes = (list: readonly DeptTreeNode[], depth: number): React.ReactNode =>
-    list.map((node) => {
+    list.map((node, index) => {
       const hasChildren = Boolean(node.children && node.children.length > 0);
       const isCollapsed = collapsedIds.has(node.id) && keyword.trim().length === 0;
       const isDisabled = Boolean(disabledIds?.has(node.id));
@@ -259,6 +261,8 @@ export function DeptTreeSelect(props: DeptTreeSelectProps) {
           aria-expanded={hasChildren ? !isCollapsed : undefined}
           aria-labelledby={labelId}
           aria-level={depth + 1}
+          aria-posinset={index + 1}
+          aria-setsize={list.length}
           aria-selected={isSelected}
           className="rounded-md outline-none focus-visible:ring-2 focus-visible:ring-ring"
           key={node.id}
@@ -301,12 +305,15 @@ export function DeptTreeSelect(props: DeptTreeSelectProps) {
                 tabIndex={-1}
                 type="button"
               >
-                <span
-                  aria-hidden="true"
-                  className={cn("inline-block", isCollapsed && "rtl:rotate-180")}
-                >
-                  {isCollapsed ? "▸" : "▾"}
-                </span>
+                <HugeiconsIcon
+                  aria-hidden
+                  className={cn(
+                    "size-3.5 transition-transform",
+                    isCollapsed ? "rtl:rotate-180" : "rotate-90",
+                  )}
+                  icon={ArrowRight01Icon}
+                  strokeWidth={1.8}
+                />
               </button>
             ) : (
               <span className="inline-block size-4 shrink-0" />

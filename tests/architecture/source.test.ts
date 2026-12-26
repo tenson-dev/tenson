@@ -227,6 +227,15 @@ describe("Workspace source boundaries", () => {
     ).toHaveLength(1);
   });
 
+  it("forbids hardcoded Unicode UI icon glyphs in JSX content", () => {
+    expect(
+      checkSource("apps/admin/src/Tree.tsx", '<button>{open ? "▾" : "▸"}<span>└</span></button>'),
+    ).toHaveLength(3);
+    expect(
+      checkSource("packages/ui/src/Tree.tsx", '<button aria-label="▸"><span>→</span></button>'),
+    ).toEqual([]);
+  });
+
   it(
     "checks production and test imports against the workspace manifests",
     { timeout: 30_000 },

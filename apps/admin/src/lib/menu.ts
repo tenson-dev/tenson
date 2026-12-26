@@ -91,6 +91,7 @@ declare module "@tanstack/react-router" {
 export const MENU_LEAF_KEYWORDS = {
   "/system/departments": "kwDepartments",
   "/system/roles": "kwRoles",
+  "/system/access-diagnostics": "kwAccessDiagnosis",
   "/system/users": "kwUsers",
   "/system/dictionaries": "kwDictionaries",
   "/system/configs": "kwConfigs",
@@ -129,6 +130,7 @@ export const MENU_DIR_ICONS: Readonly<Record<string, AdminMenuIcon>> = {
 export const MENU_LEAF_ICONS = {
   "/system/departments": Structure01Icon,
   "/system/roles": ShieldUserIcon,
+  "/system/access-diagnostics": Audit01Icon,
   "/system/users": UserGroupIcon,
   "/system/dictionaries": BookBookmark01Icon,
   "/system/configs": SlidersHorizontalIcon,
@@ -173,6 +175,7 @@ export const MENU_LEAF_SECTIONS = {
   "/agent/settings": "configure",
   "/system/users": "identity",
   "/system/roles": "identity",
+  "/system/access-diagnostics": "identity",
   "/system/departments": "identity",
   "/system/notices": "resources",
   "/system/files": "resources",

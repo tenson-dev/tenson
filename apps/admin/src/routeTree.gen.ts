@@ -39,6 +39,7 @@ import { Route as DashboardMonitorJobLogsRouteImport } from './routes/_dashboard
 import { Route as DashboardMonitorJobsRouteImport } from './routes/_dashboard/monitor/jobs'
 import { Route as DashboardMonitorOnlineRouteImport } from './routes/_dashboard/monitor/online'
 import { Route as DashboardMonitorServerRouteImport } from './routes/_dashboard/monitor/server'
+import { Route as DashboardSystemAccessDiagnosticsRouteImport } from './routes/_dashboard/system/access-diagnostics'
 import { Route as DashboardSystemConfigsRouteImport } from './routes/_dashboard/system/configs'
 import { Route as DashboardSystemDepartmentsRouteImport } from './routes/_dashboard/system/departments'
 import { Route as DashboardSystemDictionariesRouteImport } from './routes/_dashboard/system/dictionaries'
@@ -200,6 +201,12 @@ const DashboardMonitorServerRoute = DashboardMonitorServerRouteImport.update({
   path: '/monitor/server',
   getParentRoute: () => DashboardRouteRoute,
 } as any)
+const DashboardSystemAccessDiagnosticsRoute =
+  DashboardSystemAccessDiagnosticsRouteImport.update({
+    id: '/system/access-diagnostics',
+    path: '/system/access-diagnostics',
+    getParentRoute: () => DashboardRouteRoute,
+  } as any)
 const DashboardSystemConfigsRoute = DashboardSystemConfigsRouteImport.update({
   id: '/system/configs',
   path: '/system/configs',
@@ -277,6 +284,7 @@ export interface FileRoutesByFullPath {
   '/monitor/jobs': typeof DashboardMonitorJobsRoute
   '/monitor/online': typeof DashboardMonitorOnlineRoute
   '/monitor/server': typeof DashboardMonitorServerRoute
+  '/system/access-diagnostics': typeof DashboardSystemAccessDiagnosticsRoute
   '/system/configs': typeof DashboardSystemConfigsRoute
   '/system/departments': typeof DashboardSystemDepartmentsRoute
   '/system/dictionaries': typeof DashboardSystemDictionariesRoute
@@ -316,6 +324,7 @@ export interface FileRoutesByTo {
   '/monitor/jobs': typeof DashboardMonitorJobsRoute
   '/monitor/online': typeof DashboardMonitorOnlineRoute
   '/monitor/server': typeof DashboardMonitorServerRoute
+  '/system/access-diagnostics': typeof DashboardSystemAccessDiagnosticsRoute
   '/system/configs': typeof DashboardSystemConfigsRoute
   '/system/departments': typeof DashboardSystemDepartmentsRoute
   '/system/dictionaries': typeof DashboardSystemDictionariesRoute
@@ -358,6 +367,7 @@ export interface FileRoutesById {
   '/_dashboard/monitor/jobs': typeof DashboardMonitorJobsRoute
   '/_dashboard/monitor/online': typeof DashboardMonitorOnlineRoute
   '/_dashboard/monitor/server': typeof DashboardMonitorServerRoute
+  '/_dashboard/system/access-diagnostics': typeof DashboardSystemAccessDiagnosticsRoute
   '/_dashboard/system/configs': typeof DashboardSystemConfigsRoute
   '/_dashboard/system/departments': typeof DashboardSystemDepartmentsRoute
   '/_dashboard/system/dictionaries': typeof DashboardSystemDictionariesRoute
@@ -399,6 +409,7 @@ export interface FileRouteTypes {
     | '/monitor/jobs'
     | '/monitor/online'
     | '/monitor/server'
+    | '/system/access-diagnostics'
     | '/system/configs'
     | '/system/departments'
     | '/system/dictionaries'
@@ -438,6 +449,7 @@ export interface FileRouteTypes {
     | '/monitor/jobs'
     | '/monitor/online'
     | '/monitor/server'
+    | '/system/access-diagnostics'
     | '/system/configs'
     | '/system/departments'
     | '/system/dictionaries'
@@ -479,6 +491,7 @@ export interface FileRouteTypes {
     | '/_dashboard/monitor/jobs'
     | '/_dashboard/monitor/online'
     | '/_dashboard/monitor/server'
+    | '/_dashboard/system/access-diagnostics'
     | '/_dashboard/system/configs'
     | '/_dashboard/system/departments'
     | '/_dashboard/system/dictionaries'
@@ -707,6 +720,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof DashboardMonitorServerRouteImport
       parentRoute: typeof DashboardRouteRoute
     }
+    '/_dashboard/system/access-diagnostics': {
+      id: '/_dashboard/system/access-diagnostics'
+      path: '/system/access-diagnostics'
+      fullPath: '/system/access-diagnostics'
+      preLoaderRoute: typeof DashboardSystemAccessDiagnosticsRouteImport
+      parentRoute: typeof DashboardRouteRoute
+    }
     '/_dashboard/system/configs': {
       id: '/_dashboard/system/configs'
       path: '/system/configs'
@@ -836,6 +856,7 @@ interface DashboardRouteRouteChildren {
   DashboardMonitorJobsRoute: typeof DashboardMonitorJobsRoute
   DashboardMonitorOnlineRoute: typeof DashboardMonitorOnlineRoute
   DashboardMonitorServerRoute: typeof DashboardMonitorServerRoute
+  DashboardSystemAccessDiagnosticsRoute: typeof DashboardSystemAccessDiagnosticsRoute
   DashboardSystemConfigsRoute: typeof DashboardSystemConfigsRoute
   DashboardSystemDepartmentsRoute: typeof DashboardSystemDepartmentsRoute
   DashboardSystemDictionariesRoute: typeof DashboardSystemDictionariesRoute
@@ -861,6 +882,7 @@ const DashboardRouteRouteChildren: DashboardRouteRouteChildren = {
   DashboardMonitorJobsRoute: DashboardMonitorJobsRoute,
   DashboardMonitorOnlineRoute: DashboardMonitorOnlineRoute,
   DashboardMonitorServerRoute: DashboardMonitorServerRoute,
+  DashboardSystemAccessDiagnosticsRoute: DashboardSystemAccessDiagnosticsRoute,
   DashboardSystemConfigsRoute: DashboardSystemConfigsRoute,
   DashboardSystemDepartmentsRoute: DashboardSystemDepartmentsRoute,
   DashboardSystemDictionariesRoute: DashboardSystemDictionariesRoute,

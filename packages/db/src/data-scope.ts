@@ -145,86 +145,157 @@ export function isSubtreeInDataScope(authz: AuthzSnapshot, targetRootPath: strin
   return false;
 }
 
-/**
- * Composes a type-safe Drizzle SQL filter enforcing five-level Data Scope (ADR-0004).
- *
- * Invariants:
- * - Super Admin or any active `ALL` Role -> `undefined` (unrestricted).
- * - Multiple active Roles -> logical OR union across all valid clauses.
- * - No active Roles, empty `CUSTOM` dept list, or abnormal null `deptId`/`deptPath` on dept-scoped
- *   Roles with no other valid clause -> Fail-Closed (`1 = 0`).
- * - Apply uniformly to both reads (`SELECT`) and mutations (`UPDATE` / `DELETE`).
- */
+type ScopeActor = Pick<
+  AuthzSnapshot,
+  "userId" | "isSuperAdmin" | "deptId" | "deptPath" | "dataScopes"
+>;
+type ScopeRule = ScopeActor["dataScopes"][number];
+type Clause =
+  | { kind: "all" }
+  | { kind: "exact"; ids: readonly number[] }
+  | { kind: "subtree"; path: string }
+  | { kind: "self"; userId: string }
+  | { kind: "none" };
+
+// SQL 与诊断都先把相对范围绑定到同一个 User，缺少组织锚点时不产生授权。
+function resolveRule(actor: ScopeActor, rule: ScopeRule): Clause {
+  switch (rule.dataScope) {
+    case DATA_SCOPES.ALL:
+      return { kind: "all" };
+    case DATA_SCOPES.DEPT:
+      return actor.deptId === null ? { kind: "none" } : { kind: "exact", ids: [actor.deptId] };
+    case DATA_SCOPES.CUSTOM:
+      return { kind: "exact", ids: rule.customDeptIds };
+    case DATA_SCOPES.DEPT_AND_CHILD:
+      return isValidLtreePath(actor.deptPath)
+        ? { kind: "subtree", path: actor.deptPath }
+        : { kind: "none" };
+    case DATA_SCOPES.SELF:
+      return { kind: "self", userId: actor.userId };
+  }
+}
+
+export const DATA_SCOPE_VERDICTS = ["allowed", "conditional", "denied"] as const;
+export type DataScopeVerdict = (typeof DATA_SCOPE_VERDICTS)[number];
+export const DATA_SCOPE_REASONS = [
+  "all_records",
+  "department_match",
+  "department_mismatch",
+  "department_required",
+  "creator_match",
+  "creator_mismatch",
+  "creator_required",
+  "missing_anchor",
+] as const;
+
+export function explainDataScope(
+  actor: ScopeActor,
+  record: { deptId?: number; deptPath?: string; createdByUserId?: string },
+) {
+  function evaluate(clause: Clause): {
+    verdict: DataScopeVerdict;
+    reason: (typeof DATA_SCOPE_REASONS)[number];
+  } {
+    switch (clause.kind) {
+      case "all":
+        return { verdict: "allowed", reason: "all_records" };
+      case "exact":
+      case "subtree": {
+        if (record.deptId === undefined)
+          return { verdict: "denied", reason: "department_required" };
+        const match =
+          clause.kind === "exact"
+            ? clause.ids.includes(record.deptId)
+            : record.deptPath && isLtreeDescendantOrEqual(record.deptPath, clause.path);
+        return match
+          ? { verdict: "allowed", reason: "department_match" }
+          : { verdict: "denied", reason: "department_mismatch" };
+      }
+      case "self":
+        if (record.createdByUserId === undefined && record.deptId !== undefined)
+          return { verdict: "conditional", reason: "creator_required" };
+        return record.createdByUserId === clause.userId
+          ? { verdict: "allowed", reason: "creator_match" }
+          : { verdict: "denied", reason: "creator_mismatch" };
+      case "none":
+        return { verdict: "denied", reason: "missing_anchor" };
+    }
+  }
+  const rules = actor.dataScopes.map((rule) => ({
+    roleId: rule.roleId,
+    roleCode: rule.roleCode,
+    dataScope: rule.dataScope,
+    ...evaluate(resolveRule(actor, rule)),
+  }));
+  const verdict: DataScopeVerdict =
+    actor.isSuperAdmin || rules.some((rule) => rule.verdict === "allowed")
+      ? "allowed"
+      : rules.some((rule) => rule.verdict === "conditional")
+        ? "conditional"
+        : "denied";
+  return { rules, verdict };
+}
+
+function collectScope(actor: ScopeActor, context: string) {
+  const ids = new Set<number>();
+  let subtree: string | undefined;
+  let self = false;
+  let all = actor.isSuperAdmin;
+  for (const rule of actor.dataScopes) {
+    const clause = resolveRule(actor, rule);
+    switch (clause.kind) {
+      case "all":
+        all = true;
+        break;
+      case "exact":
+        for (const id of clause.ids) ids.add(id);
+        break;
+      case "subtree":
+        subtree = clause.path;
+        break;
+      case "self":
+        self = true;
+        break;
+      case "none":
+        if (rule.dataScope === DATA_SCOPES.DEPT_AND_CHILD && actor.deptPath !== null)
+          reportInvalidLtreePath(context, actor.deptPath, actor.userId);
+        break;
+    }
+  }
+  return { all, ids, subtree, self };
+}
+
+function scopePredicate(
+  actor: ScopeActor,
+  deptId: PgColumn,
+  createdBy?: PgColumn,
+  allowOwnDeptForSelf = false,
+) {
+  const { all, ids, subtree, self } = collectScope(actor, "buildDataScopeFilter");
+  if (all) return undefined;
+  if (self && allowOwnDeptForSelf && actor.deptId !== null) ids.add(actor.deptId);
+  return (
+    or(
+      ids.size ? inArray(deptId, [...ids]) : undefined,
+      subtree ? buildDeptSubtreeFilter(deptId, subtree) : undefined,
+      self && createdBy ? eq(createdBy, actor.userId) : undefined,
+    ) ?? sql`1 = 0`
+  );
+}
+
+/** SELF 只匹配创建者。仅组织选择器允许显式保留本部门，不能用于授权 CUSTOM。 */
+export function buildDepartmentScopeFilter(
+  actor: ScopeActor,
+  options: { allowOwnDeptForSelf?: boolean } = {},
+) {
+  return scopePredicate(actor, sysDepartments.id, undefined, options.allowOwnDeptForSelf);
+}
+
 export function buildDataScopeFilter(
   cols: DataScopeColumns,
   authz: AuthzSnapshot,
 ): SQL | undefined {
-  if (authz.isSuperAdmin) {
-    return undefined;
-  }
-
-  if (authz.dataScopes.length === 0) {
-    return sql`1 = 0`;
-  }
-
-  if (authz.dataScopes.some((rule) => rule.dataScope === DATA_SCOPES.ALL)) {
-    return undefined;
-  }
-
-  const exactDeptIds = new Set<number>();
-  let includeDeptAndChild = false;
-  let includeSelf = false;
-
-  for (const rule of authz.dataScopes) {
-    switch (rule.dataScope) {
-      case DATA_SCOPES.CUSTOM:
-        for (const deptId of rule.customDeptIds) {
-          exactDeptIds.add(deptId);
-        }
-        break;
-      case DATA_SCOPES.DEPT:
-        if (authz.deptId !== null) {
-          exactDeptIds.add(authz.deptId);
-        }
-        break;
-      case DATA_SCOPES.DEPT_AND_CHILD:
-        if (isValidLtreePath(authz.deptPath)) {
-          includeDeptAndChild = true;
-        } else if (authz.deptPath !== null) {
-          reportInvalidLtreePath("buildDataScopeFilter", authz.deptPath, authz.userId);
-        }
-        break;
-      case DATA_SCOPES.SELF:
-        includeSelf = true;
-        break;
-      default:
-        break;
-    }
-  }
-
-  const clauses: SQL[] = [];
-
-  if (exactDeptIds.size > 0) {
-    clauses.push(inArray(cols.deptId, Array.from(exactDeptIds)));
-  }
-
-  if (includeDeptAndChild && authz.deptPath) {
-    clauses.push(buildDeptSubtreeFilter(cols.deptId, authz.deptPath));
-  }
-
-  if (includeSelf) {
-    clauses.push(eq(cols.createdBy, authz.userId));
-  }
-
-  if (clauses.length === 0) {
-    return sql`1 = 0`;
-  }
-
-  if (clauses.length === 1) {
-    return clauses[0];
-  }
-
-  return or(...clauses);
+  return scopePredicate(authz, cols.deptId, cols.createdBy);
 }
 
 /**
@@ -252,45 +323,22 @@ export async function filterDeptIdsInDataScope(
   targetDeptIds: readonly number[],
   options: { allowOwnDeptForSelf?: boolean } = {},
 ): Promise<Set<number>> {
-  if (authz.isSuperAdmin || authz.dataScopes.some((rule) => rule.dataScope === DATA_SCOPES.ALL)) {
-    return new Set(targetDeptIds);
-  }
-  if (targetDeptIds.length === 0) return new Set();
-
-  const directIds = new Set<number>();
-  for (const rule of authz.dataScopes) {
-    if (rule.dataScope === DATA_SCOPES.CUSTOM) {
-      for (const id of rule.customDeptIds) directIds.add(id);
-    }
-    if (
-      authz.deptId !== null &&
-      (rule.dataScope === DATA_SCOPES.DEPT ||
-        (options.allowOwnDeptForSelf && rule.dataScope === DATA_SCOPES.SELF))
-    ) {
-      directIds.add(authz.deptId);
-    }
-  }
-
-  const allowed = new Set(targetDeptIds.filter((id) => directIds.has(id)));
-  const pending = new Set(targetDeptIds.filter((id) => !allowed.has(id)));
-  const hasDeptAndChild = authz.dataScopes.some(
-    (rule) => rule.dataScope === DATA_SCOPES.DEPT_AND_CHILD,
-  );
-  if (pending.size > 0 && hasDeptAndChild) {
-    if (isValidLtreePath(authz.deptPath)) {
-      const rows = await db
-        .select({ id: sysDepartments.id })
-        .from(sysDepartments)
-        .where(
-          and(
-            inArray(sysDepartments.id, [...pending]),
-            sql`${sysDepartments.path} <@ ${authz.deptPath}::ltree`,
-          ),
-        );
-      for (const { id } of rows) allowed.add(id);
-    } else if (authz.deptPath !== null) {
-      reportInvalidLtreePath("filterDeptIdsInDataScope", authz.deptPath, authz.userId);
-    }
+  const { all, ids, self, subtree } = collectScope(authz, "filterDeptIdsInDataScope");
+  if (all) return new Set(targetDeptIds);
+  if (self && options.allowOwnDeptForSelf && authz.deptId !== null) ids.add(authz.deptId);
+  const allowed = new Set(targetDeptIds.filter((id) => ids.has(id)));
+  const pending = new Set(targetDeptIds.filter((id) => !ids.has(id)));
+  if (pending.size && subtree) {
+    const rows = await db
+      .select({ id: sysDepartments.id })
+      .from(sysDepartments)
+      .where(
+        and(
+          inArray(sysDepartments.id, [...pending]),
+          sql`${sysDepartments.path} <@ ${subtree}::ltree`,
+        ),
+      );
+    for (const { id } of rows) allowed.add(id);
   }
   return allowed;
 }

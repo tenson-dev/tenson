@@ -12,6 +12,7 @@ export default {
   skillInvalidDocument: "请检查 SKILL.md 的名称、描述和正文。",
   skillMissingDocument: "技能包根目录缺少 SKILL.md。",
   apiKeyExpiry: "请选择未来的过期时间。",
+  diagnosisDepartmentDenied: "无法检查该部门。",
   apiKeyNotFound: "未找到 API Key。",
   serviceAccountRequired: "请选择服务用户。",
   serviceAccountInteractive: "服务用户无法交互式登录。",

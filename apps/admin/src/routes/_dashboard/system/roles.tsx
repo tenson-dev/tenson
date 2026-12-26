@@ -1,5 +1,13 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
-import { buildTree, DICT_CODES, PERMISSIONS, SUPER_ADMIN_ROLE_CODE } from "@tenson/shared";
+import {
+  buildTree,
+  DATA_SCOPES,
+  DATA_SCOPE_VALUES,
+  type DataScope,
+  DICT_CODES,
+  PERMISSIONS,
+  SUPER_ADMIN_ROLE_CODE,
+} from "@tenson/shared";
 import {
   createActionsColumn,
   DataTableColumnHeader,
@@ -15,13 +23,11 @@ import { ConfirmActionDialog } from "../../../components/confirm-action-dialog";
 import { DataTableDictionaryFilter } from "../../../components/data-table-dictionary-filter";
 import { useDepartmentTree } from "../../../components/department-filter-sidebar";
 import { DictTag } from "../../../components/dict-tag";
+import { QueryErrorAlert } from "../../../components/query-error-alert";
 import { rowActionIcons } from "../../../components/row-action-icons";
 import { AdminPage, ServerDataTable } from "../../../components/server-data-table";
-import {
-  type PermissionCatalogItem,
-  RoleFormDialog,
-  type RoleItem,
-} from "../../../components/system/role-form-dialog";
+import { RoleFormDialog } from "../../../components/system/role-form-dialog";
+import type { PermissionCatalogItem, RoleItem } from "../../../components/system/role-matrix";
 import { getAdminDocumentTitle } from "../../../i18n/document-title";
 import { $api } from "../../../lib/api";
 import { requirePermission, useAuthz, useHasPermission } from "../../../lib/authz";
@@ -60,6 +66,7 @@ function RolesPage() {
   const rawSearch = Route.useSearch();
   const navigate = useNavigate({ from: Route.fullPath });
   const authz = useAuthz();
+  const canCreateRole = useHasPermission(PERMISSIONS.SYSTEM_ROLE_CREATE);
   const canUpdateRole = useHasPermission(PERMISSIONS.SYSTEM_ROLE_UPDATE);
   const canDeleteRole = useHasPermission(PERMISSIONS.SYSTEM_ROLE_DELETE);
   const { query, tableState } = rolesTableSearch.createControls(rawSearch, (update, replace) => {
@@ -79,14 +86,29 @@ function RolesPage() {
   });
 
   const permissionsQuery = $api.useQuery("get", "/api/permissions");
-  const { tree: deptTreeOptions } = useDepartmentTree();
+  const { tree: deptTreeOptions, departments, query: deptQuery } = useDepartmentTree();
+  const deptNames = useMemo(
+    () => new Map(departments.map((row) => [row.id, row.name])),
+    [departments],
+  );
+  const ready = permissionsQuery.isSuccess && deptQuery.isSuccess;
 
   const permissions = permissionsQuery.data?.items ?? EMPTY_PERMISSIONS;
   const permissionTree = useMemo(() => buildTree(permissions), [permissions]);
   const heldPermSet = useMemo(() => new Set(authz?.permissions ?? []), [authz]);
+  const grantableScopes = useMemo<readonly DataScope[]>(() => {
+    if (!authz) return [];
+    const scopes = new Set(authz.dataScopes.map((rule) => rule.dataScope));
+    if (authz.isSuperAdmin || scopes.has(DATA_SCOPES.ALL)) return DATA_SCOPE_VALUES;
+    const allowed: DataScope[] = [DATA_SCOPES.CUSTOM];
+    if (scopes.size > 0) allowed.push(DATA_SCOPES.SELF);
+    if (scopes.has(DATA_SCOPES.DEPT_AND_CHILD)) allowed.push(DATA_SCOPES.DEPT_AND_CHILD);
+    if (scopes.has(DATA_SCOPES.DEPT) || scopes.has(DATA_SCOPES.DEPT_AND_CHILD))
+      allowed.push(DATA_SCOPES.DEPT);
+    return allowed;
+  }, [authz]);
 
-  const [dialogOpen, setDialogOpen] = useState(false);
-  const [editingRole, setEditingRole] = useState<RoleItem | null>(null);
+  const [workspace, setWorkspace] = useState<{ edit?: RoleItem; clone?: RoleItem } | null>(null);
   const deleteConfirm = useConfirmAction<RoleItem>();
 
   const columns: DataTableColumnDefList<RoleItem> = [
@@ -172,25 +194,30 @@ function RolesPage() {
           <span className="text-xs text-muted-foreground">{tSystem("common.protected")}</span>
         ) : null,
       actions: (row) => {
-        if (row.original.code === SUPER_ADMIN_ROLE_CODE) {
-          return [];
-        }
+        const protectedRole = row.original.code === SUPER_ADMIN_ROLE_CODE;
         return [
           {
             id: "edit",
             label: tSystem("roles.editPermissions"),
-            hidden: !canUpdateRole,
+            hidden: !canUpdateRole || protectedRole,
+            disabled: !ready,
             onSelect: (targetRow) => {
-              setEditingRole(targetRow.original);
-              setDialogOpen(true);
+              setWorkspace({ edit: targetRow.original });
             },
+          },
+          {
+            id: "clone",
+            label: tSystem("roles.clone"),
+            hidden: !canCreateRole,
+            disabled: !ready,
+            onSelect: (targetRow) => setWorkspace({ clone: targetRow.original }),
           },
           { type: "separator" },
           {
             id: "delete",
             label: tSystem("common.delete"),
             menuIcon: rowActionIcons.delete,
-            hidden: !canDeleteRole,
+            hidden: !canDeleteRole || protectedRole,
             destructive: true,
             onSelect: (targetRow) => deleteConfirm.request(targetRow.original),
           },
@@ -203,13 +230,7 @@ function RolesPage() {
     <AdminPage
       actions={
         <Can permission={PERMISSIONS.SYSTEM_ROLE_CREATE}>
-          <Button
-            onClick={() => {
-              setEditingRole(null);
-              setDialogOpen(true);
-            }}
-            size="sm"
-          >
+          <Button onClick={() => setWorkspace({})} disabled={!ready} size="sm">
             {tSystem("roles.create")}
           </Button>
         </Can>
@@ -217,6 +238,15 @@ function RolesPage() {
       description={tSystem("roles.description")}
       title={tSystem("roles.title")}
     >
+      {(permissionsQuery.isError || deptQuery.isError) && (
+        <QueryErrorAlert
+          message={tSystem("roles.catalogFailed")}
+          onRetry={() => {
+            void permissionsQuery.refetch();
+            void deptQuery.refetch();
+          }}
+        />
+      )}
       <ServerDataTable
         columns={columns}
         data={rolesQuery.data?.items}
@@ -240,11 +270,16 @@ function RolesPage() {
 
       <RoleFormDialog
         deptTreeOptions={deptTreeOptions}
-        editingRole={editingRole}
+        editingRole={workspace?.edit ?? null}
+        cloneSource={workspace?.clone ?? null}
+        deptNames={deptNames}
+        grantableScopes={grantableScopes}
         heldPermSet={heldPermSet}
         isSuperAdmin={Boolean(authz?.isSuperAdmin)}
-        onOpenChange={setDialogOpen}
-        open={dialogOpen}
+        onOpenChange={(open) => {
+          if (!open) setWorkspace(null);
+        }}
+        open={workspace !== null}
         permissionTree={permissionTree}
       />
 

@@ -1,4 +1,5 @@
 import {
+  buildDepartmentScopeFilter,
   type Database,
   DEPT_TREE_ADVISORY_LOCK_KEY,
   isDeptInDataScope,
@@ -28,6 +29,7 @@ function toDepartmentDto(row: schema.DepartmentRow): DepartmentItemDto {
   return {
     id: row.id,
     parentId: row.parentId,
+    isRoot: row.parentId === null,
     name: row.name,
     path: row.path,
     sortOrder: row.sortOrder,
@@ -54,19 +56,31 @@ export function createDepartmentService(
 ) {
   const enableDemoModules = Boolean(options.enableDemoModules);
   return {
-    async list(input: ListDepartmentsInput = {}): Promise<DepartmentItemDto[]> {
+    async list(input: ListDepartmentsInput, actor: AuthzSnapshot): Promise<DepartmentItemDto[]> {
       const rows = await db
         .select()
         .from(schema.sysDepartments)
         .where(
           and(
+            buildDepartmentScopeFilter(actor, { allowOwnDeptForSelf: true }),
             matchesKeyword(input.keyword, schema.sysDepartments.name),
             input.status ? eq(schema.sysDepartments.status, input.status) : undefined,
           ),
         )
         .orderBy(asc(schema.sysDepartments.sortOrder), asc(schema.sysDepartments.id));
 
-      return rows.map(toDepartmentDto);
+      // 只保留连续可见的父链。CUSTOM 和搜索结果都可能在树中间断开。
+      const visible = new Set(rows.map((row) => row.id));
+      return rows.map((row) => {
+        const path = row.path.split(".");
+        let start = path.length - 1;
+        while (start > 0 && visible.has(Number(path[start - 1]))) start--;
+        return {
+          ...toDepartmentDto(row),
+          parentId: row.parentId !== null && visible.has(row.parentId) ? row.parentId : null,
+          path: path.slice(start).join("."),
+        };
+      });
     },
 
     async create(input: CreateDepartmentInput, actor: AuthzSnapshot): Promise<DepartmentItemDto> {

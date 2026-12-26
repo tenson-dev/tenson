@@ -1,7 +1,72 @@
-import { type DbSelectable, filterDeptIdsInDataScope, isSubtreeInDataScope } from "@tenson/db";
-import { type AuthzSnapshot, DATA_SCOPES, type DataScope } from "@tenson/shared";
+import {
+  buildDepartmentScopeFilter,
+  schema,
+  type DbSelectable,
+  filterDeptIdsInDataScope,
+  isSubtreeInDataScope,
+} from "@tenson/db";
+import {
+  type AuthzSnapshot,
+  DATA_SCOPES,
+  DATA_SCOPE_VALUES,
+  SUPER_ADMIN_ROLE_CODE,
+  type DataScope,
+} from "@tenson/shared";
+import { and, eq, inArray, ne, notExists, notInArray } from "drizzle-orm";
 
 import { DomainError } from "../../lib/errors";
+
+// 未指定受让 User 时，目录读取和 Role 写入按同一组可授予的规则类型判断。
+// CUSTOM 还需逐一检查绑定，不能把 SELF 的部门树展示例外当成授权。
+function grantableScopes(actor: AuthzSnapshot) {
+  const scopes = new Set(actor.dataScopes.map((rule) => rule.dataScope));
+  if (actor.isSuperAdmin || scopes.has(DATA_SCOPES.ALL))
+    return new Set<DataScope>(DATA_SCOPE_VALUES);
+  const allowed = new Set<DataScope>([DATA_SCOPES.CUSTOM]);
+  if (scopes.size) allowed.add(DATA_SCOPES.SELF);
+  if (scopes.has(DATA_SCOPES.DEPT_AND_CHILD)) allowed.add(DATA_SCOPES.DEPT_AND_CHILD);
+  if (scopes.has(DATA_SCOPES.DEPT) || scopes.has(DATA_SCOPES.DEPT_AND_CHILD))
+    allowed.add(DATA_SCOPES.DEPT);
+  return allowed;
+}
+
+export function governableRoleFilter(db: DbSelectable, actor: AuthzSnapshot) {
+  if (actor.isSuperAdmin) return undefined;
+  const {
+    sysRoles: roles,
+    sysPermissions: permissions,
+    sysRolePermissions: grants,
+    sysRoleDepartments: bindings,
+    sysDepartments: departments,
+  } = schema;
+  const scope = buildDepartmentScopeFilter(actor);
+  return and(
+    ne(roles.code, SUPER_ADMIN_ROLE_CODE),
+    inArray(roles.dataScope, [...grantableScopes(actor)]),
+    notExists(
+      db
+        .select({ id: grants.roleId })
+        .from(grants)
+        .innerJoin(permissions, eq(permissions.id, grants.permissionId))
+        .where(and(eq(grants.roleId, roles.id), notInArray(permissions.code, actor.permissions))),
+    ),
+    scope &&
+      notExists(
+        db
+          .select({ id: bindings.roleId })
+          .from(bindings)
+          .where(
+            and(
+              eq(bindings.roleId, roles.id),
+              notInArray(
+                bindings.deptId,
+                db.select({ id: departments.id }).from(departments).where(scope),
+              ),
+            ),
+          ),
+      ),
+  );
+}
 
 export interface TargetScopeAnchor {
   targetDeptId?: number | null;
@@ -65,7 +130,7 @@ export function assertDataScopeWithinActorScope(
     return;
   }
 
-  const actorScopes = new Set(actor.dataScopes.map((rule) => rule.dataScope));
+  const actorScopes = grantableScopes(actor);
   if (actorScopes.has(DATA_SCOPES.ALL)) {
     return;
   }
@@ -91,7 +156,7 @@ export function assertDataScopeWithinActorScope(
         }
         return;
       }
-      if (!actorScopes.has(DATA_SCOPES.DEPT) && !actorScopes.has(DATA_SCOPES.DEPT_AND_CHILD)) {
+      if (!actorScopes.has(DATA_SCOPES.DEPT)) {
         throw DomainError.forbidden("errors.scopeDepartment");
       }
       return;
@@ -105,7 +170,7 @@ export function assertDataScopeWithinActorScope(
       return;
     }
     case DATA_SCOPES.SELF:
-      if (actor.dataScopes.length === 0) {
+      if (!actorScopes.has(DATA_SCOPES.SELF)) {
         throw DomainError.forbidden("errors.scopeInactive");
       }
       if (anchor?.targetUserId !== undefined && anchor.targetUserId !== actor.userId) {

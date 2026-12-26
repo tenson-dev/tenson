@@ -62,10 +62,10 @@ export function useCommandEntitySearch(query: string, open: boolean) {
         to: "/system/departments",
         items:
           ready && canSearchDepartments
-            ? (departments.data?.items.slice(0, RESULT_LIMIT).map(({ id, name, path }) => ({
+            ? (departments.data?.items.slice(0, RESULT_LIMIT).map(({ id, name }) => ({
                 id,
-                label: `${name} · ${path}`,
-                keyword: path,
+                label: name,
+                keyword: name,
               })) ?? [])
             : [],
       },

@@ -181,7 +181,7 @@ function EditDepartmentDialogBody({
             body: {
               name: value.name.trim(),
               sortOrder: normalizeSortOrder(value.sortOrder, DEPARTMENT_SORT_ORDER_MAX),
-              ...(target.parentId !== null ? { status: value.status } : {}),
+              ...(!target.isRoot ? { status: value.status } : {}),
             },
           }),
         {
@@ -224,7 +224,7 @@ function EditDepartmentDialogBody({
           )}
         </form.AppField>
 
-        {target.parentId !== null ? (
+        {!target.isRoot ? (
           <form.AppField name="status">
             {(field) => (
               <field.Segmented

@@ -359,6 +359,7 @@ export default {
   kwDashboard: "dashboard, home, overview, health",
   kwComponents: "components, examples, Segmented Control, Time Input, DateTimePicker, File Input",
   kwDepartments: "department, organization, org",
+  kwAccessDiagnosis: "permissions, data scope, access diagnosis",
   kwRoles: "permission, role, RBAC, data scope",
   kwUsers: "user, ban, reset password",
   kwDictionaries: "dictionary, dict, label, enum",

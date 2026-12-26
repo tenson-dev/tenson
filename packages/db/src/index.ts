@@ -47,6 +47,11 @@ export {
 export { ltree } from "./custom-types/ltree";
 export {
   buildDataScopeFilter,
+  buildDepartmentScopeFilter,
+  explainDataScope,
+  DATA_SCOPE_VERDICTS,
+  DATA_SCOPE_REASONS,
+  type DataScopeVerdict,
   buildDeptSubtreeFilter,
   type DataScopeColumns,
   type DbSelectable,
