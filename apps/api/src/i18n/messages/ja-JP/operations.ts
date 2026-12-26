@@ -108,6 +108,10 @@ export default {
       description:
         "スケジュールジョブとバックグラウンドジョブのキューメタデータです。読み取り専用で保護されています。",
     },
+    storageInspection: {
+      label: "ストレージ検査ロック",
+      description: "共有バケットの同時検査を防止します（読み取り専用）。",
+    },
     jobLock: {
       label: "定期ジョブ排他ロック",
       description: "定期ジョブの重複実行を防ぐ分散ロックです。読み取り専用で保護されています。",

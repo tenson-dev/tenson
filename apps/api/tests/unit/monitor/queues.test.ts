@@ -14,6 +14,7 @@ describe("Queue operations catalog", () => {
       "export-jobs",
       "import-jobs",
       "file-scans",
+      "storage-inspections",
       "attachment-probes",
       "attachment-transcriptions",
       "knowledge-index",
@@ -26,6 +27,7 @@ describe("Queue operations catalog", () => {
       expect(policy.allowRetryFailed, name).toBe(!managed.has(name));
     }
     expect(catalog["webhook-deliveries"].relatedRoute).toBe("/system/webhooks");
+    expect(catalog["storage-inspections"].relatedRoute).toBe("/monitor/diagnostics");
     expect(catalog["scheduled-jobs"].relatedRoute).toBe("/monitor/jobs");
   });
 
@@ -80,6 +82,7 @@ describe("Failed job retries", () => {
     try {
       for (const queue of [
         "file-scans",
+        "storage-inspections",
         "webhook-deliveries",
         "agent-approvals",
         "import-jobs",

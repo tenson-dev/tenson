@@ -56,6 +56,10 @@ import { createMeRoute, meRouteContracts } from "./modules/me/route";
 import { createMeteringRoute, meteringRouteContracts } from "./modules/metering/route";
 import { createCacheMonitorRoute, cacheMonitorRouteContracts } from "./modules/monitor/cache/route";
 import {
+  createDiagnosticsRoute,
+  diagnosticsRouteContracts,
+} from "./modules/monitor/diagnostics/route";
+import {
   createOnlineMonitorRoute,
   onlineMonitorRouteContracts,
 } from "./modules/monitor/online/route";
@@ -128,6 +132,7 @@ const routeGroups = [
   { contracts: logsRouteContracts, bind: createLogsRoute },
   { contracts: onlineMonitorRouteContracts, bind: createOnlineMonitorRoute },
   { contracts: cacheMonitorRouteContracts, bind: createCacheMonitorRoute },
+  { contracts: diagnosticsRouteContracts, bind: createDiagnosticsRoute },
   { contracts: queueMonitorRouteContracts, bind: createQueueMonitorRoute },
   { contracts: serverMonitorRouteContracts, bind: (runtime) => createServerMonitorRoute(runtime) },
   { contracts: jobsRouteContracts, bind: createJobsRoute },

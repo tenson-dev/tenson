@@ -115,6 +115,9 @@ export default {
     [PERMISSIONS.MONITOR_JOB_DELETE]: "Delete scheduled job",
     [PERMISSIONS.MONITOR_JOB_RUN]: "Run scheduled job now",
     [PERMISSIONS.MONITOR_JOB_LOG_LIST]: "Job logs",
+    [PERMISSIONS.MONITOR_DIAGNOSTICS_VIEW]: "System diagnostics",
+    [PERMISSIONS.MONITOR_DIAGNOSTICS_EXPORT]: "Export diagnostic snapshot",
+    [PERMISSIONS.MONITOR_DIAGNOSTICS_INSPECT]: "Start storage inspection",
     [PERMISSIONS.MONITOR_QUEUE_LIST]: "Queue monitor",
     [PERMISSIONS.MONITOR_QUEUE_OPERATE]: "Retry jobs and pause or resume queues",
   } satisfies Record<PermissionCode, string>,
@@ -136,6 +139,7 @@ export default {
     "monitor:online:": "Online users",
     "monitor:cache:": "Cache monitoring",
     "monitor:job:": "Scheduled jobs",
+    "monitor:diagnostics:": "System diagnostics",
     "monitor:queue:": "Queue monitor",
   } satisfies Record<AuditActionModuleValue, string>,
   cronPresets: {

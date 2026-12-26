@@ -1,6 +1,9 @@
 export default {
   queueRetryDenied: "此队列由业务模块管理，无法在此重试。",
   queuePauseDenied: "此队列不允许暂停或恢复。",
+  storageInspectionBusy: "已有对象存储巡检正在进行。",
+  storageInspectionNotFound: "未找到巡检记录。",
+  storageNotConfigured: "未配置对象存储。",
   queueJobNotFound: "未找到队列任务。",
   queueJobNotFailed: "只能重试失败的队列任务。",
   skillUnsafePath: "技能包包含不安全的路径、重复文件或链接。",

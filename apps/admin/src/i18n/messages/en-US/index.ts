@@ -4,6 +4,7 @@ import account from "./account";
 import agent from "./agent";
 import auth from "./auth";
 import credentials from "./credentials";
+import diagnostics from "./diagnostics";
 import dictionaryTranslations from "./dictionary-translations";
 import exports from "./exports";
 import files from "./files";
@@ -32,6 +33,7 @@ export default {
   agent,
   credentials,
   auth,
+  diagnostics,
   dictionaryTranslations,
   exports,
   files,

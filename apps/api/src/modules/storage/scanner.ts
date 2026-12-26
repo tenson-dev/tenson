@@ -21,6 +21,7 @@ import type { ObjectStorageClient } from "./s3";
 import { releasedUploadState, UPLOAD_TTL_MS } from "./service";
 
 export interface FileScanner {
+  checkHealth?: (signal: AbortSignal) => Promise<void>;
   scan: (content: Readable, signal: AbortSignal) => Promise<"clean" | "infected">;
 }
 

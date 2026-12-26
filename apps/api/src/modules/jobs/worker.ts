@@ -25,6 +25,7 @@ import {
 import { extractPgErrorCode } from "../../lib/errors";
 import { createApiTranslator } from "../../lib/i18n";
 import { captureApiException, logger } from "../../lib/observability";
+import { RENEW_LOCK_LUA, RELEASE_LOCK_LUA } from "../../lib/redis-lock";
 import { REDIS_KEY_PREFIXES } from "../../lib/redis-namespaces";
 import type { SettingsReader } from "../settings/reader";
 import type { FileStorageService, ObjectStorageClient } from "../storage";
@@ -35,20 +36,6 @@ const MAX_RESULT_SUMMARY_CHARS = 4_000;
 const MAX_ERROR_STACK_CHARS = 16_000;
 const MIN_JOB_LOCK_TTL_MS = 15_000;
 const MAX_JOB_LOCK_TTL_MS = 60_000;
-
-const RENEW_LOCK_LUA = `
-if redis.call("GET", KEYS[1]) == ARGV[1] then
-  return redis.call("PEXPIRE", KEYS[1], ARGV[2])
-end
-return 0
-`;
-
-const RELEASE_LOCK_LUA = `
-if redis.call("GET", KEYS[1]) == ARGV[1] then
-  return redis.call("DEL", KEYS[1])
-end
-return 0
-`;
 
 export function scheduledJobLockKey(jobId: number): string {
   return `${REDIS_KEY_PREFIXES.jobLock}${jobId}`;

@@ -44,7 +44,10 @@ type AgentAppOptions = Omit<AgentConfig, keyof AgentModelSource> & {
   skillSourceFetch?: typeof fetch;
 };
 
-export interface AppDeps extends Omit<CreateApiRuntimeDeps, "db" | "fieldCryptoKeyRing" | "agent"> {
+export interface AppDeps extends Omit<
+  CreateApiRuntimeDeps,
+  "db" | "fieldCryptoKeyRing" | "agent" | "probeRedis"
+> {
   pool: DbPool;
   db?: Database;
   captchaPublicConfig?: PublicCaptchaConfig;
@@ -126,7 +129,13 @@ export function createAppWithRuntime(deps: AppDeps): ApiAppInstance {
           deps.objectStorage?.publicEndpoint,
         )),
   };
+  const probeRedis = createRedisMonitorClient(deps.redis);
   const runtime = createApiRuntime({
+    pool: deps.pool,
+    probeRedis,
+    enableEmbeddedWorkers: deps.enableEmbeddedWorkers,
+    environment: deps.environment,
+    storagePrefixes: deps.storagePrefixes,
     excel,
     db,
     redis: deps.redis,
@@ -154,7 +163,6 @@ export function createAppWithRuntime(deps: AppDeps): ApiAppInstance {
       deps.permissionCodes ?? getPermissionCodes({ includeDemoModules: deps.enableDemoModules }),
   });
   const metrics = createApiMetrics(deps.metrics, { ...deps, eventHub: runtime.eventHub });
-  const probeRedis = createRedisMonitorClient(deps.redis);
 
   const apiSecureHeaders = secureHeaders({
     ...BASE_SECURE_HEADERS,

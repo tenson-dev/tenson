@@ -127,6 +127,7 @@ describe("AdminSidebar UI and UX behavior", () => {
       "/system/notices",
       "/system/dictionaries",
       "/monitor/jobs",
+      "/monitor/diagnostics",
     ]);
   });
 
@@ -199,6 +200,7 @@ describe("AdminSidebar UI and UX behavior", () => {
     expect(findActiveGroupId(fullMenu, "/agent/chat")).toBe("agent");
     expect(findActiveGroupId(fullMenu, "/system/users/u-1")).toBe("system");
     expect(findActiveGroupId(fullMenu, "/monitor/jobs")).toBe("monitor");
+    expect(findActiveGroupId(fullMenu, "/monitor/diagnostics")).toBe("monitor");
     expect(findActiveGroupId(fullMenu, "/logs/audit")).toBe("logs");
   });
 

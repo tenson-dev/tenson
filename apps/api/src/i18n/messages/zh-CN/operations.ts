@@ -92,6 +92,10 @@ export default {
       label: "作业调度队列",
       description: "BullMQ 定时任务与异步作业队列元数据（只读受保护，禁止经缓存监控清理）",
     },
+    storageInspection: {
+      label: "对象存储巡检锁",
+      description: "防止多个节点同时巡检共享存储桶（只读）",
+    },
     jobLock: {
       label: "定时任务互斥锁",
       description: "Scheduled Job 单任务分布式防重入锁（只读受保护）",

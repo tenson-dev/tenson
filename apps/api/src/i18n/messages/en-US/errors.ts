@@ -1,6 +1,9 @@
 export default {
   queueRetryDenied: "This queue is managed by its owning module. Retries are unavailable here.",
   queuePauseDenied: "This queue cannot be paused or resumed.",
+  storageInspectionBusy: "A storage inspection is already in progress.",
+  storageInspectionNotFound: "Storage inspection not found.",
+  storageNotConfigured: "Object storage is not configured.",
   queueJobNotFound: "Queue job not found.",
   queueJobNotFailed: "Only failed jobs can be retried.",
   skillUnsafePath: "The skill contains an unsafe path, duplicate file or link.",

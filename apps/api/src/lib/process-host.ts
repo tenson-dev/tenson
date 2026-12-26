@@ -110,9 +110,12 @@ export async function startApiProcess(
   const knowledge = await knowledgeConfig(env, stores);
   const objectStorage = createS3ObjectStorageClient(env.storage);
 
+  const enableEmbeddedWorkers = options.enableEmbeddedWorkers ?? env.ENABLE_EMBEDDED_WORKERS;
   const { app, runtime, startObservability, markDraining, drainConnections, close } =
     createAppWithRuntime({
       pool: stores.pool,
+      enableEmbeddedWorkers,
+      environment: env.NODE_ENV,
       db: stores.db,
       redis: stores.redis,
       authSecret: env.AUTH_SECRET,
@@ -160,7 +163,6 @@ export async function startApiProcess(
   await startObservability();
   // Start the evaluation consumer with the API observers even when embedded workers are disabled.
   await runtime.evaluations.startWorker()?.waitUntilReady();
-  const enableEmbeddedWorkers = options.enableEmbeddedWorkers ?? env.ENABLE_EMBEDDED_WORKERS;
   if (enableEmbeddedWorkers) {
     await runtime.startWorkers(env, {
       logPrefix: `${logPrefix}:jobs`,

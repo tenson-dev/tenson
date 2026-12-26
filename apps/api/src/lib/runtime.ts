@@ -1,4 +1,4 @@
-import type { Database, FieldCryptoKeyRing } from "@tenson/db";
+import type { Database, DbPool, FieldCryptoKeyRing } from "@tenson/db";
 import type { PermissionCheckMode, PermissionCode } from "@tenson/shared";
 import type { MiddlewareHandler } from "hono";
 import { every } from "hono/combine";
@@ -18,6 +18,10 @@ import {
 import { createTrustedOriginMiddleware } from "../middlewares/trusted-origin";
 import { createApiKeyService } from "../modules/api-keys/service";
 import { type AuthzService } from "../modules/authz/service";
+import {
+  checkDiagnosticHealth,
+  createDiagnosticSnapshot,
+} from "../modules/monitor/diagnostics/snapshot";
 import { createQueueMonitorService } from "../modules/monitor/queues/service";
 import { type SessionGovernanceService } from "../modules/sessions/service";
 import type { IdentityProvider } from "../modules/sso/providers";
@@ -58,6 +62,8 @@ export interface ApiRuntime extends BackgroundRuntime {
   sessionGovernance: SessionGovernanceService;
   sso: ReturnType<typeof createSsoService>;
   apiKeys: ReturnType<typeof createApiKeyService>;
+  diagnosticHealth: () => ReturnType<typeof checkDiagnosticHealth>;
+  diagnosticSnapshot: ReturnType<typeof createDiagnosticSnapshot>;
   queueMonitor: ReturnType<typeof createQueueMonitorService>;
   checkSessionOrigin: MiddlewareHandler<AppBindings>;
   fieldCryptoKeyRing: FieldCryptoKeyRing;
@@ -75,6 +81,10 @@ export interface ApiRuntime extends BackgroundRuntime {
 }
 
 export interface CreateApiRuntimeDeps extends CreateBackgroundRuntimeDeps {
+  pool: DbPool;
+  probeRedis: Redis;
+  enableEmbeddedWorkers?: boolean;
+  environment?: "development" | "test" | "production";
   authSecret: string;
   appUrl: string;
   trustedOrigins?: readonly string[];
@@ -138,6 +148,25 @@ export function createApiRuntime(deps: CreateApiRuntimeDeps): ApiRuntime {
   return {
     ...background,
     queueMonitor,
+    diagnosticHealth: () =>
+      checkDiagnosticHealth({
+        pool: deps.pool,
+        probeRedis: deps.probeRedis,
+        storage: background.objectStorage,
+        scanner: deps.fileScanner,
+      }),
+    diagnosticSnapshot: createDiagnosticSnapshot({
+      pool: deps.pool,
+      db: deps.db,
+      redis: deps.redis,
+      probeRedis: deps.probeRedis,
+      enableEmbeddedWorkers: deps.enableEmbeddedWorkers ?? false,
+      environment: deps.environment ?? "development",
+      settings: background.settings,
+      storage: background.objectStorage,
+      scanner: deps.fileScanner,
+      queueMonitor,
+    }),
     async close() {
       await queueMonitor.close();
       await background.close();

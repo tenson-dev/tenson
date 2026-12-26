@@ -37,6 +37,24 @@ describe("modular permission registry", () => {
     ]);
   });
 
+  it("keeps inspection and export opt-in when the diagnostics menu is selected", () => {
+    expect(
+      PERMISSION_CATALOG.find((entry) => entry.routeKey === "/monitor/diagnostics"),
+    ).toMatchObject({
+      code: PERMISSIONS.MONITOR_DIAGNOSTICS_VIEW,
+      type: PERMISSION_TYPES.MENU,
+    });
+    for (const code of [
+      PERMISSIONS.MONITOR_DIAGNOSTICS_INSPECT,
+      PERMISSIONS.MONITOR_DIAGNOSTICS_EXPORT,
+    ]) {
+      expect(PERMISSION_CATALOG.find((entry) => entry.code === code)).toMatchObject({
+        type: PERMISSION_TYPES.ACTION,
+        parentCode: PERMISSIONS.MONITOR,
+      });
+    }
+  });
+
   it("excludes optional demo/example permissions and audit prefixes from production defaults", () => {
     const coreCodes = new Set(PERMISSION_CATALOG.map((entry) => entry.code));
     expect(coreCodes.has(PERMISSIONS.SYSTEM)).toBe(true);
@@ -55,6 +73,7 @@ describe("modular permission registry", () => {
     expect(coreAuditValues).not.toContain("system:agent:");
     expect(coreAuditValues).not.toContain("system:metering:");
     expect(coreAuditValues).toContain("monitor:queue:");
+    expect(coreAuditValues).toContain("monitor:diagnostics:");
     expect(coreAuditValues).not.toContain("example:attachment:");
   });
 
