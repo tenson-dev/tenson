@@ -56,8 +56,7 @@ export interface QueueRegistry {
 }
 
 /**
- * Shared BullMQ queue registry used by Scheduled Jobs, async Export Jobs,
- * and the Super Admin `@bull-board/hono` dashboard. Owns closing every registered Queue once.
+ * The background runtime owns closing each registered producer Queue once.
  */
 export function createQueueRegistry(): QueueRegistry {
   const queues = new Map<string, Queue>();

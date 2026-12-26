@@ -250,7 +250,6 @@ export default {
   previousBatch: "Previous batch",
   protected: "Protected",
   protectedReadOnlyNamespace: "Protected read-only namespace",
-  queueBoard: "Queue dashboard (Super Admin)",
   readOnly: "Read-only",
   redacted: "Redacted",
   redisVersionUptime: "Redis version / uptime",

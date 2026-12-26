@@ -38,6 +38,7 @@ import { Route as DashboardMonitorCacheRouteImport } from './routes/_dashboard/m
 import { Route as DashboardMonitorJobLogsRouteImport } from './routes/_dashboard/monitor/job-logs'
 import { Route as DashboardMonitorJobsRouteImport } from './routes/_dashboard/monitor/jobs'
 import { Route as DashboardMonitorOnlineRouteImport } from './routes/_dashboard/monitor/online'
+import { Route as DashboardMonitorQueuesRouteImport } from './routes/_dashboard/monitor/queues'
 import { Route as DashboardMonitorServerRouteImport } from './routes/_dashboard/monitor/server'
 import { Route as DashboardSystemAccessDiagnosticsRouteImport } from './routes/_dashboard/system/access-diagnostics'
 import { Route as DashboardSystemConfigsRouteImport } from './routes/_dashboard/system/configs'
@@ -196,6 +197,11 @@ const DashboardMonitorOnlineRoute = DashboardMonitorOnlineRouteImport.update({
   path: '/monitor/online',
   getParentRoute: () => DashboardRouteRoute,
 } as any)
+const DashboardMonitorQueuesRoute = DashboardMonitorQueuesRouteImport.update({
+  id: '/monitor/queues',
+  path: '/monitor/queues',
+  getParentRoute: () => DashboardRouteRoute,
+} as any)
 const DashboardMonitorServerRoute = DashboardMonitorServerRouteImport.update({
   id: '/monitor/server',
   path: '/monitor/server',
@@ -283,6 +289,7 @@ export interface FileRoutesByFullPath {
   '/monitor/job-logs': typeof DashboardMonitorJobLogsRoute
   '/monitor/jobs': typeof DashboardMonitorJobsRoute
   '/monitor/online': typeof DashboardMonitorOnlineRoute
+  '/monitor/queues': typeof DashboardMonitorQueuesRoute
   '/monitor/server': typeof DashboardMonitorServerRoute
   '/system/access-diagnostics': typeof DashboardSystemAccessDiagnosticsRoute
   '/system/configs': typeof DashboardSystemConfigsRoute
@@ -323,6 +330,7 @@ export interface FileRoutesByTo {
   '/monitor/job-logs': typeof DashboardMonitorJobLogsRoute
   '/monitor/jobs': typeof DashboardMonitorJobsRoute
   '/monitor/online': typeof DashboardMonitorOnlineRoute
+  '/monitor/queues': typeof DashboardMonitorQueuesRoute
   '/monitor/server': typeof DashboardMonitorServerRoute
   '/system/access-diagnostics': typeof DashboardSystemAccessDiagnosticsRoute
   '/system/configs': typeof DashboardSystemConfigsRoute
@@ -366,6 +374,7 @@ export interface FileRoutesById {
   '/_dashboard/monitor/job-logs': typeof DashboardMonitorJobLogsRoute
   '/_dashboard/monitor/jobs': typeof DashboardMonitorJobsRoute
   '/_dashboard/monitor/online': typeof DashboardMonitorOnlineRoute
+  '/_dashboard/monitor/queues': typeof DashboardMonitorQueuesRoute
   '/_dashboard/monitor/server': typeof DashboardMonitorServerRoute
   '/_dashboard/system/access-diagnostics': typeof DashboardSystemAccessDiagnosticsRoute
   '/_dashboard/system/configs': typeof DashboardSystemConfigsRoute
@@ -408,6 +417,7 @@ export interface FileRouteTypes {
     | '/monitor/job-logs'
     | '/monitor/jobs'
     | '/monitor/online'
+    | '/monitor/queues'
     | '/monitor/server'
     | '/system/access-diagnostics'
     | '/system/configs'
@@ -448,6 +458,7 @@ export interface FileRouteTypes {
     | '/monitor/job-logs'
     | '/monitor/jobs'
     | '/monitor/online'
+    | '/monitor/queues'
     | '/monitor/server'
     | '/system/access-diagnostics'
     | '/system/configs'
@@ -490,6 +501,7 @@ export interface FileRouteTypes {
     | '/_dashboard/monitor/job-logs'
     | '/_dashboard/monitor/jobs'
     | '/_dashboard/monitor/online'
+    | '/_dashboard/monitor/queues'
     | '/_dashboard/monitor/server'
     | '/_dashboard/system/access-diagnostics'
     | '/_dashboard/system/configs'
@@ -713,6 +725,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof DashboardMonitorOnlineRouteImport
       parentRoute: typeof DashboardRouteRoute
     }
+    '/_dashboard/monitor/queues': {
+      id: '/_dashboard/monitor/queues'
+      path: '/monitor/queues'
+      fullPath: '/monitor/queues'
+      preLoaderRoute: typeof DashboardMonitorQueuesRouteImport
+      parentRoute: typeof DashboardRouteRoute
+    }
     '/_dashboard/monitor/server': {
       id: '/_dashboard/monitor/server'
       path: '/monitor/server'
@@ -855,6 +874,7 @@ interface DashboardRouteRouteChildren {
   DashboardMonitorJobLogsRoute: typeof DashboardMonitorJobLogsRoute
   DashboardMonitorJobsRoute: typeof DashboardMonitorJobsRoute
   DashboardMonitorOnlineRoute: typeof DashboardMonitorOnlineRoute
+  DashboardMonitorQueuesRoute: typeof DashboardMonitorQueuesRoute
   DashboardMonitorServerRoute: typeof DashboardMonitorServerRoute
   DashboardSystemAccessDiagnosticsRoute: typeof DashboardSystemAccessDiagnosticsRoute
   DashboardSystemConfigsRoute: typeof DashboardSystemConfigsRoute
@@ -881,6 +901,7 @@ const DashboardRouteRouteChildren: DashboardRouteRouteChildren = {
   DashboardMonitorJobLogsRoute: DashboardMonitorJobLogsRoute,
   DashboardMonitorJobsRoute: DashboardMonitorJobsRoute,
   DashboardMonitorOnlineRoute: DashboardMonitorOnlineRoute,
+  DashboardMonitorQueuesRoute: DashboardMonitorQueuesRoute,
   DashboardMonitorServerRoute: DashboardMonitorServerRoute,
   DashboardSystemAccessDiagnosticsRoute: DashboardSystemAccessDiagnosticsRoute,
   DashboardSystemConfigsRoute: DashboardSystemConfigsRoute,

@@ -1,4 +1,8 @@
 export default {
+  queueRetryDenied: "此队列由业务模块管理，无法在此重试。",
+  queuePauseDenied: "此队列不允许暂停或恢复。",
+  queueJobNotFound: "未找到队列任务。",
+  queueJobNotFailed: "只能重试失败的队列任务。",
   skillUnsafePath: "技能包包含不安全的路径、重复文件或链接。",
   skillBundleLimit:
     "技能包超出限制。上传最多 10 MiB，解压后最多 256 个文件，单个文件 5 MiB，合计 20 MiB。",

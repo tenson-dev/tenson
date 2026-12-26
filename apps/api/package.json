@@ -43,8 +43,6 @@
     "@aws-sdk/client-s3": "catalog:",
     "@aws-sdk/lib-storage": "catalog:",
     "@aws-sdk/s3-request-presigner": "catalog:",
-    "@bull-board/api": "^9.15.0",
-    "@bull-board/hono": "^9.15.0",
     "@hono/node-server": "^2.1.13",
     "@hono/otel": "^1.4.1",
     "@hono/zod-openapi": "^1.6.5",

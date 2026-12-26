@@ -1,3 +1,5 @@
+export const MAX_QUEUE_RETRY_BATCH = 200;
+
 export const SCHEDULED_JOB_STATUSES = {
   ENABLED: "enabled",
   PAUSED: "paused",

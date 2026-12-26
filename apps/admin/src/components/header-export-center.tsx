@@ -32,12 +32,17 @@ export { formatExportExpiryCountdown, getExportStatusBadge, isExportJobDownloada
 
 const EXPORT_PAGE_SIZE = 20;
 
-export function HeaderExportCenter() {
+export function HeaderExportCenter({
+  open: sheetOpen,
+  onOpenChange,
+}: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+}) {
   const formatDateTime = useAdminDateTime();
   const t = useTranslations("exports");
   const tTransfer = useTranslations("transfer");
   const [page, setPage] = useState(1);
-  const [sheetOpen, setSheetOpen] = useState(false);
   const [nowMs, setNowMs] = useState(() => Date.now());
   const controlledDownload = useControlledDownload<number>();
 
@@ -71,11 +76,9 @@ export function HeaderExportCenter() {
   }, [sheetOpen]);
 
   const handleSheetOpenChange = (nextOpen: boolean) => {
-    if (nextOpen) {
-      setPage(1);
-      setNowMs(Date.now());
-    }
-    setSheetOpen(nextOpen);
+    if (nextOpen) setNowMs(Date.now());
+    else setPage(1);
+    onOpenChange(nextOpen);
   };
 
   const { correcting, totalPages } = usePageBounds(

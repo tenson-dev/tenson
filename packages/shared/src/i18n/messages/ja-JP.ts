@@ -115,6 +115,8 @@ export default {
     [PERMISSIONS.MONITOR_JOB_DELETE]: "定期ジョブを削除",
     [PERMISSIONS.MONITOR_JOB_RUN]: "定期ジョブを今すぐ実行",
     [PERMISSIONS.MONITOR_JOB_LOG_LIST]: "ジョブログ",
+    [PERMISSIONS.MONITOR_QUEUE_LIST]: "キュー監視",
+    [PERMISSIONS.MONITOR_QUEUE_OPERATE]: "ジョブの再試行とキューの一時停止・再開",
   } satisfies Record<PermissionCode, string>,
   auditModules: {
     "me:": "プロフィールと設定",
@@ -134,7 +136,7 @@ export default {
     "monitor:online:": "オンラインユーザー",
     "monitor:cache:": "キャッシュ監視",
     "monitor:job:": "定期ジョブ",
-    "monitor:queue:": "キューダッシュボード",
+    "monitor:queue:": "キュー監視",
   } satisfies Record<AuditActionModuleValue, string>,
   cronPresets: {
     "* * * * *": { label: "毎分", description: "毎分 0 秒に実行" },

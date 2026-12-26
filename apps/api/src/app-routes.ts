@@ -60,6 +60,10 @@ import {
   onlineMonitorRouteContracts,
 } from "./modules/monitor/online/route";
 import {
+  createQueueMonitorRoute,
+  queueMonitorRouteContracts,
+} from "./modules/monitor/queues/route";
+import {
   createServerMonitorRoute,
   serverMonitorRouteContracts,
 } from "./modules/monitor/server/route";
@@ -124,6 +128,7 @@ const routeGroups = [
   { contracts: logsRouteContracts, bind: createLogsRoute },
   { contracts: onlineMonitorRouteContracts, bind: createOnlineMonitorRoute },
   { contracts: cacheMonitorRouteContracts, bind: createCacheMonitorRoute },
+  { contracts: queueMonitorRouteContracts, bind: createQueueMonitorRoute },
   { contracts: serverMonitorRouteContracts, bind: (runtime) => createServerMonitorRoute(runtime) },
   { contracts: jobsRouteContracts, bind: createJobsRoute },
   { contracts: storageRouteContracts, bind: createStorageRoute },

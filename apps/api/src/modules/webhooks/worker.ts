@@ -8,7 +8,11 @@ import { and, asc, eq, lte, sql } from "drizzle-orm";
 import type { Redis } from "ioredis";
 
 import { truncateText } from "../../lib/async-utils";
-import { createBullMQConnectionOptions } from "../../lib/bullmq";
+import {
+  createBullMQConnectionOptions,
+  type ManagedWorkerHandle,
+  wrapManagedWorker,
+} from "../../lib/bullmq";
 import { logger } from "../../lib/observability";
 import type { WebhookDeliveriesQueueHandle, WebhookDeliveryQueuePayload } from "./queue";
 import { decryptWebhookSecret, signWebhookPayload } from "./signing";
@@ -25,11 +29,8 @@ const DEFAULT_PENDING_SWEEP_INTERVAL_MS = 15_000;
 const DEFAULT_PENDING_STALE_MS = 15_000;
 const PENDING_SWEEP_BATCH_SIZE = 50;
 
-export interface WebhookWorkerHandle {
-  readonly worker: Worker<WebhookDeliveryQueuePayload>;
-  waitUntilReady: () => Promise<void>;
+export interface WebhookWorkerHandle extends ManagedWorkerHandle<WebhookDeliveryQueuePayload> {
   recoverPendingDeliveries: () => Promise<number>;
-  close: () => Promise<void>;
 }
 
 export interface CreateWebhookWorkerDeps {
@@ -308,9 +309,7 @@ export function createWebhookDeliveriesWorker(deps: CreateWebhookWorkerDeps): We
     },
   );
 
-  worker.on("error", (err) => {
-    logger.error({ scope: "webhooks:worker", err }, "Webhook deliveries worker error");
-  });
+  const managed = wrapManagedWorker(worker, { logTag: "webhooks:worker", queueName });
 
   const sweepTimer = setInterval(() => {
     void recoverPendingDeliveries().catch((err) => {
@@ -323,14 +322,14 @@ export function createWebhookDeliveriesWorker(deps: CreateWebhookWorkerDeps): We
     worker,
     recoverPendingDeliveries,
     waitUntilReady: async () => {
-      await worker.waitUntilReady();
+      await managed.waitUntilReady();
       void recoverPendingDeliveries().catch((err) => {
         logger.error({ scope: "webhooks:worker", err }, "Initial pending webhook sweep failed");
       });
     },
     close: async () => {
       clearInterval(sweepTimer);
-      await worker.close();
+      await managed.close();
     },
   };
 }
