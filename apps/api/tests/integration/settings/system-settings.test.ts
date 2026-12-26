@@ -14,9 +14,9 @@ import type * as settingsContracts from "@tenson/shared/settings";
 import { and, eq, inArray } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
-import type { MailMessage } from "../../../src/lib/mail";
-import { CONFIG_PUBLIC_SETTINGS_CACHE_ID } from "../../../src/lib/redis-namespaces";
-import { seedSystem } from "../../../src/lib/seed";
+import type { MailMessage } from "../../../src/lib/infra/mail";
+import { CONFIG_PUBLIC_SETTINGS_CACHE_ID } from "../../../src/lib/redis/namespaces";
+import { seedSystem } from "../../../src/lib/runtime/seed";
 import { configCacheKey, createConfigValues } from "../../../src/modules/configs/values";
 import { listSettingsResponseSchema } from "../../../src/modules/settings/schema";
 import { spyOnCacheInvalidation } from "../../support/cache-invalidation";

@@ -6,7 +6,11 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { UserImportDialog } from "@/components/system/user-import-dialog";
 import zh from "@/i18n/messages/zh-CN";
-import { createImportController, isValidImportFile, uploadWorkbook } from "@/lib/import-controller";
+import {
+  createImportController,
+  isValidImportFile,
+  uploadWorkbook,
+} from "@/lib/excel/import-controller";
 
 import { createExcelTestClient } from "../../support/excel-client";
 import { bindTestRegionalPreferences } from "../../support/regional-preferences";

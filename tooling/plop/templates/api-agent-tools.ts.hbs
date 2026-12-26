@@ -4,7 +4,7 @@ import { PERMISSIONS{{#if withExport}}, exportCardSchema{{/if}} } from "@tenson/
 import { DEFAULT_REGIONAL_PREFERENCES } from "@tenson/shared/i18n";
 import { z } from "zod";
 {{/if}}
-import type { CustomAgentToolProvider } from "../agent/custom-tools";
+import type { CustomAgentToolProvider } from "../agent/tools/custom-tools";
 import { list{{pascalPlural}}QuerySchema, {{camelSingular}}IdParamSchema, list{{pascalPlural}}ResponseSchema, {{camelSingular}}{{#if hasAttachments}}Detail{{else}}Item{{/if}}Schema } from "./schema";
 import { create{{pascalSingular}}Service } from "./service";
 {{#if withExport}}
@@ -58,6 +58,6 @@ export const {{camelPlural}}AgentTools: CustomAgentToolProvider = (runtime) => {
     return { accepted: true };
   });
   {{/if}}
-  // For write tools requiring approval, follow ../agent/user-status.ts.
+  // For write tools requiring approval, follow ../agent/tools/user-status.ts.
   return { tools: [list, get{{#if withExport}}, exportRows{{/if}}] };
 };

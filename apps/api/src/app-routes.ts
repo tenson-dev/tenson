@@ -1,8 +1,8 @@
 import type { RouteConfig } from "@hono/zod-openapi";
 
-import { type ExcelModules, productionExcel } from "./lib/excel-modules";
-import { createOpenAPIApp, OPENAPI_DOCUMENT_CONFIG } from "./lib/openapi";
-import type { ApiRuntime } from "./lib/runtime";
+import { createOpenAPIApp, OPENAPI_DOCUMENT_CONFIG } from "./lib/http/openapi";
+import type { ApiRuntime } from "./lib/runtime/api";
+import { type ExcelModules, productionExcel } from "./lib/runtime/excel-modules";
 import type { CaptchaConfig } from "./middlewares/captcha";
 import { approvalRouteContracts, createApprovalRoute } from "./modules/agent/approvals/route";
 import {
@@ -10,7 +10,7 @@ import {
   createAgentAttachmentRoute,
 } from "./modules/agent/attachments/route";
 import { automationRouteContracts, createAutomationRoute } from "./modules/agent/automations/route";
-import type { AgentConfig } from "./modules/agent/chat";
+import type { AgentConfig } from "./modules/agent/chat/runtime";
 import { createDefinitionRoute, definitionRouteContracts } from "./modules/agent/definitions/route";
 import { createEvaluationRoute, evaluationRouteContracts } from "./modules/agent/evaluations/route";
 import { createKnowledgeRoute, knowledgeRouteContracts } from "./modules/agent/knowledge/route";

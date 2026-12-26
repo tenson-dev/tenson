@@ -39,26 +39,26 @@ import { cn } from "@tenson/ui/lib/utils";
 import { useEffect, useRef, useState } from "react";
 import { useLocale, useTranslations } from "use-intl";
 
-import { Can } from "../../../components/can";
-import { ConfirmActionDialog } from "../../../components/confirm-action-dialog";
-import { DictTag } from "../../../components/dict-tag";
-import { QueryErrorAlert } from "../../../components/query-error-alert";
-import { rowActionIcons } from "../../../components/row-action-icons";
-import { AdminPage } from "../../../components/server-data-table";
+import { Can } from "../../../components/auth/can";
+import { ConfirmActionDialog } from "../../../components/feedback/confirm-action-dialog";
+import { QueryErrorAlert } from "../../../components/feedback/query-error-alert";
 import {
   type DictDataItem,
   DictItemFormDialog,
   DictTypeFormDialog,
   type DictTypeItem,
 } from "../../../components/system/dictionary-modals";
+import { DictTag } from "../../../components/table/dict-tag";
+import { rowActionIcons } from "../../../components/table/row-action-icons";
+import { AdminPage } from "../../../components/table/server-data-table";
 import { getAdminDocumentTitle } from "../../../i18n/document-title";
-import { $api, apiFetchClient } from "../../../lib/api";
-import { useApiAction } from "../../../lib/api-action";
-import { ApiHttpError } from "../../../lib/api-error";
-import { requirePermission, useHasPermission } from "../../../lib/authz";
-import { useConfirmAction } from "../../../lib/confirm-action";
-import { getDictionaryText } from "../../../lib/dict";
-import { type ApiQueryKey, INVALIDATE_SCOPES } from "../../../lib/query-keys";
+import { useApiAction } from "../../../lib/api/api-action";
+import { ApiHttpError } from "../../../lib/api/api-error";
+import { $api, apiFetchClient } from "../../../lib/api/client";
+import { type ApiQueryKey, INVALIDATE_SCOPES } from "../../../lib/api/query-keys";
+import { requirePermission, useHasPermission } from "../../../lib/auth/authz";
+import { useConfirmAction } from "../../../lib/hooks/confirm-action";
+import { getDictionaryText } from "../../../lib/table/dict";
 
 const EMPTY_TYPES: DictTypeItem[] = [];
 const EMPTY_ITEMS: DictDataItem[] = [];

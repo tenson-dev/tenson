@@ -10,7 +10,7 @@ import {
   createLogger,
   initApiSentry,
   initTelemetry,
-} from "../../../src/lib/observability";
+} from "../../../src/lib/infra/observability";
 import { type ApiTestHarness, createApiTestHarness } from "../../support/harness";
 import { createInMemorySentryTransport } from "../../support/sentry-transport";
 

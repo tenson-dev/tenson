@@ -14,7 +14,7 @@ import { ScrollArea } from "@tenson/ui/components/scroll-area";
 import { type ReactNode, useState } from "react";
 import { useTranslations } from "use-intl";
 
-import { useApiAction } from "../../lib/api-action";
+import { useApiAction } from "../../lib/api/api-action";
 
 type IdentityAccount = ApiComponents["schemas"]["AccountIdentities"];
 

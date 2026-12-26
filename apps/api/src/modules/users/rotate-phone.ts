@@ -1,7 +1,7 @@
 import { type Database, FieldCryptoError, type FieldCryptoKeyRing, schema } from "@tenson/db";
 import { and, asc, gt, isNotNull, or, sql } from "drizzle-orm";
 
-import { hasEncryptedTotpCondition, rotateTotpSecretsForUsers } from "../sessions/rotate-mfa";
+import { hasEncryptedTotpCondition, rotateTotpSecretsForUsers } from "../sessions/mfa/rotate";
 import { createUserPhoneField } from "./schema";
 
 export async function* rotateUserPhones(

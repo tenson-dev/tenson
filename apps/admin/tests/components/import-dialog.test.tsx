@@ -10,13 +10,13 @@ import { act } from "react";
 import { IntlProvider } from "use-intl";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { ImportDialog } from "@/components/import-dialog";
+import { ImportDialog } from "@/components/table/import-dialog";
 import messages from "@/i18n/messages/zh-CN";
 
 import { captureDownloads } from "../support/downloads";
 import { bindTestRegionalPreferences } from "../support/regional-preferences";
 
-vi.mock("@/lib/api", async () => {
+vi.mock("@/lib/api/client", async () => {
   const { createExcelTestClient } = await import("../support/excel-client");
   return { apiFetchClient: createExcelTestClient((request) => globalThis.fetch(request)) };
 });

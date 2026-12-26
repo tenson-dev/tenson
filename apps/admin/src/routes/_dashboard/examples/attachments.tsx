@@ -1,10 +1,10 @@
 import { createFileRoute, notFound } from "@tanstack/react-router";
 import { attachmentExampleRecordNoSchema, PERMISSIONS } from "@tenson/shared";
 
-import { AttachmentExample } from "../../../components/attachment-example";
+import { AttachmentExample } from "../../../components/attachments/attachment-example";
 import { getAdminDocumentTitle } from "../../../i18n/document-title";
-import { requirePermission } from "../../../lib/authz";
-import { isDemoModulesEnabled } from "../../../lib/demo-modules";
+import { requirePermission } from "../../../lib/auth/authz";
+import { isDemoModulesEnabled } from "../../../lib/runtime/demo-modules";
 
 export const Route = createFileRoute("/_dashboard/examples/attachments")({
   validateSearch: (search: Record<string, unknown>): { recordNo?: string } => {

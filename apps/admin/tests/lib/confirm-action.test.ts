@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import type { ApiActionPorts } from "@/lib/api-action";
-import { createConfirmActionController } from "@/lib/confirm-action";
+import type { ApiActionPorts } from "@/lib/api/api-action";
+import { createConfirmActionController } from "@/lib/hooks/confirm-action";
 
 import { bindTestRegionalPreferences } from "../support/regional-preferences";
 

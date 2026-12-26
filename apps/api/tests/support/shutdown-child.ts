@@ -3,7 +3,7 @@ import { setTimeout as delay } from "node:timers/promises";
 import { fakeText, fakeMemoryModels } from "@tenson/agent/testing";
 import { z } from "zod";
 
-import { startApiProcess } from "../../src/lib/process-host";
+import { startApiProcess } from "../../src/lib/runtime/process-host";
 import { createBuiltinJobHandlerRegistry, defineJobHandler } from "../../src/modules/jobs/registry";
 
 const jobHandlerRegistry = createBuiltinJobHandlerRegistry();

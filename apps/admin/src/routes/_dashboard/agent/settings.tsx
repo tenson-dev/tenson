@@ -4,7 +4,7 @@ import { agentSettingsRegistry } from "@tenson/shared/settings";
 
 import { SettingsPage, settingsSearch } from "../../../components/system/settings-page";
 import { getAdminDocumentTitle } from "../../../i18n/document-title";
-import { requirePermission } from "../../../lib/authz";
+import { requirePermission } from "../../../lib/auth/authz";
 
 export const Route = createFileRoute("/_dashboard/agent/settings")({
   validateSearch: settingsSearch(agentSettingsRegistry),

@@ -60,7 +60,7 @@ Copilot は操作者のデータ範囲内で委託先ユーザーを特定し、
 - **個人メモリと自動化** — 会話をまたいで保持する個人メモリの確認・削除や、`/agent/automations` での実行予約ができます。人の承認が必要な操作（HITL）は、通知センターで後から承認・却下できます。
 - **実行履歴と評価** — `/agent/runs` で実行状況や承認履歴を確認し、Phoenix や Langfuse で処理を追跡できます。評価用データセットを使ってモデルやプロンプトをオフラインで比較できます。
 - **AI 使用量の計測** — 計測機能は常に利用でき、既定ではリクエスト数、トークン数、モデルによる評価回数を記録します。`/agent/metering` で使用量を確認し、全体・部門・ユーザー・エージェントの 4 つの単位で上限を設定できます。
-- **業務機能の拡張** — [ADR-0028](./docs/adr/0028-business-agnostic-foundation-boundary.md) に沿って、独自のモジュールにツールやフォームを実装し、[`custom-tools.ts`](./apps/api/src/modules/agent/custom-tools.ts) で宣言的に登録します。
+- **業務機能の拡張** — [ADR-0028](./docs/adr/0028-business-agnostic-foundation-boundary.md) に沿って、独自のモジュールにツールやフォームを実装し、[`custom-tools.ts`](./apps/api/src/modules/agent/tools/custom-tools.ts) で宣言的に登録します。
 
 ### 管理画面・コンテンツ・開発環境
 

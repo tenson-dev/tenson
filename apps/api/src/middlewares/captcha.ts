@@ -5,7 +5,7 @@ import type { Redis } from "ioredis";
 import { z } from "zod";
 
 import { DomainError } from "../lib/errors";
-import { type AppBindings, resolveRequestClientIp } from "../lib/openapi";
+import { type AppBindings, resolveRequestClientIp } from "../lib/http/openapi";
 import { verifyAltchaProof } from "./altcha";
 
 const TURNSTILE_VERIFY_URL = "https://challenges.cloudflare.com/turnstile/v0/siteverify";

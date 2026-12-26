@@ -5,7 +5,7 @@ import { and, desc, eq, or, isNull, isNotNull, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 
 import { DomainError } from "../../../lib/errors";
-import type { AgentServices } from "../chat";
+import type { AgentServices } from "../chat/runtime";
 import { redactArguments } from "../runs/service";
 import { inboxStatus as status } from "./batch";
 import type { ApprovalQuery, ApprovalItem } from "./schema";

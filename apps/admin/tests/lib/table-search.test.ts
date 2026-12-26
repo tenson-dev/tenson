@@ -9,7 +9,7 @@ import {
   isoDateFilter,
   positiveIntFilter,
   stringFilter,
-} from "@/lib/table-search";
+} from "@/lib/table/table-search";
 
 describe("Schema-driven URL Search Params codec for DataTable views", () => {
   const usersSearch = defineTableSearch({

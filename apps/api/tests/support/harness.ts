@@ -16,11 +16,14 @@ import type { Logger } from "pino";
 import { inject } from "vitest";
 
 import { type AppDeps, createAppWithRuntime } from "../../src/app";
-import type { BackgroundRuntime } from "../../src/lib/background-runtime";
-import { createBackingStores } from "../../src/lib/bootstrap";
-import { createMailNotificationAdapter, type MailNotificationAdapter } from "../../src/lib/mail";
-import { createRedisClient } from "../../src/lib/redis";
-import { seedSystem, type SeedSystemResult } from "../../src/lib/seed";
+import {
+  createMailNotificationAdapter,
+  type MailNotificationAdapter,
+} from "../../src/lib/infra/mail";
+import { createRedisClient } from "../../src/lib/redis/client";
+import type { BackgroundRuntime } from "../../src/lib/runtime/background-runtime";
+import { createBackingStores } from "../../src/lib/runtime/bootstrap";
+import { seedSystem, type SeedSystemResult } from "../../src/lib/runtime/seed";
 import type { CaptchaConfig } from "../../src/middlewares/captcha";
 import type { ApiRateLimitConfig } from "../../src/middlewares/rate-limit";
 import type { PublicCaptchaConfig } from "../../src/modules/auth-config/route";

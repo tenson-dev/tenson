@@ -1,7 +1,7 @@
 import { z } from "@hono/zod-openapi";
 import { evaluationCase } from "@tenson/shared";
 
-import { paginationQueryFields } from "../../../lib/list-query";
+import { paginationQueryFields } from "../../../lib/http/list-query";
 import { agentSlug } from "../definitions/access";
 import { listAgentRunsQuerySchema } from "../runs/schema";
 

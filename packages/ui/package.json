@@ -28,6 +28,10 @@
     "./lib/highlighter": "./src/lib/highlighter.tsx",
     "./lib/*": "./src/lib/*.ts",
     "./components/*": "./src/components/*.tsx",
+    "./blocks/cascade-select": "./src/blocks/cascade-select/index.tsx",
+    "./blocks/data-table": "./src/blocks/data-table/index.tsx",
+    "./blocks/file-preview": "./src/blocks/file-preview/index.tsx",
+    "./blocks/rich-text-editor": "./src/blocks/rich-text-editor/index.tsx",
     "./blocks/*": "./src/blocks/*.tsx",
     "./ai-elements/*": "./src/ai-elements/*.tsx",
     "./hooks/*": "./src/hooks/*.ts"

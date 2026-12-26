@@ -13,7 +13,7 @@ import { describe, expect, it } from "vitest";
 import { loadAdminMessages } from "@/i18n/messages";
 import { readPreferenceCookies, resolveAdminPreferences } from "@/i18n/preferences";
 import { AdminPreferencesProvider } from "@/i18n/preferences-provider";
-import { createQueryClient } from "@/lib/query-client";
+import { createQueryClient } from "@/lib/api/query-client";
 
 function Heading() {
   const t = useTranslations("auth");

@@ -16,19 +16,19 @@ import type { Logger } from "pino";
 
 import { mountOpenApiRoutes } from "./app-routes";
 import { resolveFieldCryptoKeyRing } from "./env";
-import { DEFAULT_TRUSTED_PROXIES, extractClientIp } from "./lib/client-ip";
 import { resolveHttpError, jsonHttpError } from "./lib/errors";
-import { productionExcel } from "./lib/excel-modules";
-import { createRequestPreferencesMiddleware, getRequestPreferences } from "./lib/i18n";
-import { createApiMetrics, type MetricsOptions } from "./lib/metrics";
-import { captureApiException } from "./lib/observability";
-import { createOpenAPIApp, OPENAPI_DOCUMENT_CONFIG, tryGetRemoteAddress } from "./lib/openapi";
-import { checkRedisHealth, createRedisMonitorClient } from "./lib/redis";
-import { type ApiRuntime, type CreateApiRuntimeDeps, createApiRuntime } from "./lib/runtime";
+import { DEFAULT_TRUSTED_PROXIES, extractClientIp } from "./lib/http/client-ip";
+import { createRequestPreferencesMiddleware, getRequestPreferences } from "./lib/http/i18n";
+import { createOpenAPIApp, OPENAPI_DOCUMENT_CONFIG, tryGetRemoteAddress } from "./lib/http/openapi";
+import { createApiMetrics, type MetricsOptions } from "./lib/infra/metrics";
+import { captureApiException } from "./lib/infra/observability";
+import { checkRedisHealth, createRedisMonitorClient } from "./lib/redis/client";
+import { type ApiRuntime, type CreateApiRuntimeDeps, createApiRuntime } from "./lib/runtime/api";
+import { productionExcel } from "./lib/runtime/excel-modules";
 import type { CaptchaConfig } from "./middlewares/captcha";
 import { requestLoggerMiddleware } from "./middlewares/request-logger";
 import { createApiCorsMiddleware } from "./middlewares/trusted-origin";
-import { mountAgentChat, type AgentConfig } from "./modules/agent/chat";
+import { mountAgentChat, type AgentConfig } from "./modules/agent/chat/runtime";
 import {
   createAgentModelSource,
   type AgentAdapters,

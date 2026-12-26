@@ -10,26 +10,26 @@ import { DictBadge } from "@tenson/ui/blocks/dict-badge";
 import { Checkbox } from "@tenson/ui/components/checkbox";
 import { useTranslations } from "use-intl";
 
-import { ConfirmActionDialog } from "../../../components/confirm-action-dialog";
+import { ConfirmActionDialog } from "../../../components/feedback/confirm-action-dialog";
+import { RefreshButton } from "../../../components/feedback/refresh-button";
 import {
   DepartmentFilterSidebar,
   useDepartmentTree,
-} from "../../../components/department-filter-sidebar";
-import { RefreshButton } from "../../../components/refresh-button";
-import { rowActionIcons } from "../../../components/row-action-icons";
-import { AdminPage, ServerDataTable } from "../../../components/server-data-table";
+} from "../../../components/table/department-filter-sidebar";
+import { rowActionIcons } from "../../../components/table/row-action-icons";
+import { AdminPage, ServerDataTable } from "../../../components/table/server-data-table";
 import { getAdminDocumentTitle } from "../../../i18n/document-title";
-import { $api } from "../../../lib/api";
-import { requirePermission, useAuthz, useHasPermission } from "../../../lib/authz";
-import { useConfirmAction } from "../../../lib/confirm-action";
-import { useAdminDateTime } from "../../../lib/date";
-import { INVALIDATE_SCOPES } from "../../../lib/query-keys";
+import { $api } from "../../../lib/api/client";
+import { INVALIDATE_SCOPES } from "../../../lib/api/query-keys";
+import { requirePermission, useAuthz, useHasPermission } from "../../../lib/auth/authz";
+import { useConfirmAction } from "../../../lib/hooks/confirm-action";
+import { useAdminDateTime } from "../../../lib/i18n/date";
 import {
   booleanStringFilter,
   defineTableSearch,
   positiveIntFilter,
   stringFilter,
-} from "../../../lib/table-search";
+} from "../../../lib/table/table-search";
 
 type OnlineSessionItem = ApiComponents["schemas"]["OnlineSessionItem"];
 

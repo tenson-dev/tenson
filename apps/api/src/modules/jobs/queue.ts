@@ -14,8 +14,8 @@ import {
   createQueueRegistry,
   QUEUE_NAMES,
   type QueueRegistry,
-} from "../../lib/bullmq";
-import { DEFAULT_JOB_TIMEZONE } from "../../lib/cron";
+} from "../../lib/infra/bullmq";
+import { DEFAULT_JOB_TIMEZONE } from "../../lib/infra/cron";
 
 export {
   BULLMQ_KEY_PREFIX,

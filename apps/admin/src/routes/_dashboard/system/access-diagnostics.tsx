@@ -14,16 +14,16 @@ import { Skeleton } from "@tenson/ui/components/skeleton";
 import { type ReactNode, useMemo } from "react";
 import { useTranslations } from "use-intl";
 
-import { useAdminForm } from "../../../components/admin-form";
-import { useDepartmentTree } from "../../../components/department-filter-sidebar";
-import { QueryErrorAlert } from "../../../components/query-error-alert";
-import { AdminPage } from "../../../components/server-data-table";
+import { QueryErrorAlert } from "../../../components/feedback/query-error-alert";
+import { useAdminForm } from "../../../components/form/admin-form";
+import { useDepartmentTree } from "../../../components/table/department-filter-sidebar";
+import { AdminPage } from "../../../components/table/server-data-table";
 import { getAdminDocumentTitle } from "../../../i18n/document-title";
-import { $api, apiFetchClient } from "../../../lib/api";
-import { ApiHttpError } from "../../../lib/api-error";
-import { requirePermission } from "../../../lib/authz";
-import { useAdminDateTime } from "../../../lib/date";
-import { isDemoModulesEnabled } from "../../../lib/demo-modules";
+import { ApiHttpError } from "../../../lib/api/api-error";
+import { $api, apiFetchClient } from "../../../lib/api/client";
+import { requirePermission } from "../../../lib/auth/authz";
+import { useAdminDateTime } from "../../../lib/i18n/date";
+import { isDemoModulesEnabled } from "../../../lib/runtime/demo-modules";
 
 export const Route = createFileRoute("/_dashboard/system/access-diagnostics")({
   validateSearch: (search: Record<string, unknown>): { userId?: string } =>

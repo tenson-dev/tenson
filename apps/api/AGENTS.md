@@ -2,9 +2,12 @@
 
 ## 模块表与 Schema 归属（单点真相）
 
-- **`modules/sessions`**：负责原生 **Session**、密码与找回凭证，维护 `currentSessionResponseSchema`（`src/modules/sessions/schema.ts`）。仅该模块读写 `sys_sessions.token_hash` 与 `sys_password_reset_tokens.token_hash`。其他模块通过 `sessionGovernance` 撤销会话。初次鉴权、在线监控和过期清理共用 `activeSession()`，治理写入先锁 **User** 再锁 **Session**。Argon2id 在事务外计算，自助改密在锁内校验密码摘要未改变。
+- **`modules/sessions`**：负责原生 **Session**、密码与找回凭证，维护 `currentSessionResponseSchema`（`src/modules/sessions/schema.ts`）。`mfa/` 管理 **MFA Factor** 与 **Recovery Code**。仅该模块读写 `sys_sessions.token_hash` 与 `sys_password_reset_tokens.token_hash`。其他模块通过 `sessionGovernance` 撤销会话。初次鉴权、在线监控和过期清理共用 `activeSession()`，治理写入先锁 **User** 再锁 **Session**。Argon2id 在事务外计算，自助改密在锁内校验密码摘要未改变。
 - **`modules/authz`**：独占 RBAC 关联表的读写与越权校验。`bindings.ts` 集中处理 **User** 与 **Role**、**Role** 与 **Permission**、**Role** 与 **Department** 的绑定。业务模块将当前事务传给写入函数，确保实体和绑定一起提交或回滚。`pnpm check` 通过 `tests/architecture` 检查模块边界。
-- **`modules/events`**：独占 Redis Pub/Sub 实时 SSE 推送（`eventHub`）。
+- **`modules/events` 与 `modules/domain-events`** 前者独占 Redis Pub/Sub 实时 SSE 推送（`eventHub`）。后者在事务提交后将类型化 **Domain Event** 分发给进程内订阅者，包括 **Outbound Webhook**。
+- **`modules/configs` 与 `modules/settings`** 前者管理 **System Config** 的持久化值与缓存。后者依据代码声明的 **System Setting** 提供类型校验、默认值和分组访问。
+- **`modules/excel`、`modules/exports` 与 `modules/imports`** 分别负责工作簿读写与格式安全、导出授权与 **Export Job**、导入校验与写入及 **Import Error Report**。业务定义统一在 `src/lib/runtime/excel-modules.ts` 装配。
+- **`modules/storage`、`modules/attachments` 与 `modules/agent/attachments`** 分别管理 **File** 的上传、扫描、配额与清理，业务记录的 **Attachment Reference** 与可见性，以及聊天草稿、消息引用和衍生资源。**Knowledge Document** 的可见性由 `modules/agent/knowledge` 声明。业务引用和依赖引用在 `src/lib/runtime/attachments.ts` 注册，草稿策略和资源贡献者在 `src/lib/runtime/storage.ts` 装配。新增对象前缀须在 `background-runtime.ts` 接入巡检，通用模块不得导入 Agent 或读取其表。
 
 ## 路由、鉴权与查询规范
 
@@ -30,7 +33,7 @@
 
 ## Redis 命名空间与提交后失效
 
-- **命名空间注册与 fail-open 缓存**：新增 Redis 键前缀必须先注册到 `src/lib/redis-namespaces.ts`（`REDIS_KEY_PREFIXES` 与 `REDIS_NAMESPACES`），确保缓存监控脱敏、不透明句柄（`requireOpaqueHandle`）与前缀清理策略统一受控；业务 JSON 缓存（含运行时配置读取）统一经 `createRedisJsonCache.getOrLoad`（`src/lib/redis.ts`）读写，保证 Redis 故障自动 fail-open 降级（与 fail-closed 的 AuthZ/Data Scope 区分）。
+- **命名空间注册与 fail-open 缓存**：新增 Redis 键前缀必须先注册到 `src/lib/redis/namespaces.ts`（`REDIS_KEY_PREFIXES` 与 `REDIS_NAMESPACES`），确保缓存监控脱敏、不透明句柄（`requireOpaqueHandle`）与前缀清理策略统一受控；业务 JSON 缓存（含运行时配置读取）统一经 `createRedisJsonCache.getOrLoad`（`src/lib/redis/client.ts`）读写，保证 Redis 故障自动 fail-open 降级（与 fail-closed 的 AuthZ/Data Scope 区分）。
 - **提交后失效（post-commit）**：凡影响 **Authorization Snapshot** 的数据库写操作（角色、权限、部门、用户调岗/赋权）必须包裹在 `authzService.withTransaction(async (tx, invalidate) => ...)` 中，通过 `invalidate` 登记受影响的 **User**。按 **Role** 或 **Department** 子树登记时，在事务内等待 `invalidate.role(...)` / `invalidate.deptSubtree(...)` 采集仍存在的绑定与路径。级联删除前采集受影响的 **User**，事务提交后先持久化 **Audit Log** Diff，再失效 Redis。组织树咨询锁由 **Department** 模块在自己的事务内获取。
 
 - **留存 System Setting** 的留存范围、默认值和读取策略由 `@tenson/shared/settings` 的 `retention` 分组定义。日志清理使用 `SettingsReader.resolve` 直查 PostgreSQL 识别非法覆盖值，**Export Job** 复用带代际守卫的 Redis 读取。清理任务显式提供的留存天数优先于系统设置，日志保留天数为 0 时永久保留。

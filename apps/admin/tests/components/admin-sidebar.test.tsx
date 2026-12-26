@@ -11,9 +11,9 @@ import {
   findActiveGroupId,
   toggleCollapsedGroup,
   useSidebarCollapsedGroups,
-} from "@/components/admin-sidebar";
+} from "@/components/layout/admin-sidebar";
 import zh from "@/i18n/messages/zh-CN";
-import { buildAdminMenuTree, MENU_LEAF_SECTIONS } from "@/lib/menu";
+import { buildAdminMenuTree, MENU_LEAF_SECTIONS } from "@/lib/layout/menu";
 
 const locationState = vi.hoisted(() => ({ pathname: "/" }));
 

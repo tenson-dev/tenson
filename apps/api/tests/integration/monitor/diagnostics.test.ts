@@ -5,8 +5,8 @@ import { FILE_BIZ_TYPE_VALUES, PERMISSIONS } from "@tenson/shared";
 import { eq, like } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
-import { createBullMQQueue, QUEUE_NAMES } from "../../../src/lib/bullmq";
-import { REDIS_KEY_PREFIXES } from "../../../src/lib/redis-namespaces";
+import { createBullMQQueue, QUEUE_NAMES } from "../../../src/lib/infra/bullmq";
+import { REDIS_KEY_PREFIXES } from "../../../src/lib/redis/namespaces";
 import {
   detailSchema,
   historySchema,

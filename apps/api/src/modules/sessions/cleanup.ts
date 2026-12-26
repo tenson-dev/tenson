@@ -4,7 +4,7 @@ import { and, eq, inArray, lte, not, notExists, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { z } from "zod";
 
-import { createApiTranslator } from "../../lib/i18n";
+import { createApiTranslator } from "../../lib/http/i18n";
 import { activeSession } from "./store";
 
 const DEFAULT_BATCH_SIZE = 1_000;

@@ -3,7 +3,7 @@ import { PERMISSIONS } from "@tenson/shared";
 
 import { Diagnostics, inspectionSearch } from "../../../components/monitor/diagnostics";
 import { getAdminDocumentTitle } from "../../../i18n/document-title";
-import { requirePermission } from "../../../lib/authz";
+import { requirePermission } from "../../../lib/auth/authz";
 
 export const Route = createFileRoute("/_dashboard/monitor/diagnostics")({
   validateSearch: inspectionSearch.validateSearch,

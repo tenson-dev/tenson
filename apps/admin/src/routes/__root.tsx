@@ -16,19 +16,19 @@ import { Preferences, usePreference } from "@ui-sdk/react/preferences";
 import { useEffect, useState } from "react";
 import { useTranslations } from "use-intl";
 
-import { UnsavedChangesProvider } from "../components/unsaved-changes";
+import { UnsavedChangesProvider } from "../components/form/unsaved-changes";
 import { getAdminDocumentTitle } from "../i18n/document-title";
 import { loadAdminPreferences } from "../i18n/preferences";
 import { AdminPreferencesProvider } from "../i18n/preferences-provider";
-import { adminAuth } from "../lib/auth-bootstrap";
+import { createQueryClient } from "../lib/api/query-client";
+import { adminAuth } from "../lib/auth/auth-bootstrap";
+import { sanitizeRedirectTarget } from "../lib/auth/redirect";
+import { connectBrowserSession } from "../lib/auth/session-sync";
 import {
   AdminColorSchemeContext,
   createAdminColorScheme,
   readAdminColorScheme,
-} from "../lib/color-scheme";
-import { createQueryClient } from "../lib/query-client";
-import { sanitizeRedirectTarget } from "../lib/redirect";
-import { connectBrowserSession } from "../lib/session-sync";
+} from "../lib/layout/color-scheme";
 
 // Let Start resolve both styles from the client manifest during SSR.
 import "@tenson/ui/globals.css";

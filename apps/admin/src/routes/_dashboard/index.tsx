@@ -11,17 +11,17 @@ import { toast } from "@tenson/ui/components/toast";
 import { cn } from "@tenson/ui/lib/utils";
 import { useTranslations } from "use-intl";
 
-import { useAgentCapabilitiesQuery } from "../../components/agent/capabilities";
-import { ChatSetup } from "../../components/agent/chat-setup";
-import { Can } from "../../components/can";
-import { QueryErrorAlert } from "../../components/query-error-alert";
-import { getUserInitials } from "../../components/user-menu";
+import { ChatSetup } from "../../components/agent/chat/chat-setup";
+import { useAgentCapabilitiesQuery } from "../../components/agent/shared/capabilities";
+import { Can } from "../../components/auth/can";
+import { QueryErrorAlert } from "../../components/feedback/query-error-alert";
+import { getUserInitials } from "../../components/layout/user-menu";
 import { NoticeInboxCard } from "../../components/workbench/notice-inbox-card";
 import { getAdminDocumentTitle } from "../../i18n/document-title";
-import { $api } from "../../lib/api";
-import { ApiHttpError } from "../../lib/api-error";
-import { useAuthz } from "../../lib/authz";
-import { useAdminDateTime } from "../../lib/date";
+import { ApiHttpError } from "../../lib/api/api-error";
+import { $api } from "../../lib/api/client";
+import { useAuthz } from "../../lib/auth/authz";
+import { useAdminDateTime } from "../../lib/i18n/date";
 
 type HealthResponse = ApiComponents["schemas"]["HealthResponse"];
 

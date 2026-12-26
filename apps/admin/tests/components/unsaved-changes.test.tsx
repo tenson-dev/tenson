@@ -14,12 +14,12 @@ import { IntlProvider } from "use-intl";
 import { afterEach, expect, it } from "vitest";
 import { z } from "zod";
 
-import { formValidation, useAdminForm } from "@/components/admin-form";
+import { formValidation, useAdminForm } from "@/components/form/admin-form";
 import {
   UnsavedChangesProvider,
   useConfirmLeave,
   useUnsavedChanges,
-} from "@/components/unsaved-changes";
+} from "@/components/form/unsaved-changes";
 import en from "@/i18n/messages/en-US";
 
 function EditDialog() {

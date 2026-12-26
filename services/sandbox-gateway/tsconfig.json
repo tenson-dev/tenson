@@ -1,8 +1,7 @@
 {
-  "extends": "../../tooling/tsconfig/node.json",
+  "extends": "../../tsconfig.json",
   "compilerOptions": {
-    "allowImportingTsExtensions": true,
-    "paths": { "@tenson/agent/code-mode": ["../../packages/agent/src/code-mode/index.ts"] }
+    "allowImportingTsExtensions": true
   },
   "include": ["*.ts"]
 }

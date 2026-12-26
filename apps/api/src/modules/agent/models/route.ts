@@ -7,11 +7,11 @@ import {
   errorResponses,
   jsonResponse,
   requiredJsonBody,
-} from "../../../lib/openapi";
-import type { ApiRuntime } from "../../../lib/runtime";
-import { debugBody, debugResult, streamDebugBody, streamDebugEvent } from "./debug-schema";
-import { streamDebug } from "./debug-stream";
-import { createOllamaService, ollamaStatus, pullBody } from "./ollama";
+} from "../../../lib/http/openapi";
+import type { ApiRuntime } from "../../../lib/runtime/api";
+import { debugBody, debugResult, streamDebugBody, streamDebugEvent } from "./debug/schema";
+import { streamDebug } from "./debug/stream";
+import { createOllamaService, ollamaStatus, pullBody } from "./providers/ollama";
 import {
   batchBody,
   discoveryBody,

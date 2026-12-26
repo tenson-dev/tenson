@@ -20,7 +20,7 @@ The design system spans two coordinated surfaces sharing **one unified palette a
 The **Tenson** mark is a pure-vector dual-channel switch symbol (`viewBox="0 0 64 64"`) with an open upper channel (permissioned core) and a Signal Vermilion (`#E8452C`) locked node on the lower channel (human-in-the-loop governance):
 
 - **Icon Mark** (`@apps/admin/public/favicon.svg`, `@apps/web/public/favicon.svg`): Uses `#0A0A0C` in light mode and `#FFFFFF` in dark mode via `@media (prefers-color-scheme: dark)` driven by host `color-scheme`. Because the dual pills have high visual ink density, size them optically smaller than hollow marks: `24px × 24px` next to `14px` text in the Admin sidebar (horizontally centered at `x = 32px` on the `64px` collapsed rail), and `26px × 26px` desktop (`24px` tablet, `22px` mobile) next to `18px` text in the Web header/footer.
-- **Horizontal Wordmark Lockup** (`@apps/admin/public/tenson.svg`, `viewBox="0 0 700 148"`): Pairs the dual-channel mark on the left (`1.22×` cap height, optically centered) with the geometric `Tenson` wordmark on the right. Rendered at `32px` height (`~151px × 32px`) on Auth screens (`@apps/admin/src/components/brand-mark.tsx`) and `220px` width in repository READMEs. Never stretch the solid mark into a towering stacked block above small text.
+- **Horizontal Wordmark Lockup** (`@apps/admin/public/tenson.svg`, `viewBox="0 0 700 148"`): Pairs the dual-channel mark on the left (`1.22×` cap height, optically centered) with the geometric `Tenson` wordmark on the right. Rendered at `32px` height (`~151px × 32px`) on Auth screens (`@apps/admin/src/components/layout/brand-mark.tsx`) and `220px` width in repository READMEs. Never stretch the solid mark into a towering stacked block above small text.
 
 ## Colors
 
@@ -214,10 +214,10 @@ motion:
 
 Core primitives and domain-agnostic blocks live in `@packages/ui/AGENTS.md` and `@packages/ui/src/styles/globals.css`. Admin-level compositions and shell conventions live in `@apps/admin/AGENTS.md`.
 
-- **Brand & Auth Lockup** → `@apps/admin/src/components/brand-mark.tsx` — `brand-sidebar-mark`, `brand-auth-lockup`
+- **Brand & Auth Lockup** → `@apps/admin/src/components/layout/brand-mark.tsx` — `brand-sidebar-mark`, `brand-auth-lockup`
 - **Action Buttons** → `@packages/ui/src/components/button.tsx` — `button-primary`, `button-secondary`, `button-destructive`
 - **Form Fields & Controls** → `@packages/ui/src/components/input.tsx`, `@packages/ui/src/components/segmented-control.tsx` — `input-default`, `segmented-control`; mark nullable required fields exclusively via `<FieldLabel required>` or `<FieldTitle required>`, never manual `*` text.
-- **Data Tables & Toolbars** → `@packages/ui/src/blocks/data-table.tsx`, `@apps/admin/src/components/server-data-table.tsx` — `card-surface`, `table-header`, `table-header-dark`; use `DataTableFacetedFilter` / `DataTableDictionaryFilter` in toolbars (never `<Select>` with `"__all__"` sentinels), and `createActionsColumn` / `DataTableRowActions` with at most 1–2 inline primary actions and secondary/destructive actions folded into `⋯`.
+- **Data Tables & Toolbars** → `@packages/ui/src/blocks/data-table/index.tsx`, `@apps/admin/src/components/table/server-data-table.tsx` — `card-surface`, `table-header`, `table-header-dark`; use `DataTableFacetedFilter` / `DataTableDictionaryFilter` in toolbars (never `<Select>` with `"__all__"` sentinels), and `createActionsColumn` / `DataTableRowActions` with at most 1–2 inline primary actions and secondary/destructive actions folded into `⋯`.
 - **Dialogs, Sheets & Scrollable Lists** → `@packages/ui/src/components/dialog.tsx`, `@packages/ui/src/components/scroll-area.tsx` — keep headers and footers pinned while wrapping scrollable bodies, trees, and lists in `<ScrollArea>`.
 - **AI Agent Elements** → `@packages/ui/src/ai-elements/chat.tsx`, `@packages/ui/src/ai-elements/confirmation.tsx`, `@packages/ui/src/ai-elements/tool-call.tsx` — structured message streams, human-in-the-loop approval diffs, form interrupts, and sandbox trace cards.
 

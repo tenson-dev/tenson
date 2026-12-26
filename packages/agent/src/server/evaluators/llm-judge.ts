@@ -11,7 +11,7 @@ import type { Usage } from "@tenson/metering";
 import { z } from "zod";
 
 import { tokenUsage, type AgentMeter } from "../../usage";
-import type { RunAdapter } from "../model-fallback";
+import type { RunAdapter } from "../models/model-fallback";
 
 export interface JudgeInput {
   prompt: string;

@@ -9,7 +9,7 @@ import {
   flushAdminSentry,
   initAdminSentry,
   isAdminSentryEnabled,
-} from "@/lib/sentry";
+} from "@/lib/runtime/sentry";
 import { reportRouterError } from "@/router";
 
 function createInMemoryAdminSentryTransport() {

@@ -1,19 +1,10 @@
-import { type DbSelectable, schema } from "@tenson/db";
+import { type DatabaseTransaction, type DbSelectable, schema } from "@tenson/db";
 import type { AuthzSnapshot } from "@tenson/shared";
 import type { Locale } from "@tenson/shared/i18n";
 import { and, eq, exists, inArray, type SQL, sql } from "drizzle-orm";
-
-import { knowledgeReference } from "../agent/knowledge/access";
-import { attachmentExample } from "../attachment-examples/definition";
+import type { SubqueryWithSelection } from "drizzle-orm/pg-core";
 
 const { sysAttachments: links } = schema;
-
-export const chatAttachmentField = { entityType: "agent_message", field: "attachments" } as const;
-export const inChat = and(
-  eq(links.entityType, chatAttachmentField.entityType),
-  eq(links.field, chatAttachmentField.field),
-)!;
-export const referenceThread = sql<string>`split_part(${links.entityId}, ':', 1)`;
 
 export interface AttachmentEntityRegistration {
   readonly entityType: string;
@@ -24,7 +15,13 @@ export interface AttachmentEntityRegistration {
   readonly visibleRecords: (
     db: DbSelectable,
     actor: AuthzSnapshot,
-  ) => ReturnType<typeof attachmentExample.visibleRecords>;
+  ) => SubqueryWithSelection<
+    {
+      entityId: SQL.Aliased<string>;
+      recordNo: SQL.Aliased<string>;
+    },
+    "visible_records"
+  >;
   readonly summary: (
     recordNo: string,
     locale: Locale,
@@ -35,28 +32,19 @@ export interface AttachmentEntityRegistration {
   };
 }
 
-// Register each business module once. Both SQL visibility and presentation use this declaration.
-export const entities: AttachmentEntityRegistration[] = [attachmentExample, knowledgeReference];
-
-// Keep recordNo separate so the router can preserve numeric-looking strings in search.
-export const ATTACHMENT_DETAIL_PATHS = entities.map((entity) => entity.detailPath);
+export interface AttachmentRegistry {
+  readonly entities: readonly AttachmentEntityRegistration[];
+  // Dependent references cannot grant visibility or extend a Business Attachment's lifetime.
+  readonly dependents: readonly {
+    entityType: string;
+    remove: (tx: DatabaseTransaction, fileIds: number[]) => Promise<void>;
+  }[];
+}
 
 /** Lifecycle decisions count all references, including those outside the current Data Scope. */
 export function hasAttachmentReference(db: DbSelectable) {
   return exists(
     db.select({ id: links.fileId }).from(links).where(eq(links.fileId, schema.sysFiles.id)),
-  );
-}
-
-export function hasChatReference(
-  db: DbSelectable,
-  fileId: typeof schema.sysFiles.id | typeof schema.agentAttachmentDerivatives.fileId,
-) {
-  return exists(
-    db
-      .select({ id: links.fileId })
-      .from(links)
-      .where(and(inChat, eq(links.fileId, fileId))),
   );
 }
 
@@ -68,6 +56,7 @@ export interface AttachmentTarget {
 
 /** The file manager and download checks must resolve the same visible business records. */
 export function visibleAttachmentReferences(
+  { entities, dependents }: AttachmentRegistry,
   db: DbSelectable,
   actor: AuthzSnapshot,
   enableDemoModules = false,
@@ -75,7 +64,7 @@ export function visibleAttachmentReferences(
 ) {
   const activeEntities = entities.filter(
     (entity) =>
-      entity.entityType !== chatAttachmentField.entityType &&
+      !dependents.some(({ entityType }) => entityType === entity.entityType) &&
       (enableDemoModules || !entity.demoOnly),
   );
   if (activeEntities.length === 0) {
@@ -119,7 +108,11 @@ export function visibleAttachmentReferences(
 }
 
 /** Accept rows from visibleAttachmentReferences only. */
-export function attachmentReferenceSummary(reference: AttachmentTarget, locale: Locale) {
+export function attachmentReferenceSummary(
+  { entities }: AttachmentRegistry,
+  reference: AttachmentTarget,
+  locale: Locale,
+) {
   const entity = entities.find(({ entityType }) => entityType === reference.entityType);
   if (!entity || !Object.hasOwn(entity.fields, reference.field))
     throw new Error("Unregistered attachment reference");

@@ -7,7 +7,7 @@ import {
 import { createMiddleware } from "hono/factory";
 
 import { jsonHttpError } from "../lib/errors";
-import type { AppBindings } from "../lib/openapi";
+import type { AppBindings } from "../lib/http/openapi";
 
 /**
  * Layer-2 declarative Permission middleware (ADR-0005 / ADR-0011).

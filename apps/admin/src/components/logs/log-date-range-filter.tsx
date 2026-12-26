@@ -10,7 +10,7 @@ import {
 import { useMemo, useState } from "react";
 import { useLocale, useTimeZone, useTranslations } from "use-intl";
 
-import { toLocalDateInputValue, toLocalDayBoundaryIso } from "../../lib/date";
+import { toLocalDateInputValue, toLocalDayBoundaryIso } from "../../lib/i18n/date";
 
 export interface LogDateRangeFilterProps {
   startAt?: string;

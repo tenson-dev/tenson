@@ -2,12 +2,12 @@ import { DATA_SCOPES, validationMessage } from "@tenson/shared";
 import { useTranslations } from "use-intl";
 import { z } from "zod";
 
-import { apiFetchClient } from "../../lib/api";
-import { ApiHttpError } from "../../lib/api-error";
-import { useAuthz } from "../../lib/authz";
-import { INVALIDATE_SCOPES } from "../../lib/query-keys";
-import { INTEGER_NUMBER_FORMAT } from "../../lib/sort-order";
-import { formValidation, useAdminForm, useDialogFormAction } from "../admin-form";
+import { ApiHttpError } from "../../lib/api/api-error";
+import { apiFetchClient } from "../../lib/api/client";
+import { INVALIDATE_SCOPES } from "../../lib/api/query-keys";
+import { useAuthz } from "../../lib/auth/authz";
+import { INTEGER_NUMBER_FORMAT } from "../../lib/table/sort-order";
+import { formValidation, useAdminForm, useDialogFormAction } from "../form/admin-form";
 import { metrics, periods, type QuotaItem, scopes, useQuotaLabels } from "./options";
 
 const validation = z

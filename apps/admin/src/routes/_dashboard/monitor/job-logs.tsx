@@ -28,24 +28,24 @@ import {
 import { toast } from "@tenson/ui/components/toast";
 import { useTranslations } from "use-intl";
 
-import { DataTableDictionaryFilter } from "../../../components/data-table-dictionary-filter";
-import { DictTag } from "../../../components/dict-tag";
+import { QueryErrorAlert } from "../../../components/feedback/query-error-alert";
+import { RefreshButton } from "../../../components/feedback/refresh-button";
 import { LogDateRangeFilter } from "../../../components/logs/log-date-range-filter";
-import { QueryErrorAlert } from "../../../components/query-error-alert";
-import { RefreshButton } from "../../../components/refresh-button";
-import { AdminPage, ServerDataTable } from "../../../components/server-data-table";
+import { DataTableDictionaryFilter } from "../../../components/table/data-table-dictionary-filter";
+import { DictTag } from "../../../components/table/dict-tag";
+import { AdminPage, ServerDataTable } from "../../../components/table/server-data-table";
 import { getAdminDocumentTitle } from "../../../i18n/document-title";
-import { $api } from "../../../lib/api";
-import { requirePermission, useHasPermission } from "../../../lib/authz";
-import { useAdminDateTime } from "../../../lib/date";
-import { useAdminFormat } from "../../../lib/format";
+import { $api } from "../../../lib/api/client";
+import { requirePermission, useHasPermission } from "../../../lib/auth/authz";
+import { useAdminDateTime } from "../../../lib/i18n/date";
+import { useAdminFormat } from "../../../lib/i18n/format";
 import {
   defineTableSearch,
   enumFilter,
   isoDateFilter,
   positiveIntFilter,
   stringFilter,
-} from "../../../lib/table-search";
+} from "../../../lib/table/table-search";
 
 type JobLogItem = ApiComponents["schemas"]["JobLogItem"];
 

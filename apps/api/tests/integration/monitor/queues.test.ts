@@ -9,7 +9,7 @@ import {
   createBullMQConnectionOptions,
   createBullMQQueue,
   QUEUE_NAMES,
-} from "../../../src/lib/bullmq";
+} from "../../../src/lib/infra/bullmq";
 import {
   type ApiTestHarness,
   createApiTestHarness,

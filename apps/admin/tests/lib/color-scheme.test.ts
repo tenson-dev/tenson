@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { createAdminColorScheme, readAdminColorScheme } from "@/lib/color-scheme";
+import { createAdminColorScheme, readAdminColorScheme } from "@/lib/layout/color-scheme";
 
 describe("Admin color scheme", () => {
   it.each(["light", "dark", "system"] as const)("reads %s from the request cookie", (value) => {

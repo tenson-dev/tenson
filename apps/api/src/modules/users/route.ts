@@ -8,8 +8,8 @@ import {
   jsonResponse,
   requiredJsonBody,
   resolveRequestClientIp,
-} from "../../lib/openapi";
-import type { ApiRuntime } from "../../lib/runtime";
+} from "../../lib/http/openapi";
+import type { ApiRuntime } from "../../lib/runtime/api";
 import { recordAuditDiff } from "../../middlewares/audit";
 import { requireAuthContext, requireAuthzContext } from "../../middlewares/auth";
 import { currentSessionResponseSchema, toCurrentSessionDto } from "../sessions/schema";

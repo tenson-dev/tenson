@@ -3,7 +3,7 @@ import { PERMISSIONS } from "@tenson/shared";
 import { describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 
-import { applyAutomationToolPolicy } from "../../../src/modules/agent/tool-policy";
+import { applyAutomationToolPolicy } from "../../../src/modules/agent/policy/tool-policy";
 
 const fakeRuntime = {
   db: {} as never,

@@ -1,8 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 
-import { createApiTranslator } from "../../../src/lib/i18n";
-import { logger } from "../../../src/lib/observability";
+import { createApiTranslator } from "../../../src/lib/http/i18n";
+import { logger } from "../../../src/lib/infra/observability";
 import {
   createDomainEventBus,
   defineDomainEvent,

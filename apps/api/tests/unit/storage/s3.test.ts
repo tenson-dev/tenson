@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 import {
   buildAttachmentContentDisposition,
   generateObjectKey,
-} from "../../../src/modules/storage/s3";
+} from "../../../src/modules/storage/transport/s3";
 
 describe("S3 object key generation and Content-Disposition formatting", () => {
   it("generates date-partitioned unguessable object keys with lowercased extension", () => {

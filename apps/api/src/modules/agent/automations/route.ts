@@ -1,14 +1,14 @@
 import { createRoute, z } from "@hono/zod-openapi";
 import { PERMISSIONS } from "@tenson/shared";
 
-import { previewNextRuns } from "../../../lib/cron";
 import {
   createOpenAPIApp,
   errorResponses,
   jsonResponse,
   requiredJsonBody,
-} from "../../../lib/openapi";
-import type { ApiRuntime } from "../../../lib/runtime";
+} from "../../../lib/http/openapi";
+import { previewNextRuns } from "../../../lib/infra/cron";
+import type { ApiRuntime } from "../../../lib/runtime/api";
 import { requireAuthzContext } from "../../../middlewares/auth";
 import { automationGrants } from "./grants";
 import * as s from "./schema";

@@ -1,9 +1,9 @@
 import { Server } from "node:http";
 
-import { bootstrapProcessObservability } from "../../src/lib/observability";
+import { bootstrapProcessObservability } from "../../src/lib/infra/observability";
 
 bootstrapProcessObservability("api");
-const { startApiProcess } = await import("../../src/lib/process-host");
+const { startApiProcess } = await import("../../src/lib/runtime/process-host");
 
 // Always inject the fake adapter so a local model assignment cannot send E2E chat to a provider.
 const agent = (await import("./e2e-agent")).createE2EAgent();

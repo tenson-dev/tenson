@@ -17,31 +17,35 @@ import { FileTypeIcon } from "@tenson/ui/blocks/file-type-icon";
 import { useCallback, useMemo, useState } from "react";
 import { useTranslations } from "use-intl";
 
-import { ConfirmActionDialog } from "../../../components/confirm-action-dialog";
-import { PreviewName, storedPreview, useFilePreview } from "../../../components/file-preview";
+import {
+  PreviewName,
+  storedPreview,
+  useFilePreview,
+} from "../../../components/attachments/file-preview";
+import { ConfirmActionDialog } from "../../../components/feedback/confirm-action-dialog";
 import { LogDateRangeFilter } from "../../../components/logs/log-date-range-filter";
-import { rowActionIcons } from "../../../components/row-action-icons";
-import { AdminPage, ServerDataTable } from "../../../components/server-data-table";
 import {
   FileAssociationBadge,
   FileDetailSheet,
 } from "../../../components/system/file-detail-sheet";
 import { FileUploadAction } from "../../../components/system/file-upload-action";
+import { rowActionIcons } from "../../../components/table/row-action-icons";
+import { AdminPage, ServerDataTable } from "../../../components/table/server-data-table";
 import { getAdminDocumentTitle } from "../../../i18n/document-title";
-import { $api } from "../../../lib/api";
-import { useAttachmentQueryOptions } from "../../../lib/attachment-query";
-import { requirePermission, useHasPermission } from "../../../lib/authz";
-import { useConfirmAction } from "../../../lib/confirm-action";
-import { useAdminDateTime } from "../../../lib/date";
-import { requestFileDownload, useControlledDownload } from "../../../lib/file-transfer";
-import { useAdminFormat } from "../../../lib/format";
-import { INVALIDATE_SCOPES } from "../../../lib/query-keys";
+import { $api } from "../../../lib/api/client";
+import { requestFileDownload, useControlledDownload } from "../../../lib/api/file-transfer";
+import { INVALIDATE_SCOPES } from "../../../lib/api/query-keys";
+import { useAttachmentQueryOptions } from "../../../lib/attachments/query";
+import { requirePermission, useHasPermission } from "../../../lib/auth/authz";
+import { useConfirmAction } from "../../../lib/hooks/confirm-action";
+import { useAdminDateTime } from "../../../lib/i18n/date";
+import { useAdminFormat } from "../../../lib/i18n/format";
 import {
   defineTableSearch,
   enumFilter,
   isoDateFilter,
   stringFilter,
-} from "../../../lib/table-search";
+} from "../../../lib/table/table-search";
 
 type FileRow = ApiComponents["schemas"]["FileListItem"] & { downloadPending: boolean };
 

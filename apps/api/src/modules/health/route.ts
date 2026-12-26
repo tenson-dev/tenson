@@ -10,8 +10,8 @@ import {
   createOpenAPIApp,
   errorResponses,
   jsonResponse,
-} from "../../lib/openapi";
-import type { RedisHealthResult } from "../../lib/redis";
+} from "../../lib/http/openapi";
+import type { RedisHealthResult } from "../../lib/redis/client";
 import type { ObjectStorageClient } from "../storage";
 import { healthResponseSchema, livenessResponseSchema } from "./schema";
 

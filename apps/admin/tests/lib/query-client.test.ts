@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 
-import { createAdminApiClient } from "@/lib/api";
-import { createQueryClient } from "@/lib/query-client";
+import { createAdminApiClient } from "@/lib/api/client";
+import { createQueryClient } from "@/lib/api/query-client";
 
 describe("Admin HTTP queries", () => {
   it.each([401, 403, 404, 422])("reports HTTP %i without retrying", async (status) => {

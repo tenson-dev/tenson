@@ -1,8 +1,8 @@
 import { useTranslations } from "use-intl";
-import { apiFetchClient } from "../../lib/api";
-import { uploadWorkbook } from "../../lib/import-controller";
-import { INVALIDATE_SCOPES } from "../../lib/query-keys";
-import { ImportDialog } from "../import-dialog";
+import { apiFetchClient } from "../../lib/api/client";
+import { uploadWorkbook } from "../../lib/excel/import-controller";
+import { INVALIDATE_SCOPES } from "../../lib/api/query-keys";
+import { ImportDialog } from "../table/import-dialog";
 
 const path = "{{apiBasePath}}/import";
 export function {{pascalSingular}}ImportDialog(props: { open: boolean; onOpenChange: (open: boolean) => void }) {

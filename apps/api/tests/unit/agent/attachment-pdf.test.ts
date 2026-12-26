@@ -4,8 +4,11 @@ import { createCanvas, PDFDocument, type SKRSContext2D } from "@napi-rs/canvas";
 import sharp from "sharp";
 import { expect, it } from "vitest";
 
-import { queryDocument, readDocument } from "../../../src/modules/agent/attachments/documents";
-import { mapPdfImages, PDF_IMAGE_EDGE } from "../../../src/modules/agent/attachments/pdf";
+import {
+  queryDocument,
+  readDocument,
+} from "../../../src/modules/agent/attachments/media/documents";
+import { mapPdfImages, PDF_IMAGE_EDGE } from "../../../src/modules/agent/attachments/media/pdf";
 import { samplePdf } from "../../support/pdf";
 
 const signal = new AbortController().signal;

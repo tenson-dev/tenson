@@ -5,7 +5,6 @@ import {
   AGENT_CANDIDATE_EXTENSIONS,
   AGENT_CANDIDATE_SOURCES,
   type AuthzSnapshot,
-  FILE_BIZ_TYPES,
   AGENT_ATTACHMENT_UPLOAD_PERMISSIONS,
   hasPermissions,
   attachmentFactsSchema,
@@ -21,19 +20,18 @@ import {
 import type { Locale } from "@tenson/shared/i18n";
 import { and, desc, eq, gt, inArray, or, sql } from "drizzle-orm";
 
-import { createApiTranslator } from "../../../lib/i18n";
-import type { ApiRuntime } from "../../../lib/runtime";
-import { readableChatFiles } from "../../attachments/chat";
+import { createApiTranslator } from "../../../lib/http/i18n";
+import type { ApiRuntime } from "../../../lib/runtime/api";
 import {
   candidateQuerySchema,
   fileCandidateSchema,
   fileCandidatesSchema,
 } from "../../attachments/schema";
 import { lockAttachmentFiles } from "../../attachments/service";
-import { agentDraftFilter, type AgentDraftScope } from "../../storage/agent-draft";
-import { uploadLimits } from "../../storage/content";
-import { fileProbes, needsProbe, requestProbes, type Probe } from "../../storage/probes";
-import { pdfPlan } from "./pdf";
+import { agentDraftFilter, agentDraftPolicy, type AgentDraftScope } from "./draft";
+import { pdfPlan } from "./media/pdf";
+import { fileProbes, needsProbe, requestProbes, type Probe } from "./probes";
+import { readableChatFiles } from "./readability";
 import type { AttachmentIdentity } from "./references";
 
 const { sysFiles: files, sysUsers: users } = schema;
@@ -107,7 +105,7 @@ export function fileRestriction(
   deploymentLimit: number,
   inputs: AttachmentInputs,
 ) {
-  const limits = uploadLimits(FILE_BIZ_TYPES.AGENT_ATTACHMENT, deploymentLimit);
+  const limits = agentDraftPolicy.limits(deploymentLimit);
   if (file.sizeBytes > limits.maxSizeBytes) return "SIZE_LIMIT";
   const valid = validateUploadFileMeta({
     fileName: file.originalName,

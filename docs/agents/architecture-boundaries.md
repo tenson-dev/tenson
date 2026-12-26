@@ -18,6 +18,12 @@
 | `apps/admin`          | `@tenson/agent/client`、`@tenson/agent/ui`、`@tenson/api-client`、`@tenson/shared`、`@tenson/ui`      | **独立 TanStack Start 后台**。通过生成客户端访问认证和业务 API。详见 `apps/admin/AGENTS.md`。                                                                                                                                                                   |
 | `apps/web`            | 无                                                                                                    | **独立静态官网与 Fumadocs 文档站（ADR-0007）**：无内部运行时依赖，静态预渲染中英日三语文档、搜索索引与 `/llms.txt`。文档写作、三语同步与构建约定详见 `apps/web/AGENTS.md`。                                                                                     |
 
+## 隔离服务
+
+`services/sandbox-gateway` 是独立部署的代码沙箱网关，不属于 pnpm 工作区，也不参与工作区依赖矩阵。API 通过 `@tenson/agent/code-mode` 调用网关，网关负责校验请求并通过 Docker CLI 启动隔离的 Runner。只有契约测试加载 Agent 客户端，网关进程不执行用户脚本。
+
+根目录 `pnpm typecheck` 单独检查网关的 `tsconfig.json`。`pnpm test:sandbox-gateway` 运行 Node 测试，默认无需 Docker，其中 HTTP 测试需要本地回环监听权限。`pnpm test:unit` 和 `pnpm test` 都通过 `repo:check` 执行该命令。真实容器契约测试需按[网关说明](../../services/sandbox-gateway/README.md)构建 Runner 并显式设置 `SANDBOX_DOCKER_CONTRACT_TEST=1`。
+
 ## 依赖与检查入口
 
 - `tests/architecture/workspaces.ts` 定义依赖方向。变更边界时同步上表与矩阵，增删依赖后更新 `pnpm-lock.yaml`。构建、样式和测试工具放在 `devDependencies`，`@tenson/tsconfig` 仅供开发使用。
@@ -28,6 +34,12 @@
 - `pnpm check` 包含格式、零警告 Lint、架构、类型和三语词条检查。`pre-push` 将这五项与 `pnpm openapi:check` 并行执行。
 - 本地 Git 钩子在创建分支和提交时检查名称，架构测试复查当前分支。CI 校验 PR 来源分支。直接推送 `develop` 仅执行快速检查。PR 与 `main` 通过 `pnpm test` 运行架构测试。
 - 验证生产产物时先运行 `pnpm build`，再执行 `pnpm test:build` 检查 Admin 客户端、SSR 入口、Web 预渲染页面和搜索索引。
+
+## 目录入口
+
+- `packages/ui` 的多文件区块以 `src/blocks/<name>/index.tsx` 为入口，在包清单中显式导出 `./blocks/<name>`，保留 `./blocks/*` 供单文件区块使用。Tailwind 的 `@source` 递归覆盖 UI 与 Admin 源码目录。
+- `packages/db/src/pool/index.ts` 仅供包内装配，应用仍从 `@tenson/db` 导入。Admin 绑定表单由 `apps/admin/src/components/form/admin-form/index.tsx` 统一注册。
+- `apps/api/src/modules/excel/import/index.ts` 组织工作簿读取和分批处理，同目录维护归档安全、单元格解析、模板和 **Import Error Report** 生成。**Import Definition**、**Match Key** 和 **Import Conflict Policy** 的业务规则仍归业务模块与导入服务。
 
 ## 国际化归属
 

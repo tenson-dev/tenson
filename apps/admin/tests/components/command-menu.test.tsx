@@ -7,17 +7,17 @@ import { act } from "react";
 import { IntlProvider } from "use-intl";
 import { expect, it, vi } from "vitest";
 
-import { CommandMenu } from "@/components/command-menu";
+import { CommandMenu } from "@/components/layout/command-menu";
 import ja from "@/i18n/messages/ja-JP";
-import { AdminColorSchemeContext, createAdminColorScheme } from "@/lib/color-scheme";
-import { buildAdminMenuTree } from "@/lib/menu";
+import { AdminColorSchemeContext, createAdminColorScheme } from "@/lib/layout/color-scheme";
+import { buildAdminMenuTree } from "@/lib/layout/menu";
 
 const navigate = vi.fn();
 const savePreferences = vi.fn();
 const authzState = vi.hoisted(() => ({ permissions: [] as string[] }));
 authzState.permissions = [PERMISSIONS.SYSTEM_USER_LIST];
 vi.mock("@tanstack/react-router", () => ({ useRouter: () => ({ navigate }) }));
-vi.mock("@/lib/authz", () => ({
+vi.mock("@/lib/auth/authz", () => ({
   useAuthz: () => ({ isSuperAdmin: false, permissions: authzState.permissions }),
   useHasPermission: (code: string) => authzState.permissions.includes(code),
 }));

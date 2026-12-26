@@ -2,7 +2,7 @@ import { schema, withDataScope, type Database } from "@tenson/db";
 import type { AuthzSnapshot } from "@tenson/shared";
 import { and, desc, eq, lt, ne, or, sql } from "drizzle-orm";
 
-import { timestampRange } from "../../../lib/timestamp";
+import { timestampRange } from "../../../lib/http/timestamp";
 import type { LowQuery, QualityFilters } from "./schema";
 
 const { agentEvaluations: e, sysUsers: users, sysDepartments: departments } = schema;

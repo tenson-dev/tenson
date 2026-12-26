@@ -3,7 +3,7 @@ import { schema } from "@tenson/db";
 import { FILE_BIZ_TYPE_VALUES, FILE_STATUS_VALUES } from "@tenson/shared";
 import { mfaPolicySetting } from "@tenson/shared/settings";
 
-import { paginationQueryFields } from "../../../lib/list-query";
+import { paginationQueryFields } from "../../../lib/http/list-query";
 import { queueListSchema } from "../queues/schema";
 
 const count = z.number().int().nonnegative();

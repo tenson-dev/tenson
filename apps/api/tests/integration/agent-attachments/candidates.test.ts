@@ -8,7 +8,7 @@ import { expect, vi } from "vitest";
 
 import { createAppWithRuntime } from "../../../src/app";
 import { withTimeout } from "../../../src/lib/async-utils";
-import { entities } from "../../../src/modules/attachments/references";
+import { entities } from "../../../src/lib/runtime/attachments";
 import { createS3ObjectStorageClient } from "../../../src/modules/storage";
 import { agentAttachmentPath, uploadAgentDraft } from "../../support/agent-attachments";
 import { agentTurn } from "../../support/agent-turn";

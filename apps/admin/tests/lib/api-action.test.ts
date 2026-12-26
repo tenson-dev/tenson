@@ -5,7 +5,7 @@ import {
   createIdempotencyKeyTracker,
   createIdempotentApiClient,
   executeApiAction,
-} from "@/lib/api-action";
+} from "@/lib/api/api-action";
 
 import { bindTestRegionalPreferences } from "../support/regional-preferences";
 

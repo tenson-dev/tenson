@@ -6,8 +6,12 @@ import ExcelJS from "exceljs";
 import { zipSync } from "fflate";
 import { expect, it, vi } from "vitest";
 
-import { chunkDocument } from "../../../src/modules/agent/knowledge/chunks";
-import { tokenize, lexicalQuery, searchVector } from "../../../src/modules/agent/knowledge/fts";
+import { chunkDocument } from "../../../src/modules/agent/knowledge/indexing/chunks";
+import {
+  tokenize,
+  lexicalQuery,
+  searchVector,
+} from "../../../src/modules/agent/knowledge/indexing/fts";
 import { parseDocument } from "../../../src/modules/agent/knowledge/parsers";
 import { docxBlocks } from "../../../src/modules/agent/knowledge/parsers/docx";
 import { markdownBlocks } from "../../../src/modules/agent/knowledge/parsers/markdown";

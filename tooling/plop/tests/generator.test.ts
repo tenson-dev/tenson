@@ -38,10 +38,10 @@ function createTempRepoFixture(includeFeatureRegistries = false): string {
       ? [
           "packages/shared/src/exports/index.ts",
           "packages/shared/src/schemas/index.ts",
-          "apps/api/src/lib/excel-modules.ts",
-          "apps/api/src/modules/attachments/references.ts",
+          "apps/api/src/lib/runtime/excel-modules.ts",
+          "apps/api/src/lib/runtime/attachments.ts",
           "apps/api/src/modules/translations/registry.ts",
-          "apps/api/src/modules/agent/custom-tools.ts",
+          "apps/api/src/modules/agent/tools/custom-tools.ts",
         ]
       : []),
     "packages/shared/src/i18n/messages/zh-CN.ts",
@@ -53,8 +53,8 @@ function createTempRepoFixture(includeFeatureRegistries = false): string {
       `apps/admin/src/i18n/messages/${locale}/exports.ts`,
     ]),
     "apps/api/src/app-routes.ts",
-    "apps/admin/src/lib/menu.ts",
-    "apps/admin/src/lib/query-keys.ts",
+    "apps/admin/src/lib/layout/menu.ts",
+    "apps/admin/src/lib/api/query-keys.ts",
   ];
 
   for (const relPath of filesToCopy) {
@@ -185,9 +185,28 @@ describe("Module Scaffolder programmatic interface", () => {
     expect(read("apps/api/src/modules/translations/registry.ts")).toMatch(
       /test_thing: \["name",\s*"remark"\]/,
     );
-    expect(read("apps/api/src/modules/agent/custom-tools.ts")).toContain("testThingsAgentTools");
-    expect(read("apps/api/src/modules/attachments/references.ts")).toContain(
-      "testThingAttachments",
+    expect(read("apps/api/src/modules/agent/tools/custom-tools.ts")).toContain(
+      "testThingsAgentTools",
+    );
+    expect(read("apps/api/src/lib/runtime/attachments.ts")).toContain("testThingAttachments");
+    // Registration names can be correct even when moving the registry broke its relative imports.
+    expect(read("apps/api/src/lib/runtime/attachments.ts")).toContain(
+      "../../modules/test-things/attachments",
+    );
+    expect(read("apps/api/src/lib/runtime/excel-modules.ts")).toContain(
+      "../../modules/test-things/export",
+    );
+    expect(read("apps/api/src/lib/runtime/excel-modules.ts")).toContain(
+      "../../modules/test-things/import",
+    );
+    expect(read("apps/api/src/modules/agent/tools/custom-tools.ts")).toContain(
+      "../../test-things/agent-tools",
+    );
+    expect(read("apps/admin/src/routes/_dashboard/biz/test-things.tsx")).toContain(
+      "../../../components/table/server-data-table",
+    );
+    expect(read("apps/admin/src/components/biz/test-thing-form-dialog.tsx")).toContain(
+      "../../lib/api/query-keys",
     );
     const snapshots = first.wiredFiles.map((path) => [path, readFileSync(path, "utf8")] as const);
     const second = scaffoldModule(input, { targetRoot });
@@ -411,7 +430,7 @@ describe("Module Scaffolder programmatic interface", () => {
     expect(
       readFileSync(resolve(tmpRoot, "apps/admin/src/i18n/messages/ja-JP/work-orders.ts"), "utf8"),
     ).toContain("件名");
-    expect(readFileSync(resolve(tmpRoot, "apps/admin/src/lib/menu.ts"), "utf8")).toContain(
+    expect(readFileSync(resolve(tmpRoot, "apps/admin/src/lib/layout/menu.ts"), "utf8")).toContain(
       '"kwWorkOrders"',
     );
   });

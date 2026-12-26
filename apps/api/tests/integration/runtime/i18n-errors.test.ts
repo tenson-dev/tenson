@@ -4,7 +4,7 @@ import { DEFAULT_REGIONAL_PREFERENCES } from "@tenson/shared/i18n";
 import { defaultLocaleSetting, defaultTimezoneSetting } from "@tenson/shared/settings";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
-import { getRequestPreferences } from "../../../src/lib/i18n";
+import { getRequestPreferences } from "../../../src/lib/http/i18n";
 import {
   createApiTestHarness,
   createTestSession,

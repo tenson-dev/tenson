@@ -13,9 +13,9 @@ import {
 import { inArray } from "drizzle-orm";
 import ExcelJS from "exceljs";
 
-import { createBackgroundRuntime } from "../../../src/lib/background-runtime";
-import { createBackingStores } from "../../../src/lib/bootstrap";
-import { createExcelModules, productionExcelModules } from "../../../src/lib/excel-modules";
+import { createBackgroundRuntime } from "../../../src/lib/runtime/background-runtime";
+import { createBackingStores } from "../../../src/lib/runtime/bootstrap";
+import { createExcelModules, productionExcelModules } from "../../../src/lib/runtime/excel-modules";
 import { createImportRoutes } from "../../../src/modules/imports/route";
 import {
   createS3ObjectStorageClient,

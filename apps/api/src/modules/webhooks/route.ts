@@ -1,14 +1,14 @@
 import { createRoute, z } from "@hono/zod-openapi";
 import { PERMISSIONS } from "@tenson/shared";
 
-import { getRequestPreferences } from "../../lib/i18n";
+import { getRequestPreferences } from "../../lib/http/i18n";
 import {
   createOpenAPIApp,
   errorResponses,
   jsonResponse,
   requiredJsonBody,
-} from "../../lib/openapi";
-import type { ApiRuntime } from "../../lib/runtime";
+} from "../../lib/http/openapi";
+import type { ApiRuntime } from "../../lib/runtime/api";
 import { requireAuthContext } from "../../middlewares/auth";
 import {
   batchReplayBodySchema,

@@ -16,8 +16,8 @@ import { parseBody } from "hono/utils/body";
 import { expect, vi } from "vitest";
 
 import { parseWorkerEnv } from "../../../src/env";
-import * as observability from "../../../src/lib/observability";
-import { startWorkerProcess } from "../../../src/lib/process-host";
+import * as observability from "../../../src/lib/infra/observability";
+import { startWorkerProcess } from "../../../src/lib/runtime/process-host";
 import { createS3ObjectStorageClient } from "../../../src/modules/storage";
 import { agentAttachmentPath } from "../../support/agent-attachments";
 import { agentTurn } from "../../support/agent-turn";

@@ -11,7 +11,7 @@ import {
   createMailNotificationAdapter,
   type MailMessage,
   type StructuredNotificationLogEntry,
-} from "../../../src/lib/mail";
+} from "../../../src/lib/infra/mail";
 import {
   type ApiTestHarness,
   createApiTestHarness,

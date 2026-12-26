@@ -12,11 +12,11 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { z } from "zod";
 
 import { parseWorkerEnv } from "../../../src/env";
-import { createBackgroundRuntime } from "../../../src/lib/background-runtime";
 import {
   createMailNotificationAdapter,
   type StructuredNotificationLogEntry,
-} from "../../../src/lib/mail";
+} from "../../../src/lib/infra/mail";
+import { createBackgroundRuntime } from "../../../src/lib/runtime/background-runtime";
 import {
   BUILTIN_JOB_HANDLER_KEYS,
   createBuiltinJobHandlerRegistry,

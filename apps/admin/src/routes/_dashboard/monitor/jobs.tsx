@@ -11,25 +11,25 @@ import { Button } from "@tenson/ui/components/button";
 import { useMemo, useState } from "react";
 import { useTranslations } from "use-intl";
 
-import { useRegisterAgentPageContext } from "../../../components/agent/page-context";
-import { Can } from "../../../components/can";
-import { ConfirmActionDialog } from "../../../components/confirm-action-dialog";
+import { useRegisterAgentPageContext } from "../../../components/agent/chat/page-context";
+import { Can } from "../../../components/auth/can";
+import { ConfirmActionDialog } from "../../../components/feedback/confirm-action-dialog";
 import {
   type JobHandlerDescriptor,
   JobFormDialog,
   type ScheduledJobItem,
 } from "../../../components/monitor/job-form-dialog";
-import { rowActionIcons } from "../../../components/row-action-icons";
-import { AdminPage, ServerDataTable } from "../../../components/server-data-table";
+import { rowActionIcons } from "../../../components/table/row-action-icons";
+import { AdminPage, ServerDataTable } from "../../../components/table/server-data-table";
 import { getAdminDocumentTitle } from "../../../i18n/document-title";
-import { $api } from "../../../lib/api";
-import { useApiAction } from "../../../lib/api-action";
-import { requirePermission, useHasPermission } from "../../../lib/authz";
-import { useConfirmAction } from "../../../lib/confirm-action";
-import { useAdminDateTime } from "../../../lib/date";
-import { useAdminFormat } from "../../../lib/format";
-import { INVALIDATE_SCOPES } from "../../../lib/query-keys";
-import { defineTableSearch, enumFilter, stringFilter } from "../../../lib/table-search";
+import { useApiAction } from "../../../lib/api/api-action";
+import { $api } from "../../../lib/api/client";
+import { INVALIDATE_SCOPES } from "../../../lib/api/query-keys";
+import { requirePermission, useHasPermission } from "../../../lib/auth/authz";
+import { useConfirmAction } from "../../../lib/hooks/confirm-action";
+import { useAdminDateTime } from "../../../lib/i18n/date";
+import { useAdminFormat } from "../../../lib/i18n/format";
+import { defineTableSearch, enumFilter, stringFilter } from "../../../lib/table/table-search";
 
 const EMPTY_JOBS: ScheduledJobItem[] = [];
 const EMPTY_HANDLERS: JobHandlerDescriptor[] = [];

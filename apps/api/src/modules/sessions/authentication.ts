@@ -5,13 +5,13 @@ import { and, eq, gt, isNull, lt, lte, notExists, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 
 import { DomainError } from "../../lib/errors";
-import { logger } from "../../lib/observability";
+import { logger } from "../../lib/infra/observability";
 import { recordCommittedAuditDiff } from "../../middlewares/audit";
 import type { DatabaseTransaction } from "../authz/service";
 import type { SettingsReader } from "../settings/reader";
 import type { LoginLockout } from "./login-lockout";
-import { evaluateMfaPolicy, getUserMfaSummary, isMfaSetupRequired } from "./mfa-policy";
-import type { MfaMethod } from "./mfa-schema";
+import { evaluateMfaPolicy, getUserMfaSummary, isMfaSetupRequired } from "./mfa/policy";
+import type { MfaMethod } from "./mfa/schema";
 import { hashPassword, needsPasswordRehash, verifyPassword } from "./password";
 import {
   passwordChangeRequired,

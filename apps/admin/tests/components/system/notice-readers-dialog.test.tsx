@@ -14,7 +14,7 @@ import zh from "@/i18n/messages/zh-CN";
 import { bindTestRegionalPreferences } from "../../support/regional-preferences";
 
 const fetchReaders = vi.hoisted(() => vi.fn<(request: Request) => Promise<Response>>());
-vi.mock("@/lib/api", async () => {
+vi.mock("@/lib/api/client", async () => {
   const { createApiClient } = await import("@tenson/api-client");
   return {
     $api: createApiClient({ baseUrl: "https://api.example.test", fetch: fetchReaders }).apiQuery,

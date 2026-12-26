@@ -5,11 +5,11 @@ import type { Locale } from "@tenson/shared/i18n";
 import { and, inArray, arrayOverlaps, eq, or, sql } from "drizzle-orm";
 
 import { DomainError } from "../../../lib/errors";
-import { createApiTranslator } from "../../../lib/i18n";
+import { createApiTranslator } from "../../../lib/http/i18n";
 import { hasActiveUserSession } from "../../sessions/store";
-import type { AgentServices } from "../chat";
+import type { AgentServices } from "../chat/runtime";
 import { visibleTo } from "../definitions/access";
-import { agentPrincipal } from "../principal";
+import { agentPrincipal } from "../policy/principal";
 
 const { agentKnowledgeBases: bases, agentKnowledgeDocuments: documents } = schema;
 

@@ -5,9 +5,9 @@ import type { Redis } from "ioredis";
 import { RateLimiterRedis, RateLimiterRes } from "rate-limiter-flexible";
 
 import { DomainError, jsonHttpError } from "../lib/errors";
-import { logger } from "../lib/observability";
-import { type AppBindings, resolveActorScopeKey } from "../lib/openapi";
-import { REDIS_KEY_PREFIXES } from "../lib/redis-namespaces";
+import { type AppBindings, resolveActorScopeKey } from "../lib/http/openapi";
+import { logger } from "../lib/infra/observability";
+import { REDIS_KEY_PREFIXES } from "../lib/redis/namespaces";
 
 export interface RateLimitTierRule {
   windowMs: number;

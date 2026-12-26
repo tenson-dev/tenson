@@ -13,14 +13,14 @@ import { and, eq, isNull, sql, desc } from "drizzle-orm";
 import { z } from "zod";
 
 import { DomainError } from "../../../lib/errors";
-import { createApiTranslator } from "../../../lib/i18n";
-import type { MailNotificationAdapter } from "../../../lib/mail";
-import { logger } from "../../../lib/observability";
+import { createApiTranslator } from "../../../lib/http/i18n";
+import type { MailNotificationAdapter } from "../../../lib/infra/mail";
+import { logger } from "../../../lib/infra/observability";
 import { createNoticeService } from "../../notices/service";
-import { createDefinitionRuntime, type AgentServices, type AgentConfig } from "../chat";
+import { createDefinitionRuntime, type AgentServices, type AgentConfig } from "../chat/runtime";
 import { resolveAgent } from "../definitions/access";
-import { loadAgentAutomationPolicy, loadAgentRunPolicy } from "../policy";
-import { agentPrincipal } from "../principal";
+import { agentPrincipal } from "../policy/principal";
+import { loadAgentAutomationPolicy, loadAgentRunPolicy } from "../policy/settings";
 import { canRunAutomation, requireAutomationModel } from "./access";
 
 type Rule = typeof schema.agentAutomations.$inferSelect;

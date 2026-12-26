@@ -10,12 +10,12 @@ import { Alert, AlertDescription } from "@tenson/ui/components/alert";
 import { Button } from "@tenson/ui/components/button";
 import { useTranslations } from "use-intl";
 
-import { formValidation, useAdminForm } from "../../components/admin-form";
-import { AuthPageHeading } from "../../components/auth-page-heading";
+import { AuthPageHeading } from "../../components/auth/auth-page-heading";
+import { formValidation, useAdminForm } from "../../components/form/admin-form";
 import { getAdminDocumentTitle } from "../../i18n/document-title";
-import { useApiAction } from "../../lib/api-action";
-import { adminAuth } from "../../lib/auth-bootstrap";
-import { createResetPasswordFormSchema } from "../../lib/password-form";
+import { useApiAction } from "../../lib/api/api-action";
+import { adminAuth } from "../../lib/auth/auth-bootstrap";
+import { createResetPasswordFormSchema } from "../../lib/auth/password-form";
 
 export const Route = createFileRoute("/_auth/reset-password")({
   loader: () => adminAuth.getAuthConfig(),

@@ -9,9 +9,9 @@ import {
   ControlledFileUploader,
   type DirectUploadTransport,
   uploadControlledFile,
-} from "@/components/controlled-file-uploader";
+} from "@/components/attachments/controlled-file-uploader";
 import messages from "@/i18n/messages/zh-CN";
-import { AuthzProvider } from "@/lib/authz";
+import { AuthzProvider } from "@/lib/auth/authz";
 
 import { bindTestRegionalPreferences } from "../support/regional-preferences";
 

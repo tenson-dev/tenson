@@ -15,18 +15,18 @@ import { and, eq } from "drizzle-orm";
 import type { Redis } from "ioredis";
 
 import { truncateText, withTimeout } from "../../lib/async-utils";
+import { extractPgErrorCode } from "../../lib/errors";
+import { createApiTranslator } from "../../lib/http/i18n";
 import {
   BULLMQ_KEY_PREFIX,
   createBullMQConnectionOptions,
   type ManagedWorkerHandle,
   QUEUE_NAMES,
   wrapManagedWorker,
-} from "../../lib/bullmq";
-import { extractPgErrorCode } from "../../lib/errors";
-import { createApiTranslator } from "../../lib/i18n";
-import { captureApiException, logger } from "../../lib/observability";
-import { RENEW_LOCK_LUA, RELEASE_LOCK_LUA } from "../../lib/redis-lock";
-import { REDIS_KEY_PREFIXES } from "../../lib/redis-namespaces";
+} from "../../lib/infra/bullmq";
+import { captureApiException, logger } from "../../lib/infra/observability";
+import { RENEW_LOCK_LUA, RELEASE_LOCK_LUA } from "../../lib/redis/lock";
+import { REDIS_KEY_PREFIXES } from "../../lib/redis/namespaces";
 import type { SettingsReader } from "../settings/reader";
 import type { FileStorageService, ObjectStorageClient } from "../storage";
 import type { ScheduledJobQueuePayload } from "./queue";

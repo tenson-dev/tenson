@@ -3,7 +3,7 @@ import { type AuthzSnapshot, PERMISSIONS } from "@tenson/shared";
 import { and, eq } from "drizzle-orm";
 
 import { DomainError } from "../../../lib/errors";
-import type { ApiRuntime } from "../../../lib/runtime";
+import type { ApiRuntime } from "../../../lib/runtime/api";
 import { publishedAgents, visibleTo } from "../definitions/access";
 import { chatConfig } from "../definitions/service";
 import { loadAgentCapabilities } from "../models/scenes";

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { extractClientIp, findInvalidTrustedProxyCidrs } from "../../../src/lib/client-ip";
+import { extractClientIp, findInvalidTrustedProxyCidrs } from "../../../src/lib/http/client-ip";
 
 describe("extractClientIp", () => {
   it("extracts a single client IP from x-forwarded-for", () => {

@@ -1,6 +1,6 @@
 import { isPlainRecord, redactSensitiveText } from "@tenson/shared";
 
-import { QUEUE_NAMES } from "../../../lib/bullmq";
+import { QUEUE_NAMES } from "../../../lib/infra/bullmq";
 
 export type QueueName = (typeof QUEUE_NAMES)[keyof typeof QUEUE_NAMES];
 

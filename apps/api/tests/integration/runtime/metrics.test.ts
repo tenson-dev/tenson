@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { createAppWithRuntime } from "../../../src/app";
-import { QUEUE_NAMES } from "../../../src/lib/bullmq";
+import { QUEUE_NAMES } from "../../../src/lib/infra/bullmq";
 import {
   type ApiTestHarness,
   createApiTestHarness,

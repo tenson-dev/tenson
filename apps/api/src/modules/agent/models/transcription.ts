@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 import { connectionBase, modelHeaders, modelRequest, type RemoteConnection } from "./connection";
-import { isModelTypeSupported } from "./providers";
+import { isModelTypeSupported } from "./providers/catalog";
 
 // Availability follows the same wire format that sends the request. A catalog
 // entry alone cannot enable a provider with no transcription transport.

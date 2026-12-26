@@ -16,9 +16,9 @@ import {
 import { alias, type SelectedFields } from "drizzle-orm/pg-core";
 import type { z } from "zod";
 
-import { normalizeIpAddress } from "../../lib/client-ip";
 import { DomainError } from "../../lib/errors";
-import { timestampRange } from "../../lib/timestamp";
+import { normalizeIpAddress } from "../../lib/http/client-ip";
+import { timestampRange } from "../../lib/http/timestamp";
 import type {
   AuditLogDetailDto,
   AuditLogItemDto,

@@ -22,14 +22,14 @@ import {
 } from "@tenson/ui/components/sheet";
 import { useTranslations } from "use-intl";
 
-import { $api } from "../../lib/api";
-import { formatApiErrorMessage } from "../../lib/api-error";
-import { useAttachmentQueryOptions } from "../../lib/attachment-query";
-import { useAdminDateTime } from "../../lib/date";
-import { useAdminFormat } from "../../lib/format";
-import { Can } from "../can";
-import { FileDetailPreview } from "../file-preview";
-import { QueryErrorAlert } from "../query-error-alert";
+import { formatApiErrorMessage } from "../../lib/api/api-error";
+import { $api } from "../../lib/api/client";
+import { useAttachmentQueryOptions } from "../../lib/attachments/query";
+import { useAdminDateTime } from "../../lib/i18n/date";
+import { useAdminFormat } from "../../lib/i18n/format";
+import { FileDetailPreview } from "../attachments/file-preview";
+import { Can } from "../auth/can";
+import { QueryErrorAlert } from "../feedback/query-error-alert";
 
 type FileDetail = ApiComponents["schemas"]["FileDetail"];
 

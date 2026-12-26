@@ -18,8 +18,8 @@ import type { RealtimeEventHub } from "../events/hub";
 import type { SettingsReader } from "../settings/reader";
 import { createSessionAuthentication } from "./authentication";
 import type { LoginLockout } from "./login-lockout";
-import { isMfaSetupRequired } from "./mfa-policy";
-import { createMfaService } from "./mfa-service";
+import { isMfaSetupRequired } from "./mfa/policy";
+import { createMfaService } from "./mfa/service";
 import { verifyPassword, hashPassword } from "./password";
 import {
   passwordChangeRequired,

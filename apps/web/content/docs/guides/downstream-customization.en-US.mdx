@@ -8,12 +8,12 @@ Downstream projects can add tables, forms, agent tools and external channels. Ke
 
 ## Customize branding
 
-| Target                       | Where to change it            | How it takes effect                         |
-| ---------------------------- | ----------------------------- | ------------------------------------------- |
-| Admin name                   | System setting `sys.name`     | Available as public `siteName` after saving |
-| Logo, theme and sign-in page | Brand appearance settings     | Admin renders the saved configuration       |
-| Website project name         | `apps/web/src/lib/shared.ts`  | Rebuild the static site                     |
-| API documentation title      | `apps/api/src/lib/openapi.ts` | Rebuild the API                             |
+| Target                       | Where to change it                 | How it takes effect                         |
+| ---------------------------- | ---------------------------------- | ------------------------------------------- |
+| Admin name                   | System setting `sys.name`          | Available as public `siteName` after saving |
+| Logo, theme and sign-in page | Brand appearance settings          | Admin renders the saved configuration       |
+| Website project name         | `apps/web/src/lib/shared.ts`       | Rebuild the static site                     |
+| API documentation title      | `apps/api/src/lib/http/openapi.ts` | Rebuild the API                             |
 
 Admin and website names are independent. Check volume ownership before changing production images or the Compose project name to avoid connecting to empty storage.
 
@@ -34,7 +34,7 @@ Run `pnpm db:migrate` and `pnpm db:seed`, then restart development services. Vis
 
 - Put permissions in `packages/shared/src/permissions/` and tables in `packages/db/src/schema/`.
 - Keep API rules and tools in `apps/api/src/modules/<module>/` and register routes in `apps/api/src/app-routes.ts`.
-- Provide agent tools and forms from the module. Register them in `apps/api/src/modules/agent/custom-tools.ts` under `customToolProviders`.
+- Provide agent tools and forms from the module. Register them in `apps/api/src/modules/agent/tools/custom-tools.ts` under `customToolProviders`.
 
 Use [agent skills](/en-US/docs/ai-agent/orchestration) for procedural changes. For existing remote tools, restrict tools and callers through an MCP tool source.
 

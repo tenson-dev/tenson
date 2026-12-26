@@ -6,9 +6,9 @@ import { Checkbox } from "@tenson/ui/components/checkbox";
 import { useTranslations } from "use-intl";
 import { z } from "zod";
 
-import { useApiAction } from "../../lib/api-action";
-import { INVALIDATE_SCOPES } from "../../lib/query-keys";
-import { formValidation, useAdminForm } from "../admin-form";
+import { useApiAction } from "../../lib/api/api-action";
+import { INVALIDATE_SCOPES } from "../../lib/api/query-keys";
+import { formValidation, useAdminForm } from "../form/admin-form";
 
 export type SystemConfigItem = ApiComponents["schemas"]["SystemConfigItem"];
 

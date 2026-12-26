@@ -6,11 +6,11 @@ import { usePreference } from "@ui-sdk/react/preferences";
 import { useId, useState } from "react";
 import { useFormatter, useLocale, useTranslations } from "use-intl";
 
-import { $api } from "../../lib/api";
-import { useAdminColorScheme } from "../../lib/color-scheme";
-import { useAdminFormat } from "../../lib/format";
+import { $api } from "../../lib/api/client";
+import { useAdminFormat } from "../../lib/i18n/format";
+import { useAdminColorScheme } from "../../lib/layout/color-scheme";
+import { QueryErrorAlert } from "../feedback/query-error-alert";
 import { EChartsPanel } from "../monitor/echarts-panel";
-import { QueryErrorAlert } from "../query-error-alert";
 import { type QuotaItem, useQuotaLabels } from "./options";
 
 const days = 30;

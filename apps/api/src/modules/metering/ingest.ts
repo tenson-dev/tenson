@@ -9,9 +9,9 @@ import {
   QUEUE_NAMES,
   type QueueRegistry,
   wrapManagedWorker,
-} from "../../lib/bullmq";
-import { logger } from "../../lib/observability";
-import { REDIS_KEY_PREFIXES } from "../../lib/redis-namespaces";
+} from "../../lib/infra/bullmq";
+import { logger } from "../../lib/infra/observability";
+import { REDIS_KEY_PREFIXES } from "../../lib/redis/namespaces";
 
 async function persist(db: Database, events: UsageEvent[]) {
   await db

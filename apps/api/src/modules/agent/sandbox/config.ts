@@ -20,12 +20,12 @@ import { eq } from "drizzle-orm";
 
 import { withTimeout } from "../../../lib/async-utils";
 import { DomainError } from "../../../lib/errors";
-import type { ApiRuntime } from "../../../lib/runtime";
 import {
   createSafeNetworkFetch,
   resolveSafeNetworkTarget,
   isHostAllowlisted,
-} from "../../../lib/ssrf";
+} from "../../../lib/infra/ssrf";
+import type { ApiRuntime } from "../../../lib/runtime/api";
 import { recordAuditDiff } from "../../../middlewares/audit";
 
 export interface SandboxOptions {

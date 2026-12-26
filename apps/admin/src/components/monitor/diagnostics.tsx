@@ -10,16 +10,16 @@ import { Skeleton } from "@tenson/ui/components/skeleton";
 import { useState } from "react";
 import { useTranslations } from "use-intl";
 
-import { $api } from "../../lib/api";
-import { useApiAction } from "../../lib/api-action";
-import { useAdminDateTime } from "../../lib/date";
-import { useAdminFormat } from "../../lib/format";
-import { INVALIDATE_SCOPES, invalidateQueryScope } from "../../lib/query-keys";
-import { defineTableSearch } from "../../lib/table-search";
-import { Can } from "../can";
-import { QueryErrorAlert } from "../query-error-alert";
-import { RefreshButton } from "../refresh-button";
-import { AdminPage, ServerDataTable } from "../server-data-table";
+import { useApiAction } from "../../lib/api/api-action";
+import { $api } from "../../lib/api/client";
+import { INVALIDATE_SCOPES, invalidateQueryScope } from "../../lib/api/query-keys";
+import { useAdminDateTime } from "../../lib/i18n/date";
+import { useAdminFormat } from "../../lib/i18n/format";
+import { defineTableSearch } from "../../lib/table/table-search";
+import { Can } from "../auth/can";
+import { QueryErrorAlert } from "../feedback/query-error-alert";
+import { RefreshButton } from "../feedback/refresh-button";
+import { AdminPage, ServerDataTable } from "../table/server-data-table";
 import { DiagnosticDownload } from "./diagnostic-download";
 import {
   type Inspection,

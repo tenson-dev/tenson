@@ -21,10 +21,10 @@ import {
 import diff from "microdiff";
 import { useTranslations } from "use-intl";
 
-import { $api } from "../../lib/api";
-import { useAdminDateTime } from "../../lib/date";
-import { useAdminFormat } from "../../lib/format";
-import { QueryErrorAlert } from "../query-error-alert";
+import { $api } from "../../lib/api/client";
+import { useAdminDateTime } from "../../lib/i18n/date";
+import { useAdminFormat } from "../../lib/i18n/format";
+import { QueryErrorAlert } from "../feedback/query-error-alert";
 
 function formatCellValue(value: unknown): string {
   if (value === undefined) return "—";

@@ -13,7 +13,7 @@ import {
   type DatabaseTransaction,
   verifyTargetUserGovernable,
 } from "../authz/service";
-import { isMfaSetupRequired } from "../sessions/mfa-policy";
+import { isMfaSetupRequired } from "../sessions/mfa/policy";
 import { passwordChangeRequired, passwordLifecycle } from "../sessions/password-policy";
 import { generateToken, hashToken } from "../sessions/store";
 import type { SettingsReader } from "../settings/reader";

@@ -6,8 +6,8 @@ import type { Redis } from "ioredis";
 import { z } from "zod";
 
 import { DomainError } from "../../lib/errors";
-import { createRedisJsonCache } from "../../lib/redis";
-import { REDIS_CACHE_NAMESPACES } from "../../lib/redis-namespaces";
+import { createRedisJsonCache } from "../../lib/redis/client";
+import { REDIS_CACHE_NAMESPACES } from "../../lib/redis/namespaces";
 import {
   type AuditDiffCapture,
   recordAuditDiff,

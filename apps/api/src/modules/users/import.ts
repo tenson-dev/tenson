@@ -15,7 +15,7 @@ import { and, asc, inArray, isNull, sql } from "drizzle-orm";
 import { z } from "zod";
 
 import { DomainError } from "../../lib/errors";
-import { createApiTranslator } from "../../lib/i18n";
+import { createApiTranslator } from "../../lib/http/i18n";
 import type { ImportDefinition } from "../imports/service";
 import { loadPasswordRules } from "../sessions/password-policy";
 import { createUserCreation, loadUserCreationPolicy, type UserCreationInput } from "./creation";

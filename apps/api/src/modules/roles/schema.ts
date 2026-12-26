@@ -2,7 +2,7 @@ import { z } from "@hono/zod-openapi";
 import { validationMessage } from "@tenson/shared";
 import { DATA_SCOPE_VALUES, PERMISSION_TYPE_VALUES } from "@tenson/shared";
 
-import { paginationQueryFields, sortOrderSchema } from "../../lib/list-query";
+import { paginationQueryFields, sortOrderSchema } from "../../lib/http/list-query";
 
 export const roleStatusSchema = z.enum(["active", "disabled"]);
 

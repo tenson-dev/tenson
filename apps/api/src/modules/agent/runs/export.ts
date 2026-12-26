@@ -4,7 +4,7 @@ import { redactSensitiveData } from "@tenson/shared";
 import type { Locale } from "@tenson/shared/i18n";
 import { diffLines } from "diff";
 
-import { createApiTranslator } from "../../../lib/i18n";
+import { createApiTranslator } from "../../../lib/http/i18n";
 import {
   exportedRunSchema,
   runBundleSchema,

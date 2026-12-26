@@ -15,26 +15,26 @@ import { ButtonGroup } from "@tenson/ui/components/button-group";
 import { useMemo, useState } from "react";
 import { useTranslations } from "use-intl";
 
-import { AdminDataTable } from "../../../components/admin-data-table";
-import { useRegisterAgentPageContext } from "../../../components/agent/page-context";
-import { Can } from "../../../components/can";
-import { ConfirmActionDialog } from "../../../components/confirm-action-dialog";
-import { useDepartmentTree } from "../../../components/department-filter-sidebar";
-import { DictTag } from "../../../components/dict-tag";
-import { QueryErrorAlert } from "../../../components/query-error-alert";
-import { rowActionIcons } from "../../../components/row-action-icons";
-import { AdminPage } from "../../../components/server-data-table";
+import { useRegisterAgentPageContext } from "../../../components/agent/chat/page-context";
+import { Can } from "../../../components/auth/can";
+import { ConfirmActionDialog } from "../../../components/feedback/confirm-action-dialog";
+import { QueryErrorAlert } from "../../../components/feedback/query-error-alert";
 import {
   CreateDepartmentDialog,
   type DepartmentItem,
   EditDepartmentDialog,
   MoveDepartmentDialog,
 } from "../../../components/system/department-modals";
+import { AdminDataTable } from "../../../components/table/admin-data-table";
+import { useDepartmentTree } from "../../../components/table/department-filter-sidebar";
+import { DictTag } from "../../../components/table/dict-tag";
+import { rowActionIcons } from "../../../components/table/row-action-icons";
+import { AdminPage } from "../../../components/table/server-data-table";
 import { getAdminDocumentTitle } from "../../../i18n/document-title";
-import { requirePermission, useHasPermission } from "../../../lib/authz";
-import { useConfirmAction } from "../../../lib/confirm-action";
-import { useAdminDateTime } from "../../../lib/date";
-import { INVALIDATE_SCOPES } from "../../../lib/query-keys";
+import { INVALIDATE_SCOPES } from "../../../lib/api/query-keys";
+import { requirePermission, useHasPermission } from "../../../lib/auth/authz";
+import { useConfirmAction } from "../../../lib/hooks/confirm-action";
+import { useAdminDateTime } from "../../../lib/i18n/date";
 
 type DepartmentTreeNode = TreeNode<DepartmentItem>;
 

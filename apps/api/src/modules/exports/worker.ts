@@ -13,16 +13,16 @@ import { eq } from "drizzle-orm";
 import type { Redis } from "ioredis";
 
 import { startReconciliation } from "../../lib/async-utils";
+import { DomainError } from "../../lib/errors";
+import { createApiTranslator } from "../../lib/http/i18n";
 import {
   BULLMQ_KEY_PREFIX,
   createBullMQConnectionOptions,
   type ManagedWorkerHandle,
   QUEUE_NAMES,
   wrapManagedWorker,
-} from "../../lib/bullmq";
-import { DomainError } from "../../lib/errors";
-import { createApiTranslator } from "../../lib/i18n";
-import { captureApiException, logger } from "../../lib/observability";
+} from "../../lib/infra/bullmq";
+import { captureApiException, logger } from "../../lib/infra/observability";
 import { loadUserAuthzSnapshot } from "../authz/service";
 import type { RealtimeEventHub } from "../events/hub";
 import {

@@ -60,7 +60,7 @@ Copilot 在操作者的数据范围内找到外包用户，执行高风险操作
 - **个人记忆与自动化** — 用户可查看和删除自己的跨对话记忆，在 `/agent/automations` 安排任务，并在通知中心异步处理人工审批（HITL）请求。
 - **运行与评测** — 在 `/agent/runs` 查看运行状态与审批记录，接入 Phoenix 或 Langfuse 追踪调用，用离线评测数据集比较模型和提示词。
 - **AI 计量** — 计量模块常驻，默认记录请求、词元和模型评测用量。在 `/agent/metering` 查看用量，按全局、部门、用户和智能体四个范围设置配额。
-- **业务扩展** — 按 [ADR-0028](./docs/adr/0028-business-agnostic-foundation-boundary.md) 在独立模块实现业务工具和表单，通过 [`custom-tools.ts`](./apps/api/src/modules/agent/custom-tools.ts) 声明式注册。
+- **业务扩展** — 按 [ADR-0028](./docs/adr/0028-business-agnostic-foundation-boundary.md) 在独立模块实现业务工具和表单，通过 [`custom-tools.ts`](./apps/api/src/modules/agent/tools/custom-tools.ts) 声明式注册。
 
 ### 后台工作台、内容与工程
 

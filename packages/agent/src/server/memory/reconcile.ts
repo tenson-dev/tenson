@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import { schema } from "@tenson/db";
 import { and, asc, eq, inArray } from "drizzle-orm";
 
-import { redactChatText } from "../middleware";
+import { redactChatText } from "../execution/middleware";
 import { MemoryError, memoryError, modelCall } from "./errors";
 import type { MemoryPolicy } from "./index";
 import { validVector } from "./models";

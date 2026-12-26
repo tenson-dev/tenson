@@ -9,8 +9,8 @@ import { Button, buttonVariants } from "@tenson/ui/components/button";
 import { useEffect } from "react";
 import { useTranslations } from "use-intl";
 
-import { ApiHttpError } from "./lib/api-error";
-import { captureAdminException, initAdminSentry } from "./lib/sentry";
+import { ApiHttpError } from "./lib/api/api-error";
+import { captureAdminException, initAdminSentry } from "./lib/runtime/sentry";
 import { routeTree } from "./routeTree.gen";
 
 export function reportRouterError(error: unknown, scope: string, extra?: Record<string, unknown>) {

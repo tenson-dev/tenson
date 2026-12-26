@@ -18,18 +18,18 @@ import {
 import { DEFAULT_MAX_IMPORT_FILE_SIZE_BYTES, USER_PASSWORD_MAX_LENGTH } from "@tenson/shared";
 import { z } from "zod";
 
-import { findInvalidTrustedProxyCidrs } from "./lib/client-ip";
+import { findInvalidTrustedProxyCidrs } from "./lib/http/client-ip";
 import {
   agentObserverEnvFields,
   loadWorkspaceEnvFile,
   observabilityEnvFields,
-} from "./lib/observability";
-import { isValidAllowedHostEntry } from "./lib/ssrf";
+} from "./lib/infra/observability";
+import { isValidAllowedHostEntry } from "./lib/infra/ssrf";
 import type { CaptchaConfig } from "./middlewares/captcha";
-import { DEFAULT_OLLAMA_BASE_URL } from "./modules/agent/models/providers";
+import { DEFAULT_OLLAMA_BASE_URL } from "./modules/agent/models/providers/catalog";
 import type { PublicCaptchaConfig } from "./modules/auth-config/route";
 import { oidcProvidersSchema } from "./modules/sso/providers";
-import type { ObjectStorageConfig } from "./modules/storage/s3";
+import type { ObjectStorageConfig } from "./modules/storage/transport/s3";
 import { usernameFieldSchema } from "./modules/users/schema";
 
 export { loadWorkspaceEnvFile };

@@ -16,10 +16,10 @@ import { ScrollArea } from "@tenson/ui/components/scroll-area";
 import { useState } from "react";
 import { useTranslations } from "use-intl";
 
-import { INVALIDATE_SCOPES, restartQueryScope } from "../../lib/query-keys";
-import { AttachmentField, useStandaloneUploadQueue } from "../attachment-field";
-import { Can } from "../can";
-import { useConfirmLeave, useUnsavedChanges } from "../unsaved-changes";
+import { INVALIDATE_SCOPES, restartQueryScope } from "../../lib/api/query-keys";
+import { AttachmentField, useStandaloneUploadQueue } from "../attachments/attachment-field";
+import { Can } from "../auth/can";
+import { useConfirmLeave, useUnsavedChanges } from "../form/unsaved-changes";
 
 export function FileUploadAction() {
   const t = useTranslations("files");

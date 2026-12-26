@@ -8,12 +8,12 @@ icon: Wrench
 
 ## ブランドの変更
 
-| 対象                       | 変更箇所                      | 反映方法                           |
-| -------------------------- | ----------------------------- | ---------------------------------- |
-| 管理画面名                 | システム設定 `sys.name`       | 保存後に公開項目 `siteName` で取得 |
-| ロゴ、テーマ、ログイン画面 | ブランド外観設定              | 設定に従って描画                   |
-| 公式サイトのプロジェクト名 | `apps/web/src/lib/shared.ts`  | 静的サイトを再ビルド               |
-| API ドキュメントのタイトル | `apps/api/src/lib/openapi.ts` | API を再ビルド                     |
+| 対象                       | 変更箇所                           | 反映方法                           |
+| -------------------------- | ---------------------------------- | ---------------------------------- |
+| 管理画面名                 | システム設定 `sys.name`            | 保存後に公開項目 `siteName` で取得 |
+| ロゴ、テーマ、ログイン画面 | ブランド外観設定                   | 設定に従って描画                   |
+| 公式サイトのプロジェクト名 | `apps/web/src/lib/shared.ts`       | 静的サイトを再ビルド               |
+| API ドキュメントのタイトル | `apps/api/src/lib/http/openapi.ts` | API を再ビルド                     |
 
 管理画面名と公式サイト名は別管理です。空の環境への接続を避けるため、本番イメージや Compose プロジェクト名の変更前にボリュームの所属を確認します。
 
@@ -34,7 +34,7 @@ VITE_ENABLE_DEMO_MODULES=true
 
 - 権限は `packages/shared/src/permissions/`、テーブルは `packages/db/src/schema/` に置きます。
 - API の規則とツールは `apps/api/src/modules/<module>/` に置き、`apps/api/src/app-routes.ts` でルートを登録します。
-- 独自のエージェントツールとフォームはモジュールで提供し、`apps/api/src/modules/agent/custom-tools.ts` の `customToolProviders` に登録します。
+- 独自のエージェントツールとフォームはモジュールで提供し、`apps/api/src/modules/agent/tools/custom-tools.ts` の `customToolProviders` に登録します。
 
 手順だけを変更する場合は[エージェントスキル](/ja-JP/docs/ai-agent/orchestration)を使います。既存のリモートツールは MCP ツールソースでツールと利用者を限定します。
 

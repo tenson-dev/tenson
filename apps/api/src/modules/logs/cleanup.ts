@@ -18,7 +18,7 @@ import { and, asc, inArray, lte } from "drizzle-orm";
 import { z } from "zod";
 
 import { truncateText } from "../../lib/async-utils";
-import { createApiTranslator } from "../../lib/i18n";
+import { createApiTranslator } from "../../lib/http/i18n";
 import type { SettingsReader } from "../settings/reader";
 import type { ObjectStorageClient } from "../storage";
 

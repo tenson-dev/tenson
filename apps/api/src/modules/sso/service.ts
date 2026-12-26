@@ -7,7 +7,7 @@ import type { Redis } from "ioredis";
 import { z } from "zod";
 
 import { DomainError } from "../../lib/errors";
-import { REDIS_KEY_PREFIXES } from "../../lib/redis-namespaces";
+import { REDIS_KEY_PREFIXES } from "../../lib/redis/namespaces";
 import { recordCommittedAuditDiff } from "../../middlewares/audit";
 import { insertUserRoleBindings } from "../authz/bindings";
 import type { DatabaseTransaction } from "../authz/service";

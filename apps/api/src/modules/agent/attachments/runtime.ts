@@ -12,23 +12,23 @@ import {
 import type { schema } from "@tenson/db";
 import type { InvalidAttachment, AttachmentFacts } from "@tenson/shared";
 
-import type { ApiRuntime } from "../../../lib/runtime";
+import type { ApiRuntime } from "../../../lib/runtime/api";
 import { hashToken } from "../../sessions/store";
-import { readMedia } from "../../storage/content";
-import { fileProbes, needsProbe, type Probe } from "../../storage/probes";
-import { loadAgentMediaPolicy } from "../policy";
-import { audioRanges, type AudioRange } from "./audio";
+import { readMedia } from "../../storage/transport/content";
+import { loadAgentMediaPolicy } from "../policy/settings";
 import { imageViews, modelImageUrl } from "./derivatives";
+import { audioRanges, type AudioRange } from "./media/audio";
 import {
   DocumentError,
   INLINE_CHARACTERS,
   initialTexts,
   queryDocument,
   readDocument,
-} from "./documents";
-import { renderImage } from "./images";
-import { pdfPlan, type PdfFacts, mapPdfImages, PDF_IMAGE_EDGE, PDF_IMAGE_BYTES } from "./pdf";
-import { providerFile } from "./provider-files";
+} from "./media/documents";
+import { renderImage } from "./media/images";
+import { pdfPlan, type PdfFacts, mapPdfImages, PDF_IMAGE_EDGE, PDF_IMAGE_BYTES } from "./media/pdf";
+import { fileProbes, needsProbe, type Probe } from "./probes";
+import { providerFile } from "./provider/files";
 import {
   bindMessageFiles,
   currentAttachmentActor,
@@ -38,7 +38,7 @@ import {
   submissionFiles,
   visibleMessageFiles,
 } from "./references";
-import { currentTarget } from "./transcript-store";
+import { currentTarget } from "./transcription/store";
 
 function timeLabel({ startMs, endMs }: AudioRange) {
   return "[" + startMs / 1000 + "s–" + endMs / 1000 + "s] ";

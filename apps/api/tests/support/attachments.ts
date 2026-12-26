@@ -1,5 +1,6 @@
 import { test } from "vitest";
 
+import { storageExtensions } from "../../src/lib/runtime/storage";
 import { createConfigValues } from "../../src/modules/configs/values";
 import { createSettingsReader } from "../../src/modules/settings/reader";
 import { createFileStorageService, createS3ObjectStorageClient } from "../../src/modules/storage";
@@ -31,6 +32,7 @@ export const attachmentTest = test
   .extend("participant", ({ harness, admin }) => createAttachmentParticipantFactory(harness, admin))
   .extend("storage", ({ harness, rustfs }) =>
     createFileStorageService({
+      extensions: storageExtensions,
       db: harness.db,
       storage: rustfs.storage,
       settings: createSettingsReader(createConfigValues(harness.db, harness.redis)),

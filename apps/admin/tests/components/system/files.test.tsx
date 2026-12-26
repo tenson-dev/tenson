@@ -27,8 +27,8 @@ import { IntlProvider } from "use-intl";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 import { loadAdminMessages } from "@/i18n/messages";
-import { type AuthzMe, AuthzProvider } from "@/lib/authz";
-import { createQueryClient } from "@/lib/query-client";
+import { createQueryClient } from "@/lib/api/query-client";
+import { type AuthzMe, AuthzProvider } from "@/lib/auth/authz";
 import { Route as AttachmentRoute } from "@/routes/_dashboard/examples/attachments";
 import { Route } from "@/routes/_dashboard/system/files";
 

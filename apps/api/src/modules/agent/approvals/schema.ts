@@ -1,7 +1,7 @@
 import { z } from "@hono/zod-openapi";
 import { validationMessage } from "@tenson/shared";
 
-import { paginationQueryFields } from "../../../lib/list-query";
+import { paginationQueryFields } from "../../../lib/http/list-query";
 import { agentInterruptItemSchema } from "../runs/schema";
 
 const status = z.enum(["pending", "resolved", "expired", "cancelled"]);

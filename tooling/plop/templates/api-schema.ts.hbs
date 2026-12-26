@@ -7,7 +7,7 @@ import { validationMessage } from "@tenson/shared";
 import { {{upperSnakePlural}}_ATTACHMENT_FIELDS } from "@tenson/shared";
 import { attachmentItemSchema, candidateQuerySchema } from "../attachments/schema";
 {{/if}}
-import { paginationQueryFields, sortOrderSchema } from "../../lib/list-query";
+import { paginationQueryFields, sortOrderSchema } from "../../lib/http/list-query";
 
 {{#if hasTranslations}}
 const translatedFieldsSchema = z.strictObject({

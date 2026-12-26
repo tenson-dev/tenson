@@ -264,7 +264,7 @@ describe("ADR-0001 & ADR-0011 architecture boundary for apps/admin", () => {
   });
 
   it("enforces GLOSSARY.md canonical terminology across apps/admin/src", () => {
-    const menuSearchFile = resolve(srcDir, "lib/menu.ts");
+    const menuSearchFile = resolve(srcDir, "lib/layout/menu.ts");
 
     for (const filePath of listFiles(srcDir, /\.(ts|tsx)$/)) {
       const source = readFileSync(filePath, "utf8");

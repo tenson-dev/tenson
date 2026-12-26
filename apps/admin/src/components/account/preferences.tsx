@@ -14,8 +14,8 @@ import { useTranslations } from "use-intl";
 import { ADMIN_LOCALE_OPTIONS } from "../../i18n/messages";
 import { browserTimeZone } from "../../i18n/preferences";
 import { useAdminPreferences } from "../../i18n/preferences-provider";
-import { useAdminForm } from "../admin-form";
-import { TimeZoneCombobox } from "../time-zone-combobox";
+import { useAdminForm } from "../form/admin-form";
+import { TimeZoneCombobox } from "../form/time-zone-combobox";
 
 const LOCALE_ITEMS = ADMIN_LOCALE_OPTIONS.map((option) => ({ ...option }));
 

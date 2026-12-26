@@ -1,10 +1,10 @@
 import { Button } from "@tenson/ui/components/button";
 import { useTranslations } from "use-intl";
 
-import { useConfirmAction } from "../../lib/confirm-action";
-import { INVALIDATE_SCOPES } from "../../lib/query-keys";
-import { ConfirmActionDialog } from "../confirm-action-dialog";
-import type { ServerTableSelection } from "../server-data-table";
+import { INVALIDATE_SCOPES } from "../../lib/api/query-keys";
+import { useConfirmAction } from "../../lib/hooks/confirm-action";
+import { ConfirmActionDialog } from "../feedback/confirm-action-dialog";
+import type { ServerTableSelection } from "../table/server-data-table";
 import type { UserItem } from "./user-modals";
 
 interface StatusChange {

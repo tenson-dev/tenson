@@ -23,7 +23,7 @@ import {
   runWithRequestLogContext,
   setRequestLogActor,
   shutdownObservability,
-} from "../../../src/lib/observability";
+} from "../../../src/lib/infra/observability";
 
 function createMemoryLogStream() {
   const lines: string[] = [];

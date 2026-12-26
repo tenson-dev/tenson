@@ -5,6 +5,7 @@ import { Worker } from "bullmq";
 import { eq } from "drizzle-orm";
 import type { Redis } from "ioredis";
 
+import { getSystemRegionalPreferences } from "../../../lib/http/i18n";
 import {
   createBullMQConnectionOptions,
   createManagedQueueHandle,
@@ -12,14 +13,13 @@ import {
   QUEUE_NAMES,
   type QueueRegistry,
   wrapManagedWorker,
-} from "../../../lib/bullmq";
-import { getSystemRegionalPreferences } from "../../../lib/i18n";
-import type { MailNotificationAdapter } from "../../../lib/mail";
-import { logger } from "../../../lib/observability";
+} from "../../../lib/infra/bullmq";
+import type { MailNotificationAdapter } from "../../../lib/infra/mail";
+import { logger } from "../../../lib/infra/observability";
 import { runAutomationTurn, type AutomationOptionsLoader } from "../automations/execution";
-import { createDefinitionRuntime, type AgentConfig, type AgentServices } from "../chat";
+import { createDefinitionRuntime, type AgentConfig, type AgentServices } from "../chat/runtime";
 import { resolveAgent } from "../definitions/access";
-import { loadAgentRunPolicy } from "../policy";
+import { loadAgentRunPolicy } from "../policy/settings";
 import { queuedBatch } from "./batch";
 import { checkApprover, executionPrincipal } from "./decision";
 import { notifyApproval, type NotifyJob } from "./notification";

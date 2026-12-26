@@ -4,7 +4,10 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { IntlProvider } from "use-intl";
 import { describe, expect, it } from "vitest";
 
-import { NoticeAttribution, NoticeInboxAttribution } from "@/components/notice-preview-dialog";
+import {
+  NoticeAttribution,
+  NoticeInboxAttribution,
+} from "@/components/notices/notice-preview-dialog";
 import { loadAdminMessages } from "@/i18n/messages";
 
 const publication = {

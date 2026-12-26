@@ -4,7 +4,7 @@ import { Readable } from "node:stream";
 
 import { expect, it } from "vitest";
 
-import { createClamAvScanner } from "../../../src/modules/storage/clamav";
+import { createClamAvScanner } from "../../../src/modules/storage/scan/clamav";
 
 it("streams File bytes to clamd and only accepts an explicit clean verdict", async () => {
   const replies = ["stream: OK", "stream: Sample FOUND", "stream: unavailable ERROR", "unknown"];

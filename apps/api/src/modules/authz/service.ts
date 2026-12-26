@@ -21,9 +21,9 @@ import { and, eq, inArray, isNull, sql } from "drizzle-orm";
 import type { Redis } from "ioredis";
 
 import { DomainError } from "../../lib/errors";
-import { logger } from "../../lib/observability";
-import { createRedisJsonCache } from "../../lib/redis";
-import { REDIS_CACHE_NAMESPACES } from "../../lib/redis-namespaces";
+import { logger } from "../../lib/infra/observability";
+import { createRedisJsonCache } from "../../lib/redis/client";
+import { REDIS_CACHE_NAMESPACES } from "../../lib/redis/namespaces";
 import { type AuditDiffCapture, recordCommittedAuditDiff } from "../../middlewares/audit";
 import {
   findUsersBoundToRole,

@@ -32,13 +32,13 @@ import { McpAuthorizationsPanel } from "../../components/account/mcp-authorizati
 import { MfaSecurityPanel } from "../../components/account/mfa-security-panel";
 import { PreferencesPanel } from "../../components/account/preferences";
 import { ProfilePanel } from "../../components/account/profile";
-import { AdminPage } from "../../components/server-data-table";
-import { useConfirmLeave } from "../../components/unsaved-changes";
+import { useConfirmLeave } from "../../components/form/unsaved-changes";
+import { AdminPage } from "../../components/table/server-data-table";
 import { getAdminDocumentTitle } from "../../i18n/document-title";
-import { $api } from "../../lib/api";
-import type { DashboardSession } from "../../lib/auth-bootstrap";
-import { useHasPermission } from "../../lib/authz";
-import { useAdminDateTime } from "../../lib/date";
+import { $api } from "../../lib/api/client";
+import type { DashboardSession } from "../../lib/auth/auth-bootstrap";
+import { useHasPermission } from "../../lib/auth/authz";
+import { useAdminDateTime } from "../../lib/i18n/date";
 
 type AccountTab =
   | "profile"
