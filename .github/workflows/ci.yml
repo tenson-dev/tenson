@@ -87,13 +87,16 @@ jobs:
       - name: 5. Locale catalog consistency
         run: pnpm i18n:check
 
+      - name: 6. Database migration consistency (Drizzle)
+        run: pnpm db:check
+
       # Run fast repository & tooling checks here whenever the full test job is skipped.
       - name: Verify architecture and tooling tests when full test suite is skipped
         if: needs.detect-changes.outputs.app_tests != 'true'
         run: pnpm repo:check
 
       # Generating modules temporarily rewrites routes and the OpenAPI client.
-      - name: 6. Verify Plop code generator end-to-end compile & lint
+      - name: 7. Verify Plop code generator end-to-end compile & lint
         if: needs.detect-changes.outputs.scaffold == 'true'
         run: pnpm test:scaffold-e2e --reporter=verbose
 

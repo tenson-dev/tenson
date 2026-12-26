@@ -3,6 +3,7 @@
 - **分层边界（通用底座 vs 业务扩展）** `packages/*`、通用运行时与核心系统模块始终保持业务无关，仅承载基础设施、权限/治理能力与声明式扩展点。下游基于 Tenson 二次开发时，可在独立业务目录（如 `pnpm gen:module`）与声明式扩展入口自由开发垂直业务、业务工具或外部渠道适配，勿侵入通用层；维护上游 Tenson 底座时，核心仓库不收录垂直行业业务或特定渠道硬绑定（详见 `docs/adr/0028-business-agnostic-foundation-boundary.md`）。
 - **分支命名** 除 `main`、`develop` 外，创建和重命名分支均使用 `<类型>/<简短描述>`。类型见 `tooling/check-branch.ts`，移除工具自动添加的 Agent 前缀。
 - **提交与 PR 标题** 本地 Commit（Lefthook `commit-msg`）与 PR 标题（`.github/workflows/pr-title.yml`）统一遵守 Conventional Commits 1.0.0（规则见 `tooling/check-commit.ts` 与 `docs/adr/0037-squash-merge-conventional-commits-and-changelog.md`）；仓库仅允许 Squash Merge（`PR_TITLE` + 空白正文）并在合并后自动删除来源分支，发版同步 `develop → main` 继续使用本地 `--ff-only`，禁止从 `develop` 向 `main` 发起 Squash PR。
+- **数据库迁移 PR 规范** 单个 PR 默认至多新增 1 个 Drizzle 迁移脚本，严禁修改或删除目标分支已有的历史迁移与快照（由 `.github/workflows/pr-migrations.yml` 与 `tooling/check-migrations.ts` 校验，仅 PostgreSQL 事务边界例外可通过 `allow-multiple-migrations` 标签放行；详见 `packages/db/AGENTS.md`）。
 - **领域词汇**：所有命名、注释、接口与测试术语严格遵循 `GLOSSARY.md`（使用 **User**、**Session**、**Department**、**Data Scope**、**Authorization Snapshot** 等规范词，避免同义词漂移）。
 - **标准库与既有生态优先**：新增工具函数或通用能力前，优先使用 Node/Web/ES2024 标准库（`Map.groupBy`、`URL.parse`、`Object.hasOwn`、`AbortSignal.timeout`、`Promise.withResolvers`）及 `pnpm-workspace.yaml` 已选型生态依赖，避免同类库并存或手写协议/安全解析器。
 - **依赖** 共享版本归入 `pnpm-workspace.yaml` 的 `catalog:`。依赖方向与工具归类见 `tests/architecture/`。
@@ -11,7 +12,7 @@
 - **国际化** 同步维护 `zh-CN`、`en-US`、`ja-JP`，遵循 ADR-0008 至 ADR-0010。
 - **分级验证与完成门禁** 按改动范围选择最小必要验证，严禁对小改动盲目跑全量测试或整仓 `pnpm check`：
   - **局部微调**（样式/尺寸、单组件 props、纯文案或注释，不涉及逻辑、契约、路由或跨模块依赖）：仅对改动文件执行 `pnpm exec oxfmt --check <files>`、`pnpm exec oxlint <files>`、受影响包的 `typecheck` 及直接关联的单个测试文件（无直接单测可跳过测试）。
-  - **逻辑修改 / 模块级变更**：运行受影响模块的定点测试，并按实际触达面补跑单项检查（改词条跑 `pnpm i18n:check`，改路由/Schema 跑 `pnpm openapi:check`，改边界规则跑 `pnpm architecture:check`）。
+  - **逻辑修改 / 模块级变更**：运行受影响模块的定点测试，并按实际触达面补跑单项检查（改词条跑 `pnpm i18n:check`，改路由/Schema 跑 `pnpm openapi:check`，改数据库 Schema/迁移跑 `pnpm db:check`，改边界规则跑 `pnpm architecture:check`）。
   - **提交前 / PR 合并前 / 大范围重构 / 用户明确要求全量验证**：再运行完整 `pnpm check` 与受影响工作区全量测试。
 - **避免过度防御性编程** 仅在信任边界（外部输入、跨服务/存储响应、权限校验）做必要校验，不在内部已强类型约束路径堆砌冗余判空与重复兜底分支。
 - **通用层拒绝业务特判** 修改底层包、通用运行时（如 `packages/agent`）或通用 LLM Prompt 时，禁止为单个业务场景硬编码具体业务名、技能/工具标识或罗列业务名词黑名单；必须从第一性原理收口通用语义边界或提供声明式抽象，确保新增同类业务时无需回改通用层。
