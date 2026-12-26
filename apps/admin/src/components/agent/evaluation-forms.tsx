@@ -166,7 +166,8 @@ export function RegressionDialog({ options, onClose, dataset }: Props & { datase
     if (!agent) return [];
     const items = agent.versionNumbers.map((number) => ({
       value: String(number),
-      label: `v${number}`,
+      label:
+        number === agent.publishedVersionNumber ? t("currentVersion", { number }) : `v${number}`,
     }));
     if (agent.hasDraft)
       items.push({ value: "draft", label: draftLabel(agent.publishedVersionNumber) });

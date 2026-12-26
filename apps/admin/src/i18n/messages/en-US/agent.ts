@@ -197,7 +197,9 @@ export default {
     trend: "Daily trend",
     byAgent: "By agent",
     byVersion: "By version",
+    agentAndVersion: "Agent & Version",
     version: "Definition version",
+    currentVersion: "v{number} (Current)",
     draftBasedOn: "Draft (based on v{number})",
     unattributed: "Unknown version",
     byModel: "By model",
@@ -380,6 +382,9 @@ export default {
     discardHint:
       "Unpublished settings will be deleted. Basic information and role visibility will stay in effect.",
     releaseNote: "Release note",
+    firstPublishStatus: "Status on first publication",
+    draftOnlyHint:
+      "Saving a draft immediately updates the name, description and visible roles. The agent stays disabled until first publication.",
     immediate:
       "Saving a draft immediately applies the name, description, status and visible roles. Chat requires a published version.",
     metadata: "Save basic information and roles only",
@@ -387,6 +392,7 @@ export default {
     to: "Compare to",
     rollback: "Roll back to v{number}",
     rollbackNote: "Rollback note",
+    rollbackNotePlaceholder: "Reason for rollback (optional)",
     restored: "From v{number}",
     repair: "Load draft to repair",
     replaceDraft: "Replace draft and repair",

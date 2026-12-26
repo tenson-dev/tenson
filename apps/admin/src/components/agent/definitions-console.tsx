@@ -55,7 +55,7 @@ export function AgentDefinitionsConsole({ impersonated = false }: { impersonated
     {},
     { enabled: !impersonated },
   );
-  const [history, setHistory] = useState<Definition | null>(null);
+  const [historySlug, setHistorySlug] = useState<string | null>(null);
   const superAdmin = useAuthz()?.isSuperAdmin;
   const toggle = useApiAction();
   const [statusFilter, setStatusFilter] = useState<(typeof statuses)[number]>("all");
@@ -72,6 +72,7 @@ export function AgentDefinitionsConsole({ impersonated = false }: { impersonated
     );
   }
   const items = list.data ?? empty;
+  const history = items.find((item) => item.slug === historySlug);
   const effectiveStatus = (item: Definition) => (item.publishedVersion ? item.status : "disabled");
   const counts = Map.groupBy(items, effectiveStatus);
   const keyword = search.trim().toLowerCase();
@@ -267,7 +268,7 @@ export function AgentDefinitionsConsole({ impersonated = false }: { impersonated
                 menuIcon: rowActionIcons.viewLogs,
                 label: t("history"),
                 hidden: !item.publishedVersion,
-                onSelect: setHistory,
+                onSelect: (item) => setHistorySlug(item.slug),
                 inline: false,
               },
               {
@@ -405,13 +406,13 @@ export function AgentDefinitionsConsole({ impersonated = false }: { impersonated
           </div>
         </TabsContent>
       </Tabs>
-      {history && (
+      {history?.publishedVersion && (
         <DefinitionHistory
           item={history}
           canUpdate={canUpdate && (!history.isBuiltin || !!superAdmin)}
-          onClose={() => setHistory(null)}
+          onClose={() => setHistorySlug(null)}
           onRepair={(item) => {
-            setHistory(null);
+            setHistorySlug(null);
             setEditing(item);
           }}
         />

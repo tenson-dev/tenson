@@ -24,6 +24,7 @@ import {
   TableRow,
 } from "@tenson/ui/components/table";
 import { toast } from "@tenson/ui/components/toast";
+import { cn } from "@tenson/ui/lib/utils";
 import { useTranslations } from "use-intl";
 
 import { $api } from "../../lib/api";
@@ -142,8 +143,10 @@ export function AgentRunDetailSheet({
 
   function renderInterruptKindLabel(kind: string | null): string {
     switch (kind) {
+      case "tool_approval":
       case "tool-approval":
         return t("interruptKindToolApproval");
+      case "form":
       case "generic":
         return t("interruptKindGeneric");
       case "client-tool-execution":
@@ -183,7 +186,7 @@ export function AgentRunDetailSheet({
 
   return (
     <Sheet onOpenChange={onOpenChange} open={open}>
-      <SheetContent className="w-full sm:max-w-2xl" side="right">
+      <SheetContent className="data-[side=right]:sm:max-w-2xl" side="right">
         <SheetHeader>
           <SheetTitle className="flex flex-wrap items-center gap-2">
             <span>{t("detailTitle")}</span>
@@ -286,7 +289,11 @@ export function AgentRunDetailSheet({
                       {detail.model.modelName ? (
                         <dd className="font-medium">{detail.model.modelName}</dd>
                       ) : null}
-                      <dd className="font-mono select-all">{detail.model.modelId}</dd>
+                      {detail.model.modelId && detail.model.modelId !== detail.model.modelName && (
+                        <dd className="font-mono text-muted-foreground select-all">
+                          {detail.model.modelId}
+                        </dd>
+                      )}
                     </div>
                     {detail.model.api ? (
                       <div className="break-all">
@@ -575,17 +582,18 @@ export function AgentRunDetailSheet({
                                         key={row.key}
                                       >
                                         <TableCell className="px-2.5 py-2 align-top font-mono font-medium">
-                                          <div className="flex items-center gap-1.5">
-                                            <span>{row.key}</span>
+                                          <div className="flex flex-wrap items-center gap-1.5">
+                                            <span className="wrap-anywhere">{row.key}</span>
                                             {row.kind !== "unchanged" ? (
                                               <span
-                                                className={
+                                                className={cn(
+                                                  "shrink-0 rounded px-1 text-[10px] whitespace-nowrap",
                                                   row.kind === "added"
-                                                    ? "rounded bg-emerald-500/15 px-1 text-[10px] text-emerald-700 dark:text-emerald-300"
+                                                    ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
                                                     : row.kind === "removed"
-                                                      ? "rounded bg-destructive/15 px-1 text-[10px] text-destructive"
-                                                      : "rounded bg-amber-500/15 px-1 text-[10px] text-amber-700 dark:text-amber-300"
-                                                }
+                                                      ? "bg-destructive/15 text-destructive"
+                                                      : "bg-amber-500/15 text-amber-700 dark:text-amber-300",
+                                                )}
                                               >
                                                 {row.kind === "added"
                                                   ? t("argsTagAdded")
@@ -596,10 +604,10 @@ export function AgentRunDetailSheet({
                                             ) : null}
                                           </div>
                                         </TableCell>
-                                        <TableCell className="max-w-[200px] px-2.5 py-2 align-top font-mono break-all whitespace-pre-wrap text-muted-foreground">
+                                        <TableCell className="max-w-[200px] min-w-32 px-2.5 py-2 align-top font-mono wrap-anywhere whitespace-pre-wrap text-muted-foreground">
                                           {row.before}
                                         </TableCell>
-                                        <TableCell className="max-w-[200px] px-2.5 py-2 align-top font-mono break-all whitespace-pre-wrap text-foreground">
+                                        <TableCell className="max-w-[200px] min-w-32 px-2.5 py-2 align-top font-mono wrap-anywhere whitespace-pre-wrap text-foreground">
                                           {row.after}
                                         </TableCell>
                                       </TableRow>

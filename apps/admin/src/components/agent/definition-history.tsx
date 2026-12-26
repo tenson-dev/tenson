@@ -75,7 +75,11 @@ export function DefinitionHistory({
   const history = $api.useQuery("get", "/api/agents/definitions/{slug}/versions", {
     params: { path },
   });
-  const current = item.publishedVersion!.versionNumber;
+  // Rollbacks publish a new version. The newest-first history and the list refetch independently.
+  const current = Math.max(
+    item.publishedVersion?.versionNumber ?? 0,
+    history.data?.[0]?.versionNumber ?? 0,
+  );
   const form = useAdminForm({
     defaultValues: {
       from: String(item.draft ? current : Math.max(1, current - 1)),
@@ -223,7 +227,13 @@ export function DefinitionHistory({
                 )}
                 {canUpdate && current > 1 && (
                   <form.AppField name="releaseNote">
-                    {(field) => <field.Text label={t("rollbackNote")} maxLength={1024} />}
+                    {(field) => (
+                      <field.Text
+                        label={t("rollbackNote")}
+                        placeholder={t("rollbackNotePlaceholder")}
+                        maxLength={1024}
+                      />
+                    )}
                   </form.AppField>
                 )}
                 <ol className="divide-y border-t">

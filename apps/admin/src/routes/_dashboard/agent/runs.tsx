@@ -161,32 +161,42 @@ function RunList({ rawSearch, onNavigate }: ConsoleProps) {
   const columns: DataTableColumnDefList<AgentRunItem> = [
     {
       accessorKey: "startedAt",
+      size: 116,
       header: ({ column }) => <DataTableColumnHeader column={column} title={t("colStartedAt")} />,
       meta: { label: t("colStartedAt") },
       cell: ({ row }) => (
-        <span className="text-xs whitespace-nowrap text-muted-foreground">
-          {formatDateTime(row.original.startedAt)}
-        </span>
+        <time
+          dateTime={row.original.startedAt}
+          className="grid gap-0.5 text-xs whitespace-nowrap text-muted-foreground tabular-nums"
+        >
+          <span>{formatDateTime(row.original.startedAt, "P")}</span>
+          <span>{formatDateTime(row.original.startedAt, "pp")}</span>
+        </time>
       ),
     },
     {
       accessorKey: "status",
+      size: 112,
       header: ({ column }) => <DataTableColumnHeader column={column} title={t("colStatus")} />,
       meta: { label: t("colStatus") },
       cell: ({ row }) => (
-        <DictBadge variant={getAgentRunStatusVariant(row.original.status)}>
+        <DictBadge
+          className="max-w-full whitespace-normal"
+          variant={getAgentRunStatusVariant(row.original.status)}
+        >
           {t(getAgentRunStatusLabelKey(row.original.status))}
         </DictBadge>
       ),
     },
     {
       id: "thread",
+      size: 272,
       header: t("colThread"),
       enableSorting: false,
       cell: ({ row }) => {
         const item = row.original;
         return (
-          <div className="max-w-xs space-y-0.5">
+          <div className="space-y-1">
             <button
               className={
                 item.triggerType
@@ -199,17 +209,14 @@ function RunList({ rawSearch, onNavigate }: ConsoleProps) {
             >
               {item.triggerType ? item.threadId : item.threadTitle.trim() || t("untitledThread")}
             </button>
-            <div className="flex items-center gap-1.5">
+            <code className="block font-mono text-[11px] wrap-anywhere whitespace-normal text-muted-foreground">
+              {item.runId}
+            </code>
+            <div className="flex flex-wrap items-center gap-1.5 empty:hidden">
               {item.definitionVersionNumber !== null && (
                 <Badge variant="secondary">{`v${item.definitionVersionNumber}`}</Badge>
               )}
               {item.threadDeleted && <Badge variant="outline">{t("deleted")}</Badge>}
-              <div
-                className="truncate font-mono text-[11px] text-muted-foreground"
-                title={item.runId}
-              >
-                {item.runId}
-              </div>
             </div>
           </div>
         );
@@ -217,13 +224,17 @@ function RunList({ rawSearch, onNavigate }: ConsoleProps) {
     },
     {
       id: "automation",
+      size: 100,
       header: auto("source"),
+      meta: { cellClassName: "wrap-anywhere whitespace-normal" },
       enableSorting: false,
       cell: ({ row }) => <AutomationSource run={row.original} />,
     },
     {
       id: "actor",
+      size: 104,
       header: t("colActor"),
+      meta: { cellClassName: "wrap-anywhere whitespace-normal" },
       enableSorting: false,
       cell: ({ row }) => {
         const item = row.original;
@@ -242,7 +253,9 @@ function RunList({ rawSearch, onNavigate }: ConsoleProps) {
     },
     {
       accessorKey: "deptName",
+      size: 108,
       header: t("colDepartment"),
+      meta: { cellClassName: "wrap-anywhere whitespace-normal" },
       enableSorting: false,
       cell: ({ row }) => (
         <span className="text-xs text-muted-foreground">{row.original.deptName ?? "—"}</span>
@@ -250,6 +263,7 @@ function RunList({ rawSearch, onNavigate }: ConsoleProps) {
     },
     {
       accessorKey: "finishedAt",
+      size: 108,
       header: ({ column }) => <DataTableColumnHeader column={column} title={t("colDuration")} />,
       meta: { label: t("colDuration") },
       cell: ({ row }) => (
@@ -260,6 +274,7 @@ function RunList({ rawSearch, onNavigate }: ConsoleProps) {
     },
     {
       id: "hasInterrupts",
+      size: 116,
       header: t("colInterrupts"),
       enableSorting: false,
       cell: ({ row }) => {
@@ -298,6 +313,7 @@ function RunList({ rawSearch, onNavigate }: ConsoleProps) {
     },
     createActionsColumn<AgentRunItem>({
       header: t("colActions"),
+      size: 100,
       maxInline: 1,
       actions: [
         {

@@ -195,7 +195,9 @@ export default {
     trend: "日別推移",
     byAgent: "エージェント別",
     byVersion: "バージョン別",
+    agentAndVersion: "エージェントとバージョン",
     version: "定義バージョン",
+    currentVersion: "v{number} (現在)",
     draftBasedOn: "下書き（v{number} ベース）",
     unattributed: "バージョン不明",
     byModel: "モデル別",
@@ -379,6 +381,9 @@ export default {
     discard: "下書きを破棄",
     discardHint: "未公開の設定を削除します。基本情報とロールの設定は維持されます。",
     releaseNote: "リリースノート",
+    firstPublishStatus: "初回公開時の状態",
+    draftOnlyHint:
+      "下書きを保存すると、名前、説明、公開ロールがすぐに反映されます。初回公開までエージェントは無効のままです。",
     immediate:
       "下書き保存時にも名前、説明、状態、公開ロールはすぐに反映されます。初回公開までチャットは利用できません。",
     metadata: "基本情報とロールのみ保存",
@@ -386,6 +391,7 @@ export default {
     to: "比較先",
     rollback: "v{number} に戻す",
     rollbackNote: "ロールバックの理由",
+    rollbackNotePlaceholder: "ロールバックの理由を入力（任意）",
     restored: "v{number} から復元",
     repair: "下書きに読み込んで修正",
     replaceDraft: "下書きを置き換えて修正",

@@ -474,6 +474,94 @@ it("edits Copilot delegation without selecting itself or silently discarding an 
   );
 });
 
+const emptyOptions: ApiComponents["schemas"]["AgentDefinitionOptions"] = {
+  agents: [],
+  tools: [],
+  roles: [],
+  skills: [],
+  knowledgeBases: [],
+  mcpServers: [],
+  models: [],
+  reasoningEfforts: {},
+  codeModeEnabled: true,
+  sandboxEnabled: false,
+  departmentAuditSkill: false,
+};
+
+it("distinguishes a draft-only agent’s disabled card from its status on first publication", async () => {
+  const draft = {
+    ...builtin,
+    slug: "ops",
+    name: "Operations",
+    isBuiltin: false,
+    publishedVersion: null,
+    draft: builtin.publishedVersion!.config,
+  };
+  server.use(
+    api.get("/api/agents/definitions", ({ response }) => response(200).json([draft])),
+    api.get("/api/agents/definitions/options", ({ response }) => response(200).json(emptyOptions)),
+  );
+  renderConsole();
+  const card = within(await screen.findByRole("article", { name: "Operations" }));
+  expect(card.getByRole("switch", { checked: false }).hasAttribute("disabled")).toBe(true);
+  fireEvent.click(await card.findByRole("button", { name: "Edit Operations" }));
+  const sheet = within(await screen.findByRole("dialog"));
+  expect(sheet.getByRole("radio", { name: "Active", checked: true })).toBeTruthy();
+  expect(sheet.getByText(/stays disabled until first publication/)).toBeTruthy();
+});
+
+it("marks the new version as published while the open history refreshes after a rollback", async () => {
+  const v1 = builtin.publishedVersion!;
+  const v2 = { ...v1, versionNumber: 2 };
+  const v3 = { ...v1, versionNumber: 3, rolledBackFromVersion: 1 };
+  let versions = [v2, v1];
+  const definition = () => ({ ...builtin, publishedVersion: versions[0]! });
+  // Let the list refresh first, then history. The options request keeps the sheet open until both are visible.
+  const historyRefresh = Promise.withResolvers<void>();
+  const optionsRefresh = Promise.withResolvers<void>();
+  server.use(
+    api.get("/api/agents/definitions", ({ response }) => response(200).json([definition()])),
+    api.get("/api/agents/definitions/options", async ({ response }) => {
+      if (versions[0] === v3) await optionsRefresh.promise;
+      return response(200).json(emptyOptions);
+    }),
+    api.get("/api/agents/definitions/{slug}/versions", async ({ response }) => {
+      if (versions[0] === v3) await historyRefresh.promise;
+      return response(200).json(versions);
+    }),
+    api.get("/api/agents/definitions/{slug}/diff", ({ response }) =>
+      response(200).json({
+        before: v1.config.bindingSnapshots,
+        after: v2.config.bindingSnapshots,
+        fields: [],
+        systemPrompt: [],
+      }),
+    ),
+    api.post("/api/agents/definitions/{slug}/rollback", async ({ request, response }) => {
+      expect(await request.json()).toEqual({ versionNumber: 1, releaseNote: "" });
+      versions = [v3, v2, v1];
+      return response(200).json(definition());
+    }),
+  );
+  renderConsole({ authz: makeAuthz({ isSuperAdmin: true }) });
+  fireEvent.click(await screen.findByRole("button", { name: "Actions for Copilot" }));
+  fireEvent.click(await screen.findByRole("menuitem", { name: "Version history" }));
+  const sheet = within(await screen.findByRole("dialog"));
+  expect(await sheet.findByPlaceholderText("Reason for rollback (optional)")).toBeTruthy();
+  fireEvent.click(sheet.getByRole("button", { name: "Roll back to v1" }));
+  try {
+    await sheet.findByRole("button", { name: "Roll back to v2" });
+    historyRefresh.resolve();
+    const published = await sheet.findByText("Published");
+    expect(published.closest("li")?.textContent).toContain("v3");
+    expect(sheet.queryByRole("button", { name: "Roll back to v3" })).toBeNull();
+  } finally {
+    historyRefresh.resolve();
+    optionsRefresh.resolve();
+  }
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+});
+
 it("shows a historical binding and prompt diff, then opens the intact draft after rollback drift", async () => {
   const v1 = builtin.publishedVersion!;
   const v2 = { ...v1, versionNumber: 2, releaseNote: "Retire checklist" };
@@ -486,21 +574,7 @@ it("shows a historical binding and prompt diff, then opens the intact draft afte
   let current = { ...builtin, publishedVersion: v2 };
   server.use(
     api.get("/api/agents/definitions", ({ response }) => response(200).json([current])),
-    api.get("/api/agents/definitions/options", ({ response }) =>
-      response(200).json({
-        agents: [],
-        tools: [],
-        roles: [],
-        skills: [],
-        knowledgeBases: [],
-        mcpServers: [],
-        models: [],
-        reasoningEfforts: {},
-        codeModeEnabled: true,
-        sandboxEnabled: false,
-        departmentAuditSkill: false,
-      }),
-    ),
+    api.get("/api/agents/definitions/options", ({ response }) => response(200).json(emptyOptions)),
     api.get("/api/agents/definitions/{slug}/versions", ({ response }) =>
       response(200).json([v2, v1]),
     ),

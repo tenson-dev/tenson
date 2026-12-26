@@ -198,6 +198,32 @@ describe("Agent Runs & Approvals Console (/agent/runs)", () => {
     expect(requestedQueries.length).toBeGreaterThan(0);
   });
 
+  it("localizes interrupt kinds and shows the model only once when its name matches its ID", async () => {
+    const detail = {
+      ...SAMPLE_RUN_DETAIL,
+      model: { ...SAMPLE_RUN_DETAIL.model!, modelName: "hit-id" },
+      interrupts: ["tool_approval", "form", "other_kind"].map((kind) => ({
+        ...SAMPLE_RUN_DETAIL.interrupts[0]!,
+        interruptId: kind + "_id",
+        kind,
+      })),
+    };
+    server.use(
+      api.get("/api/agent/runs", ({ response }) =>
+        response(200).json({ items: [SAMPLE_RUN_ITEM], total: 1, page: 1, pageSize: 20 }),
+      ),
+      api.get("/api/agent/runs/{runId}", ({ response }) => response(200).json(detail)),
+    );
+
+    render(<ConsoleHarness />);
+    fireEvent.click(await screen.findByRole("button", { name: SAMPLE_RUN_ITEM.threadTitle }));
+    const sheet = within(await screen.findByRole("dialog"));
+    await sheet.findByText("other_kind");
+    expect(sheet.getByText(labels.interruptKindToolApproval)).toBeTruthy();
+    expect(sheet.getByText(labels.interruptKindGeneric)).toBeTruthy();
+    expect(sheet.getAllByText("hit-id")).toHaveLength(1);
+  });
+
   it("hides the Audit Log deep link when the operator lacks log:audit:list", async () => {
     server.use(
       api.get("/api/agent/runs", ({ response }) =>
@@ -313,6 +339,7 @@ it("renders scoped quality trends and opens the Agent Run drawer from negative f
   expect(await screen.findByText("v3")).toBeDefined();
   fireEvent.click(screen.getByRole("tab", { name: evaluationLabels.byVersion }));
   expect(await screen.findByText("v2")).toBeDefined();
+  expect(screen.getByRole("columnheader", { name: /Agent & Version/ })).toBeTruthy();
   expect(screen.getAllByText("v3")).toHaveLength(2);
   fireEvent.click(screen.getByRole("tab", { name: evaluationLabels.byModel }));
   await waitFor(() => expect(screen.getAllByText("Example model").length).toBeGreaterThan(1));
@@ -495,8 +522,9 @@ it("creates and edits an Evaluation Dataset, runs a candidate, compares results 
   fireEvent.click(screen.getByRole("button", { name: t.trigger }));
   const baseline = within(await screen.findByRole("dialog"));
   const selected = baseline.getByRole("combobox", { name: t.version });
-  expect(selected.textContent).toContain("v3");
+  expect(selected.textContent).toContain("v3 (Current)");
   fireEvent.click(selected);
+  expect(await screen.findByRole("option", { name: "v3 (Current)" })).toBeTruthy();
   fireEvent.click(await screen.findByRole("option", { name: "v2" }));
   fireEvent.click(baseline.getByRole("button", { name: t.start }));
   await screen.findByRole("checkbox", { name: /Select run from/ });
@@ -509,7 +537,7 @@ it("creates and edits an Evaluation Dataset, runs a candidate, compares results 
   expect(version().textContent).toContain("Draft");
   fireEvent.click(agent());
   fireEvent.click(await screen.findByRole("option", { name: "Copilot" }));
-  expect(version().textContent).toContain("v3");
+  expect(version().textContent).toContain("v3 (Current)");
   fireEvent.click(version());
   fireEvent.click(await screen.findByRole("option", { name: "Draft (based on v3)" }));
   fireEvent.click(dialog.getByRole("combobox", { name: t.candidate }));

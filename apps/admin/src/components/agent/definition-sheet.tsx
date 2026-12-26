@@ -66,6 +66,7 @@ export function DefinitionSheet({
   const pending = action.pending || metadata.pending;
 
   const builtin = !!editing?.isBuiltin;
+  const draftOnly = editing !== null && !editing.publishedVersion;
   const intent = useRef<"draft" | "publish">("publish");
   const discard = useConfirmAction<string>();
   const source = editing?.draft ?? editing?.publishedVersion?.config;
@@ -226,7 +227,7 @@ export function DefinitionSheet({
               <form.AppField name="status">
                 {(field) => (
                   <field.Segmented
-                    label={common("status")}
+                    label={draftOnly ? t("firstPublishStatus") : common("status")}
                     fullWidth
                     items={[
                       { value: "active", label: skills("statusActive") },
@@ -263,7 +264,9 @@ export function DefinitionSheet({
               />
             )}
           </form.AppField>
-          <p className="text-xs text-muted-foreground">{t("immediate")}</p>
+          <p className="text-xs text-muted-foreground">
+            {t(draftOnly ? "draftOnlyHint" : "immediate")}
+          </p>
           {editing && (
             <Button
               size="sm"

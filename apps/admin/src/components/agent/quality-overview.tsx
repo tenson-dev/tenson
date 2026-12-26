@@ -36,7 +36,12 @@ type Group = Omit<Overview["trend"][number], "date"> & {
   key: string;
   definitionVersionNumber?: number | null;
 };
-const dimensions = ["trend", "byAgent", "byVersion", "byModel"] as const;
+const dimensions = [
+  ["trend", "date"],
+  ["byAgent", "agent"],
+  ["byVersion", "agentAndVersion"],
+  ["byModel", "model"],
+] as const;
 function Breakdown({ data }: { data: Overview }) {
   const t = useTranslations("agent.evaluations");
   const { formatNumber } = useAdminFormat();
@@ -80,13 +85,13 @@ function Breakdown({ data }: { data: Overview }) {
       </dl>
       <Tabs defaultValue="trend" className="gap-3">
         <TabsList aria-label={t("breakdown")}>
-          {dimensions.map((key) => (
+          {dimensions.map(([key]) => (
             <TabsTrigger key={key} value={key}>
               {t(key)}
             </TabsTrigger>
           ))}
         </TabsList>
-        {dimensions.map((key) => (
+        {dimensions.map(([key, header]) => (
           <TabsContent key={key} value={key}>
             <AdminDataTable<Group>
               preferenceKey={`evaluation-${key}`}
@@ -95,7 +100,7 @@ function Breakdown({ data }: { data: Overview }) {
               columns={[
                 {
                   accessorKey: "label",
-                  header: t(key === "trend" ? "date" : key === "byModel" ? "model" : "agent"),
+                  header: t(header),
                   cell: ({ row: { original } }) =>
                     original.definitionVersionNumber === undefined ? (
                       original.label

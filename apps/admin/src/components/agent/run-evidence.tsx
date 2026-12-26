@@ -65,9 +65,11 @@ export function RunAuthorization({ detail }: { detail: AgentRunDetail }) {
           <dt>{t("fieldActor")}</dt>
           <dd className="flex flex-wrap items-center gap-1.5">
             {detail.userName ?? detail.username}
-            <code>{snapshot ? snapshot.userId : detail.userId}</code>
             {detail.userArchived && <DictBadge variant="secondary">{t("archivedUser")}</DictBadge>}
             {snapshot?.isSuperAdmin && <DictBadge variant="info">{t("superAdmin")}</DictBadge>}
+            <code className="basis-full font-mono text-xs text-muted-foreground">
+              {snapshot ? snapshot.userId : detail.userId}
+            </code>
           </dd>
         </div>
         <div>
