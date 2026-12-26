@@ -1,122 +1,118 @@
 ---
 title: Project overview
-description: Tenson is an MIT-licensed foundation for single-tenant admin tools and AI agents. Explore the stack, access controls, customization and deployment.
+description: Build a self-hosted back office where AI agents work within each user's permissions and data scope.
 icon: BookOpen
 ---
 
-**Tenson** is an open-source TypeScript foundation for building and self-hosting single-tenant enterprise admin tools and AI agents. It includes Department management, role-based access control (RBAC), five Data Scope options and Audit Logs. Agents can access business records only within the current User’s Permissions and Data Scope.
+Tenson is an MIT-licensed TypeScript foundation for single-tenant back offices. Reuse departments, roles, audit logs and scheduled jobs, and keep your business rules in separate modules.
 
 ## Where to start
 
-- **Self-host**　[Deployment and hosting](/en-US/docs/deployment) → [Authentication and Sessions](/en-US/docs/auth-and-sessions) → [Departments and RBAC](/en-US/docs/org-rbac-datascope)
-- **Configure agents**　[Configure AI Agent](/en-US/docs/ai-agent) → [Agent definitions and delegation](/en-US/docs/agent-definitions) → [My automations](/en-US/docs/agent-automations)
-- **Build a module**　[Quick start](/en-US/docs/getting-started) → [Module scaffolding](/en-US/docs/scaffolding) → [Downstream customization and upstream sync](/en-US/docs/downstream-customization)
+<Cards>
+<Card title="First deployment">
+
+Initialize the database with [Docker Compose](/en-US/docs/deployment) and open Admin over HTTPS.
+
+</Card>
+<Card title="Set up an AI agent">
+
+[Connect a chat model](/en-US/docs/ai-agent) and choose tools and knowledge bases for the agent.
+
+</Card>
+<Card title="Build a business module">
+
+[Generate](/en-US/docs/guides/scaffolding) tables, API routes and Admin pages.
+
+</Card>
+</Cards>
+
+## How agents handle business tasks
+
+Suppose you need to disable a user. The agent prepares the change. When approval is required, the operator can review the user and the reason before deciding whether to proceed.
+
+<ImageZoom
+  src="/docs/showcase-agent-hitl.png"
+  width={3200}
+  height={1920}
+  alt="Agent workspace showing a user status form, the reason for disabling the user and approval options"
+  caption="Operators can approve or reject a change while reading the conversation."
+/>
 
 ## Technology stack
 
-| Layer          | Tools                                                | Responsibilities                                                          |
-| -------------- | ---------------------------------------------------- | ------------------------------------------------------------------------- |
-| API            | Hono, `@hono/zod-openapi`, Zod v4, Redis 7           | REST validation, auditing, rate limits, deduplication, SSE and monitoring |
-| Authentication | Node.js 24, Argon2id, PostgreSQL 17                  | Sign-in, verification, HttpOnly cookies and immediate Session revocation  |
-| Data           | Drizzle ORM, PostgreSQL `ltree`, `jsonb`, `vector`   | GiST indexes, AES-256-GCM, blind indexes and `buildDataScopeFilter`       |
-| AI Agent       | `@tenson/agent` · `@tenson/metering`                 | Model calls, retrieval, approvals, evaluation and quotas                  |
-| Worker         | BullMQ · Redis · S3                                  | Background imports and exports, jobs, automations and webhooks            |
-| Admin          | TanStack Start, React 19, Tailwind CSS v4, shadcn/ui | Static route guards and typed API calls                                   |
-| Website        | Fumadocs MDX, TanStack Start                         | Prerendered pages, multilingual static search and `llms.txt`              |
-| Quality        | pnpm 11, Turborepo, Oxlint, Oxfmt, Vitest            | Shared versions, type-aware checks and Testcontainers                     |
+| Layer            | Technologies                        | Responsibilities                                            |
+| ---------------- | ----------------------------------- | ----------------------------------------------------------- |
+| Admin            | React, TanStack Start               | Routing, forms and data tables                              |
+| API              | Hono, Zod, OpenAPI                  | Session validation, permission checks and API contracts     |
+| Storage          | PostgreSQL, Drizzle ORM             | Business records, department hierarchy and vector search    |
+| Background jobs  | Redis, BullMQ                       | Scheduled jobs, asynchronous exports and outbound webhooks  |
+| Agents           | `@tenson/agent`, `@tenson/metering` | Tool calls, approvals and AI metering                       |
+| Website and docs | Fumadocs, TanStack Start            | Static pages, search in three languages and Markdown copies |
 
 ## Repository layout
 
-```text
-tenson/
-├── apps/
-│   ├── admin/       # Admin UI (:3000)
-│   ├── api/         # Hono OpenAPI (:3001)
-│   └── web/         # Fumadocs (:3002)
-├── packages/
-│   ├── shared/      # Zod, PERMISSION_CATALOG, Tiptap AST
-│   ├── db/          # Drizzle, ltree, AES-256-GCM, Data Scope
-│   ├── api-client/  # OpenAPI 3.1 SDK
-│   ├── agent/          # Agent runtime, tools and memory
-│   ├── metering/       # Usage and quotas
-│   └── ui/          # shadcn/ui, Tiptap 3
-├── docker/          # PostgreSQL, Caddyfile
-└── GLOSSARY.md
-```
+Application entry points live in `apps/` and reusable packages in `packages/`. Deployment files live separately from business code.
 
-## Frequently asked questions
+<Files>
+  <Folder name="apps" defaultOpen>
+    <File name="admin/ · Admin UI" />
+    <File name="api/ · API and Worker" />
+    <File name="web/ · Website and docs" />
+  </Folder>
+  <Folder name="packages" defaultOpen>
+    <File name="shared/ · Contracts and permission catalog" />
+    <File name="db/ · Tables and migrations" />
+    <File name="api-client/ · Generated API client" />
+    <File name="ui/ · Admin components" />
+    <File name="agent/ · Agent runtime" />
+    <File name="metering/ · Usage and quotas" />
+  </Folder>
+  <Folder name="docker">
+    <File name="api.Dockerfile" />
+    <File name="admin.Dockerfile" />
+    <File name="caddy/Caddyfile.prod" />
+  </Folder>
+  <File name="docker-compose.prod.yml" />
+</Files>
 
-### What stack does Tenson use?
+## FAQ
 
-Admin uses TanStack Start and React. Hono serves the REST API, Drizzle ORM connects to PostgreSQL, and BullMQ uses Redis to queue background jobs.
+### What do I use to build a module?
 
-### Can one deployment isolate multiple tenants?
+Use TypeScript on both sides. Define tables with Drizzle, serve the API with Hono and render Admin pages with React.
 
-The current release supports a single tenant. Departments and Roles control access within one organization. Multi-tenant isolation is planned for a separate edition.
+### Can departments isolate tenants?
 
-### Does adding a tool give an agent more access than the User?
+Tenson supports one tenant per installation. Departments define data scope within a single organization and provide no isolation between tenants.
 
-No. RBAC determines which actions the User can perform. Data Scope determines which records they can read or change. Tools that require approval also ask the User to confirm the action. See [Agent Runs and approvals](/en-US/docs/agent-runs).
+### Does adding a tool give users more permissions?
 
-### How do I add a business module?
+No. Each call checks whether the user can perform the action and access the record. [Human approval](/en-US/docs/ai-agent/automations-and-runs) grants no additional permissions.
 
-Run `pnpm gen:module` at the root of your downstream project. Keep business rules in the generated module so the core stays business-agnostic. See [downstream customization and upstream sync](/en-US/docs/downstream-customization).
+### How do I keep custom logic separate for upstream updates?
 
-### How do I self-host Tenson?
+Run `pnpm gen:module` at the root of your downstream project and keep business rules in the generated module. See [Downstream customization](/en-US/docs/guides/downstream-customization).
 
-Run Admin, the API, the Worker and supporting services with Docker Compose. Caddy serves Admin and the API over HTTPS. You can host the static website and docs separately. See [deployment and hosting](/en-US/docs/deployment).
+### Do I need to deploy the website with Admin?
 
-## Explore the docs
+No. In production, Caddy serves Admin and the API over HTTPS. You can host the website and docs separately as static files.
+
+## Next steps
 
 <Cards>
-<Card title="Getting started">
+<Card title="Get started">
 
-- [Quick start](/en-US/docs/getting-started)
-- [Architecture](/en-US/docs/architecture)
-
-</Card>
-<Card title="Identity and security">
-
-- [Authentication and Sessions](/en-US/docs/auth-and-sessions)
-- [Departments and RBAC](/en-US/docs/org-rbac-datascope)
-- [Audit Logs and field encryption](/en-US/docs/audit-and-crypto)
-- [API security and idempotency](/en-US/docs/api-security)
+Follow the [quickstart](/en-US/docs/getting-started) to run Tenson locally.
 
 </Card>
-<Card title="AI Agent">
+<Card title="Architecture">
 
-- [Configure AI Agent](/en-US/docs/ai-agent)
-- [Agent Workspace and memory](/en-US/docs/agent-chat)
-- [Agent definitions and delegation](/en-US/docs/agent-definitions)
-- [Knowledge bases and retrieval](/en-US/docs/agent-knowledge)
-- [Agent Skills](/en-US/docs/agent-skills)
-- [MCP Tool Sources](/en-US/docs/agent-mcp)
-- [My automations](/en-US/docs/agent-automations)
-- [Runs and approvals](/en-US/docs/agent-runs)
-- [Metering](/en-US/docs/agent-metering)
+See [how the services work together](/en-US/docs/architecture).
 
 </Card>
-<Card title="Operations">
+<Card title="Access control">
 
-- [Dictionaries and settings](/en-US/docs/dicts-and-configs)
-- [Notices and rich text](/en-US/docs/notices-and-richtext)
-- [Server-sent events](/en-US/docs/realtime-sse)
-- [System and cache monitoring](/en-US/docs/system-monitor)
-- [Scheduled Jobs and BullMQ](/en-US/docs/async-jobs-and-scheduler)
-- [Files and attachments](/en-US/docs/files-and-attachments)
-- [Excel import and export](/en-US/docs/excel-import-export)
-
-</Card>
-<Card title="Engineering and deployment">
-
-- [Frontend and shared UI](/en-US/docs/frontend-and-ui)
-- [Localization and time zones](/en-US/docs/i18n-and-timezone)
-- [API contracts and conventions](/en-US/docs/api-and-conventions)
-- [Observability and alerts](/en-US/docs/observability)
-- [Module scaffolding](/en-US/docs/scaffolding)
-- [Downstream customization and upstream sync](/en-US/docs/downstream-customization)
-- [Deployment and hosting](/en-US/docs/deployment)
-- [Upgrades and migrations](/en-US/docs/upgrade-and-migrations)
+Learn how [roles and data scope](/en-US/docs/platform/rbac-and-data-scope) limit reads and writes.
 
 </Card>
 </Cards>

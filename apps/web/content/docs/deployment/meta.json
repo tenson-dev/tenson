@@ -1,0 +1,5 @@
+{
+  "title": "自托管与运维",
+  "defaultOpen": true,
+  "pages": ["index", "kubernetes", "operations", "observability", "static-docs"]
+}

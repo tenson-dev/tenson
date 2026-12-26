@@ -59,7 +59,7 @@ export function DataScope() {
             </button>
           ))}
         </fieldset>
-        <Link to={base + "/docs/org-rbac-datascope"} className="more">
+        <Link to={base + "/docs/platform/rbac-and-data-scope"} className="more">
           {t.scopeLink}
           <ArrowRight aria-hidden />
         </Link>

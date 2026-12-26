@@ -1,0 +1,68 @@
+---
+title: Glossary and API error codes
+description: Identify the caller, data scope and resource owner, then diagnose failed requests by code.
+icon: BookText
+---
+
+One user can have several roles. For access failures, check the caller's identity, action permissions and target record ownership in that order. See [GLOSSARY.md](https://github.com/tenson-dev/tenson/blob/main/GLOSSARY.md) for definitions.
+
+## Identity and authorization
+
+| Concept                | Contract term          | Meaning                                                                         |
+| ---------------------- | ---------------------- | ------------------------------------------------------------------------------- |
+| Identity               | User                   | A back-office identity belonging to one department                              |
+| Sign-in                | Session                | An authenticated login that can be revoked individually                         |
+| Acting as another user | Impersonation          | A temporary session that retains the operator's identity alongside the target's |
+| Organization           | Department             | A node in the organization tree                                                 |
+| Assignment             | Role                   | A set of permissions and one data scope rule                                    |
+| Action                 | Permission             | An allowed operation such as listing users                                      |
+| Records                | Data Scope             | Rows the user can read or change                                                |
+| Effective access       | Authorization Snapshot | Current permissions, department position and combined data scope                |
+
+## Files and background jobs
+
+| Term                 | Distinction                                                                  |
+| -------------------- | ---------------------------------------------------------------------------- |
+| File                 | Original in private storage. Files with the same name can have different IDs |
+| Attachment Reference | Ordered link from a record field to a file                                   |
+| Standalone File      | Remains after all references are removed                                     |
+| Business Attachment  | Form upload retained according to the temporary deadline and references      |
+| Scheduled Job        | Background work triggered on a schedule or on demand                         |
+| Job Log              | Trigger, duration and result of one run                                      |
+| Domain Event         | Declared event emitted after a business change commits                       |
+| Outbound Webhook     | HTTP callback that delivers subscribed events asynchronously                 |
+
+## Agents and auditing
+
+- An agent definition sets instructions, available tools and visibility. Each agent run is one server execution. A conversation can contain several runs.
+- Audit logs record changes and actors. Login logs capture authentication attempts. Neither supports direct edits.
+- AI metering tracks requests, model usage and evaluation costs. Storage and export row limits are independent.
+
+## Read an error response
+
+The `@tenson/shared` package exports `ERROR_CODES` with the nine values below. Branch on `code` and show the localized `message`.
+
+| Field           | Type and requirement                         |
+| --------------- | -------------------------------------------- |
+| `code`          | Required error code enum                     |
+| `message`       | Required string                              |
+| `messageKey`    | Optional translation key string              |
+| `messageParams` | Optional object with string or number values |
+| `requestId`     | Optional request ID string                   |
+| `details`       | Optional, endpoint-specific structure        |
+
+## Error codes
+
+| Code                  | Meaning and response                                                     |
+| --------------------- | ------------------------------------------------------------------------ |
+| `BAD_REQUEST`         | Request requirements unmet. Check inputs and headers                     |
+| `VALIDATION_ERROR`    | Field validation failed. Inspect `details`                               |
+| `UNAUTHORIZED`        | Missing valid identity. Authenticate again                               |
+| `FORBIDDEN`           | Authenticated but missing permission or blocked by policy                |
+| `NOT_FOUND`           | No accessible resource. Check ID and data scope                          |
+| `CONFLICT`            | State or uniqueness conflict. Reload before deciding whether to resubmit |
+| `RATE_LIMITED`        | Rate limit reached. Wait as directed by `Retry-After`                    |
+| `INTERNAL_ERROR`      | Server error. Look up logs by request ID                                 |
+| `SERVICE_UNAVAILABLE` | Service unavailable. Check dependencies and readiness                    |
+
+For uncertain writes, check [replay rules](/en-US/docs/platform/security-and-audit) and [service logs](/en-US/docs/deployment/observability) first.

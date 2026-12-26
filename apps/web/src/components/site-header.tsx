@@ -16,7 +16,7 @@ import { useSelectionTrack } from "./selection-motion";
 export function Brand() {
   const { base } = useSite();
   return (
-    <Link to={base || "/"} className="identity">
+    <Link to={base || "/"} className="identity" activeOptions={{ exact: true }}>
       <img alt="" className="brandmark" src={withBasePath("/favicon.svg")} width={26} height={26} />
       {appName}
     </Link>
@@ -119,7 +119,7 @@ export function ApiLink({ onClick }: { onClick?: () => void }) {
       <ArrowUpRight aria-hidden />
     </a>
   ) : (
-    <Link onClick={onClick} to={base + "/docs/api-and-conventions"}>
+    <Link onClick={onClick} to={base + "/docs/guides/api-and-sdk"}>
       {t.apiGuide}
     </Link>
   );
@@ -160,25 +160,18 @@ export function SiteHeader() {
     [base + "/docs/ai-agent", t.agents],
     [base + "/docs/architecture", t.architecture],
     [base + "/docs/deployment", t.deployment],
-    ...(!apiReferenceUrl ? [[base + "/docs/api-and-conventions", t.apiGuide] as const] : []),
+    ...(!apiReferenceUrl ? [[base + "/docs/guides/api-and-sdk", t.apiGuide] as const] : []),
   ] as const;
-  const isAgentGuide = path.startsWith(base + "/docs/agent-");
+  const activeUrl = links.findLast(
+    ([url]) => path === url || (url.startsWith(base + "/docs") && path.startsWith(url + "/")),
+  )?.[0];
   const nav = links.map(([url, title]) => (
     <Link
       key={url}
       onClick={closeMenu}
       to={url}
       activeOptions={{ exact: true }}
-      aria-current={
-        path === url ||
-        (title === t.agents && isAgentGuide) ||
-        (title === t.docs &&
-          !isAgentGuide &&
-          path.startsWith(url + "/") &&
-          !links.some(([u]) => u === path))
-          ? "page"
-          : undefined
-      }
+      aria-current={url === activeUrl ? "page" : undefined}
     >
       {title}
     </Link>

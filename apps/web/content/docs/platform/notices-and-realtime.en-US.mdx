@@ -1,0 +1,80 @@
+---
+title: Notices, rich text and SSE
+description: Store notices with Tiptap, track receipts per publication and synchronize clients with server-sent events.
+icon: Bell
+---
+
+Each publication of a notice gets a new number. Readers acknowledge a specific publication, so withdrawing and republishing even unchanged text requires a new receipt.
+
+## Body format
+
+PostgreSQL stores Tiptap JSON as `jsonb`. This example supplies a single paragraph for the notice's `content` field.
+
+```json
+{
+  "type": "doc",
+  "content": [
+    { "type": "paragraph", "content": [{ "type": "text", "text": "2h downtime Saturday" }] }
+  ]
+}
+```
+
+`@tenson/ui/blocks/rich-text-editor` provides the editor and read-only view. The server validates nodes, marks, depth and text length. Notices support paragraphs, lists and tables but reject arbitrary HTML and media nodes.
+
+Only `http:`, `https:` and `mailto:` links are allowed. Check node types and link schemes if pasted content fails to save.
+
+## From draft to withdrawal
+
+| State     | Admin actions                | Inbox visibility    |
+| --------- | ---------------------------- | ------------------- |
+| Draft     | Edit, publish or delete      | Hidden              |
+| Published | View or withdraw             | All signed-in users |
+| Withdrawn | Correct, republish or delete | Hidden              |
+
+For edits, publication, withdrawal or deletion, pass the latest `updatedAt` unchanged as the `expectedUpdatedAt` query parameter. Reload and review any concurrent changes.
+
+## Read receipts
+
+<Steps>
+<Step>
+
+## 1. Get the publication number
+
+Read `GET /api/notices/inbox` or the notice details for `publicationNumber`. Opening the details alone leaves the notice unread.
+
+</Step>
+<Step>
+
+## 2. Acknowledge the version shown
+
+Send `POST /api/notices/inbox/{id}/read` the number the reader saw. For the second publication, use this body.
+
+```json
+{ "publicationNumber": 2 }
+```
+
+Repeat receipts preserve the first read time. Withdrawal returns 404. After republication, an old number returns 409. Show the new content before asking for acknowledgment.
+
+</Step>
+</Steps>
+
+## Real-time events
+
+Admin opens a server-sent events (SSE) connection via `GET /api/events/stream`. Redis distributes events across API replicas. Disable response buffering on the proxy.
+
+| Event              | Client action                                     |
+| ------------------ | ------------------------------------------------- |
+| `notice.published` | Refresh inbox and unread state for the new number |
+| `notice.revoked`   | Remove the withdrawn publication                  |
+| `session.revoked`  | Stop using the revoked session                    |
+| `export.completed` | Notify the user that the export is available      |
+
+<Callout>
+
+Reload the inbox after a disconnect. Events signal changes. Only a reader can acknowledge a notice.
+
+</Callout>
+
+## Why the count can exceed the reader list
+
+`GET /api/notices/{id}/readers` requires `system:notice:list` and the current publication number. `readCount` counts all readers of this publication. `total` counts only readers visible within [data scope](/en-US/docs/platform/rbac-and-data-scope).

@@ -1,0 +1,79 @@
+---
+title: 系统监控、链路追踪与告警
+description: 从就绪探针和请求编号定位故障，接入 Prometheus、OpenTelemetry、任务告警和 Sentry。
+icon: Activity
+---
+
+先区分故障影响的是单次请求、某个副本还是整个服务。记录发生时间、请求编号和部署版本，可以在切换日志、追踪与告警系统时保留同一组查询条件。
+
+## 先判断服务是否可用
+
+| 信号             | 含义             | 接下来检查                              |
+| ---------------- | ---------------- | --------------------------------------- |
+| API `/livez`     | 进程能否响应     | 容器状态和重启记录                      |
+| API `/readyz`    | 当前是否接受流量 | PostgreSQL、Redis、存储桶访问和停机状态 |
+| Admin `/healthz` | 页面服务是否就绪 | 服务端渲染进程与发布状态                |
+| Worker 心跳      | 后台进程是否活动 | 积压量、最后一次运行和失败原因          |
+
+生产环境中，API 开始摘流后 `/readyz` 会返回 503。若只在滚动发布时出现，先对照副本变更时间，再判断依赖是否异常。
+
+## 后台系统监控
+
+- `/monitor/online` 展示当前数据范围内的活跃会话。强制下线会影响用户的下一次访问。
+- `/monitor/cache` 用于查看 Redis 和受管缓存。清理前先确定影响范围。
+- `/monitor/server` 展示服务器运行情况。多副本环境还需查看各实例的采集结果。
+
+## 按请求编号追踪
+
+<Steps>
+<Step>
+
+## 1. 关联浏览器和 API
+
+从响应头取得 `X-Request-Id`，在 Pino 结构化日志中查找对应请求。核对路由、状态码、耗时和服务名。涉及写操作时，再查[审计日志](/docs/platform/security-and-audit)。
+
+</Step>
+<Step>
+
+## 2. 接入 OpenTelemetry
+
+在 API 和 Worker 的运行环境中配置采集端点。以下示例假设采集器在同一网络中提供 OTLP HTTP 服务。
+
+```text
+OTEL_EXPORTER_OTLP_ENDPOINT=http://otel-collector:4318
+SLOW_SQL_THRESHOLD_MS=500
+```
+
+`OTEL_SERVICE_NAME` 用来区分服务。需要认证时用 `OTEL_EXPORTER_OTLP_HEADERS` 配置采集请求头。慢 SQL 阈值单位为毫秒，默认 500。
+
+</Step>
+<Step>
+
+## 3. 按副本采集指标
+
+为 API 配置独立的 `METRICS_TOKEN`。在内网由 Prometheus 按副本读取 `/metrics`，使用 Bearer 认证。以下命令适用于已注入令牌、能直接访问本地 API 的终端。
+
+```bash
+curl -fsS -H "Authorization: Bearer $METRICS_TOKEN" http://localhost:3001/metrics
+```
+
+生产 Caddy 不公开此路径。从公网域名收到 404 时，核对采集目标是否直接指向 API。
+
+</Step>
+</Steps>
+
+## 配置告警
+
+| 场景             | 配置                                                 | 验证结果                       |
+| ---------------- | ---------------------------------------------------- | ------------------------------ |
+| 定时任务最终失败 | `MAIL_PROVIDER`、`MAIL_FROM`、`JOB_ALERT_EMAIL_TO`   | 指定收件人收到脱敏摘要         |
+| API 异常         | `SENTRY_DSN`、`SENTRY_ENVIRONMENT`、`SENTRY_RELEASE` | 按环境和版本定位服务端异常     |
+| 浏览器异常       | `VITE_SENTRY_DSN`、`VITE_SENTRY_RELEASE`             | 新构建的后台上报对应版本的事件 |
+
+<Callout>
+
+浏览器配置在构建时写入。修改前端版本标识后重新构建，并使用同一版本的源映射。提交诊断信息前移除凭据和原始业务内容。
+
+</Callout>
+
+智能体回答的质量问题需结合[运行、反馈和评测](/docs/ai-agent/automations-and-runs)判断。HTTP 请求成功只表示传输完成。

@@ -1,0 +1,69 @@
+---
+title: データ辞書とシステム設定
+description: 翻訳、既定値の上書き、公開範囲に応じて設定方法を選びます。
+icon: SlidersHorizontal
+---
+
+状態名の翻訳にはデータ辞書、型と既定値を持つ項目にはシステム設定、業務側で管理する文字列のキーと値にはシステムパラメータを使います。
+
+## 変わらない値で状態を保存
+
+ユーザー状態の辞書 `sys_user_status` では `active` または `disabled` を保存し、一覧には現在の言語のラベルを表示します。ラベルを変更しても過去のレコードは変わりません。
+
+| 制約                       | 影響                                 |
+| -------------------------- | ------------------------------------ |
+| 辞書内で値は一意           | フォームやインポートで値を照合可能   |
+| 既定項目は最大 1 件        | 切り替えると以前の指定を解除         |
+| 組み込み値はコードで定義   | ラベルの翻訳は可能、状態の追加は不可 |
+| 独自辞書に項目が残っている | 辞書の削除前に項目を整理             |
+
+ログイン後に `GET /api/dictionaries/by-code/{code}` で選択肢を取得できます。`label` は現在の言語、`labels` は各言語のラベルです。未翻訳の場合は中国語の原文を使います。
+
+## 管理画面でラベルを再利用
+
+ユーザー一覧の状態列では、共通の辞書コンポーネントに値を渡すと、ページ側で翻訳の対応表を管理せずに済みます。
+
+```tsx
+import { DICT_CODES } from "@tenson/shared";
+import { DictTag } from "@/components/dict-tag";
+
+export function UserStatus({ status }: { status: "active" | "disabled" }) {
+  return <DictTag code={DICT_CODES.USER_STATUS} value={status} />;
+}
+```
+
+辞書の変更をコミットすると対応するキャッシュが無効になります。`POST /api/dictionaries/refresh-cache` で手動更新するには `system:dict:refresh` が必要です。
+
+## システム設定の既定値を上書き
+
+`packages/shared/src/settings/` で型、検証規則、既定値、公開範囲を宣言します。保存するのは上書き分だけです。既定に戻すと上書きが消え、更新時に新しい既定値が適用されます。
+
+| 操作                   | エンドポイント                     | 権限                    |
+| ---------------------- | ---------------------------------- | ----------------------- |
+| 設定グループの取得     | `GET /api/settings`                | `system:setting:read`   |
+| グループ内の変更を保存 | `PATCH /api/settings/{group}`      | `system:setting:update` |
+| 上書きの解除           | `POST /api/settings/{group}/reset` | `system:setting:update` |
+| 公開設定の取得         | `GET /api/public/settings`         | 匿名で利用可能          |
+
+`PATCH /api/settings/general` に次の内容を送ると、公開設定の `siteName` が「チームポータル」に変わります。
+
+```json
+{ "sys.name": "チームポータル" }
+```
+
+`POST /api/settings/general/reset` に `{"keys":["sys.name"]}` を送ると名前だけが戻ります。`{}` を送ると言語やタイムゾーンを含むグループ全体が初期化されます。
+
+<Callout type="warning">
+
+公開設定はログイン前に読み込まれます。公開できる項目だけに `visibility: "public"` と一意の `publicName` を指定します。機密設定は内部専用で、入力欄を空にすると現在値を維持します。
+
+</Callout>
+
+## システムパラメータの制約
+
+`GET /api/configs/by-key/{key}` でキーを指定して取得します。システム設定が管理するキーはパラメータ画面で再作成や削除ができません。不正な上書きは該当設定で修正するか既定値に戻します。
+
+## 関連項目
+
+- [エンティティの翻訳とタイムゾーン](/ja-JP/docs/guides/i18n-and-timezone)
+- [ストレージ容量](/ja-JP/docs/platform/files-and-attachments)と[エクスポート行数](/ja-JP/docs/platform/excel-import-export)

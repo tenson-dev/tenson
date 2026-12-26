@@ -1,0 +1,81 @@
+---
+title: OpenAPI 契约与前端 SDK
+description: 从 Hono 路由生成 OpenAPI 3.1 契约，用类型化客户端读取数据并定位错误。
+icon: CodeXml
+---
+
+Tenson 的 API 使用 Hono 和 Zod 描述请求与响应。管理后台消费生成的 TypeScript 类型，接口参数或响应字段变更后需要重新生成客户端。
+
+## 查看当前接口
+
+本地运行 `pnpm dev` 后，可以查看以下两个入口。
+
+| 入口                                      | 用途                           |
+| ----------------------------------------- | ------------------------------ |
+| [Scalar](http://localhost:3001/reference) | 查请求参数、认证要求和响应示例 |
+| [OpenAPI JSON](http://localhost:3001/doc) | 获取机器可读的接口定义         |
+
+<Callout type="warning">
+
+生产环境默认要求超级管理员会话才能查看 `/doc` 和 `/reference`。设置 `OPENAPI_PUBLIC=true` 会开放这两个入口。业务接口仍按各自的权限策略授权。
+
+</Callout>
+
+<Steps>
+<Step>
+
+## 1. 定义契约
+
+在业务模块中用 `@hono/zod-openapi` 声明路径、方法、请求结构和允许返回的字段。向 `apps/api/src/app-routes.ts` 注册路由。查询所需的内部字段应留在服务端。
+
+以用户列表为例，`GET /api/users` 要求 `system:user:list`。路由检查权限，查询还需要将[数据范围](/docs/platform/rbac-and-data-scope)与请求筛选条件合并。
+
+</Step>
+<Step>
+
+## 2. 重新生成 SDK
+
+在仓库根目录执行以下命令。静态导出可独立于 PostgreSQL、Redis 和后台任务运行。
+
+```bash
+pnpm openapi:sync
+```
+
+检查 `packages/api-client/src/generated/` 的差异。`ApiPaths` 和 `ApiComponents` 从 `@tenson/api-client` 导出，可用于提取接口类型。
+
+</Step>
+<Step>
+
+## 3. 在浏览器读取数据
+
+以下示例用于与 API 同源的浏览器应用，读取已登录用户的资料。`fetchClient` 默认携带凭据，`apiQuery` 用于接入 TanStack Query。
+
+```ts
+import { createApiClient } from "@tenson/api-client";
+
+const { fetchClient } = createApiClient();
+const { data, error } = await fetchClient.GET("/api/me");
+if (error) throw new Error(error.message);
+console.log(data);
+```
+
+在 Admin 业务模块中，复用 `apps/admin/src/lib/api.ts` 导出的 `apiFetchClient` 与 `$api`，保留语言、时区和会话同步行为。
+
+</Step>
+</Steps>
+
+## 处理错误
+
+客户端用 `code` 判断错误类别，用 `message` 展示服务端本地化文本。可选的 `requestId` 用于关联日志，`details` 的结构以对应接口为准。
+
+例如，`UNAUTHORIZED` 时先恢复身份，`FORBIDDEN` 时核对权限。遇到写请求冲突，应按[幂等键规则](/docs/platform/security-and-audit)判断首次提交的状态。
+
+## 检查契约是否同步
+
+```bash
+pnpm openapi:check
+```
+
+该命令会先生成客户端，再对生成目录执行 Git 差异检查。若有预期内的变更，检查请求字段、响应状态和调用方，并将生成文件与接口修改一起纳入版本控制。
+
+完整错误码见[领域术语与统一错误码](/docs/reference/glossary-and-errors)。

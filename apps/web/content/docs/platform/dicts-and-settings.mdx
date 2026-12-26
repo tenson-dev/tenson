@@ -1,0 +1,69 @@
+---
+title: 数据字典与系统设置
+description: 在数据字典、系统设置和系统参数之间选择合适的配置方式，控制翻译、覆盖和公开范围。
+icon: SlidersHorizontal
+---
+
+状态需要显示不同语言的名称时，用数据字典。应用需要读取有类型和默认值的选项时，用系统设置。业务自行管理的文本键值可放在系统参数中。
+
+## 用稳定的值保存状态
+
+例如，用户状态的字典编码是 `sys_user_status`。记录保存 `active` 或 `disabled`，列表按当前语言展示标签。修改标签不会改写历史记录。
+
+| 约束                   | 对业务的影响                     |
+| ---------------------- | -------------------------------- |
+| 同一字典内的值唯一     | 表单和导入程序可以按值匹配       |
+| 每个字典最多一个默认项 | 切换默认项会取消原默认项         |
+| 内置字典的值由代码限定 | 可以翻译名称，不能任意扩展状态机 |
+| 自定义字典仍含子项     | 删除字典前先处理子项             |
+
+已登录用户可通过 `GET /api/dictionaries/by-code/{code}` 读取选项。响应中的 `label` 是当前语言标签，`labels` 保留各语言文本。缺译时使用中文原文。
+
+## 在后台复用标签
+
+以下组件可用于用户列表的状态列。将值交给共享字典组件后，页面无需重复维护翻译映射。
+
+```tsx
+import { DICT_CODES } from "@tenson/shared";
+import { DictTag } from "@/components/dict-tag";
+
+export function UserStatus({ status }: { status: "active" | "disabled" }) {
+  return <DictTag code={DICT_CODES.USER_STATUS} value={status} />;
+}
+```
+
+写入字典后，服务端在事务提交后使对应缓存失效。需要手动刷新时，`POST /api/dictionaries/refresh-cache` 要求 `system:dict:refresh`。
+
+## 系统设置如何覆盖默认值
+
+`packages/shared/src/settings/` 声明设置的类型、校验规则、默认值和可见范围。保存时只写入覆盖值。恢复默认会删除覆盖值，以后升级时可以采用新版本的默认值。
+
+| 操作         | 接口                               | 权限                    |
+| ------------ | ---------------------------------- | ----------------------- |
+| 查看各组设置 | `GET /api/settings`                | `system:setting:read`   |
+| 保存组内变更 | `PATCH /api/settings/{group}`      | `system:setting:update` |
+| 清除覆盖     | `POST /api/settings/{group}/reset` | `system:setting:update` |
+| 读取公开设置 | `GET /api/public/settings`         | 允许匿名访问            |
+
+例如，向 `PATCH /api/settings/general` 提交以下请求体，公开设置中的 `siteName` 就会变为“团队门户”。
+
+```json
+{ "sys.name": "团队门户" }
+```
+
+向 `POST /api/settings/general/reset` 提交 `{"keys":["sys.name"]}` 只重置名称。提交 `{}` 会重置整组，包括语言和时区。
+
+<Callout type="warning">
+
+公开设置会在登录前加载。仅给可公开的字段声明 `visibility: "public"` 和唯一的 `publicName`。敏感设置只供内部读取，界面留空表示保留原值。
+
+</Callout>
+
+## 系统参数的边界
+
+`GET /api/configs/by-key/{key}` 按键读取系统参数。受系统设置管理的键不能在参数管理中重新创建或删除。遇到非法覆盖值时，修复对应设置或恢复默认值。
+
+## 相关主题
+
+- [实体翻译与时区](/docs/guides/i18n-and-timezone)
+- [文件容量](/docs/platform/files-and-attachments)与[导出行数](/docs/platform/excel-import-export)

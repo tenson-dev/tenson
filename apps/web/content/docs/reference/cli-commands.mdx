@@ -1,0 +1,65 @@
+---
+title: 常用 CLI 命令速查
+description: 从根目录启动服务、生成迁移和客户端，区分开发命令与生产编排。
+icon: Terminal
+---
+
+在仓库根目录执行。`package.json` 指定 Node.js 24.10.0 或更高版本和 pnpm 11.25.0。首次使用先运行 `pnpm install`。
+
+## 本地开发
+
+| 名称              | 用途与约束                              |
+| ----------------- | --------------------------------------- |
+| `pnpm infra:up`   | 启动本地 Compose 基础设施，需要 Docker  |
+| `pnpm infra:down` | 停止并移除开发容器和网络                |
+| `pnpm dev`        | 启动 API 和管理后台                     |
+| `pnpm dev:web`    | 单独启动静态站点的开发服务器，端口 3002 |
+| `pnpm dev:all`    | 启动所有工作区的开发任务                |
+
+## 数据与契约
+
+| 名称                 | 用途与约束                               |
+| -------------------- | ---------------------------------------- |
+| `pnpm gen:module`    | 交互生成业务模块，写入当前工作树         |
+| `pnpm db:generate`   | 根据表结构生成迁移文件，执行前先审阅 SQL |
+| `pnpm db:migrate`    | 对目标库应用尚未执行的迁移               |
+| `pnpm db:seed`       | 初始化根部门、权限目录和超级管理员       |
+| `pnpm openapi:sync`  | 从 API 契约重新生成客户端                |
+| `pnpm openapi:check` | 先同步，再与 Git 索引比较生成目录        |
+
+## 构建与校验
+
+| 名称                      | 用途与约束                               |
+| ------------------------- | ---------------------------------------- |
+| `pnpm build`              | 构建工作区产物                           |
+| `pnpm typecheck`          | 检查工作区、根项目和浏览器测试的类型     |
+| `pnpm i18n:check`         | 检查三语词条                             |
+| `pnpm architecture:check` | 检查包依赖与应用边界                     |
+| `pnpm format:check`       | 检查格式，不改文件                       |
+| `pnpm lint`               | 执行带类型信息的静态检查                 |
+| `pnpm check`              | 顺序检查格式、静态规则、架构、类型和翻译 |
+
+## 生产 Compose
+
+| 名称               | 用途与约束                                          |
+| ------------------ | --------------------------------------------------- |
+| `pnpm prod:config` | 校验 `.env.production` 与 `docker-compose.prod.yml` |
+| `pnpm prod:up`     | 后台启动服务，需先完成迁移                          |
+| `pnpm prod:down`   | 停止并移除生产容器和网络，会中断服务                |
+
+## 首次启动后台
+
+新建开发环境并配置 `.env` 后，按顺序执行。
+
+```bash
+pnpm infra:up
+pnpm db:migrate
+pnpm db:seed
+pnpm dev
+```
+
+<Callout type="warning">
+
+生产环境的 `pnpm prod:up` 不执行迁移或初始化。首次部署请按 [Docker Compose 指南](/docs/deployment) 准备镜像和密钥。
+
+</Callout>

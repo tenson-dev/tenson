@@ -177,7 +177,7 @@ Pull the published v0.1.0 images from GHCR for `linux/amd64` or `linux/arm64`. T
 - `ghcr.io/tenson-dev/tenson-api:0.1.0`
 - `ghcr.io/tenson-dev/tenson-admin:0.1.0`
 
-For a new installation, copy the template in the repository root. For an existing installation, read [Upgrades and migrations](https://tenson.dev/en-US/docs/upgrade-and-migrations) ([repository copy](./apps/web/content/docs/upgrade-and-migrations.en-US.mdx)) first.
+For a new installation, copy the template in the repository root. For an existing installation, read [Upgrades and migrations](https://tenson.dev/en-US/docs/deployment/operations) ([repository copy](./apps/web/content/docs/deployment/operations.en-US.mdx)) first.
 
 ```bash
 cp .env.production.example .env.production
@@ -197,7 +197,7 @@ pnpm prod:up
 
 Sign in at `APP_URL` and check `/livez` and `/readyz`.
 
-The [deployment guide](https://tenson.dev/en-US/docs/deployment) ([repository copy](./apps/web/content/docs/deployment.en-US.mdx)) covers source builds, Kubernetes with [Helm](./ops/helm/tenson), [backup](./ops/backup.sh) and [restore](./ops/restore.sh), and the optional [sandbox gateway](./services/sandbox-gateway/README.md).
+The [deployment guide](https://tenson.dev/en-US/docs/deployment) ([repository copy](./apps/web/content/docs/deployment/index.en-US.mdx)) covers image selection and initialization, with dedicated guides for [Kubernetes and Helm](https://tenson.dev/en-US/docs/deployment/kubernetes) ([Helm chart](./ops/helm/tenson)) and [operations](https://tenson.dev/en-US/docs/deployment/operations) ([backup](./ops/backup.sh) and [restore](./ops/restore.sh)), plus the optional [sandbox gateway](./services/sandbox-gateway/README.md).
 
 ## Documentation, Roadmap & ADRs
 
@@ -206,7 +206,7 @@ The [deployment guide](https://tenson.dev/en-US/docs/deployment) ([repository co
 - [Domain Glossary](./GLOSSARY.md) · [Design System](./DESIGN.md)
 
 <details>
-<summary>Architecture Decision Records (36 entries, ADR-0001 through ADR-0037)</summary>
+<summary>Architecture Decision Records (37 entries, ADR-0001 through ADR-0038)</summary>
 
 - [ADR-0001](./docs/adr/0001-standalone-api-and-admin-boundary.md) · Standalone API & Admin Same-Origin Boundary
 - [ADR-0002](./docs/adr/0002-openapi-static-codegen-over-rpc.md) · OpenAPI Static Codegen over RPC
@@ -244,6 +244,7 @@ The [deployment guide](https://tenson.dev/en-US/docs/deployment) ([repository co
 - [ADR-0035](./docs/adr/0035-domain-event-registry-and-webhook-ops.md) · Code-First Domain Event Registry and Outbound Webhook Operations
 - [ADR-0036](./docs/adr/0036-native-queue-ops-and-storage-prefix-ownership.md) · Redacted Native BullMQ Queue Operations and Declarative Storage Prefix Ownership
 - [ADR-0037](./docs/adr/0037-squash-merge-conventional-commits-and-changelog.md) · Squash-Only Pull Request Merges, Conventional Commits and Changelog Generation
+- [ADR-0038](./docs/adr/0038-public-docs-ia-and-writing-standards.md) · Public Documentation Architecture and Writing Standards
 
 </details>
 

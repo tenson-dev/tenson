@@ -1,0 +1,69 @@
+---
+title: Dictionaries and system settings
+description: Choose where to store options and control translations, overrides and public visibility.
+icon: SlidersHorizontal
+---
+
+Use dictionaries for localized status labels, system settings for typed options with defaults and system configs for text values managed by your module.
+
+## Store stable values
+
+The `sys_user_status` dictionary maps stored user states `active` and `disabled` to labels in the current language. Editing labels preserves historical records.
+
+| Constraint                          | Effect                                          |
+| ----------------------------------- | ----------------------------------------------- |
+| Unique values per dictionary        | Forms and imports can match by value            |
+| At most one default item            | Selecting a new default clears the previous one |
+| Built-in values are defined in code | Labels can change, valid states stay fixed      |
+| Custom dictionary still has items   | Remove items before deleting the dictionary     |
+
+Signed-in users can read options via `GET /api/dictionaries/by-code/{code}`. The response includes the current `label` and all translations in `labels`. Missing translations use the Chinese original.
+
+## Reuse labels in Admin
+
+Pass the stored value to the shared dictionary component in the status column of the user list. This keeps translation mappings out of the page.
+
+```tsx
+import { DICT_CODES } from "@tenson/shared";
+import { DictTag } from "@/components/dict-tag";
+
+export function UserStatus({ status }: { status: "active" | "disabled" }) {
+  return <DictTag code={DICT_CODES.USER_STATUS} value={status} />;
+}
+```
+
+After a dictionary write commits, the server invalidates its cache. Manual refresh via `POST /api/dictionaries/refresh-cache` requires `system:dict:refresh`.
+
+## Override system defaults
+
+`packages/shared/src/settings/` defines types, validation, defaults and visibility. Only overrides are stored. Restoring defaults removes the override so future upgrades can supply new defaults.
+
+| Action                  | Endpoint                           | Permission              |
+| ----------------------- | ---------------------------------- | ----------------------- |
+| Read setting groups     | `GET /api/settings`                | `system:setting:read`   |
+| Save changes in a group | `PATCH /api/settings/{group}`      | `system:setting:update` |
+| Remove overrides        | `POST /api/settings/{group}/reset` | `system:setting:update` |
+| Read public settings    | `GET /api/public/settings`         | Anonymous access        |
+
+Send this body to `PATCH /api/settings/general` to change the public `siteName` to “Team portal”.
+
+```json
+{ "sys.name": "Team portal" }
+```
+
+Send `POST /api/settings/general/reset` the body `{"keys":["sys.name"]}` to reset only the name. Sending `{}` resets the entire group, including language and time zone.
+
+<Callout type="warning">
+
+Public settings load before sign-in. Give only public fields `visibility: "public"` and a unique `publicName`. Sensitive settings stay internal. Leave their inputs blank to preserve existing values.
+
+</Callout>
+
+## System config restrictions
+
+Read a system config by key via `GET /api/configs/by-key/{key}`. Keys owned by system settings cannot be recreated or deleted here. Correct invalid overrides in the corresponding setting or restore its default.
+
+## Related topics
+
+- [Entity translations and time zones](/en-US/docs/guides/i18n-and-timezone)
+- [Storage limits](/en-US/docs/platform/files-and-attachments) and [export row limits](/en-US/docs/platform/excel-import-export)

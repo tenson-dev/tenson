@@ -1,0 +1,81 @@
+---
+title: Downstream customization and upstream sync
+description: Separate runtime branding from source changes and preserve local business rules during upstream merges.
+icon: Wrench
+---
+
+Downstream projects can add tables, forms, agent tools and external channels. Keep business logic in dedicated directories and use shared entry points only for registration to simplify merge reviews.
+
+## Customize branding
+
+| Target                       | Where to change it            | How it takes effect                         |
+| ---------------------------- | ----------------------------- | ------------------------------------------- |
+| Admin name                   | System setting `sys.name`     | Available as public `siteName` after saving |
+| Logo, theme and sign-in page | Brand appearance settings     | Admin renders the saved configuration       |
+| Website project name         | `apps/web/src/lib/shared.ts`  | Rebuild the static site                     |
+| API documentation title      | `apps/api/src/lib/openapi.ts` | Rebuild the API                             |
+
+Admin and website names are independent. Check volume ownership before changing production images or the Compose project name to avoid connecting to empty storage.
+
+## Enable examples locally
+
+Set both options in your development `.env`. The first controls the API and permission seed, the second controls Admin.
+
+```dotenv
+ENABLE_DEMO_MODULES=true
+VITE_ENABLE_DEMO_MODULES=true
+```
+
+Run `pnpm db:migrate` and `pnpm db:seed`, then restart development services. Visit `/examples/attachments` to explore [attachment rules](/en-US/docs/platform/files-and-attachments). Both options default to off. Rebuild deployed Admin assets after changing frontend variables.
+
+## Extend a module
+
+[Scaffold the module](/en-US/docs/guides/scaffolding) and place rules according to their responsibilities.
+
+- Put permissions in `packages/shared/src/permissions/` and tables in `packages/db/src/schema/`.
+- Keep API rules and tools in `apps/api/src/modules/<module>/` and register routes in `apps/api/src/app-routes.ts`.
+- Provide agent tools and forms from the module. Register them in `apps/api/src/modules/agent/custom-tools.ts` under `customToolProviders`.
+
+Use [agent skills](/en-US/docs/ai-agent/orchestration) for procedural changes. For existing remote tools, restrict tools and callers through an MCP tool source.
+
+## Sync upstream changes
+
+<Steps>
+<Step>
+
+## 1. Configure the remote
+
+Run this once to start tracking upstream. If `upstream` exists, verify the URL with `git remote -v`.
+
+```bash
+git remote add upstream https://github.com/tenson-dev/tenson.git
+```
+
+</Step>
+<Step>
+
+## 2. Merge on a separate branch
+
+Start from the downstream branch receiving the changes. Save all work and ensure the working tree is clean.
+
+```bash
+git fetch upstream
+git switch -c chore/sync-upstream
+git merge upstream/main
+```
+
+</Step>
+<Step>
+
+## 3. Review registrations and migrations
+
+Check the permission catalog, routes and all three locales against local modules. Rerun `pnpm openapi:sync` and review the generated diff. If both sides added migrations, verify order and results on a database copy.
+
+</Step>
+</Steps>
+
+<Callout type="warning">
+
+Before release, verify the target version, migrations and backups using [Upgrades and recovery](/en-US/docs/deployment/operations). A clean merge alone cannot establish database upgrade safety.
+
+</Callout>

@@ -1,0 +1,72 @@
+---
+title: 前端工程与共享组件
+description: 用共享组件接入服务端分页、权限操作和表单，保留键盘导航与多语言反馈。
+icon: Component
+---
+
+在 `apps/admin` 开发管理页面时，先划分页面数据、表格视图和表单草稿各自的状态。页面路由和 API 决定可访问的数据，组件负责展示与交互。
+
+## 从路由到列表
+
+| 位置                             | 职责                                      |
+| -------------------------------- | ----------------------------------------- |
+| 路由 `beforeLoad`                | 通过 `requirePermission` 检查页面访问权限 |
+| 路由搜索参数                     | 保存分页、排序和可分享的筛选条件          |
+| `$api.useQuery`                  | 根据查询参数调用生成的 SDK                |
+| `AdminPage` 与 `ServerDataTable` | 组合页面、查询错误提示和服务端分页表格    |
+
+用 `defineTableSearch` 定义搜索参数。服务端负责分页时，当前页的数据不能代表所有结果。导出筛选结果时应提交查询条件。
+
+## DataTable 的视图状态
+
+表格将密度、列显隐、列顺序和列宽组织为同一份视图。分页、筛选、勾选和展开状态单独管理。
+
+<TypeTable
+  type={{
+    viewState: { type: "object", description: "由页面提供的受控视图状态" },
+    defaultViewState: { type: "object", description: "首次渲染使用的视图初始值" },
+    onViewStateChange: { type: "function", description: "视图变化时通知页面保存" },
+  }}
+/>
+
+只需指定初始布局时，传入 `defaultViewState` 对象。需要保存用户的列布局时，由页面传入 `viewState` 对象，在 `onViewStateChange` 回调中更新。工具列保持固定位置，至少保留一列可见数据。
+
+枚举筛选使用 `DataTableFacetedFilter`，动态字典使用 `DataTableDictionaryFilter`。当接口按 ID 筛选时，让选项提交 ID，并在界面显示名称。
+
+## 根据权限展示操作
+
+以下示例用于已有用户行的手机号查看入口。按钮文字来自三语词条，父组件负责按需请求数据。
+
+```tsx
+import { PERMISSIONS } from "@tenson/shared";
+import { Button } from "@tenson/ui/components/button";
+import { useTranslations } from "use-intl";
+import { Can } from "@/components/can";
+
+export function ViewPhone({ onView }: { onView: () => void }) {
+  const t = useTranslations("system");
+  return (
+    <Can permission={PERMISSIONS.SYSTEM_USER_VIEW_PHONE}>
+      <Button type="button" onClick={onView}>
+        {t("common.view")}
+      </Button>
+    </Can>
+  );
+}
+```
+
+`Can` 控制按钮可见性。涉及敏感字段时，API 仍需在读取原值之前检查权限和记录范围。
+
+## 表单提交
+
+1. 用 `useAdminForm` 创建表单，`form.AppField` 将标签、说明和错误关联到控件。自定义输入通过 `field.Control` 接入。
+2. 使用 `form.Dialog` 展示弹窗，写入由 `useDialogFormAction` 处理。保存成功后关闭弹窗。
+3. 通过 `useApiAction` 指定需要刷新的查询范围。若写入已成功而查询刷新失败，提示重新加载，避免重复写入。
+
+## 键盘与无障碍
+
+- 操作列使用 `createActionsColumn`，以 `useHasPermission` 控制条目是否隐藏。
+- 给复选框指定唯一 `id`，并为外部标签设置匹配的 `htmlFor`。
+- 只有按钮或进度条的单元格需提供 `aria-label`。导航使用带按钮样式的链接，避免嵌套可交互元素。
+
+日期和数字的显示规则见[国际化与时区](/docs/guides/i18n-and-timezone)。

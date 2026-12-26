@@ -1,0 +1,11 @@
+{
+  "title": "Developer Guides",
+  "defaultOpen": true,
+  "pages": [
+    "scaffolding",
+    "api-and-sdk",
+    "frontend-and-ui",
+    "i18n-and-timezone",
+    "downstream-customization"
+  ]
+}

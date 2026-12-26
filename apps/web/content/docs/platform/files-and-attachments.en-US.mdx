@@ -1,0 +1,76 @@
+---
+title: Files and attachments
+description: Choose reusable files or record-bound attachments and implement direct uploads, scanning and record-level access checks.
+icon: HardDrive
+---
+
+Several records can reference one contract. Its upload source determines retention after the last reference disappears. The reference count determines whether you can delete it.
+
+## Choose the file source
+
+| Source                                   | Requested `bizType`  | After the last reference          |
+| ---------------------------------------- | -------------------- | --------------------------------- |
+| Standalone file from file management     | `standalone`         | Reusable until explicitly deleted |
+| Business attachment uploaded from a form | `general_attachment` | Scheduled for cleanup             |
+
+An attachment reference stores the record, field, file and order. Reuse adds a reference without copying the file or changing the uploader. Canceling an unsaved form creates no reference.
+
+## Upload directly to a private bucket
+
+The API and Worker use `S3_ENDPOINT`. Browsers use signed URLs. Set `S3_PUBLIC_ENDPOINT` for external access. For cross-origin uploads, allow `APP_URL` to issue `PUT` and `GET` with `Content-Type` and `If-None-Match` on the bucket.
+
+<Steps>
+<Step>
+
+## 1. Request an upload URL
+
+`POST /api/files/presign-upload` validates purpose, extension, type and size and reserves space. Uploads require `system:file:upload`. Standalone files also require `system:file:list`.
+
+</Step>
+<Step>
+
+## 2. Write to storage
+
+Send a `PUT` to the signed URL with raw file bytes and the signed headers `Content-Type` and `If-None-Match: *`. Proxies must preserve the host, path and query parameters.
+
+</Step>
+<Step>
+
+## 3. Confirm and wait for clearance
+
+Call `POST /api/files/{id}/confirm` to verify size, type and file signature. For ClamAV, configure identical `CLAMAV_HOST` and `CLAMAV_PORT` on the API and Worker. The default port is 3310.
+
+Poll `GET /api/files/{id}/upload-status`. A file marked `pending_scan` awaits scanning and `quarantined` means isolation. Only `ready` files support preview, download or attachment.
+
+</Step>
+</Steps>
+
+## Integrate a business form
+
+Generate two fields with `--attachments "body,supplements"`. Limit count, type, size and sources per field. Submit file IDs in display order.
+
+In this create request for the example module, `body` references one file and `supplements` preserves the order of two files.
+
+```json
+{ "recordNo": "DOC-001", "body": [11], "supplements": [13, 12] }
+```
+
+Save records and references in one transaction. Submit only changed fields with their original values to avoid overwriting concurrent reordering. Remove references when deleting records.
+
+## Check file and record access separately
+
+- Reusing a standalone file requires list and download permissions, file data scope and write access to the target record.
+- Downloads from saved records require record visibility, a matching field reference and `system:file:download`. Record access leaves the file list's data scope unchanged.
+- File details show only readable records. Association status counts hidden references too, so a linked file can have an empty list.
+
+<Callout type="warning">
+
+Even one reference blocks `DELETE /api/files/{id}`. Unlink the business records before deleting a standalone file.
+
+</Callout>
+
+## Storage limits
+
+`sys.storage.maxBytes` caps total bytes. The default `0` means unlimited. Unexpired uploads reserve space. Removing a file from the list frees space only once background cleanup finishes.
+
+If deleted files still count, check the [Worker and cleanup jobs](/en-US/docs/platform/jobs-and-webhooks). To enable the local example, see [Downstream customization](/en-US/docs/guides/downstream-customization).

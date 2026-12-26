@@ -1,0 +1,88 @@
+---
+title: Scaling Kubernetes deployments with Helm
+description: Deploy API, Admin and Worker independently, budget database connections and run migrations separately.
+icon: Network
+---
+
+With an existing cluster and external PostgreSQL, Redis and S3, deploy all three workloads using `ops/helm/tenson`. Run these commands from the repository root. The examples use namespace `admin`.
+
+## Budget connections before scaling
+
+The chart defaults to two API replicas, two Admin replicas and one Worker. Admin uses HTTP, so API and Worker pools account for most database connections.
+
+| Process | Pool setting per replica | Default cap |
+| ------- | ------------------------ | ----------- |
+| API     | `DB_POOL_MAX`            | 10          |
+| Worker  | `DB_WORKER_POOL_MAX`     | 5           |
+
+The two API pools and one Worker pool total 25 connections by default. Reserve extra capacity for overlapping replicas during rollouts, database jobs and maintenance.
+
+## PgBouncer connections
+
+Application requests support transaction pooling. Data scope uses query predicates and department tree updates use transaction-level locks.
+
+<Callout type="warning">
+
+Migrations use session-level advisory locks. Connect the migration Job directly to the PostgreSQL primary. If `DATABASE_URL` uses transaction pooling, create a separate Secret with the direct URL.
+
+</Callout>
+
+<Steps>
+<Step>
+
+## 1. Prepare production values
+
+Create the namespace and a `tenson-runtime` Secret with `DATABASE_URL`, `REDIS_URL`, authentication, field and blind index keys and storage configuration. For first-time seeding, create `tenson-seed` with `SEED_SUPER_ADMIN_PASSWORD`.
+
+Copy `ops/helm/tenson/values.yaml` to `values.production.yaml`. Use the same API image for `api.image` and `worker.image` and the matching release for `admin.image`.
+
+For Ingress, match `appUrl` to the HTTPS origin of `ingress.host`. Configure the TLS Secret, `apiTrustedProxies` and proxy namespace. Disable SSE response buffering.
+
+```bash
+chart=ops/helm/tenson
+helm lint "$chart" -f values.production.yaml
+```
+
+</Step>
+<Step>
+
+## 2. Run database jobs separately
+
+This example assumes `tenson-runtime` connects directly to the primary. For pooled applications, add `--set runtimeSecret=tenson-migration` when creating the migration Job, substituting your direct connection Secret.
+
+```bash
+migration_job=$(helm template tenson "$chart" -f values.production.yaml \
+  --set databaseJob.operation=migrate --show-only templates/database-job.yaml |
+  kubectl -n admin create -f - -o name)
+kubectl -n admin wait --for=condition=complete --timeout=5m "$migration_job"
+```
+
+After a successful migration, seed on first install or when the permission catalog changes. Existing administrator passwords remain intact.
+
+```bash
+seed_job=$(helm template tenson "$chart" -f values.production.yaml \
+  --set databaseJob.operation=seed --show-only templates/database-job.yaml |
+  kubectl -n admin create -f - -o name)
+kubectl -n admin wait --for=condition=complete --timeout=5m "$seed_job"
+```
+
+</Step>
+<Step>
+
+## 3. Deploy replicas
+
+Leave `databaseJob.operation` empty. Set `api.replicas`, `admin.replicas` and `worker.replicas` before deploying.
+
+```bash
+helm upgrade --install tenson "$chart" -n admin -f values.production.yaml
+kubectl -n admin get deployments,pods
+```
+
+Check API `/readyz` and Admin `/healthz`. Confirm job processing through Worker heartbeats and job logs.
+
+</Step>
+</Steps>
+
+## Rolling updates
+
+Keep termination grace longer than process timeout and process timeout longer than drain delay. Chart defaults are 35, 30 and 3 seconds respectively. After scaling, [collect metrics](/en-US/docs/deployment/observability) per replica to check connections and readiness.

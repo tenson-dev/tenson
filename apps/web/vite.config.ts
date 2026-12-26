@@ -81,6 +81,11 @@ export default defineConfig({
         async compiled({ options }) {
           if (!basePath) return;
           // Nitro 预渲染和最终构建都会触发此钩子，始终从源文件生成，避免叠加部署前缀。
+          const redirects = await readFile(new URL("./public/_redirects", import.meta.url), "utf8");
+          await writeFile(
+            join(options.output.publicDir, "_redirects"),
+            redirects.replace(/(^| )\//gmu, (_, space) => `${space}${basePath}/`),
+          );
           const headers = await readFile(new URL("./public/_headers", import.meta.url), "utf8");
           await writeFile(
             join(options.output.publicDir, "_headers"),

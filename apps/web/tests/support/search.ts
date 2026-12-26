@@ -19,32 +19,36 @@ export async function expectSearchIndex(contents: string) {
     ] as const) {
       const results = await staticClient({ from, locale }).search(term);
       expect(
-        results.some((item) => item.url.startsWith(prefix(locale) + "/docs/org-rbac-datascope")),
+        results.some((item) =>
+          item.url.startsWith(prefix(locale) + "/docs/platform/rbac-and-data-scope"),
+        ),
       ).toBe(true);
       expect(results.every((item) => item.url.startsWith(prefix(locale) + "/docs"))).toBe(true);
     }
     const client = staticClient({ from, locale: i18n.defaultLanguage });
     const queries = [
-      { term: "数据范围", expectedUrlPrefix: "/docs/org-rbac-datascope" },
-      { term: "权限快照", expectedUrlPrefix: "/docs/org-rbac-datascope" },
-      { term: "模拟登录", expectedUrlPrefix: "/docs/auth-and-sessions" },
-      { term: "ltree", expectedUrlPrefix: "/docs/org-rbac-datascope" },
-      { term: "智能体定义", expectedUrlPrefix: "/docs/agent-definitions" },
-      { term: "知识库", expectedUrlPrefix: "/docs/agent-knowledge" },
-      { term: "我的自动化", expectedUrlPrefix: "/docs/agent-automations" },
-      { term: "个人记忆", expectedUrlPrefix: "/docs/agent-chat" },
-      { term: "MCP", expectedUrlPrefix: "/docs/agent-mcp" },
-      { term: "Cloudflare", expectedUrlPrefix: "/docs/deployment" },
-      { term: "Scalar", expectedUrlPrefix: "/docs/api-and-conventions" },
-      { term: "数据字典", expectedUrlPrefix: "/docs/dicts-and-configs" },
-      { term: "系统参数", expectedUrlPrefix: "/docs/dicts-and-configs" },
-      { term: "Tiptap", expectedUrlPrefix: "/docs/notices-and-richtext" },
-      { term: "审计日志", expectedUrlPrefix: "/docs/audit-and-crypto" },
-      { term: "Idempotency-Key", expectedUrlPrefix: "/docs/api-security" },
-      { term: "DataTable", expectedUrlPrefix: "/docs/frontend-and-ui" },
-      { term: "use-intl", expectedUrlPrefix: "/docs/i18n-and-timezone" },
-      { term: "实体翻译", expectedUrlPrefix: "/docs/i18n-and-timezone" },
-      { term: "RealtimeEventHub", expectedUrlPrefix: "/docs/realtime-sse" },
+      { term: "数据范围", expectedUrlPrefix: "/docs/platform/rbac-and-data-scope" },
+      { term: "权限快照", expectedUrlPrefix: "/docs/platform/rbac-and-data-scope" },
+      { term: "模拟登录", expectedUrlPrefix: "/docs/platform/auth-and-sessions" },
+      { term: "ltree", expectedUrlPrefix: "/docs/platform/rbac-and-data-scope" },
+      { term: "智能体定义", expectedUrlPrefix: "/docs/ai-agent/orchestration" },
+      { term: "知识库", expectedUrlPrefix: "/docs/ai-agent/orchestration" },
+      { term: "我的自动化", expectedUrlPrefix: "/docs/ai-agent/automations-and-runs" },
+      { term: "个人记忆", expectedUrlPrefix: "/docs/ai-agent/chat-and-memory" },
+      { term: "MCP", expectedUrlPrefix: "/docs/ai-agent/orchestration" },
+      { term: "Cloudflare", expectedUrlPrefix: "/docs/deployment/static-docs" },
+      { term: "PgBouncer", expectedUrlPrefix: "/docs/deployment/kubernetes" },
+      { term: "VALIDATION_ERROR", expectedUrlPrefix: "/docs/reference/glossary-and-errors" },
+      { term: "Scalar", expectedUrlPrefix: "/docs/guides/api-and-sdk" },
+      { term: "数据字典", expectedUrlPrefix: "/docs/platform/dicts-and-settings" },
+      { term: "系统参数", expectedUrlPrefix: "/docs/platform/dicts-and-settings" },
+      { term: "Tiptap", expectedUrlPrefix: "/docs/platform/notices-and-realtime" },
+      { term: "审计日志", expectedUrlPrefix: "/docs/platform/security-and-audit" },
+      { term: "Idempotency-Key", expectedUrlPrefix: "/docs/platform/security-and-audit" },
+      { term: "DataTable", expectedUrlPrefix: "/docs/guides/frontend-and-ui" },
+      { term: "use-intl", expectedUrlPrefix: "/docs/guides/i18n-and-timezone" },
+      { term: "实体翻译", expectedUrlPrefix: "/docs/guides/i18n-and-timezone" },
+      { term: "SSE", expectedUrlPrefix: "/docs/platform/notices-and-realtime" },
     ];
 
     for (const { term, expectedUrlPrefix } of queries) {

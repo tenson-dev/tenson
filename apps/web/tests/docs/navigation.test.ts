@@ -1,3 +1,6 @@
+import { readdirSync, readFileSync } from "node:fs";
+import path from "node:path";
+
 import { remark } from "remark";
 import { describe, expect, it } from "vitest";
 
@@ -14,7 +17,7 @@ import {
   siteUrl,
 } from "@/lib/shared";
 
-import { docUrls, useDocsSource } from "../support/docs";
+import { docUrls, expectedGroups, useDocsSource, WEB_ROOT } from "../support/docs";
 import { expectLlmsIndex, expectPageMarkdown } from "../support/llms";
 
 describe("apps/web localized docs, Markdown, search and navigation", () => {
@@ -40,6 +43,91 @@ describe("apps/web localized docs, Markdown, search and navigation", () => {
     expect(zhCnTranslations["Page Not Found(404 not found page)"]).toBe("页面不存在");
   });
 
+  it("ships a distinct MDX file for every locale and topic", () => {
+    // 缺少译文时，语言回退仍可能让页面 URL 可访问。
+    const files = readdirSync(path.join(WEB_ROOT, "content/docs"), {
+      recursive: true,
+      encoding: "utf8",
+    }).filter((file) => file.endsWith(".mdx"));
+    const originals = files.filter(
+      (file) => !file.endsWith(".en-US.mdx") && !file.endsWith(".ja-JP.mdx"),
+    );
+    expect(originals).toHaveLength(29);
+    const expected = originals.flatMap((file) =>
+      i18n.languages.map((locale) =>
+        locale === "zh-CN" ? file : file.replace(/\.mdx$/u, `.${locale}.mdx`),
+      ),
+    );
+    expect(new Set(files)).toEqual(new Set(expected));
+  });
+
+  it("redirects each retired URL directly to its localized canonical page", () => {
+    const moves = {
+      "auth-and-sessions": "platform/auth-and-sessions",
+      "org-rbac-datascope": "platform/rbac-and-data-scope",
+      "dicts-and-configs": "platform/dicts-and-settings",
+      "files-and-attachments": "platform/files-and-attachments",
+      "excel-import-export": "platform/excel-import-export",
+      "async-jobs-and-scheduler": "platform/jobs-and-webhooks",
+      "notices-and-richtext": "platform/notices-and-realtime",
+      "api-security": "platform/security-and-audit",
+      "agent-chat": "ai-agent/chat-and-memory",
+      "agent-definitions": "ai-agent/orchestration",
+      "agent-automations": "ai-agent/automations-and-runs",
+      "agent-metering": "ai-agent/metering-and-sandbox",
+      scaffolding: "guides/scaffolding",
+      "api-and-conventions": "guides/api-and-sdk",
+      "frontend-and-ui": "guides/frontend-and-ui",
+      "i18n-and-timezone": "guides/i18n-and-timezone",
+      "downstream-customization": "guides/downstream-customization",
+      "upgrade-and-migrations": "deployment/operations",
+      observability: "deployment/observability",
+      "realtime-sse": "platform/notices-and-realtime",
+      "audit-and-crypto": "platform/security-and-audit",
+      "system-monitor": "deployment/observability",
+      "agent-runs": "ai-agent/automations-and-runs",
+      "agent-knowledge": "ai-agent/orchestration",
+      "agent-skills": "ai-agent/orchestration",
+      "agent-mcp": "ai-agent/orchestration",
+    };
+    const expected = i18n.languages.flatMap((locale) => {
+      const urls = docUrls(locale);
+      const base = prefix(locale) + "/docs/";
+      return Object.entries(moves).map(([from, to]) => {
+        expect(urls).toContain(base + to);
+        expect(urls).not.toContain(base + from);
+        return `${base}${from} ${base}${to} 301`;
+      });
+    });
+    const rules = readFileSync(path.join(WEB_ROOT, "public/_redirects"), "utf8")
+      .trim()
+      .split(/\r?\n/u);
+    expect(rules.sort()).toEqual(expected.sort());
+  });
+
+  it.each(i18n.languages)("keeps all six sections and page order in %s", (locale) => {
+    const { getDocNavigation, source } = getSource();
+    const groups = expectedGroups(locale);
+    const urls = docUrls(locale);
+    expect(groups.map((group) => group.urls.length)).toEqual([3, 8, 5, 5, 5, 3]);
+    expect(urls.map((url) => url.slice(prefix(locale).length))).toEqual(docUrls("zh-CN"));
+    for (const { name, urls: section } of groups) {
+      for (const url of section) {
+        const nav = getDocNavigation(url, locale);
+        const index = urls.indexOf(url);
+        expect(nav.group).toBe(name);
+        expect(nav.groupUrl).toBe(section[0]);
+        expect(nav.previous?.url).toBe(urls[index - 1]);
+        expect(nav.next?.url).toBe(urls[index + 1]);
+        const page = source.getPageByUrl(url)!;
+        const original = source.getPageByUrl(url.slice(prefix(locale).length))!;
+        expect(page.data.icon, url).toBeTruthy();
+        expect(page.data.icon).toBe(original.data.icon);
+        expect(page.data.status).toBe(original.data.status);
+      }
+    }
+  });
+
   // CI 冷启动的首轮验证需要编译当前语种的全部 MDX 页面。
   it.each(i18n.languages)(
     "validates compiled MDX and links in %s",
@@ -48,7 +136,8 @@ describe("apps/web localized docs, Markdown, search and navigation", () => {
       const pages = getSource().source.getPages(locale);
       const expectedUrls = docUrls(locale);
       expect(pages.map((page) => page.url).sort()).toEqual(expectedUrls.toSorted());
-      const validUrlSet = new Set(expectedUrls);
+      const images = readdirSync(path.join(WEB_ROOT, "public/docs")).map((name) => `/docs/${name}`);
+      const validUrlSet = new Set([...expectedUrls, ...images]);
 
       for (const page of pages) {
         expect(page.data.title, `${page.url} missing title`).toBeTruthy();
@@ -57,21 +146,17 @@ describe("apps/web localized docs, Markdown, search and navigation", () => {
         const markdown = await page.data.getText("processed");
         expect(markdown.trim().length, `${page.url} has empty markdown`).toBeGreaterThan(100);
 
-        for (const match of markdown.matchAll(/\]\((\/[^#)]+)(?:#[^)]*)?\)/g)) {
-          const href = match[1];
+        for (const href of extractMarkdownLinks(markdown)) {
+          const target = new URL(href, siteUrl + page.url);
+          if (target.origin !== new URL(siteUrl).origin) continue;
           expect(
-            href && validUrlSet.has(href),
+            validUrlSet.has(target.pathname),
             `broken internal link "${href}" in ${page.url}`,
           ).toBe(true);
         }
 
-        // 术语表会列出禁用的同义词，正文中对 User 的称呼仍应统一。
-        const linesOutsideAvoidRow = markdown
-          .split(/\r?\n/)
-          .filter((line) => !line.includes("Account / 账号"))
-          .join("\n");
-        expect(linesOutsideAvoidRow, `${page.url} used forbidden term "账号"`).not.toContain(
-          "账号",
+        expect(markdown, `${page.url} used a noncanonical Chinese term`).not.toMatch(
+          /账号|代入会话|代操作/u,
         );
 
         // 公开官方文档不暴露内部 ADR / Spec 编号或决策锚点。
@@ -91,7 +176,7 @@ describe("apps/web localized docs, Markdown, search and navigation", () => {
   });
 
   it.each(i18n.languages)("publishes sitemap date instructions in %s Markdown", async (locale) => {
-    const url = withBasePath(prefix(locale) + "/docs/deployment.md");
+    const url = withBasePath(prefix(locale) + "/docs/deployment/static-docs.md");
     const response = await getSource().serveLlmsDocument(new Request(siteUrl + url));
     const markdown = await response.text();
     expect(markdown).toContain("git fetch --unshallow");
@@ -150,7 +235,7 @@ describe("apps/web localized docs, Markdown, search and navigation", () => {
       "[GitHub](https://github.com/tenson-dev/tenson)",
     ].join("\n");
     const markdown = [
-      "[Audit](./audit-and-crypto) [Section](#section)",
+      "[Audit](./platform/security-and-audit) [Section](#section)",
       '[ref]: <../docs> "Docs"',
       example,
     ].join("\n\n");
@@ -158,7 +243,7 @@ describe("apps/web localized docs, Markdown, search and navigation", () => {
     const base = siteUrl + withBasePath("/en-US/docs");
     expect(resolveMarkdownLinks(markdown, page)).toBe(
       [
-        `[Audit](${base}/audit-and-crypto) [Section](${base}/deployment#section)`,
+        `[Audit](${base}/platform/security-and-audit) [Section](${base}/deployment#section)`,
         `[ref]: <${base}> "Docs"`,
         example,
       ].join("\n\n"),

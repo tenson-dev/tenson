@@ -1,117 +1,108 @@
 ---
-title: Quick start
-description: Run the admin app, API and documentation site locally.
+title: Quickstart
+description: Initialize PostgreSQL and object storage, start Admin and the API locally, and sign in for the first time.
 icon: Rocket
 ---
+
+For application development, start the infrastructure, API and Admin from the repository root. For website or docs changes alone, install dependencies and run `pnpm dev:web`.
 
 ## Requirements
 
 <Requirements>
 
-- **Node.js** 24 LTS, ≥ 24.10.0
-- **pnpm** 11.25.0
-- **Docker** With Docker Compose
-- **FFmpeg** Put `ffmpeg` and `ffprobe` on the local Worker’s PATH for audio and video processing and related integration and browser tests. The release image includes both.
+- Node.js 24.10.0 or later and pnpm 11.25.0.
+- Docker with Compose for PostgreSQL, Redis, RustFS and Mailpit.
+- For local audio and video processing, put `ffmpeg` and `ffprobe` on the Worker's executable path.
 
 </Requirements>
-
-Run `corepack enable` to use the version specified in `packageManager`.
 
 <Steps>
 <Step>
 
-## 1. Prepare the environment
+## 1. Configure development
 
-Get the source from the [Tenson repository](https://github.com/tenson-dev/tenson). From the project root, copy the environment template and install the workspace dependencies.
+After cloning [Tenson](https://github.com/tenson-dev/tenson), run these commands in the new directory. If `.env` exists, keep it and add missing values from the template.
 
 ```bash
 cp .env.example .env
 pnpm install
 ```
 
-`.env.example` includes local PostgreSQL, Redis and RustFS settings and development keys.
+The template sets `APP_URL` to `http://localhost:3000`. If you change the port, check the browser origin and the origins allowed by the storage bucket.
 
-- `APP_URL=http://localhost:3000` lets Vite proxy `/api` to `http://localhost:3001` on the same origin.
-- `AUTH_SECRET` derives digests for Session and password reset credentials.
-- `ADMIN_PORT=3000`, `API_PORT=3001`
-- `CAPTCHA_PROVIDER=none`
+<Callout type="warning">
 
-`pnpm infra:up` also starts the local [Mailpit inbox](http://127.0.0.1:18025) to capture development email over SMTP (`127.0.0.1:11025`).
+Template passwords and keys are for local development only. Generate separate secrets using the [production guide](/en-US/docs/deployment) before exposing the services.
+
+</Callout>
 
 </Step>
 <Step>
 
-## 2. Start services and initialize the database
-
-Start PostgreSQL 17 with `ltree` and `vector`, Redis 7 and RustFS with its default bucket. Apply the Drizzle migrations and run the seed script.
+## 2. Initialize the database
 
 ```bash
 pnpm infra:up
+docker compose ps
+```
+
+Wait for PostgreSQL and Redis before applying migrations. The development database image includes `ltree` and `vector`. The RustFS initialization job creates the private bucket.
+
+```bash
 pnpm db:migrate
 pnpm db:seed
 ```
 
-`pnpm db:seed` is idempotent. It performs these steps in order.
+The seed script creates the root department, syncs the permission catalog and creates the first super admin. Rerunning it preserves existing passwords. Read [Migrations and recovery](/en-US/docs/deployment/operations) before upgrading an existing database.
 
-1. Create the root Department.
-2. Sync `PERMISSION_CATALOG` from `@tenson/shared` to `sys_permissions` and ensure that the `super_admin` Role exists.
-3. Create the first **Super Admin** if missing. The default username is `admin` and the email address is `admin@example.com`. Override them with `SEED_SUPER_ADMIN_USERNAME` and `SEED_SUPER_ADMIN_EMAIL`. Local development uses `Aa123456!`. Production requires an explicit `SEED_SUPER_ADMIN_PASSWORD`.
-
-<Callout>
-
-Before upgrading an existing database, read [Upgrades and migrations](/en-US/docs/upgrade-and-migrations).
-
-</Callout>
 </Step>
 <Step>
 
-## 3. Start development servers
+## 3. Start the apps
 
-Start the API and admin app together.
+<Tabs items={["Admin development", "Include the website"]}>
+<Tab value="Admin development">
 
 ```bash
 pnpm dev
 ```
 
-Start `apps/web` independently to edit documentation. It needs no Docker, database or Redis.
+This starts the API and Admin. By default the API process also runs background jobs in development.
+
+</Tab>
+<Tab value="Include the website">
 
 ```bash
-pnpm dev:web
+pnpm dev:all
 ```
 
-Use `pnpm dev:all` to run all three apps.
+You can also preview the website and docs on [port 3002](http://localhost:3002).
 
-### Local endpoints
-
-| Service      | URL                                           | Purpose                                               |
-| ------------ | --------------------------------------------- | ----------------------------------------------------- |
-| `apps/admin` | [localhost:3000](http://localhost:3000)       | Same-origin proxy for `/api`, `/doc` and `/reference` |
-| `apps/api`   | [Health](http://localhost:3001/readyz)        | Hono REST API health check                            |
-| Scalar       | [Reference](http://localhost:3001/reference)  | Interactive API reference from `/doc`                 |
-| `apps/web`   | [localhost:3002](http://localhost:3002/en-US) | Docs, static search and `/en-US/llms.txt`             |
+</Tab>
+</Tabs>
 
 </Step>
 <Step>
 
-## 4. Verify the environment
+## 4. Check readiness
 
-Check API health, code quality, tests and the OpenAPI contract. `pnpm test` includes integration tests and requires Docker. Use `pnpm test:unit` to run without Docker or an application build. See [API contracts and conventions](/en-US/docs/api-and-conventions) for the other suites.
+Check the API in a second terminal. Once it returns HTTP 200, open [Admin](http://localhost:3000).
 
 ```bash
-curl -s http://localhost:3001/readyz
-pnpm check
-pnpm test
-pnpm openapi:check
+curl -fsS http://localhost:3001/readyz
 ```
+
+The development seed defaults to username `admin` and password `Aa123456!`. If you set `SEED_SUPER_ADMIN_USERNAME` or `SEED_SUPER_ADMIN_PASSWORD` when seeding, use those values.
 
 </Step>
 </Steps>
 
-## After the first sign-in
+## Useful links
 
-Sign in with the administrator created by the seed script. Check the email address, create a regular role and assign users to departments and roles. The console starts without model credentials. To chat, add one language model and assign it to the chat scene.
+| Task                                 | Where to look                                                                                                          |
+| ------------------------------------ | ---------------------------------------------------------------------------------------------------------------------- |
+| Inspect API parameters and responses | [Scalar](http://localhost:3001/reference)                                                                              |
+| Check local password reset emails    | [Mailpit](http://127.0.0.1:18025)                                                                                      |
+| Diagnose readiness failures          | Check database and Redis connections and bucket permissions in [Environment variables](/en-US/docs/reference/env-vars) |
 
-- [Departments and RBAC](/en-US/docs/org-rbac-datascope)
-- [Configure AI Agent](/en-US/docs/ai-agent)
-- [Module scaffolding](/en-US/docs/scaffolding)
-- [Deployment and hosting](/en-US/docs/deployment)
+After signing in, configure regular users with [roles and data scope](/en-US/docs/platform/rbac-and-data-scope). Admin runs independently. [Assign a model](/en-US/docs/ai-agent) when you need chat.

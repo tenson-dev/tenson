@@ -1,29 +1,19 @@
 import { Link } from "@tanstack/react-router";
-import type { Root, Item } from "fumadocs-core/page-tree";
+import type { Root } from "fumadocs-core/page-tree";
 import { useSearchContext } from "fumadocs-ui/contexts/search";
 import { ArrowRight, Search } from "lucide-react";
-import type { ReactNode } from "react";
 
 import { useSite } from "@/i18n/site";
+import { docGroups } from "@/lib/doc-groups";
 
 import { useSelectionTrack, useSwitchPanel } from "./selection-motion";
-
-// 使用当前语言的 Fumadocs 目录顺序，首页与文档侧栏共享分组、标题和链接。
-function directory(tree: Root) {
-  const groups: { name: ReactNode; pages: Item[] }[] = [];
-  for (const item of tree.children) {
-    if (item.type === "separator") groups.push({ name: item.name, pages: [] });
-    if (item.type === "page") groups.at(-1)?.pages.push(item);
-  }
-  return groups;
-}
 
 export function DocsDirectory({ tree }: { tree: Root }) {
   const { t } = useSite();
   const { setOpenSearch } = useSearchContext();
   const [selected, setSelected, panel] = useSwitchPanel(0);
   const track = useSelectionTrack<HTMLFieldSetElement>(selected);
-  const groups = directory(tree);
+  const groups = docGroups(tree);
   return (
     <section className="wrapper library">
       <small className="topic">// 04　 DOCS</small>

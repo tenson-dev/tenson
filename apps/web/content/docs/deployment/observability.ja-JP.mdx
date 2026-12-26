@@ -1,0 +1,79 @@
+---
+title: 監視、トレース、アラート
+description: プローブとリクエスト ID で障害を調査し、Prometheus、OpenTelemetry、ジョブ通知、Sentry を設定します。
+icon: Activity
+---
+
+影響範囲が単一リクエスト、レプリカ、サービス全体のどれかを特定します。発生時刻、リクエスト ID、デプロイ版を記録し、ログ、トレース、アラートを同じ条件で調べます。
+
+## 稼働状態の確認
+
+| シグナル            | 意味                       | 次の確認先                                |
+| ------------------- | -------------------------- | ----------------------------------------- |
+| API `/livez`        | プロセスの応答可否         | コンテナ状態と再起動履歴                  |
+| API `/readyz`       | 通信の受付可否             | PostgreSQL、Redis、バケット権限、停止状態 |
+| Admin `/healthz`    | ページ配信の準備状態       | サーバー描画プロセスとデプロイ状況        |
+| Worker ハートビート | バックグラウンド処理の稼働 | 滞留数、最終実行、失敗原因                |
+
+本番で API の切り離しが始まると `/readyz` は 503 を返します。更新時だけなら、依存先の調査前にレプリカの入れ替え時刻を確認します。
+
+## 管理画面での監視
+
+- `/monitor/online` はデータ範囲内の有効なセッションを表示します。強制ログアウトは次のアクセスに反映されます。
+- `/monitor/cache` で Redis と管理対象キャッシュを確認できます。削除前に影響範囲を確認します。
+- `/monitor/server` にサーバーの稼働状況が表示されます。複数レプリカでは各インスタンスの指標も確認します。
+
+## リクエスト ID で追跡
+
+<Steps>
+<Step>
+
+## 1. ブラウザと API の照合
+
+応答ヘッダーの `X-Request-Id` を Pino の構造化ログで検索します。ルート、ステータス、所要時間、サービス名を確認し、書き込みの場合は[監査ログ](/ja-JP/docs/platform/security-and-audit)も調べます。
+
+</Step>
+<Step>
+
+## 2. OpenTelemetry の接続
+
+API と Worker の環境に収集先を設定します。例では同一ネットワークで OTLP HTTP を受け付けます。
+
+```text
+OTEL_EXPORTER_OTLP_ENDPOINT=http://otel-collector:4318
+SLOW_SQL_THRESHOLD_MS=500
+```
+
+`OTEL_SERVICE_NAME` でサービスを識別します。収集先の認証には `OTEL_EXPORTER_OTLP_HEADERS` を使います。低速 SQL のしきい値は既定で 500 ミリ秒です。
+
+</Step>
+<Step>
+
+## 3. レプリカごとの指標収集
+
+API 専用の `METRICS_TOKEN` を設定し、Prometheus から内部ネットワーク経由で各 `/metrics` を Bearer 認証で取得します。次の例はトークン設定済みでローカル API に直接接続できる端末向けです。
+
+```bash
+curl -fsS -H "Authorization: Bearer $METRICS_TOKEN" http://localhost:3001/metrics
+```
+
+本番の Caddy はこのパスを公開しません。公開ドメインで 404 が返る場合は収集先が API に直結しているか確認します。
+
+</Step>
+</Steps>
+
+## アラートの設定
+
+| 状況                 | 設定                                                 | 確認内容                                     |
+| -------------------- | ---------------------------------------------------- | -------------------------------------------- |
+| 定期ジョブの最終失敗 | `MAIL_PROVIDER`、`MAIL_FROM`、`JOB_ALERT_EMAIL_TO`   | 指定した宛先に機密情報を除いた概要が届く     |
+| API 例外             | `SENTRY_DSN`、`SENTRY_ENVIRONMENT`、`SENTRY_RELEASE` | 環境とリリース別にサーバー例外を特定         |
+| ブラウザ例外         | `VITE_SENTRY_DSN`、`VITE_SENTRY_RELEASE`             | 新しい管理画面が該当リリースのイベントを送信 |
+
+<Callout>
+
+ブラウザ設定はビルド時に組み込まれます。版の変更後は再ビルドし、同じ版のソースマップを使います。診断情報を提出する前に認証情報と生の業務データを除きます。
+
+</Callout>
+
+回答品質は[実行記録、フィードバック、評価](/ja-JP/docs/ai-agent/automations-and-runs)で判断します。HTTP の成功で確認できるのは通信の完了だけです。

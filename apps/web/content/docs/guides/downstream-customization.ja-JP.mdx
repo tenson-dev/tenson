@@ -1,0 +1,81 @@
+---
+title: カスタマイズと上流との同期
+description: 実行時のブランド設定とソース変更を分け、上流との統合時に独自の業務ルールを維持します。
+icon: Wrench
+---
+
+派生プロジェクトにはテーブル、フォーム、エージェントツール、外部チャネルを追加できます。業務処理は独立したディレクトリに置き、共通部分を登録だけに絞るとマージ時の確認箇所が減ります。
+
+## ブランドの変更
+
+| 対象                       | 変更箇所                      | 反映方法                           |
+| -------------------------- | ----------------------------- | ---------------------------------- |
+| 管理画面名                 | システム設定 `sys.name`       | 保存後に公開項目 `siteName` で取得 |
+| ロゴ、テーマ、ログイン画面 | ブランド外観設定              | 設定に従って描画                   |
+| 公式サイトのプロジェクト名 | `apps/web/src/lib/shared.ts`  | 静的サイトを再ビルド               |
+| API ドキュメントのタイトル | `apps/api/src/lib/openapi.ts` | API を再ビルド                     |
+
+管理画面名と公式サイト名は別管理です。空の環境への接続を避けるため、本番イメージや Compose プロジェクト名の変更前にボリュームの所属を確認します。
+
+## ローカルでサンプルを有効化
+
+開発用 `.env` で両方を設定します。前者は API と権限の初期データ、後者は管理画面を制御します。
+
+```dotenv
+ENABLE_DEMO_MODULES=true
+VITE_ENABLE_DEMO_MODULES=true
+```
+
+`pnpm db:migrate` と `pnpm db:seed` を実行し、開発サービスを再起動します。`/examples/attachments` で[添付の規則](/ja-JP/docs/platform/files-and-attachments)を確認できます。どちらも既定で無効です。フロントエンド変数の変更後は公開済みの管理画面を再ビルドします。
+
+## モジュールの拡張
+
+[モジュールを生成](/ja-JP/docs/guides/scaffolding)し、役割ごとに業務ルールを追加します。
+
+- 権限は `packages/shared/src/permissions/`、テーブルは `packages/db/src/schema/` に置きます。
+- API の規則とツールは `apps/api/src/modules/<module>/` に置き、`apps/api/src/app-routes.ts` でルートを登録します。
+- 独自のエージェントツールとフォームはモジュールで提供し、`apps/api/src/modules/agent/custom-tools.ts` の `customToolProviders` に登録します。
+
+手順だけを変更する場合は[エージェントスキル](/ja-JP/docs/ai-agent/orchestration)を使います。既存のリモートツールは MCP ツールソースでツールと利用者を限定します。
+
+## 上流の変更を同期
+
+<Steps>
+<Step>
+
+## 1. リモートの設定
+
+初回だけ実行します。すでに `upstream` がある場合は `git remote -v` で URL を確認します。
+
+```bash
+git remote add upstream https://github.com/tenson-dev/tenson.git
+```
+
+</Step>
+<Step>
+
+## 2. 独立したブランチでマージ
+
+変更を取り込む派生側のブランチから始めます。作業を保存し、未処理の変更がないことを確認します。
+
+```bash
+git fetch upstream
+git switch -c chore/sync-upstream
+git merge upstream/main
+```
+
+</Step>
+<Step>
+
+## 3. 登録箇所とデータ変更の確認
+
+独自モジュールの権限カタログ、ルート、3 言語の翻訳を確認します。`pnpm openapi:sync` を再実行して差分を調べます。双方に移行がある場合は DB のコピーで順序と結果を検証します。
+
+</Step>
+</Steps>
+
+<Callout type="warning">
+
+公開前に[更新と復旧](/ja-JP/docs/deployment/operations)に沿って対象バージョン、移行、バックアップを確認します。マージの成功だけでは既存 DB を更新できるか判断できません。
+
+</Callout>

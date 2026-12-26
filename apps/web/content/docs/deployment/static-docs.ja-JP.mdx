@@ -1,0 +1,90 @@
+---
+title: 公式サイトとドキュメントの独立配信
+description: 3 言語のサイト、検索索引、Markdown を Cloudflare Pages または Nginx で公開します。
+icon: Globe
+---
+
+`apps/web` で公式サイトとドキュメントを事前レンダリングします。ビルドはソース、Node.js、pnpm だけで実行でき、Admin、API、PostgreSQL、Redis は不要です。本番 Compose に公式サイトは含まれません。
+
+<Steps>
+<Step>
+
+## 1. 公開 URL の設定
+
+| ビルド変数               | 用途                                   | 例                                    |
+| ------------------------ | -------------------------------------- | ------------------------------------- |
+| `VITE_SITE_URL`          | 正規 URL とサイトマップのオリジン      | `https://docs.example.com`            |
+| `VITE_BASE_PATH`         | サブパス。ルート配信なら空             | `/manual`                             |
+| `VITE_ADMIN_URL`         | 管理画面への外部リンク（任意）         | `https://admin.example.com`           |
+| `VITE_API_REFERENCE_URL` | API リファレンスへの外部リンク（任意） | `https://admin.example.com/reference` |
+
+オリジンとサブパスを別々に設定します。変更後に再ビルドし、HTML、Markdown、言語切替、リダイレクトの接頭辞を揃えます。
+
+</Step>
+<Step>
+
+## 2. 静的ファイルのビルド
+
+リポジトリのルートで依存関係をインストールします。ドメイン直下に公開する例です。
+
+```bash
+pnpm install --frozen-lockfile
+export VITE_SITE_URL=https://docs.example.com
+pnpm --filter @tenson/web build
+```
+
+<Callout>
+
+`/sitemap.xml` の `<lastmod>` と記事の構造化データの `dateModified` は frontmatter の `lastModified` を優先し、次に完全な Git 履歴の最終コミット日時を使います。信頼できる日時がなければ両方を省略します。
+
+</Callout>
+
+浅いクローンでコミット日時が必要なら、ビルドコマンドを次に置き換えます。
+
+```bash
+git fetch --unshallow && pnpm --filter @tenson/web build
+```
+
+</Step>
+<Step>
+
+## 3. 出力ディレクトリ全体の公開
+
+<Tabs items={["Cloudflare Pages", "Nginx"]}>
+<Tab value="Cloudflare Pages">
+
+要件を満たす Node.js 24 を使い、ルートで `pnpm --filter @tenson/web build` を実行します。公開先には `apps/web/.output/public` を指定します。
+
+`_headers` は機械可読ファイルのメディア型と索引登録を制御し、`_redirects` は旧 URL を同じ言語の新 URL に恒久転送します。両方を残します。
+
+</Tab>
+<Tab value="Nginx">
+
+成果物をサイトディレクトリにコピーします。ルート配信では通常の MIME 型を読み込んだ `server` ブロックに次を追加します。
+
+```nginx
+root /var/www/tenson-web;
+index index.html;
+location / { try_files $uri $uri/ =404; }
+location = /api/search { default_type application/json; add_header X-Robots-Tag noindex; }
+location /__tsr/ { add_header X-Robots-Tag noindex; }
+location ~ \.md$ { types { text/markdown md; } add_header X-Robots-Tag noindex; }
+location ~ /llms(-full)?\.txt$ { types { text/plain txt; } add_header X-Robots-Tag noindex; }
+```
+
+Nginx は Pages の `_redirects` を読みません。出力された対応表ごとに 301 を設定します。サブパス配信ではその場所に配置し、location も調整します。
+
+</Tab>
+</Tabs>
+
+</Step>
+</Steps>
+
+## 公開結果の確認
+
+ルート用ビルドは `pnpm --filter @tenson/web start` でプレビューできます。公開ドメインで次のパスを確認し、必要に応じてサブパスを付けます。
+
+- `/docs`、`/en-US/docs`、`/ja-JP/docs` を直接開け、言語を変えても同じトピックに留まります。
+- `/api/search` は静的検索索引を返し、`/llms.txt` は Markdown を 6 グループに分けて掲載します。
+- `/docs/deployment/static-docs.md` は `text/markdown`、`/llms-full.txt` は `text/plain` で配信します。
+- 旧 URL `/docs/upgrade-and-migrations` から `/docs/deployment/operations` へ 1 回で転送されます。

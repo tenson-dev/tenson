@@ -1,0 +1,72 @@
+---
+title: Frontend and shared components
+description: Build paginated tables, permission-aware actions and forms with keyboard support and localized feedback.
+icon: Component
+---
+
+In `apps/admin`, separate page data, table layout and form drafts. Routes and the API determine data access. Components handle rendering and interaction.
+
+## From route to list
+
+| Location                          | Responsibility                                            |
+| --------------------------------- | --------------------------------------------------------- |
+| Route `beforeLoad`                | Check page access with `requirePermission`                |
+| Route search parameters           | Store pagination, sorting and shareable filters           |
+| `$api.useQuery`                   | Call the generated SDK with query parameters              |
+| `AdminPage` and `ServerDataTable` | Compose the page, query errors and server-paginated table |
+
+Declare parameters with `defineTableSearch`. With server pagination the current page is a subset. Send the query filters when exporting all matching rows.
+
+## DataTable view state
+
+One view holds density, column visibility, order and widths. Manage pagination, filtering, selection and expansion separately.
+
+<TypeTable
+  type={{
+    viewState: { type: "object", description: "Controlled view supplied by the page" },
+    defaultViewState: { type: "object", description: "Initial view on first render" },
+    onViewStateChange: { type: "function", description: "Notifies the page to save view changes" },
+  }}
+/>
+
+Pass `defaultViewState` for an initial layout. To persist user layouts, supply `viewState` from the page and update it in `onViewStateChange`. Keep utility columns fixed and at least one data column visible.
+
+Use `DataTableFacetedFilter` for enums and `DataTableDictionaryFilter` for dynamic dictionaries. When filtering by ID, display names and submit IDs.
+
+## Show actions by permission
+
+This button reveals a phone number for an existing user row. Its label comes from the three translation catalogs. The parent fetches data on demand.
+
+```tsx
+import { PERMISSIONS } from "@tenson/shared";
+import { Button } from "@tenson/ui/components/button";
+import { useTranslations } from "use-intl";
+import { Can } from "@/components/can";
+
+export function ViewPhone({ onView }: { onView: () => void }) {
+  const t = useTranslations("system");
+  return (
+    <Can permission={PERMISSIONS.SYSTEM_USER_VIEW_PHONE}>
+      <Button type="button" onClick={onView}>
+        {t("common.view")}
+      </Button>
+    </Can>
+  );
+}
+```
+
+`Can` controls visibility. Before reading sensitive values, the API must check permissions and record scope.
+
+## Submit a form
+
+1. Create the form with `useAdminForm`. Use `form.AppField` to associate labels, descriptions and errors with controls. Wrap custom inputs with `field.Control`.
+2. Render the dialog with `form.Dialog` and handle writes via `useDialogFormAction`. Close after saving successfully.
+3. Scope query refreshes with `useApiAction`. If saving succeeds but refresh fails, prompt a reload to avoid duplicate writes.
+
+## Keyboard navigation and accessibility
+
+- Build action columns with `createActionsColumn` and hide entries based on `useHasPermission`.
+- Give each checkbox a unique `id` and its external label a matching `htmlFor`.
+- Give button-only and progress-only cells an `aria-label`. Style links as buttons for navigation to avoid nesting interactive elements.
+
+For dates and numbers, see [Internationalization and time zones](/en-US/docs/guides/i18n-and-timezone).

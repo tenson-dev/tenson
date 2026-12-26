@@ -1,0 +1,75 @@
+---
+title: Automations, approvals and evaluations
+description: Schedule personal automations, investigate interruptions and approvals, and compare responses offline.
+icon: CalendarClock
+---
+
+My Automations runs once or on a schedule in the owner's time zone. Each trigger starts a separate conversation under the owner's current permissions, data scope and quota.
+
+## Schedule recurring work
+
+For a Monday briefing on the previous week, verify that the agent can read department records. Specify reporting dates and time zone. Include the last successful briefing if you need its conclusions.
+
+| Task                | Permission                                             |
+| ------------------- | ------------------------------------------------------ |
+| View your schedules | `agent:automation:list`                                |
+| Use an agent        | `agent:chat`                                           |
+| Create or edit      | `agent:automation:create` or `agent:automation:update` |
+| Run manually        | `agent:automation:run`                                 |
+| Delete              | `agent:automation:delete`                              |
+
+`/agent/automations` shows only your schedules. While a run is active, overlapping scheduled triggers are skipped and duplicate manual starts are rejected.
+
+<Callout type="warning">
+
+Test runs call real tools and consume quota. They skip success notices and email. Use read-only mode to check briefing content.
+
+</Callout>
+
+## Writes and approvals
+
+| Mode                   | Write policy                               |
+| ---------------------- | ------------------------------------------ |
+| Read-only              | Queries only                               |
+| Confirm before writing | Requests approval by default               |
+| Automatic writes       | Destructive actions still require approval |
+
+Owners can grant ongoing approval for a previously approved tool on one automation. Revocation restores its approval policy. Background runs cannot create or edit automations.
+
+The initiator or automation owner handles approvals. The notification center lists unexpired pending requests. Check targets and arguments, edit permitted fields and approve or reject.
+
+## Trace a run
+
+<Steps>
+<Step>
+
+## 1. Find the run ID
+
+`/agent/runs` requires `agent:run:list` and respects data scope. Use `runId` to distinguish runs within one thread. The management view shows operational details without full transcripts.
+
+</Step>
+<Step>
+
+## 2. Distinguish interruptions from failures
+
+`interrupted` can mean a form, client action or approval is pending. For `resolved`, check the actual decision. For `failed`, inspect model connectivity, [quotas](/en-US/docs/ai-agent/metering-and-sandbox) and errors.
+
+</Step>
+<Step>
+
+## 3. Verify the business outcome
+
+Read `GET /api/agent/runs/{runId}`. For approved writes compare original and final arguments, then look up the interrupt ID in the [audit log](/en-US/docs/platform/security-and-audit) to confirm commit.
+
+</Step>
+</Steps>
+
+## Why automations pause
+
+Failures generate notices. Lost permissions or repeated failures pause the schedule. `agent.automation.maxConsecutiveFailures` defaults to 5. Check model assignments and owner permissions before resuming.
+
+## Quality evaluation
+
+Online metrics combine feedback, rule pass rates and model scores. Offline datasets use synthetic prompts, required and forbidden words and optional reference answers. Viewing requires `agent:evaluation:list` and running requires `agent:evaluation:run`.
+
+Offline runs evaluate one text turn without business tools, knowledge bases, delegation or memory. Keep case IDs stable. Select the baseline then the candidate. Deltas are candidate minus baseline. Usage counts toward the initiator.

@@ -12,14 +12,35 @@ import type * as sourceModule from "@/lib/source";
 export const WEB_ROOT = path.resolve(import.meta.dirname, "../..");
 const CONTENT_DOCS_DIR = path.join(WEB_ROOT, "content/docs");
 
-export function docUrls(locale: Locale) {
-  const meta = JSON.parse(readFileSync(path.join(CONTENT_DOCS_DIR, "meta.json"), "utf8")) as {
-    pages: string[];
-  };
+export function expectedGroups(locale: Locale) {
+  const filename = locale === "zh-CN" ? "meta.json" : `meta.${locale}.json`;
+  function readMeta(folder: string) {
+    return JSON.parse(readFileSync(path.join(CONTENT_DOCS_DIR, folder, filename), "utf8")) as {
+      title: string;
+      pages: string[];
+    };
+  }
   const base = prefix(locale) + docsRoute;
-  return meta.pages
-    .filter((entry) => !entry.startsWith("---"))
-    .map((slug) => (slug === "index" ? base : base + "/" + slug));
+  const [separator, ...entries] = readMeta("").pages;
+  const root = { name: separator!.slice(3, -3), urls: [] as string[] };
+  const groups = [root];
+  for (const entry of entries) {
+    if (["index", "getting-started", "architecture"].includes(entry)) {
+      root.urls.push(entry === "index" ? base : base + "/" + entry);
+    } else {
+      const { title, pages } = readMeta(entry);
+      const url = base + "/" + entry;
+      groups.push({
+        name: title,
+        urls: pages.map((page) => (page === "index" ? url : url + "/" + page)),
+      });
+    }
+  }
+  return groups;
+}
+
+export function docUrls(locale: Locale) {
+  return expectedGroups(locale).flatMap((group) => group.urls);
 }
 
 export function useDocsSource() {

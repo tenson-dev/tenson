@@ -1,0 +1,109 @@
+---
+title: Docker Compose 生产部署
+description: 选择发布镜像或源码构建，迁移数据库，通过 Caddy 提供同源 HTTPS 入口。
+icon: Server
+---
+
+本文适用于首次在单台主机上自托管 Tenson 后台。准备一台安装了 Docker Compose 的主机，将后台域名解析到该主机，为 Caddy 开放 80 和 443 端口。对象存储可选外部 S3 或内置 RustFS。请在仓库根目录的同一个 Bash 会话中执行以下命令。
+
+已有实例请先阅读[版本升级与数据库迁移](/docs/deployment/operations)，保留原来的 Compose 项目名和数据卷。
+
+<Steps>
+<Step>
+
+## 1. 准备生产配置
+
+```bash
+cp .env.production.example .env.production
+chmod 600 .env.production
+```
+
+| 配置                                                     | 填写要求                                                            |
+| -------------------------------------------------------- | ------------------------------------------------------------------- |
+| `APP_DOMAIN`、`APP_URL`                                  | 同一个站点，例如 `admin.example.com` 和 `https://admin.example.com` |
+| `POSTGRES_PASSWORD`、`REDIS_PASSWORD`                    | 两个独立的 URL 安全密码                                             |
+| `AUTH_SECRET`、`FIELD_ENCRYPTION_KEY`、`BLIND_INDEX_KEY` | 每项单独运行一次 `openssl rand -hex 32`，妥善保存结果               |
+| `S3_ENDPOINT`、`S3_REGION`、`S3_BUCKET`                  | API 和 Worker 可访问的端点、区域和桶名                              |
+| `S3_ACCESS_KEY`、`S3_SECRET_KEY`                         | 允许读写对象和执行 `HeadBucket` 的凭据                              |
+
+若浏览器无法访问内网端点，另设 `S3_PUBLIC_ENDPOINT` 用于签名下载地址。使用内置 RustFS 时，按模板启用 `COMPOSE_PROFILES=rustfs`，将 `S3_ENDPOINT` 设为 `http://rustfs:9000`，另用一个指向 Caddy 的 HTTPS 域名作为公开端点。
+
+</Step>
+<Step>
+
+## 2. 校验配置并准备镜像
+
+```bash
+tenson_compose() { docker compose --env-file .env.production -f docker-compose.prod.yml "$@"; }
+tenson_compose config --quiet
+```
+
+API、Worker 和迁移任务共用一个镜像，后台使用独立镜像。两个镜像应来自同一版本。
+
+<Tabs items={["拉取发布镜像", "从源码构建"]}>
+<Tab value="拉取发布镜像">
+
+在 `.env.production` 中将 `API_IMAGE` 和 `ADMIN_IMAGE` 设为[目标版本](https://github.com/tenson-dev/tenson/releases)对应的完整镜像名和标签，再运行 `tenson_compose pull api admin`。
+
+</Tab>
+<Tab value="从源码构建">
+
+在目标版本的源码目录运行 `tenson_compose build api admin`。
+
+</Tab>
+</Tabs>
+
+</Step>
+<Step>
+
+## 3. 迁移数据库并初始化权限
+
+<Callout type="warning">
+
+API 和 Worker 启动时不会自动迁移。先单独运行 `migrate`，成功后再执行 `seed`。生产环境每次执行 `seed` 都必须提供 `SEED_SUPER_ADMIN_PASSWORD`。
+
+</Callout>
+
+执行 `tenson_compose run --rm migrate` 启动 PostgreSQL 并迁移数据库。外接 PostgreSQL 17 时，需事先启用 `ltree` 和 `vector` 扩展，或授予迁移用户创建扩展的权限。
+
+在私密终端运行以下命令，按提示输入超级管理员邮箱和强密码。首次初始化会创建根部门、权限目录和默认用户名为 `admin` 的超级管理员。再次执行会同步权限目录，保留已有密码。
+
+```bash
+read -r -p '管理员邮箱: ' SEED_SUPER_ADMIN_EMAIL
+read -r -s -p '管理员密码: ' SEED_SUPER_ADMIN_PASSWORD
+export SEED_SUPER_ADMIN_EMAIL SEED_SUPER_ADMIN_PASSWORD
+tenson_compose run --rm --no-deps \
+  --env SEED_SUPER_ADMIN_EMAIL --env SEED_SUPER_ADMIN_PASSWORD \
+  api node --conditions=production apps/api/dist/scripts/seed.js
+unset SEED_SUPER_ADMIN_EMAIL SEED_SUPER_ADMIN_PASSWORD
+```
+
+</Step>
+<Step>
+
+## 4. 启动服务并验证 HTTPS
+
+初始化成功后启动后台、API、Worker 和 Caddy。将示例域名换成你的 `APP_DOMAIN`。
+
+```bash
+tenson_compose up -d
+tenson_compose ps
+curl -fsS https://admin.example.com/readyz
+```
+
+Caddy 自动申请证书并转发同源请求。等证书生效且 `/readyz` 返回 HTTP 200 后再接入流量。如果返回 503，请检查 PostgreSQL、Redis、存储桶访问权限及 API 是否正在停机。
+
+</Step>
+</Steps>
+
+<Callout type="warning">
+
+收到 `SIGTERM` 后，API 先让就绪探针返回 503，等待负载均衡器摘除实例，再关闭连接。保持容器终止宽限期 `SHUTDOWN_GRACE_PERIOD`（35 秒）大于进程超时 `SHUTDOWN_TIMEOUT_MS`（30000 毫秒），进程超时大于摘流延迟 `SHUTDOWN_DRAIN_DELAY_MS`（2000 毫秒）。
+
+</Callout>
+
+## 后续运维
+
+- [升级、备份与恢复](/docs/deployment/operations)
+- [多副本部署](/docs/deployment/kubernetes)
+- [独立托管官网与文档](/docs/deployment/static-docs)

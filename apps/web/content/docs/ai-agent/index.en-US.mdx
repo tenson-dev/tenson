@@ -1,0 +1,96 @@
+---
+title: AI agents and model setup
+description: Connect providers, assign models for chat, memory, evaluation and transcription, and grant access by role.
+icon: Sparkles
+---
+
+Tenson agents can query records, search knowledge bases and perform controlled writes after approval. Admin runs without a model key. Chat requires an enabled language model and a user with chat permission.
+
+## Three parts of model setup
+
+| Object           | Defines                              | Effect of changes                                              |
+| ---------------- | ------------------------------------ | -------------------------------------------------------------- |
+| Model connection | Endpoint and credentials             | Credential rotation affects every model sharing the connection |
+| Agent model      | Provider model ID, type and protocol | Determines capabilities and request format                     |
+| Model assignment | Model for each purpose               | Applies to subsequent runs                                     |
+
+<Steps>
+<Step>
+
+## 1. Prepare the connection
+
+The API and Worker need access to the same provider. Check `AI_MODEL_ALLOWED_HOSTS` for self-hosted endpoints. For Ollama, verify that `OLLAMA_BASE_URL` is reachable from both processes.
+
+<Tabs items={["Local processes", "Production Compose"]}>
+<Tab value="Local processes">
+
+The local template uses `http://127.0.0.1:11434`. Start Ollama locally and check that it serves the required model.
+
+</Tab>
+<Tab value="Production Compose">
+
+The production template uses `http://host.docker.internal:11434`. Loopback inside a container points to that container. For another host, supply an address the containers can reach.
+
+</Tab>
+</Tabs>
+
+<Callout type="warning">
+
+The API encrypts provider keys at rest. Keep them out of client-side `VITE_*` variables. Check which models use a shared connection before changing it.
+
+</Callout>
+
+</Step>
+<Step>
+
+## 2. Register and test a model
+
+Choose a connection at `/agent/models` and register the model ID and type. Chat requires tool calling. The catalog lists candidates. Actual access and capabilities depend on credentials, model and protocol.
+
+Listing, creating and testing require `agent:model:list`, `agent:model:create` and `agent:model:test` respectively. Tests call the provider and may incur charges.
+
+</Step>
+<Step>
+
+## 3. Assign models by purpose
+
+At `/agent/settings`, reading assignments requires `agent:setting:read` and saving also requires `agent:setting:update`. Assign chat first and add other uses as needed.
+
+| Purpose                  | Required capabilities                                  | If unassigned                                |
+| ------------------------ | ------------------------------------------------------ | -------------------------------------------- |
+| Chat                     | Language model with tool calling                       | Cannot start a regular chat                  |
+| Agent memory             | Pair a structured-output model with an embedding model | Extraction and recall pause                  |
+| Knowledge base           | Embedding model and optional reranker                  | Indexing requires an embedding assignment    |
+| Evaluation               | Language model with structured output                  | Rules and user feedback remain available     |
+| Attachment transcription | Speech recognition model                               | No audio or video transcription or dictation |
+
+</Step>
+<Step>
+
+## 4. Enable chat
+
+Enable `agent.chatEnabled` and grant `agent:chat` to the intended roles. Send plain text in the [workspace](/en-US/docs/ai-agent/chat-and-memory) and wait for a reply before adding tools and knowledge bases. Chat is unavailable during impersonation.
+
+</Step>
+</Steps>
+
+## When models can switch
+
+Chat, memory and evaluation support ordered fallback models. Rate limits, upstream errors, network failures or timeouts can trigger a switch only before the first reply content or tool call.
+
+Check the run for the model used and the reason for switching. Remove a model from assignments and fallback lists before disabling it.
+
+## Next steps
+
+<Cards>
+<Card title="Limit agent capabilities">
+
+Choose [roles, knowledge bases and tools](/en-US/docs/ai-agent/orchestration).
+
+</Card>
+<Card title="Manage resource use">
+
+Configure [quotas and the code sandbox](/en-US/docs/ai-agent/metering-and-sandbox).
+
+</Card>
+</Cards>

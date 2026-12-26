@@ -1,0 +1,90 @@
+---
+title: 官网与文档站独立托管
+description: 将三语官网、搜索索引和 Markdown 独立发布到 Cloudflare Pages 或 Nginx。
+icon: Globe
+---
+
+官网与文档由 `apps/web` 静态预渲染。构建只需要源码、Node.js 和 pnpm，无需启动 Admin、API、PostgreSQL 或 Redis。生产后台的 Compose 编排不包含官网。
+
+<Steps>
+<Step>
+
+## 1. 设置公开地址
+
+| 构建变量                 | 用途                             | 示例                                  |
+| ------------------------ | -------------------------------- | ------------------------------------- |
+| `VITE_SITE_URL`          | 规范链接与站点地图使用的站点来源 | `https://docs.example.com`            |
+| `VITE_BASE_PATH`         | 站点所在子路径，根路径部署时留空 | `/manual`                             |
+| `VITE_ADMIN_URL`         | 可选的管理后台外链               | `https://admin.example.com`           |
+| `VITE_API_REFERENCE_URL` | 可选的接口文档外链               | `https://admin.example.com/reference` |
+
+域名和子路径分开配置。修改公开地址后重新构建，让 HTML、Markdown、语言切换和重定向使用同一个前缀。
+
+</Step>
+<Step>
+
+## 2. 构建静态产物
+
+在仓库根目录安装依赖。以下示例发布到域名根路径。
+
+```bash
+pnpm install --frozen-lockfile
+export VITE_SITE_URL=https://docs.example.com
+pnpm --filter @tenson/web build
+```
+
+<Callout>
+
+`/sitemap.xml` 中的 `<lastmod>` 和文章结构化数据中的 `dateModified` 优先取 frontmatter 的 `lastModified`，其次取完整 Git 历史中该文件的最后提交时间。没有可靠日期时省略这两个字段。
+
+</Callout>
+
+若构建环境使用浅克隆并需要提交日期，在该环境中用以下命令替换普通构建命令。
+
+```bash
+git fetch --unshallow && pnpm --filter @tenson/web build
+```
+
+</Step>
+<Step>
+
+## 3. 发布整个输出目录
+
+<Tabs items={["Cloudflare Pages", "Nginx"]}>
+<Tab value="Cloudflare Pages">
+
+在项目根目录构建，使用满足项目版本要求的 Node.js 24 和 `pnpm --filter @tenson/web build`。输出目录为 `apps/web/.output/public`。
+
+保留 `_headers` 与 `_redirects`，前者控制机器可读文件的媒体类型和收录规则，后者将旧文档地址永久转向同语种的新路径。
+
+</Tab>
+<Tab value="Nginx">
+
+将产物复制到站点目录。以下为根路径部署示例，放在已加载常规 MIME 类型的 `server` 块中。
+
+```nginx
+root /var/www/tenson-web;
+index index.html;
+location / { try_files $uri $uri/ =404; }
+location = /api/search { default_type application/json; add_header X-Robots-Tag noindex; }
+location /__tsr/ { add_header X-Robots-Tag noindex; }
+location ~ \.md$ { types { text/markdown md; } add_header X-Robots-Tag noindex; }
+location ~ /llms(-full)?\.txt$ { types { text/plain txt; } add_header X-Robots-Tag noindex; }
+```
+
+Nginx 不读取 Pages 的 `_redirects`。按构建产物中的每条映射配置对应的 301 转发。若部署在子路径，将产物挂载在该路径，并同步调整位置规则。
+
+</Tab>
+</Tabs>
+
+</Step>
+</Steps>
+
+## 检查发布结果
+
+本地可用 `pnpm --filter @tenson/web start` 预览根路径构建。发布后在实际域名检查以下入口，子路径部署需加上前缀。
+
+- `/docs`、`/en-US/docs`、`/ja-JP/docs` 可直接加载，切换语言后仍在同一主题。
+- `/api/search` 返回静态搜索索引，`/llms.txt` 按六组列出 Markdown。
+- `/docs/deployment/static-docs.md` 使用 `text/markdown`，`/llms-full.txt` 使用 `text/plain`。
+- 旧地址 `/docs/upgrade-and-migrations` 一次跳转到 `/docs/deployment/operations`。

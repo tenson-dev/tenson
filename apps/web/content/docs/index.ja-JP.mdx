@@ -1,122 +1,118 @@
 ---
 title: プロジェクト概要
-description: Tenson は MIT ライセンスのシングルテナント向け業務管理・AI エージェント開発基盤です。技術構成、権限管理、拡張方法、デプロイ手順を紹介します。
+description: Tenson なら、ユーザーの権限とデータ範囲を守って AI エージェントが業務を処理する管理システムを自社で運用できます。
 icon: BookOpen
 ---
 
-**Tenson** は、シングルテナントの業務管理システムと AI エージェントを開発し、自社環境で運用できるオープンソースの TypeScript 基盤です。部門管理、RBAC、5 種類のデータ範囲、監査ログを備えています。エージェントは、利用者の権限とデータ範囲に従って業務データにアクセスします。
+Tenson は MIT ライセンスで公開しているシングルテナント向けの TypeScript 開発基盤です。部門、ロール、監査ログ、定期ジョブを活用し、業務ルールは独立したモジュールに実装できます。
 
-## 目的から選ぶ
+## 目的別のガイド
 
-- **初回の導入**　[デプロイとホスティング](/ja-JP/docs/deployment) → [認証とセッション管理](/ja-JP/docs/auth-and-sessions) → [部門ツリーと RBAC](/ja-JP/docs/org-rbac-datascope)
-- **AI の設定**　[AI エージェントの設定](/ja-JP/docs/ai-agent) → [エージェント定義と委任](/ja-JP/docs/agent-definitions) → [自分の自動化](/ja-JP/docs/agent-automations)
-- **業務開発**　[クイックスタート](/ja-JP/docs/getting-started) → [モジュールの自動生成](/ja-JP/docs/scaffolding) → [ダウンストリームカスタマイズとアップストリーム同期](/ja-JP/docs/downstream-customization)
+<Cards>
+<Card title="初めてのデプロイ">
 
-## 技術構成
+[Docker Compose](/ja-JP/docs/deployment) でデータベースを初期化し、HTTPS で管理画面にアクセスします。
 
-| レイヤー | 技術                                                 | 役割                                                                           |
-| -------- | ---------------------------------------------------- | ------------------------------------------------------------------------------ |
-| API      | Hono、`@hono/zod-openapi`、Zod v4、Redis 7           | REST の検証、監査、レート制限、重複防止、SSE、監視                             |
-| 認証     | Node.js 24、Argon2id、PostgreSQL 17                  | ログイン、本人確認、HttpOnly Cookie、セッションの即時失効                      |
-| データ   | Drizzle ORM、PostgreSQL `ltree`、`jsonb`、`vector`   | GiST インデックス、AES-256-GCM、ブラインドインデックス、`buildDataScopeFilter` |
-| AI Agent | `@tenson/agent` · `@tenson/metering`                 | モデル呼び出し、検索、承認、評価と利用上限                                     |
-| Worker   | BullMQ · Redis · S3                                  | 非同期の入出力、定期ジョブ、自動化、Webhook 配信                               |
-| 管理画面 | TanStack Start、React 19、Tailwind CSS v4、shadcn/ui | 静的ルートの保護、型安全な API 呼び出し                                        |
-| サイト   | Fumadocs MDX、TanStack Start                         | 静的生成、多言語の全文検索、`llms.txt`                                         |
-| 品質管理 | pnpm 11、Turborepo、Oxlint、Oxfmt、Vitest            | バージョン統一、型を考慮した検査、Testcontainers                               |
+</Card>
+<Card title="AI エージェントの設定">
 
-## ディレクトリ構成
+[チャットモデルを接続](/ja-JP/docs/ai-agent)し、エージェントが使うツールとナレッジベースを選びます。
 
-```text
-tenson/
-├── apps/
-│   ├── admin/       # Admin UI (:3000)
-│   ├── api/         # Hono OpenAPI (:3001)
-│   └── web/         # Fumadocs (:3002)
-├── packages/
-│   ├── shared/      # Zod, PERMISSION_CATALOG, Tiptap AST
-│   ├── db/          # Drizzle, ltree, AES-256-GCM, Data Scope
-│   ├── api-client/  # OpenAPI 3.1 SDK
-│   ├── agent/          # エージェント実行環境、ツール、メモリ
-│   ├── metering/       # 使用量と上限
-│   └── ui/          # shadcn/ui, Tiptap 3
-├── docker/          # PostgreSQL, Caddyfile
-└── GLOSSARY.md
-```
+</Card>
+<Card title="業務モジュールの開発">
+
+[コード生成ツール](/ja-JP/docs/guides/scaffolding)でテーブル、API、管理画面を作成します。
+
+</Card>
+</Cards>
+
+## エージェントによる業務処理
+
+たとえばユーザーを無効にするとき、エージェントが変更内容をまとめます。承認が必要な場合は、担当者が対象ユーザーと理由を確認してから実行するかどうかを判断できます。
+
+<ImageZoom
+  src="/docs/showcase-agent-hitl.png"
+  width={3200}
+  height={1920}
+  alt="ユーザーの状態変更フォーム、無効にする理由、承認の選択肢を表示したエージェントのワークスペース"
+  caption="担当者は会話の流れを確認しながら、その場で変更を承認または却下できます。"
+/>
+
+## 技術スタック
+
+| レイヤー                 | 主な技術                            | 役割                                         |
+| ------------------------ | ----------------------------------- | -------------------------------------------- |
+| 管理画面                 | React、TanStack Start               | ルーティング、フォーム、データテーブル       |
+| API                      | Hono、Zod、OpenAPI                  | セッション検証、権限チェック、API 契約       |
+| データストレージ         | PostgreSQL、Drizzle ORM             | 業務レコード、部門ツリー、ベクトル検索       |
+| バックグラウンド処理     | Redis、BullMQ                       | 定期ジョブ、非同期エクスポート、送信 Webhook |
+| エージェント             | `@tenson/agent`、`@tenson/metering` | ツール呼び出し、承認、AI 使用量の計測        |
+| 公式サイトとドキュメント | Fumadocs、TanStack Start            | 静的ページ、3 言語の検索、Markdown 版        |
+
+## リポジトリ構成
+
+アプリのエントリーポイントは `apps/`、共通機能は `packages/` にあります。デプロイ用ファイルと業務コードは別々に管理します。
+
+<Files>
+  <Folder name="apps" defaultOpen>
+    <File name="admin/ · 管理画面" />
+    <File name="api/ · API と Worker" />
+    <File name="web/ · 公式サイトとドキュメント" />
+  </Folder>
+  <Folder name="packages" defaultOpen>
+    <File name="shared/ · 契約と権限カタログ" />
+    <File name="db/ · テーブルとマイグレーション" />
+    <File name="api-client/ · 自動生成した API クライアント" />
+    <File name="ui/ · 管理画面のコンポーネント" />
+    <File name="agent/ · エージェントランタイム" />
+    <File name="metering/ · 使用量とクォータ" />
+  </Folder>
+  <Folder name="docker">
+    <File name="api.Dockerfile" />
+    <File name="admin.Dockerfile" />
+    <File name="caddy/Caddyfile.prod" />
+  </Folder>
+  <File name="docker-compose.prod.yml" />
+</Files>
 
 ## よくある質問
 
-### Tenson はどの技術を使っていますか？
+### モジュール開発には何を使いますか？
 
-管理画面には TanStack Start と React、REST API には Hono を使います。PostgreSQL へのアクセスは Drizzle ORM が担い、バックグラウンドジョブは BullMQ と Redis で管理します。
+フロントエンドとバックエンドは TypeScript で書きます。Drizzle でテーブルを定義し、Hono で API を提供し、React で管理画面を描画します。
 
-### 1 つの環境で複数のテナントを分離できますか？
+### 部門ごとにテナントを分離できますか？
 
-現行版はシングルテナント専用です。部門とロールで同じ組織内のアクセスを制御します。マルチテナント対応は別のエディションで予定しています。
+現行版はシングルテナント専用です。部門は組織内のデータ範囲を決める仕組みで、テナント間の分離には使えません。
 
-### ツールを追加すると、エージェントは利用者の権限を超えて操作できますか？
+### ツールを追加するとユーザーの権限も増えますか？
 
-いいえ。利用者が実行できる操作は RBAC で、読み書きできるレコードはデータ範囲（Data Scope）で決まります。承認が必要なツールでは、利用者が操作内容を確認して承認します。詳しくは[実行と承認](/ja-JP/docs/agent-runs)をご覧ください。
+いいえ。呼び出し時に操作権限と対象レコードへのアクセス権を確認します。[人による承認](/ja-JP/docs/ai-agent/automations-and-runs)でも権限は増えません。
 
-### 独自の業務モジュールを追加するには？
+### 上流の変更を取り込みやすくするにはどうすればよいですか？
 
-導入先のプロジェクトのルートで `pnpm gen:module` を実行します。生成したモジュールで業務ルールを管理し、コアを業務に依存しない形に保ちます。[カスタマイズと上流の変更の取り込み](/ja-JP/docs/downstream-customization)をご覧ください。
+派生プロジェクトのルートで `pnpm gen:module` を実行し、業務ルールを独立したモジュールにまとめます。[カスタマイズと上流との同期](/ja-JP/docs/guides/downstream-customization)を参照してください。
 
-### 自社サーバーにデプロイするには？
+### 管理画面と一緒に公式サイトもデプロイする必要がありますか？
 
-Docker Compose で管理画面、API、Worker と関連サービスを起動し、Caddy で HTTPS 接続を受け付けます。公式サイトとドキュメントは静的サイトとして別途公開できます。[デプロイとホスティング](/ja-JP/docs/deployment)をご覧ください。
+いいえ。本番環境では Caddy が管理画面と API の HTTPS 通信を受け付けます。公式サイトとドキュメントは静的サイトとして別途配信できます。
 
-## 関連ドキュメント
+## 次のステップ
 
 <Cards>
 <Card title="クイックスタート">
 
-- [クイックスタート](/ja-JP/docs/getting-started)
-- [システム構成](/ja-JP/docs/architecture)
+[導入手順](/ja-JP/docs/getting-started)に沿ってローカルで起動します。
 
 </Card>
-<Card title="認証とセキュリティ">
+<Card title="システム構成">
 
-- [認証とセッション管理](/ja-JP/docs/auth-and-sessions)
-- [部門ツリーと RBAC](/ja-JP/docs/org-rbac-datascope)
-- [監査ログとフィールド暗号化](/ja-JP/docs/audit-and-crypto)
-- [API セキュリティと冪等性](/ja-JP/docs/api-security)
+[サービス間の連携](/ja-JP/docs/architecture)を確認します。
 
 </Card>
-<Card title="AI エージェント">
+<Card title="アクセス制御">
 
-- [AI エージェントの設定](/ja-JP/docs/ai-agent)
-- [ワークスペースと個人メモリ](/ja-JP/docs/agent-chat)
-- [エージェント定義と委任](/ja-JP/docs/agent-definitions)
-- [ナレッジベースと検索](/ja-JP/docs/agent-knowledge)
-- [エージェントスキル](/ja-JP/docs/agent-skills)
-- [MCP ツールソース](/ja-JP/docs/agent-mcp)
-- [自分の自動化](/ja-JP/docs/agent-automations)
-- [実行と承認](/ja-JP/docs/agent-runs)
-- [上限と使用量](/ja-JP/docs/agent-metering)
-
-</Card>
-<Card title="業務と運用">
-
-- [辞書とシステム設定](/ja-JP/docs/dicts-and-configs)
-- [お知らせとリッチテキスト](/ja-JP/docs/notices-and-richtext)
-- [リアルタイム配信（SSE）](/ja-JP/docs/realtime-sse)
-- [システムとキャッシュの監視](/ja-JP/docs/system-monitor)
-- [定期ジョブと BullMQ](/ja-JP/docs/async-jobs-and-scheduler)
-- [ファイルと添付](/ja-JP/docs/files-and-attachments)
-- [Excel のインポートとエクスポート](/ja-JP/docs/excel-import-export)
-
-</Card>
-<Card title="開発とデプロイ">
-
-- [フロントエンドと共有 UI](/ja-JP/docs/frontend-and-ui)
-- [多言語対応とタイムゾーン](/ja-JP/docs/i18n-and-timezone)
-- [API 契約と開発規約](/ja-JP/docs/api-and-conventions)
-- [可観測性とアラート](/ja-JP/docs/observability)
-- [モジュールの自動生成](/ja-JP/docs/scaffolding)
-- [ダウンストリームカスタマイズとアップストリーム同期](/ja-JP/docs/downstream-customization)
-- [デプロイとホスティング](/ja-JP/docs/deployment)
-- [アップグレードと移行](/ja-JP/docs/upgrade-and-migrations)
+[ロールとデータ範囲](/ja-JP/docs/platform/rbac-and-data-scope)による読み書きの制限を確認します。
 
 </Card>
 </Cards>

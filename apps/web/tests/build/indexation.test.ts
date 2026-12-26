@@ -7,7 +7,7 @@ import { expect, it } from "vitest";
 import { i18n, normalizeBasePath, prefix } from "@/i18n/config";
 import { messages } from "@/i18n/messages";
 
-import { docUrls, useDocsSource, WEB_ROOT } from "../support/docs";
+import { docUrls, expectedGroups, useDocsSource, WEB_ROOT } from "../support/docs";
 
 const origin = (process.env.VITE_SITE_URL || "https://tenson.dev").replace(/\/+$/, "");
 const basePath = normalizeBasePath(process.env.VITE_BASE_PATH);
@@ -196,34 +196,28 @@ it.each(i18n.languages)(
     const publisher = { "@id": site + "/#organization" };
     const labels = messages[locale];
     const { source } = getSource();
-    let group;
-    let firstPage;
-    for (const node of source.getPageTree(locale).children) {
-      if (node.type === "separator") {
-        group = node.name;
-        firstPage = undefined;
-        continue;
+    for (const { name: group, urls } of expectedGroups(locale)) {
+      const firstPage = site + urls[0];
+      for (const url of urls) {
+        const { data } = source.getPageByUrl(url)!;
+        const { TechArticle, BreadcrumbList } = readGraph(url);
+        expect(TechArticle, url).toMatchObject({
+          headline: data.title,
+          description: data.description,
+          url: site + url,
+          inLanguage: locale,
+          author: publisher,
+          publisher,
+          isPartOf: { "@id": home + "#website" },
+        });
+        expect(TechArticle?.dateModified, url).toBe(data.lastModified);
+        expect(BreadcrumbList?.itemListElement, url).toEqual([
+          { "@type": "ListItem", position: 1, name: labels.home, item: home },
+          { "@type": "ListItem", position: 2, name: labels.docs, item: docs },
+          { "@type": "ListItem", position: 3, name: group, item: firstPage },
+          { "@type": "ListItem", position: 4, name: data.title, item: site + url },
+        ]);
       }
-      if (node.type !== "page") continue;
-      firstPage ??= site + node.url;
-      const { data } = source.getPageByUrl(node.url)!;
-      const { TechArticle, BreadcrumbList } = readGraph(node.url);
-      expect(TechArticle, node.url).toMatchObject({
-        headline: data.title,
-        description: data.description,
-        url: site + node.url,
-        inLanguage: locale,
-        author: publisher,
-        publisher,
-        isPartOf: { "@id": home + "#website" },
-      });
-      expect(TechArticle?.dateModified, node.url).toBe(data.lastModified);
-      expect(BreadcrumbList?.itemListElement, node.url).toEqual([
-        { "@type": "ListItem", position: 1, name: labels.home, item: home },
-        { "@type": "ListItem", position: 2, name: labels.docs, item: docs },
-        { "@type": "ListItem", position: 3, name: group, item: firstPage },
-        { "@type": "ListItem", position: 4, name: data.title, item: site + node.url },
-      ]);
     }
   },
 );

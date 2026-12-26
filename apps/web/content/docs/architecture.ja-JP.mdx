@@ -1,70 +1,76 @@
 ---
 title: システム構成
-description: TanStack Start の管理画面、Hono API、Worker、静的ドキュメントサイトの役割と、同一オリジンでのアクセス制御を説明します。
+description: ブラウザのリクエスト、DB トランザクション、非同期処理の流れから、各サービスの役割と拡張箇所を確認します。
 icon: Layers
 ---
 
-Tenson では管理画面、REST API、バックグラウンドジョブを個別に実行します。TanStack Start の管理画面は同一オリジン経由で Hono API を呼び出し、API がセッション、権限、データ範囲を確認します。独立した Worker が BullMQ のジョブを処理します。公式サイトとドキュメントは静的サイトとして個別に公開できます。
+Tenson はシングルテナント向けの管理システムです。管理画面と業務 API は個別にスケールでき、ブラウザからは同一オリジンで利用できます。公式サイトとドキュメントは別の静的サイトで配信します。
 
-## 実行時の構成と同一オリジン
+## サービスの構成
 
 <Topology />
 
-開発時も本番も管理画面へのリクエストは同一オリジンです。CORS の緩和や `SameSite=None` の指定をせずに HttpOnly セッション Cookie を送信できます。
+| サービス | 処理内容                                                 | 依存先                                    |
+| -------- | -------------------------------------------------------- | ----------------------------------------- |
+| Admin    | ページ描画、フォーム、一覧操作                           | HTTP 経由で API を呼び出し                |
+| API      | 認証、認可、業務データの読み書き、イベント配信           | PostgreSQL、Redis、オブジェクトストレージ |
+| Worker   | スケジュール管理、エクスポート、ファイル処理、非同期配信 | API と共通のデータソースと鍵              |
+| Web      | 事前レンダリング、ドキュメント検索、Markdown             | ビルド時にリポジトリを参照                |
+
+ローカルの `pnpm dev` では Vite のプロキシを、本番の Compose では Caddy を使います。ブラウザには管理画面の公開オリジンだけを指定します。
 
 ```text
-Dev
-  Browser → localhost:3000 (Vite)
-             ├─ /api/*, /doc, /reference → localhost:3001 (apps/api)
-             └─ * → apps/admin
-  Browser → localhost:3002 (apps/web)
-
-Production
-  Browser → Caddy (TLS)
-             ├─ /api/agents/*/chat* → api:3001 (POST / GET SSE, flush_interval -1, read_timeout 300s)
-             ├─ /api/events/stream* → api:3001 (flush_interval -1)
-             ├─ /api/*, /doc, /reference → api:3001
-             └─ * → admin:3000
-  Browser → Cloudflare Pages / Vercel / Nginx → apps/web/.output/public
+ブラウザ → 管理画面のドメイン
+         ├─ /api/*、/doc、/reference → API
+         └─ ページと静的ファイル     → Admin
 ```
 
-## アプリケーションの境界
+## 一覧取得の流れ
 
-1. 管理画面は `@tenson/api-client` を使います。SSR は Cookie を API に転送し、更新後の Cookie をブラウザーに返します。セッションの検証は PostgreSQL で行います。
-2. Hono がログイン、ログアウト、パスワード再設定の経路を登録し、オリジン、レート制限、CAPTCHA を検証します。`modules/sessions` は Node.js 標準の Argon2id を使います。Redis は認可スナップショット、レート制限、冪等性、キュー、イベントを担当します。
-3. 公式サイトは単独でビルドできます。API リンクは既定でガイドを開き、`VITE_API_REFERENCE_URL` で Scalar の URL を指定できます。
-4. 本番の独立 Worker は Redis キューから定期ジョブ、非同期の入出力、自動化、Webhook を処理します。評価ジョブは API プロセスで実行します。
+<Steps>
+<Step>
 
-## AI エージェントコンソール・動的 MCP・AI 専用計測
+## 1. ページの読み込み
 
-設定と操作手順は[AI エージェントの設定](/ja-JP/docs/ai-agent)を参照してください。
+TanStack Start が静的ルートから管理画面を読み込みます。サーバーレンダリング時もブラウザからも[生成済みクライアント](/ja-JP/docs/guides/api-and-sdk)で同じ API を呼び出します。
 
-ワークスペースとサイドパネルの Copilot は会話を共有します。目的に応じて管理画面を選びます。
+</Step>
+<Step>
 
-- [ワークスペースと個人メモリ](/ja-JP/docs/agent-chat) · [自分の自動化](/ja-JP/docs/agent-automations)
-- [エージェント定義と委任](/ja-JP/docs/agent-definitions) · [ナレッジベースと検索](/ja-JP/docs/agent-knowledge) · [エージェントスキル](/ja-JP/docs/agent-skills) · [MCP ツールソース](/ja-JP/docs/agent-mcp)
-- [実行と承認](/ja-JP/docs/agent-runs) · [上限と使用量](/ja-JP/docs/agent-metering)
+## 2. 本人確認と権限チェック
 
-API は `/api/agent/*`、`/api/agents/*` と `/api/metering/*` を常に登録します。サイドバーとコマンドパレットは `agent:*` 権限に応じて項目を表示し、API は権限、データ範囲、代理ログイン時の制限を適用します。`agent.chatEnabled` をオフにして新しい応答の生成を一時停止しても、管理 API は利用できます。
+`GET /api/users` では Hono がセッションを検証し、認可スナップショットで `system:user:list` を確認します。画面上の非表示は誤操作を防ぐためのもので、直接リクエストしても API が同じ検査を行います。
 
-**エージェント設定 → 用途別設定** で必須のチャットモデルを割り当て、必要に応じてメモリ・評価・添付ファイル文字起こしを設定します。API はモデルの認証情報を暗号化して保存します。モデルや監視の認証情報は `VITE_*` に設定しないでください。エクスポート行数とストレージ容量の上限は **System Setting**（`/system/settings`）で個別に管理します。
+</Step>
+<Step>
 
-Admin が使うのは `@tenson/agent/client` と `@tenson/agent/ui` だけで、クライアント／Admin バンドルへの `@tenson/agent/mcp` や `@tanstack/ai-mcp` の混入はアーキテクチャ・ビルドテストで禁止しています。API は `defineAgentTool` に加え、`@tenson/agent/mcp` 経由でリモート **MCP ツールソース**（`http` / `sse` のみ、`stdio` は常に拒否、SSRF 検証と `AI_MCP_ALLOWED_HOSTS` 許可リスト、暗号化認証ヘッダー、管理者承認ツール許可リスト、書き込みツールの承認フロー付き）を動的に読み込みます。実行履歴と承認差分は `/agent/runs` でデータ範囲内に限定して確認できます（会話本文は露出しません）。
+## 3. 検索対象の絞り込み
 
-再読み込み時に `GET /api/agents/copilot/chat` が `threadId` で履歴を復元し、`runId` とオフセットで配信を再開します。SIGTERM を受けると `/readyz` は 503 を返します。API は `SHUTDOWN_DRAIN_DELAY_MS` だけ待ってから SSE を閉じ、ワーカーとキューの処理を終えて Redis と PostgreSQL を切断します。待機時間は `SHUTDOWN_TIMEOUT_MS` に含まれます。コンテナの停止猶予期間はこの上限より長く設定してください。
+業務上の条件と[データ範囲](/ja-JP/docs/platform/rbac-and-data-scope)の両方を満たす行を抽出してから並べ替えとページ分割を行います。部門パスは PostgreSQL の `ltree` で表します。API はレスポンス契約で公開を許可した項目だけを返します。
 
-実行時は `packages/agent/skills/` の組み込みスキルと `/agent/skills` で有効にしたスキルを併用し、エージェントと利用権限で絞り込みます。
+</Step>
+</Steps>
 
-## 言語とタイムゾーン
+## 変更が反映されるタイミング
 
-管理画面は `zh-CN`、`en-US`、`ja-JP` でルートを共有します。SSR と初期表示で同じ[個人設定](/ja-JP/docs/auth-and-sessions#個人設定)を使います。管理画面は `use-intl` で必要な言語を読み込み、API とワーカーは `use-intl/core` で翻訳器を個別に生成します。`@tenson/shared/i18n` は共通の用語と設定解決を担当します。[多言語対応](/ja-JP/docs/i18n-and-timezone)も参照してください。
+PostgreSQL で変更をコミットすると、対象の認可スナップショットが無効になり、以降のリクエストには新しい権限が適用されます。ブラウザは[リアルタイム通知](/ja-JP/docs/platform/notices-and-realtime)を受けてデータを再取得できます。
 
-## 主要な設計方針
+外部連携には[ドメインイベントと送信 Webhook](/ja-JP/docs/platform/jobs-and-webhooks) を使います。コミット、キューへの登録、受信側の処理完了にはそれぞれ時間差があります。
 
-- **独立 API と同一オリジンプロキシ**：`apps/api` と `apps/admin` は独立してデプロイしつつ、管理画面は同一オリジンプロキシ経由で API を呼び出します。CORS の緩和や `SameSite=None` なしで HttpOnly のセッション Cookie を保護でき、クロスオリジン設定と Cookie 書き込み元は個別に管理します。詳細は[認証とセッション管理](/ja-JP/docs/auth-and-sessions)と[API セキュリティと冪等性](/ja-JP/docs/api-security)を参照してください。
-- **RPC ジェネリクスより静的な OpenAPI 契約**：`@hono/zod-openapi` でリクエストとレスポンス DTO を明示し、`openapi.json` からフラットな `.d.ts` クライアントを生成します。エンドポイントが増えても型検査とビルドを高速に保ち、機密列の意図しない露出を防ぎます。詳細は[API 契約と開発規約](/ja-JP/docs/api-and-conventions)を参照してください。
-- **`ltree` 部門ツリーと Fail-Closed のデータ範囲**：再帰 CTE の代わりに PostgreSQL の `ltree` と GiST インデックスを採用し、読み書きと管理更新のすべてに `buildDataScopeFilter` を適用します。有効なルールがない場合は既定で拒否します。詳細は[部門ツリーと RBAC](/ja-JP/docs/org-rbac-datascope)を参照してください。
-- **コード管理の権限カタログと静的ルート**：権限コードは `@tenson/shared` の `PERMISSION_CATALOG` で一元管理してシード同期し、管理画面は TanStack Router の型付き静的ルートでコンパイル時の安全性と Tree-Shaking を確保します。認可の最終境界は常に API が担います。
-- **ファイル・Excel・暗号化の一貫した境界**：システム設定の型と既定値はコードで宣言して変更値のみを保存し、添付の関連付け、Excel の一括保存、直接アップロードの検査、レコード単位の暗号化はいずれも単一トランザクションと独立した認可のもとで扱います。詳細は[ファイルと添付](/ja-JP/docs/files-and-attachments)、[Excel のインポートとエクスポート](/ja-JP/docs/excel-import-export)、[監査ログとフィールド暗号化](/ja-JP/docs/audit-and-crypto)を参照してください。
-- **特定業務に依存しない汎用基盤とシングルテナント重視**：コアリポジトリには共通インフラ、権限・統制、宣言的な拡張ポイントのみを配置し、特定業種の業務ロジックは混入させません。現行版はシングルテナント構成に注力し、業務モジュールは導入先で独立して開発・運用します。詳細は[ダウンストリームカスタマイズとアップストリーム同期](/ja-JP/docs/downstream-customization)を参照してください。
-- **標準搭載の AI 統制と段階的な導入**：AI エージェントと AI 専用計測は標準で組み込まれており、モデル認証情報がなくても起動できます。各実行は単一のデータベーススナップショットから **Model Assignment** を解決するため切り替えは次の実行から反映され、個人の **Agent Memory** 管理はアカウント設定（`/account?tab=memories`）に限定して代理ログイン中は遮断します。
+<Callout>
+
+保存した内容が外部に届かないときは、業務レコードと監査ログを確認してから配信結果を調べます。フォームを再送すると変更が重複するおそれがあります。
+
+</Callout>
+
+## デプロイ単位
+
+開発時は API に Worker を組み込めます。本番の Compose では既定で別プロセスです。レプリカを増やす際は両方の接続プールを DB の接続数に含めます。
+
+- [Docker Compose](/ja-JP/docs/deployment) は単一ホストでサービスを構成し、HTTPS 接続を受け付けます。
+- [Kubernetes と Helm](/ja-JP/docs/deployment/kubernetes) では API、Admin、Worker のレプリカ数を個別に設定できます。
+- [静的ホスティング](/ja-JP/docs/deployment/static-docs)では Web のビルド成果物だけを公開します。
+
+## 業務機能の拡張箇所
+
+[ジェネレーター](/ja-JP/docs/guides/scaffolding)でモジュールを作成し、業務ルールと認可を実装します。エージェントはユーザーの権限とデータ範囲内で登録済みツールを呼び出します。共通ランタイムはモデルとの通信、承認、使用量の計測を担当します。

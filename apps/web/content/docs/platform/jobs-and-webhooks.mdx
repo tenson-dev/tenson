@@ -1,0 +1,81 @@
+---
+title: 定时任务、领域事件与出站 Webhook
+description: 按 UTC 安排后台工作，订阅业务提交后的领域事件，并通过签名和投递记录确认接收结果。
+icon: Clock
+---
+
+需要定期清理文件时，使用定时任务。需要在用户状态变更后通知外部系统时，订阅领域事件并配置出站 Webhook。两类任务都依赖可用的 Worker。
+
+## 定时任务
+
+`/monitor/jobs` 管理执行计划。处理器由代码注册，管理员只能选择已注册的处理器，并按对应的参数规则提供 JSON。
+
+| 计划要素    | 约束                                                                      |
+| ----------- | ------------------------------------------------------------------------- |
+| 处理器      | 在 `apps/api/src/modules/jobs/registry.ts` 中声明名称、参数校验和执行逻辑 |
+| Cron 表达式 | 按 UTC 解释，修改个人时区不会改变触发时刻                                 |
+| 重试        | 为可能重复执行的操作设计幂等条件                                          |
+| 执行结果    | 在 `/monitor/job-logs` 查触发来源、状态、耗时和脱敏摘要                   |
+
+例如，每天北京时间 09:00 对应 UTC 01:00，可使用以下五段表达式。
+
+```text
+0 1 * * *
+```
+
+生产 Compose 默认 `ENABLE_EMBEDDED_WORKERS=false`。计划存在却没有执行记录时，先检查独立 Worker 是否运行，再检查调度状态和 Redis 连接。
+
+## 从业务事件到外部回调
+
+<Steps>
+<Step>
+
+## 1. 选择事件
+
+只有业务事务提交后才发出对应的领域事件。订阅范围由 `@tenson/shared` 提供的事件目录限定。
+
+| 业务       | 事件示例                              |
+| ---------- | ------------------------------------- |
+| 用户       | `user.created`、`user.status_changed` |
+| 角色与部门 | `role.updated`、`department.deleted`  |
+| 公告       | `notice.published`                    |
+
+</Step>
+<Step>
+
+## 2. 配置接收端
+
+在 `/system/webhooks` 配置目标、超时与尝试次数。查看订阅需要 `system:webhook:list`。创建或轮换后立即将签名密钥保存到接收端的密钥管理服务。
+
+</Step>
+<Step>
+
+## 3. 验证一次投递
+
+具备 `system:webhook:test` 权限时可发送 `webhook.test`。该事件仅用于测试。请求被接受后，还需查看投递状态并核对接收端记录。
+
+</Step>
+</Steps>
+
+## 接收端如何验签
+
+保留原始请求体。签名输入为十进制秒级时间戳、一个英文句点和原始请求体的拼接结果。使用订阅密钥计算 HMAC-SHA256，按十六进制比较签名。
+
+| 请求头                  | 内容                   |
+| ----------------------- | ---------------------- |
+| `X-Webhook-Event`       | 事件类型               |
+| `X-Webhook-Delivery-Id` | 投递标识               |
+| `X-Webhook-Timestamp`   | 秒级时间戳             |
+| `X-Webhook-Signature`   | `t=<时间戳>,v1=<摘要>` |
+
+<Callout type="warning">
+
+先检查时间戳和签名，再处理事件。解析 JSON 后重新序列化可能改变空白或字段顺序，导致验签失败。接收方应能处理重复投递。
+
+</Callout>
+
+## 失败后重放
+
+`pending` 和 `delivering` 表示仍在处理，`succeeded` 表示已成功。遇到 `failed` 或 `dead_letter` 时先修复接收端，再使用 `system:webhook:replay` 重放。
+
+排查持续失败时，结合[监控与告警](/docs/deployment/observability)检查 Worker、网络和接收端日志。

@@ -1,0 +1,83 @@
+---
+title: バージョン更新、DB 移行、バックアップと復旧
+description: 保守時間中に PostgreSQL、Redis、ストレージをバックアップし、既存環境を移行して隔離環境で復元します。
+icon: CircleArrowUp
+---
+
+既存環境の更新手順です。初回は [Docker Compose の導入手順](/ja-JP/docs/deployment)に従います。更新前に[対象版のリリースノート](https://github.com/tenson-dev/tenson/releases)を読み、現在のイメージ、設定、Compose プロジェクト名を記録します。
+
+## 復旧時点の決定
+
+PostgreSQL クライアント、`redis-cli`、`redis-check-rdb`、`rclone`、`shasum` を用意します。3 種類の保存先にアクセスできる保守環境でリポジトリのルートから実行します。
+
+| 対象                   | 接続設定                                                    | 保存内容                       |
+| ---------------------- | ----------------------------------------------------------- | ------------------------------ |
+| PostgreSQL             | `PGHOST`、`PGUSER`、`PGDATABASE` と認証設定                 | 単一 DB のダンプ               |
+| Redis                  | `REDIS_HOST`、`REDISCLI_AUTH`、TLS では `REDIS_CA_FILE`     | RDB スナップショット           |
+| オブジェクトストレージ | `S3_SOURCE`、`S3_BACKUP_ROOT` を `remote:bucket` 形式で指定 | 現在のオブジェクトとメタデータ |
+
+<Callout type="warning">
+
+順次バックアップするため、書き込みを止め、処理中のジョブの完了を待って旧 API と Worker を停止します。対応するフィールド鍵、索引鍵、バケットポリシー、オリジン設定は別途保管します。
+
+</Callout>
+
+<Steps>
+<Step>
+
+## 1. 新しいディレクトリに保存
+
+親ディレクトリは事前に用意し、保存先とオブジェクトの接頭辞は未使用のものを選びます。`release-01` を今回固有の ID に置き換えます。
+
+```bash
+ops/backup.sh /srv/private-backups/tenson/release-01
+```
+
+成功を確認し、`SHA256SUMS`、`objects.location`、`objects.sha256` とデータファイルを保管します。復元にはローカルのディレクトリに加え、別の保存先にあるオブジェクトのコピーも必要です。
+
+</Step>
+<Step>
+
+## 2. 復元の確認
+
+後述の隔離環境で復元を検証してから本番の保守環境に戻ります。`.env.production` が元の DB を指すことを確認します。場所やプロジェクト名を変えた場合は元の `COMPOSE_PROJECT_NAME` を明示します。
+
+</Step>
+<Step>
+
+## 3. 対象バージョンへの移行
+
+同じ版の API と Admin イメージを用意します。Worker と移行は API イメージを使います。PostgreSQL のプライマリに直結して未適用分を順に実行します。
+
+```bash
+pnpm prod:config
+docker compose --env-file .env.production -f docker-compose.prod.yml run --rm migrate
+```
+
+失敗時は書き込みを停止したまま拡張の権限、接続、ロックを調べます。適用済みの手順を確認してから再試行します。
+
+</Step>
+<Step>
+
+## 4. 再起動と通信の再開
+
+権限カタログに変更があれば[本番初期化手順](/ja-JP/docs/deployment#3-db-移行と権限の初期化)で同期します。`pnpm prod:up` を実行し、`/readyz`、ログイン、ファイル取得、Worker の処理を確認します。
+
+</Step>
+</Steps>
+
+## 隔離環境での復元
+
+`PGDATABASE` などを空の復元用 DB に向けます。`S3_RESTORE_TARGET` には空の非公開バケットを指定します。第 2 引数はまだ存在しない Redis データディレクトリです。
+
+```bash
+ops/restore.sh /srv/private-backups/tenson/release-01 /srv/redis-recovery
+```
+
+スクリプトはバックアップとオブジェクトのチェックサムを検証し、DB とオブジェクトを復元し、Redis の `dump.rdb` を作成します。独立した Redis を `appendonly no` で起動し、読み込み確認後に運用方針に従って永続化します。
+
+対応する鍵とイメージで隔離サービスを起動し、ユーザー権限、過去のファイル、キュー、ジョブ状態を確認して復旧時間を記録します。旧版が新構造を読めない場合はアプリと 3 つの保存先を同じ時点に戻します。
+
+## 派生プロジェクトの移行
+
+`packages/db/src/schema/` の変更後に `pnpm db:generate` を実行し SQL とスナップショットを確認します。空の DB と旧データのコピーで `pnpm db:migrate` を試します。公開済みの移行は変更しません。

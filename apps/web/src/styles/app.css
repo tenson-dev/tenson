@@ -577,6 +577,10 @@ body {
   margin-block: 1rem;
 }
 
+.doc-cards:has(> :nth-child(3):last-child) {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+}
+
 .doc-cards > [data-card] {
   grid-column: auto;
   border-color: var(--doc-line);
@@ -593,6 +597,58 @@ body {
 .doc-cards a {
   display: inline-block;
   padding-block: 0.15rem;
+}
+
+.doc-prose :is(.doc-tabs, .doc-accordions, .doc-files, .doc-types, .doc-screenshot) {
+  margin-block: 1.5rem;
+  border: 1px solid var(--doc-line);
+  border-radius: 0.625rem;
+  background: var(--color-fd-card);
+}
+
+.doc-tabs [role="tablist"],
+.doc-types > :first-child {
+  background: var(--doc-surface);
+}
+
+.doc-tabs [role="tab"][aria-selected="true"] {
+  border-color: var(--doc-accent);
+  color: var(--doc-accent);
+}
+
+.doc-tabs [role="tabpanel"] {
+  border-block-start: 1px solid var(--doc-line);
+  border-radius: 0;
+  background: var(--color-fd-card);
+}
+
+.doc-files {
+  font-family: var(--mono);
+}
+
+.doc-files button svg,
+.doc-accordions button[aria-expanded="true"],
+.doc-types button[aria-expanded="true"] {
+  color: var(--doc-accent);
+}
+
+.doc-screenshot img {
+  display: block;
+  width: 100%;
+  height: auto;
+  border-radius: 0.625rem;
+}
+
+.doc-screenshot:has(figcaption) img {
+  border-end-end-radius: 0;
+  border-end-start-radius: 0;
+}
+
+.doc-screenshot figcaption {
+  border-block-start: 1px solid var(--doc-line);
+  padding: 0.625rem 1rem;
+  color: var(--doc-muted);
+  font-size: 0.875rem;
 }
 
 .doc-category {
@@ -669,10 +725,6 @@ body {
   color: var(--doc-accent);
   font-weight: 550;
 }
-.doc-breadcrumb code {
-  color: var(--doc-muted);
-  font-size: 11px;
-}
 .doc-prose > h2::before {
   content: "#";
   font: 500 0.94em var(--mono);
@@ -704,12 +756,6 @@ body {
 .doc-code[data-language="BASH"] .line span:first-child {
   color: #f6a395;
 }
-/* 提示符仅作视觉标记，复制时保留原始命令。 */
-.doc-code[data-language="BASH"] .line::before {
-  content: "$ ";
-  color: #f2634b;
-  user-select: none;
-}
 .doc-code:not([data-language="BASH"]) pre {
   counter-reset: ln;
 }
@@ -724,24 +770,32 @@ body {
   margin-right: 2ch;
   font-size: 12px;
 }
+.requirements {
+  container-type: inline-size;
+}
 .requirements ul {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  background: var(--soft);
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr));
+  gap: 1px;
+  padding: 0;
+  overflow: hidden;
   border: 1px solid var(--doc-line);
-  border-radius: 5px;
-  padding-block: 20px;
+  border-radius: 0.625rem;
+  background: var(--doc-line);
+}
+/* 文章栏宽度受两侧导航影响，四项放不下时保持两行对齐。 */
+@container (calc(33rem + 4px) <= width < calc(44rem + 5px)) {
+  .requirements ul {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }
 .requirements ul > li {
-  padding: 0 16px;
+  padding: 1rem;
   margin: 0;
-  font-size: 12px;
+  font-size: 0.8125rem;
   color: var(--doc-muted);
   line-height: 1.65;
-  position: relative;
-}
-.requirements li + li {
-  border-left: 1px solid var(--doc-line);
+  background: var(--color-fd-card);
 }
 .requirements li strong {
   display: block;
@@ -808,9 +862,6 @@ body {
   }
 }
 @media (width < 75rem) {
-  .doc-breadcrumb code {
-    display: none;
-  }
   .doc-context {
     flex-wrap: wrap;
   }
@@ -886,21 +937,12 @@ body {
   .doc-prose h2[id] {
     font-size: 20px;
   }
-  .requirements ul {
-    grid-template-columns: 1fr;
-    border: 0;
-    padding: 0;
-    gap: 12px;
-    background: none;
+  .doc-prose .doc-table {
+    min-inline-size: 0;
   }
-  .requirements ul li {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    padding: 0;
-    border: none;
-    gap: 8px;
-    text-align: end;
+  .doc-table td:first-child {
+    min-inline-size: 7rem;
+    white-space: normal;
   }
   .topology {
     padding: 10px;

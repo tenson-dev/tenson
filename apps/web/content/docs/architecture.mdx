@@ -1,74 +1,76 @@
 ---
 title: 系统架构
-description: 了解 TanStack Start 后台、Hono API、独立 Worker 与静态文档站的职责，以及同源请求和权限校验的流程。
+description: 从浏览器请求、数据库事务和异步任务三条路径理解服务分工与扩展位置。
 icon: Layers
 ---
 
-Tenson 将后台界面、业务 API 和异步任务分开运行。TanStack Start 后台通过同源路径调用 Hono API，由 API 校验会话、权限和数据范围。独立 Worker 通过 BullMQ 处理队列任务。官网与文档可单独静态部署。
+Tenson 适用于单租户后台。管理界面和业务 API 可以分别扩容，浏览器通过同一个来源访问两者。官网与文档由独立静态站点提供。
 
-## 运行时拓扑与同源策略
+## 运行时拓扑
 
 <Topology />
 
-无论是本地开发还是生产部署，浏览器对后台的请求始终保持 **同源（Same-Origin）**，使纯 `HttpOnly` Session Cookie 在无需放宽 CORS / `SameSite=None` 的前提下安全传输：
+| 服务   | 接收的工作                       | 依赖                        |
+| ------ | -------------------------------- | --------------------------- |
+| Admin  | 页面渲染、表单和列表交互         | 通过 HTTP 调用 API          |
+| API    | 身份验证、授权、业务读写和事件流 | PostgreSQL、Redis、对象存储 |
+| Worker | 调度、导出、文件处理和异步投递   | 与 API 共享数据源和密钥     |
+| Web    | 预渲染页面、文档搜索与 Markdown  | 构建时读取仓库内容          |
+
+本地 `pnpm dev` 使用 Vite 代理，生产 Compose 使用 Caddy。浏览器只需知道后台的公开来源。
 
 ```text
-本地开发：
-  Browser ─► http://localhost:3000 (apps/admin Vite Dev Server)
-                ├── /api/*, /doc, /reference ──► proxy ──► http://localhost:3001 (apps/api)
-                └── 其余路径 ───────────────────────────► apps/admin (TanStack Start)
-
-  Browser ─► http://localhost:3002 (apps/web Fumadocs 独立开发服务器)
-
-生产部署：
-  Browser ─► Caddy 边缘网关 (TLS / Same-Origin)
-                ├── /api/agents/*/chat* ──► api:3001 (POST / GET SSE, flush_interval -1, read_timeout 300s)
-                ├── /api/events/stream* ──► api:3001 (flush_interval -1, SSE 无缓冲)
-                ├── /api/*, /doc, /reference ──► api:3001
-                └── 其余路径 ──────────────► admin:3000
-
-  Browser ─► 独立静态托管 (Cloudflare Pages / Vercel / Nginx) ─► apps/web/.output/public
+浏览器 → 后台域名
+         ├─ /api/*、/doc、/reference → API
+         └─ 页面与静态资源           → Admin
 ```
 
-## 核心边界约束
+## 一次列表请求
 
-1. **后台工作台**通过同源代理和 `@tenson/api-client` 调用认证与业务 API。SSR 通过 HTTP 转发 **Session** Cookie，API 通过 PostgreSQL 校验与续期会话。SSR 会将续期 Cookie 返回给浏览器。
-2. **Hono OpenAPI 认证边界**显式注册登录、登出与找回密码路由。Hono 统一执行来源校验、限流和人机验证。`modules/sessions` 使用 Node.js 原生 Argon2id 校验密码，Redis 则承担 Authorization Snapshot、限流、幂等、队列和实时事件分发。
-3. 官网独立构建。默认链接到站内 API 指南，也可通过 `VITE_API_REFERENCE_URL` 指向部署后的 Scalar 文档。
-4. 生产部署的独立 Worker 从 Redis 队列处理定时任务、异步导入导出、自动化和 Webhook。评估消费者运行在 API 进程。
+<Steps>
+<Step>
 
-## AI 智能体控制台、动态 MCP 与 AI 计量
+## 1. 加载页面
 
-配置与操作步骤见[配置 AI 智能体](/docs/ai-agent)。
+TanStack Start 根据静态路由加载管理页面。服务端渲染和浏览器都使用[生成的客户端](/docs/guides/api-and-sdk)，数据访问经过同一套 API。
 
-后台按职责提供不同的智能体入口。对话工作台与侧边副驾驶共享会话。
+</Step>
+<Step>
 
-- [对话工作台与个人记忆](/docs/agent-chat) · [我的自动化](/docs/agent-automations)
-- [智能体定义与委派](/docs/agent-definitions) · [知识库与检索](/docs/agent-knowledge) · [智能体技能](/docs/agent-skills) · [MCP 工具源](/docs/agent-mcp)
-- [运行与审批](/docs/agent-runs) · [配额与用量](/docs/agent-metering)
+## 2. 确认身份与权限
 
-API 始终挂载 `/api/agent/*`、`/api/agents/*` 和 `/api/metering/*`。侧栏与快捷搜索根据 `agent:*` 权限展示页面。API 校验权限、数据范围和模拟登录限制。关闭 `agent.chatEnabled` 可暂停新的对话生成，管理接口保持可用。
+以 `GET /api/users` 为例，Hono 先验证会话，再按权限快照检查 `system:user:list`。界面隐藏入口只能减少误操作，API 对直接请求执行相同检查。
 
-在 **智能体设置 → 场景分配** 中指定必需的对话模型，按需配置记忆、评估和附件转写。API 加密保存模型密钥。模型与观测密钥不得写入 `VITE_*`。导出行数和文件存储容量上限由 **System Setting**（`/system/settings`）独立控制。
+</Step>
+<Step>
 
-Admin 只用 `@tenson/agent/client` 和 `@tenson/agent/ui`，严禁引入 `@tenson/agent/mcp` 或 `@tanstack/ai-mcp`。API 通过 `defineAgentTool` 声明内置工具权限和风险等级，并可通过 `@tenson/agent/mcp` 动态接入受管远程 MCP 服务（仅允许 `http` / `sse`，禁用 `stdio`，默认执行 SSRF 拦截并支持 `AI_MCP_ALLOWED_HOSTS` 白名单、记录绑定字段加密认证头、管理员审批工具白名单与写入工具人工审批）。查询复用当前 **User** 的 **Data Scope**；变更状态或执行写入型 MCP 工具时先经人工审批，可在 `/agent/runs` 按 **Data Scope** 审阅审批决策与参数差异并跳转 **Audit Log**（不含私人对话正文）。
+## 3. 收窄查询范围
 
-刷新页面后，`GET /api/agents/copilot/chat` 按 `threadId` 恢复历史，活跃流按 `runId` 和偏移量续传。收到 SIGTERM 后，`/readyz` 返回 503。等待 `SHUTDOWN_DRAIN_DELAY_MS` 后，API 关闭 SSE，再排空后台任务与队列，最后断开 Redis 和 PostgreSQL。`SHUTDOWN_TIMEOUT_MS` 包含摘流等待时间，容器宽限期应长于总超时。
+查询将业务筛选与[数据范围](/docs/platform/rbac-and-data-scope)取交集，再排序和分页。部门路径由 PostgreSQL 的 `ltree` 表示。API 按响应契约返回允许公开的字段。
 
-运行时同时加载 `packages/agent/skills/` 中的内置技能和 `/agent/skills` 中已启用的技能，按智能体和用户权限筛选。
+</Step>
+</Steps>
 
-## 全栈国际化与用户时区
+## 写入生效的时间
 
-后台支持简体中文 `zh-CN`、美式英语 `en-US` 和日语 `ja-JP`，使用相同的静态路由。SSR 与浏览器首帧共用语言和时区，切换时原地加载该语种词条，并更新页面标题。语言和时区的来源与保存方式见 [个人偏好](/docs/auth-and-sessions#个人偏好)。
+业务变更写入 PostgreSQL。事务提交后，受影响的权限快照失效，后续请求按新授权计算。浏览器收到[实时通知](/docs/platform/notices-and-realtime)后可以重新读取数据。
 
-`@tenson/shared/i18n` 提供纯数据词条与偏好解析，管理端使用 `use-intl` 的 React Provider 和 hooks，API 与 Worker 使用 `use-intl/core` 创建独立翻译器和格式化器。管理端和 API 分别持有各自的词条，只有两端复用的 **Permission**、**Data Scope**、审计模块和校验等词条进入共享包。完整规范与门禁见 [国际化与时区](/docs/i18n-and-timezone)。
+需要外部系统响应变更时，使用[领域事件与出站 Webhook](/docs/platform/jobs-and-webhooks)。业务提交、进入队列、接收方处理成功是三个不同的时间点。
 
-## 核心设计原则
+<Callout>
 
-- **独立 API 与同源代理**：`apps/api` 与 `apps/admin` 物理隔离部署，后台始终通过同源代理调用接口，使 `HttpOnly` **Session** Cookie 在无需放宽 CORS 或 `SameSite=None` 的前提下安全传输；确需跨域接入时单独配置 CORS 与写请求来源白名单。详见[认证与会话治理](/docs/auth-and-sessions)与[接口安全、限流与幂等](/docs/api-security)。
-- **静态 OpenAPI 契约优于 RPC 泛型**：后端使用 `@hono/zod-openapi` 显式声明请求与响应 DTO，导出 `openapi.json` 并生成扁平的 `.d.ts` 客户端，在大规模接口下保持 IDE 与编译速度，同时防止敏感数据库列意外透出。详见[API 契约、术语与门禁](/docs/api-and-conventions)。
-- **`ltree` 组织树与 Fail-Closed 数据范围**：以 PostgreSQL `ltree` 与 GiST 索引替代递归 CTE，在应用层通过 `buildDataScopeFilter` 统一约束读、写与管理变更；未分配有效规则时默认拒绝访问。详见[组织树与 RBAC](/docs/org-rbac-datascope)。
-- **代码即权限目录与静态路由**：全部权限码集中声明于 `@tenson/shared` 的 `PERMISSION_CATALOG` 并同步至数据库，后台采用 TanStack Router 静态路由保障编译期类型安全与 Tree-Shaking，服务端始终作为唯一可信鉴权边界。
-- **配置驱动与事务级一致性**：系统设置类型与默认值由代码声明、数据库仅保存覆盖值；附件引用、Excel 批量写入、文件隔离校验与敏感字段盲索引均在受控边界与单一事务内完成，并与记录权限独立校验。详见[文件与附件管理](/docs/files-and-attachments)、[Excel 导入与导出](/docs/excel-import-export)与[审计日志与字段加密](/docs/audit-and-crypto)。
-- **业务无关底座与单租户优先**：核心仓库只承载跨业务基础设施、权限与智能体治理及声明式扩展点，不耦合垂直行业逻辑；当前版本聚焦单租户洁净实现，下游团队可通过脚手架独立开发与演进业务模块。详见[下游团队定制与上游同步](/docs/downstream-customization)。
-- **默认内置 AI 治理与按需启用**：AI 智能体与专属计量随系统默认就绪且无需模型凭据即可启动；单次运行从单一数据库快照解析场景模型分配，热切换仅影响后续运行；个人 **Agent Memory** 仅在个人中心管理并在模拟登录期间禁用。
+排查“记录已保存，外部系统还没收到”时，先查业务记录和审计日志，再查投递结果。重新提交业务表单可能造成重复变更。
+
+</Callout>
+
+## 部署边界
+
+开发模板允许 API 内嵌 Worker。生产 Compose 默认独立运行 Worker，扩容时应将两类进程的连接池都计入数据库预算。
+
+- [Docker Compose](/docs/deployment) 负责单机服务编排与 HTTPS 入口。
+- [Kubernetes 与 Helm](/docs/deployment/kubernetes) 分别配置 API、Admin 和 Worker 的副本数。
+- [静态托管](/docs/deployment/static-docs) 只需要发布 Web 构建产物。
+
+## 业务扩展的位置
+
+用[脚手架](/docs/guides/scaffolding)生成业务模块，在模块里实现规则和授权。智能体通过注册的工具访问这些能力，执行时仍受用户权限和数据范围限制。通用运行时只处理模型交互、审批与计量。

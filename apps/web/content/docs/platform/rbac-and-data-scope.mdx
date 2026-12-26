@@ -1,0 +1,105 @@
+---
+title: 组织树、RBAC 与数据范围
+description: 用角色控制用户能做什么，用数据范围限制每次读写能触及哪些记录。
+icon: ShieldCheck
+---
+
+两位用户都能打开用户列表，看到的记录却可能不同。基于角色的访问控制（RBAC）决定能否查询列表，数据范围（Data Scope）决定查询能返回哪些行。
+
+## 一次请求如何获得授权
+
+以通过后台会话访问 `GET /api/users` 为例。
+
+1. **会话**确认发起请求的用户。会话失效时，API 拒绝请求。
+2. **权限快照**汇总用户的有效权限、所属部门路径和各角色的数据范围。
+3. **权限检查**确认用户具有 `system:user:list` 权限。缺少权限时，API 返回 `403`。
+4. **数据范围过滤**把允许访问的记录范围写入 SQL 的 `WHERE` 条件，再与列表筛选条件取交集。
+
+因此，即使用户指定了其他部门的 ID，也只能看到自己有权访问的记录。
+
+## 部门树与 ltree
+
+PostgreSQL 的 `ltree` 用路径表示部门层级。例如，`1.12.48` 是 `1.12` 的下级。查询 `path <@ '1.12'::ltree` 会匹配部门 `1.12` 本身和它的所有下级。
+
+移动部门时，目标父部门不能是它自己或它的下级。服务端在同一事务内检查是否成环并更新整棵子树的路径。移动后，按部门层级授权的用户能访问的记录也可能改变。
+
+## 五级数据范围
+
+每个角色配置一种规则。用户有多个有效角色时，系统对这些规则取并集。
+
+| 规则                          | 可访问的记录                       |
+| ----------------------------- | ---------------------------------- |
+| 全部数据 `ALL`                | 不限制部门和创建人                 |
+| 自定义部门 `CUSTOM`           | 归属所选部门的记录，不自动包含下级 |
+| 本部门 `DEPT`                 | 归属用户所在部门的记录             |
+| 本部门及以下 `DEPT_AND_CHILD` | 归属本部门或任一下级部门的记录     |
+| 仅本人 `SELF`                 | 创建人为当前用户的记录             |
+
+例如，一个角色授予本部门范围，另一个角色授予仅本人范围。用户既能看到本部门其他人创建的记录，也能看到自己在调岗前创建的记录。
+
+<Callout type="warning">
+
+普通用户没有有效规则时，查询不会返回任何记录。只有一条未选任何部门的 `CUSTOM` 规则时，查询同样返回空集。超级管理员绕过权限和数据范围检查。
+
+</Callout>
+
+<ImageZoom
+  src="/docs/showcase-dark-governance.png"
+  width={3200}
+  height={1920}
+  alt="深色模式下的角色列表，数据范围一列展示五种规则"
+  caption="先查看每个角色的数据范围，再合并用户持有的所有有效角色。"
+/>
+
+## 在业务模块中接入授权
+
+在路由中声明权限，在查询中应用数据范围。以用户列表为例，下面只展示与授权相关的代码。
+
+```ts
+// apps/api/src/modules/users/route.ts
+import { PERMISSIONS } from "@tenson/shared";
+import { requireAuthzContext } from "../../middlewares/auth";
+
+router.openapi(
+  {
+    ...listUsersRoute,
+    middleware: runtime.protect({ permission: PERMISSIONS.SYSTEM_USER_LIST }),
+  },
+  async (c) => {
+    const query = c.req.valid("query");
+    const actor = requireAuthzContext(c);
+    const result = await service.list(query, actor);
+    return c.json(result, 200);
+  },
+);
+```
+
+`runtime.protect` 会在认证后检查 `system:user:list`。检查通过只说明用户可以请求列表。列表中的每条记录还必须满足数据范围条件。
+
+查询时将权限快照 `actor` 传给 `buildDataScopeFilter`。下面只查询可见且未删除的用户 ID。
+
+```ts
+// apps/api/src/modules/users/query.ts
+import { buildDataScopeFilter, schema, USER_DATA_SCOPE_COLS } from "@tenson/db";
+import { and, isNull } from "drizzle-orm";
+
+const scope = buildDataScopeFilter(USER_DATA_SCOPE_COLS, actor);
+const rows = await db
+  .select({ id: schema.sysUsers.id })
+  .from(schema.sysUsers)
+  .where(and(isNull(schema.sysUsers.deletedAt), scope));
+```
+
+新业务表用自己的 `{ deptId, createdBy }` 列替换 `USER_DATA_SCOPE_COLS`。更新和删除时也要将范围条件与目标记录 ID 合并，避免只在列表中过滤。
+
+## 权限目录与静态路由
+
+`@tenson/shared` 中的 `PERMISSIONS` 提供权限码，`PERMISSION_CATALOG` 定义核心权限目录。新增权限后，运行[初始化脚本](/docs/deployment#3-迁移数据库并初始化权限)同步目录，再把权限授予角色。
+
+后台的静态路由和按钮按权限控制显示。直接调用 API 时，服务端仍会执行同样的权限检查。
+
+## 权限快照何时刷新
+
+Redis 缓存权限快照。角色权限、用户角色或部门子树发生变化时，服务端在数据库事务提交后使受影响用户的快照失效。事务回滚不会触发这次失效。
+
+快照失效不会结束会话。下次请求需要快照时，服务端从 PostgreSQL 重新加载，用户无需重新登录。

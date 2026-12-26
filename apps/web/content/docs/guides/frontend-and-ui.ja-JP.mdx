@@ -1,0 +1,72 @@
+---
+title: フロントエンドと共通コンポーネント
+description: サーバー側ページ分割、権限別の操作、フォームを実装し、キーボード操作と多言語表示に対応します。
+icon: Component
+---
+
+`apps/admin` ではページデータ、表の表示設定、フォームの下書きを分けて管理します。ルートと API がアクセス範囲を決め、コンポーネントが表示と操作を担います。
+
+## ルートから一覧まで
+
+| 場所                             | 役割                                               |
+| -------------------------------- | -------------------------------------------------- |
+| ルートの `beforeLoad`            | `requirePermission` で閲覧権限を確認               |
+| 検索パラメータ                   | ページ、並べ替え、共有可能な条件を保存             |
+| `$api.useQuery`                  | 検索条件で生成済み SDK を呼び出す                  |
+| `AdminPage` と `ServerDataTable` | ページ、検索エラー、サーバー側ページ分割の表を構成 |
+
+`defineTableSearch` で条件を定義します。サーバー側でページ分割する場合、表示中の行は結果の一部です。検索結果全体の出力には条件を送ります。
+
+## DataTable の表示状態
+
+表示密度、列の表示、順序、幅を 1 つのビューにまとめます。ページ、絞り込み、選択、展開は別管理です。
+
+<TypeTable
+  type={{
+    viewState: { type: "object", description: "ページが制御する表示状態" },
+    defaultViewState: { type: "object", description: "初回描画時の表示状態" },
+    onViewStateChange: { type: "function", description: "表示変更をページに通知して保存" },
+  }}
+/>
+
+初期配置だけなら `defaultViewState` を渡します。保存する場合はページから `viewState` を渡し、`onViewStateChange` で更新します。操作用の列は固定し、データ列を 1 列以上表示します。
+
+列挙型には `DataTableFacetedFilter`、動的な辞書には `DataTableDictionaryFilter` を使います。ID 検索では名前を表示して ID を送信します。
+
+## 権限別に操作を表示
+
+既存のユーザー行で電話番号を表示するボタンの例です。ラベルは 3 言語の翻訳から取得し、親が必要時にデータを要求します。
+
+```tsx
+import { PERMISSIONS } from "@tenson/shared";
+import { Button } from "@tenson/ui/components/button";
+import { useTranslations } from "use-intl";
+import { Can } from "@/components/can";
+
+export function ViewPhone({ onView }: { onView: () => void }) {
+  const t = useTranslations("system");
+  return (
+    <Can permission={PERMISSIONS.SYSTEM_USER_VIEW_PHONE}>
+      <Button type="button" onClick={onView}>
+        {t("common.view")}
+      </Button>
+    </Can>
+  );
+}
+```
+
+`Can` は表示を制御します。機密項目の元の値を読む前に API でも権限と対象範囲を検査します。
+
+## フォーム送信
+
+1. `useAdminForm` でフォームを作り、`form.AppField` でラベル、説明、エラーを入力欄に関連付けます。独自入力には `field.Control` を使います。
+2. `form.Dialog` で表示し、`useDialogFormAction` で書き込みます。保存成功後に閉じます。
+3. `useApiAction` で再取得の対象を指定します。保存後に再取得だけが失敗した場合は重複を防ぐため再読み込みを案内します。
+
+## キーボード操作とアクセシビリティ
+
+- `createActionsColumn` で操作列を作成し、`useHasPermission` で項目の表示を制御します。
+- チェックボックスの `id` を一意にし、外部ラベルの `htmlFor` と合わせます。
+- ボタンや進捗バーだけのセルには `aria-label` を付けます。画面遷移にはボタン風のリンクを使い、操作要素の入れ子を避けます。
+
+日付と数値は[国際化とタイムゾーン](/ja-JP/docs/guides/i18n-and-timezone)を参照してください。

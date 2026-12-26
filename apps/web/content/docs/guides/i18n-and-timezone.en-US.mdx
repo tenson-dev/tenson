@@ -1,0 +1,69 @@
+---
+title: Internationalization and user time zones
+description: Resolve request preferences, translate records and handle day boundaries in filters and background jobs.
+icon: Languages
+---
+
+The same record can show different labels and dates by region. Language controls text and formatting. Time zone determines which day contains an instant. Set each independently.
+
+## Request preferences
+
+For direct API calls, set `Accept-Language` and `X-Timezone` per request. These headers request Japanese with Tokyo time.
+
+```http
+Accept-Language: ja-JP
+X-Timezone: Asia/Tokyo
+```
+
+| Priority | Language                  | Time zone                              |
+| -------- | ------------------------- | -------------------------------------- |
+| 1        | Explicit request language | `X-Timezone`                           |
+| 2        | `admin-locale` Cookie     | Fixed `admin-timezone` cookie          |
+| 3        | Saved `locale`            | Saved `timezone`                       |
+| 4        | Browser language          | Device zone detected in automatic mode |
+| 5        | System default `zh-CN`    | System default `Asia/Shanghai`         |
+
+For direct Admin page loads, server rendering treats the browser language header as a browser preference. On first visit the system zone applies until the client syncs the device zone.
+
+`PATCH /api/me/preferences` updates either field independently. This body clears just the fixed time zone and preserves other preferences.
+
+```json
+{ "timezone": null }
+```
+
+<Callout>
+
+Impersonation uses the operator's browser preferences. Language and time zone changes affect only that browser and leave the target user's preferences intact.
+
+</Callout>
+
+## Convert a local day to a query range
+
+For July 1, 2026 in Tokyo, convert local midnight and the next midnight to the following UTC boundaries.
+
+```json
+{
+  "startAt": "2026-06-30T15:00:00.000Z",
+  "endBefore": "2026-07-01T15:00:00.000Z"
+}
+```
+
+Include the start and exclude the end. Daylight saving changes can make a day shorter or longer than 24 hours. Compute both local midnights with `LogDateRangeFilter` instead of adding a fixed duration.
+
+Asynchronous exports keep the submission language and time zone. [Scheduled jobs](/en-US/docs/platform/jobs-and-webhooks) interpret cron in UTC. Personal automations use the zone specified in the schedule.
+
+## Entity translations
+
+Dictionary names and item labels are editable. The main record holds Chinese text. English and Japanese translations reference the record and locale. Missing translations display the original. Store stable codes as business values.
+
+## Add interface messages
+
+| Location                             | Content                                         |
+| ------------------------------------ | ----------------------------------------------- |
+| `packages/shared/src/i18n/messages/` | Permissions, data scope and validation messages |
+| `apps/admin/src/i18n/messages/`      | Admin pages and forms                           |
+| `apps/api/src/i18n/messages/`        | API errors, emails and workbooks                |
+
+Read `use-intl` messages with `useTranslations`. Format dates and numbers with `useAdminDateTime` and `useAdminFormat`. Branch on [error codes](/en-US/docs/reference/glossary-and-errors) to keep logic independent of translated text.
+
+Update `zh-CN`, `en-US` and `ja-JP` together, then run `pnpm i18n:check`.

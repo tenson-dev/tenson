@@ -1,0 +1,88 @@
+---
+title: Kubernetes と Helm によるスケールアウト
+description: Helm で API、Admin、Worker を個別に展開し、接続数を見積もって移行を単独実行します。
+icon: Network
+---
+
+既存クラスターと外部 PostgreSQL、Redis、S3 があれば `ops/helm/tenson` で 3 つのワークロードを展開できます。リポジトリのルートで実行します。例の名前空間は `admin` です。
+
+## 拡張前の接続数の見積もり
+
+既定は API 2、Admin 2、Worker 1 レプリカです。Admin は HTTP 経由で API を呼ぶため、主に API と Worker の DB 接続数を見積もります。
+
+| プロセス | レプリカごとのプール設定 | 既定上限 |
+| -------- | ------------------------ | -------- |
+| API      | `DB_POOL_MAX`            | 10       |
+| Worker   | `DB_WORKER_POOL_MAX`     | 5        |
+
+既定の合計上限は 25 接続です。更新中に重なるレプリカ、DB ジョブ、保守用にも余裕を確保します。
+
+## PgBouncer の利用範囲
+
+アプリのリクエストにはトランザクションプールを使えます。データ範囲は検索条件で表し、部門ツリー更新はトランザクション単位でロックします。
+
+<Callout type="warning">
+
+移行はセッション単位のアドバイザリロックを使います。移行 Job は PostgreSQL のプライマリに直接接続します。`DATABASE_URL` がプール経由なら直結 URL の Secret を別途作成します。
+
+</Callout>
+
+<Steps>
+<Step>
+
+## 1. 本番パラメータの準備
+
+名前空間と `tenson-runtime` Secret を作成し、`DATABASE_URL`、`REDIS_URL`、認証鍵、フィールド鍵、索引鍵、ストレージ設定を入れます。初回は別途 `tenson-seed` を作り `SEED_SUPER_ADMIN_PASSWORD` を含めます。
+
+`ops/helm/tenson/values.yaml` を基に `values.production.yaml` を用意します。`api.image` と `worker.image` は同じ API イメージ、`admin.image` は同じリリースを使います。
+
+Ingress では `appUrl` を `ingress.host` の HTTPS オリジンに合わせます。TLS Secret、`apiTrustedProxies`、実際のプロキシ名前空間を設定し、SSE の応答バッファリングを無効にします。
+
+```bash
+chart=ops/helm/tenson
+helm lint "$chart" -f values.production.yaml
+```
+
+</Step>
+<Step>
+
+## 2. DB ジョブを単独実行
+
+例では `tenson-runtime` がプライマリに直結します。プール使用時は移行 Job 作成時に `--set runtimeSecret=tenson-migration` を追加し、直結用 Secret の名前に置き換えます。
+
+```bash
+migration_job=$(helm template tenson "$chart" -f values.production.yaml \
+  --set databaseJob.operation=migrate --show-only templates/database-job.yaml |
+  kubectl -n admin create -f - -o name)
+kubectl -n admin wait --for=condition=complete --timeout=5m "$migration_job"
+```
+
+移行成功後、初回導入時または権限カタログ変更時に初期化します。既存の管理者パスワードは維持されます。
+
+```bash
+seed_job=$(helm template tenson "$chart" -f values.production.yaml \
+  --set databaseJob.operation=seed --show-only templates/database-job.yaml |
+  kubectl -n admin create -f - -o name)
+kubectl -n admin wait --for=condition=complete --timeout=5m "$seed_job"
+```
+
+</Step>
+<Step>
+
+## 3. レプリカの展開
+
+`databaseJob.operation` は空にします。`api.replicas`、`admin.replicas`、`worker.replicas` を調整してからデプロイします。
+
+```bash
+helm upgrade --install tenson "$chart" -n admin -f values.production.yaml
+kubectl -n admin get deployments,pods
+```
+
+API の `/readyz` と Admin の `/healthz` を確認します。Worker のハートビートとジョブログで処理状況を確認します。
+
+</Step>
+</Steps>
+
+## ローリング更新
+
+終了猶予はプロセスのタイムアウトより長くし、タイムアウトは切り離し待機時間より長くします。既定は順に 35 秒、30 秒、3 秒です。拡張後はレプリカ別に[指標を収集](/ja-JP/docs/deployment/observability)し、接続数と準備状態を確認します。

@@ -1,0 +1,76 @@
+---
+title: Agent workspace, attachments and memory
+description: Continue chats in the workspace or Copilot, check source files and manage memory across conversations.
+icon: MessagesSquare
+---
+
+Manage multiple threads in the full workspace at `/agent/chat`. Open the Copilot drawer to ask about the current list or filters. Both require `agent:chat`.
+
+## What follows a conversation
+
+| Content                                     | Visibility                                                                                            |
+| ------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
+| Messages, attachments and streaming replies | The workspace and drawer share the same thread for the built-in Copilot                               |
+| Other agents' history                       | Separate for each agent                                                                               |
+| Page context                                | The drawer can include the page, filters or a selection summary. Remove them before sending if needed |
+| Agent memory                                | Stored per user and available across conversations                                                    |
+
+Page context helps define a query. Record access still requires permission and data scope checks. Impersonation disables chat, dictation and memory.
+
+## Ask about files
+
+<Steps>
+<Step>
+
+## 1. Select the originals
+
+Local uploads require upload and download permissions. Reuse accessible files without uploading them again. The conversation keeps [attachment references](/en-US/docs/platform/files-and-attachments) after sending.
+
+</Step>
+<Step>
+
+## 2. Match the model to the material
+
+| Material                   | Processing                                                      | Verify against                           |
+| -------------------------- | --------------------------------------------------------------- | ---------------------------------------- |
+| Spreadsheets and documents | For large files, the agent may read an outline and sample first | Sheet names, rows and source paragraphs  |
+| Images                     | Requires image input                                            | Details in original and processed images |
+| PDF                        | Searchable text layer, vision required for scans                | Page numbers and source text             |
+| MP3, WAV, MP4              | Dedicated transcription model reads only the audio track        | Timestamps and original audio            |
+
+Switching models rechecks attachment support. Dictation turns a short recording into an editable draft. Audio and video attachments stay with the message.
+
+</Step>
+<Step>
+
+## 3. Specify sources and scope
+
+For two quotes, ask “Compare unit prices by item code. Show only increases over 10% and cite the sheet and row in both files.” Check the sources before acting.
+
+</Step>
+</Steps>
+
+<Callout>
+
+If acknowledgment is missing, retry with the same question, attachment order, skill, model and reasoning effort. Changing any of these creates a new submission.
+
+</Callout>
+
+## Default processing limits
+
+| Setting                               | Default             |
+| ------------------------------------- | ------------------- |
+| `agent.attachment.maxFilesPerMessage` | 5 files per message |
+| `agent.attachment.maxPdfPages`        | 500 pages           |
+| `agent.attachment.maxAudioSeconds`    | 600 seconds         |
+| `agent.dictation.maxDurationSeconds`  | 120 seconds         |
+
+Administrator settings and model capabilities determine actual limits. Transcription requires Worker access to the original and speech service. See [Model assignments](/en-US/docs/ai-agent).
+
+## Memory lifecycle
+
+When enabled, memory extracts durable facts and preferences from the user's own messages. Later extractions incorporate corrections. Recall depends on relevance and time.
+
+View or delete entries at `/account?tab=memories`. Deleting memory preserves the conversation. Deleting a conversation leaves memory to manage separately.
+
+Removing memory assignments pauses extraction and recall while existing entries remain manageable. Changing embedding models may recompute vectors on next use and incur [metered usage](/en-US/docs/ai-agent/metering-and-sandbox).

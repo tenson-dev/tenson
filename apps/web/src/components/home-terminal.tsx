@@ -73,7 +73,7 @@ export function HomeTerminal() {
               {t.fullSteps}
               <ArrowRight aria-hidden />
             </Link>
-            <Link to={base + "/docs/scaffolding"} className="more">
+            <Link to={base + "/docs/guides/scaffolding"} className="more">
               {t.moduleGuide}
               <ArrowRight aria-hidden />
             </Link>

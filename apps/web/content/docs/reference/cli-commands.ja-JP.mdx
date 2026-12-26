@@ -1,0 +1,65 @@
+---
+title: CLI コマンド早見表
+description: サービスの起動、移行とクライアントの生成、開発用と本番 Compose 用のコマンドを確認します。
+icon: Terminal
+---
+
+リポジトリのルートで実行します。`package.json` 指定の Node.js 24.10.0 以降と pnpm 11.25.0 を使い、初回は `pnpm install` を実行します。
+
+## ローカル開発
+
+| コマンド          | 用途と制約                                       |
+| ----------------- | ------------------------------------------------ |
+| `pnpm infra:up`   | Docker Compose でローカルのインフラを起動        |
+| `pnpm infra:down` | 開発用コンテナとネットワークを停止・削除         |
+| `pnpm dev`        | API と管理画面を起動                             |
+| `pnpm dev:web`    | 静的サイトの開発サーバーだけをポート 3002 で起動 |
+| `pnpm dev:all`    | 全ワークスペースの開発タスクを起動               |
+
+## データベースと契約
+
+| コマンド             | 用途と制約                                       |
+| -------------------- | ------------------------------------------------ |
+| `pnpm gen:module`    | 現在の作業ツリーに業務モジュールを対話形式で生成 |
+| `pnpm db:generate`   | テーブル定義から移行を生成。適用前に SQL を確認  |
+| `pnpm db:migrate`    | 対象 DB に未実行の移行を適用                     |
+| `pnpm db:seed`       | ルート部門、権限カタログ、スーパー管理者を初期化 |
+| `pnpm openapi:sync`  | API 契約からクライアントを再生成                 |
+| `pnpm openapi:check` | 同期後に生成先を Git インデックスと比較          |
+
+## ビルドと検証
+
+| コマンド                  | 用途と制約                                         |
+| ------------------------- | -------------------------------------------------- |
+| `pnpm build`              | ワークスペースの成果物をビルド                     |
+| `pnpm typecheck`          | ワークスペース、ルート、ブラウザテストの型を確認   |
+| `pnpm i18n:check`         | 3 言語の翻訳を検査                                 |
+| `pnpm architecture:check` | パッケージ依存とアプリの境界を検査                 |
+| `pnpm format:check`       | ファイルを変更せずに書式を検査                     |
+| `pnpm lint`               | 型情報を使った静的解析                             |
+| `pnpm check`              | 書式、静的解析、アーキテクチャ、型、翻訳を順に検査 |
+
+## 本番 Compose
+
+| コマンド           | 用途と制約                                                 |
+| ------------------ | ---------------------------------------------------------- |
+| `pnpm prod:config` | `.env.production` と `docker-compose.prod.yml` を検証      |
+| `pnpm prod:up`     | 移行完了後にバックグラウンドでサービスを起動               |
+| `pnpm prod:down`   | 本番コンテナとネットワークを停止・削除。サービス中断を伴う |
+
+## 開発環境の初回起動
+
+新しい開発環境で `.env` を設定したら順に実行します。
+
+```bash
+pnpm infra:up
+pnpm db:migrate
+pnpm db:seed
+pnpm dev
+```
+
+<Callout type="warning">
+
+`pnpm prod:up` は移行や初期化を行いません。初回は [Docker Compose ガイド](/ja-JP/docs/deployment)に沿ってイメージと鍵を用意します。
+
+</Callout>

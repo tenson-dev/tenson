@@ -1,117 +1,108 @@
 ---
 title: クイックスタート
-description: 管理画面、API、ドキュメントサイトをローカルで起動します。
+description: ローカルで PostgreSQL とオブジェクトストレージを初期化し、管理画面と API を起動して初回ログインを確認します。
 icon: Rocket
 ---
+
+業務機能を開発するときはリポジトリのルートからインフラ、API、管理画面を起動します。公式サイトやドキュメントだけを編集する場合は依存関係をインストールして `pnpm dev:web` を実行します。
 
 ## 必要な環境
 
 <Requirements>
 
-- **Node.js** 24 LTS, ≥ 24.10.0
-- **pnpm** 11.25.0
-- **Docker** Docker Compose を含む
-- **FFmpeg** 音声や動画の処理と関連する結合テスト、ブラウザテストには `ffmpeg` と `ffprobe` が必要です。配布イメージには両方が含まれます。
+- Node.js 24.10.0 以降と pnpm 11.25.0。
+- PostgreSQL、Redis、RustFS、Mailpit を起動するための Docker と Compose。
+- ローカルの Worker で音声や動画を処理する場合は `ffmpeg` と `ffprobe` にパスを通します。
 
 </Requirements>
-
-`corepack enable` で `packageManager` に指定されたバージョンを有効にします。
 
 <Steps>
 <Step>
 
-## 1. 環境変数と依存関係の準備
+## 1. 開発環境の設定
 
-[Tenson のソースリポジトリ](https://github.com/tenson-dev/tenson)からコードを取得し、プロジェクトのルートでテンプレートをコピーして依存パッケージをインストールします。
+[Tenson のソース](https://github.com/tenson-dev/tenson)を取得し、新しい作業ディレクトリで次のコマンドを実行します。既存の `.env` は残し、テンプレートから不足分だけを追加してください。
 
 ```bash
 cp .env.example .env
 pnpm install
 ```
 
-`.env.example` には開発用の鍵と PostgreSQL、Redis、RustFS の接続設定が用意されています。
+テンプレートの `APP_URL` は `http://localhost:3000` です。ポートを変更したら、ブラウザのオリジンとバケットで許可したオリジンを確認します。
 
-- `APP_URL=http://localhost:3000` では Vite が同一オリジンの `/api` を `http://localhost:3001` に転送します。
-- `AUTH_SECRET` を使ってセッションとパスワード再設定用の認証情報のダイジェストを生成します。
-- `ADMIN_PORT=3000`, `API_PORT=3001`
-- `CAPTCHA_PROVIDER=none`
+<Callout type="warning">
 
-`pnpm infra:up` を実行すると、開発用メールをローカル受信する [Mailpit 受信箱](http://127.0.0.1:18025)（SMTP `127.0.0.1:11025`）も起動します。
+テンプレートのパスワードと鍵はローカル専用です。外部公開前に[本番デプロイ手順](/ja-JP/docs/deployment)に沿って個別に生成してください。
+
+</Callout>
 
 </Step>
 <Step>
 
-## 2. インフラの起動とデータベースの初期化
-
-Docker で PostgreSQL 17 と `ltree`、`vector`、Redis 7、RustFS と既定のバケットを用意します。続いて Drizzle のマイグレーションとシードを実行します。
+## 2. データベースの初期化
 
 ```bash
 pnpm infra:up
+docker compose ps
+```
+
+PostgreSQL と Redis の起動を待ってからマイグレーションを適用します。開発用 DB イメージには `ltree` と `vector` が含まれます。RustFS の初期化ジョブが非公開バケットを用意します。
+
+```bash
 pnpm db:migrate
 pnpm db:seed
 ```
 
-`pnpm db:seed` は何度実行しても同じ状態になります。次の順に処理します。
+シード処理はルート部門を作成し、権限カタログを同期します。初回のみスーパー管理者を作成し、再実行しても既存のパスワードは変わりません。既存 DB の更新前に[移行と復旧](/ja-JP/docs/deployment/operations)を確認してください。
 
-1. ルート部門を作成します。
-2. `@tenson/shared` の `PERMISSION_CATALOG` を `sys_permissions` に同期し、`super_admin` ロールを作成します。
-3. **Super Admin** がまだいなければ作成します。既定のユーザー名は `admin`、メールアドレスは `admin@example.com` です。`SEED_SUPER_ADMIN_USERNAME` と `SEED_SUPER_ADMIN_EMAIL` で変更できます。ローカル開発用のパスワードは `Aa123456!` です。本番では `SEED_SUPER_ADMIN_PASSWORD` を明示してください。
-
-<Callout>
-
-既存環境を更新する前に[アップグレードと移行](/ja-JP/docs/upgrade-and-migrations)を確認してください。
-
-</Callout>
 </Step>
 <Step>
 
-## 3. 開発サーバーの起動
+## 3. アプリの起動
 
-API と管理画面を起動します。
+<Tabs items={["管理画面の開発", "公式サイトもプレビュー"]}>
+<Tab value="管理画面の開発">
 
 ```bash
 pnpm dev
 ```
 
-文書を編集するときは `apps/web` だけを起動できます。Docker、データベース、Redis は不要です。
+API と管理画面を起動します。開発用の既定設定では API プロセスがバックグラウンド処理も担当します。
+
+</Tab>
+<Tab value="公式サイトもプレビュー">
 
 ```bash
-pnpm dev:web
+pnpm dev:all
 ```
 
-3 つすべてを起動するには `pnpm dev:all` を使います。
+[ポート 3002](http://localhost:3002) で公式サイトとドキュメントもプレビューできます。
 
-### ローカルの接続先
-
-| サービス     | URL                                             | 用途                                                |
-| ------------ | ----------------------------------------------- | --------------------------------------------------- |
-| `apps/admin` | [localhost:3000](http://localhost:3000)         | `/api`、`/doc`、`/reference` の同一オリジンプロキシ |
-| `apps/api`   | [ヘルスチェック](http://localhost:3001/readyz)  | Hono REST API の稼働状態                            |
-| Scalar       | [リファレンス](http://localhost:3001/reference) | `/doc` に基づく対話型 API 仕様書                    |
-| `apps/web`   | [localhost:3002](http://localhost:3002/ja-JP)   | ドキュメント、静的検索、`/ja-JP/llms.txt`           |
+</Tab>
+</Tabs>
 
 </Step>
 <Step>
 
-## 4. 動作確認
+## 4. 起動の確認
 
-API の稼働状態、コード品質、テスト、OpenAPI 契約を確認します。`pnpm test` は結合テストを含むため Docker が必要です。`pnpm test:unit` は Docker やアプリの事前ビルドなしで実行できます。他のテストは [API 契約と開発規約](/ja-JP/docs/api-and-conventions)を参照してください。
+別のターミナルで API を確認します。HTTP 200 が返ったら[管理画面](http://localhost:3000)を開きます。
 
 ```bash
-curl -s http://localhost:3001/readyz
-pnpm check
-pnpm test
-pnpm openapi:check
+curl -fsS http://localhost:3001/readyz
 ```
+
+開発用シードの既定のユーザー名は `admin`、パスワードは `Aa123456!` です。初期化時に `SEED_SUPER_ADMIN_USERNAME` または `SEED_SUPER_ADMIN_PASSWORD` を指定した場合は、その値を使います。
 
 </Step>
 </Steps>
 
-## 初回ログイン後
+## 主な確認先
 
-初期データで作成した管理者でログインし、メールアドレスを確認します。一般ロールを作り、ユーザーに部門と権限を割り当てます。管理画面の起動にモデルの認証情報は不要です。言語モデルを追加し会話用に割り当てると、チャットを使えます。
+| 目的                                   | 確認先                                                                                       |
+| -------------------------------------- | -------------------------------------------------------------------------------------------- |
+| API パラメータとレスポンスの確認       | [Scalar](http://localhost:3001/reference)                                                    |
+| ローカルのパスワード再設定メールの確認 | [Mailpit](http://127.0.0.1:18025)                                                            |
+| 起動チェックの失敗を調査               | [環境変数](/ja-JP/docs/reference/env-vars)を参照し、DB と Redis の接続、バケットの権限を確認 |
 
-- [部門ツリーと RBAC](/ja-JP/docs/org-rbac-datascope)
-- [AI エージェントの設定](/ja-JP/docs/ai-agent)
-- [モジュールの自動生成](/ja-JP/docs/scaffolding)
-- [デプロイとホスティング](/ja-JP/docs/deployment)
+初回ログイン後は[ロールとデータ範囲](/ja-JP/docs/platform/rbac-and-data-scope)を参考に一般ユーザーを設定します。管理画面は単独で動作します。チャットが必要になったら[モデルを割り当てます](/ja-JP/docs/ai-agent)。

@@ -6,14 +6,17 @@ import { extractMarkdownLinks } from "@/lib/markdown-links";
 import { repositoryUrl, siteUrl } from "@/lib/shared";
 import type { source } from "@/lib/source";
 
-import { docUrls } from "./docs";
+import { docUrls, expectedGroups } from "./docs";
 
 const headingId = /^#{1,6} .+ \[#.+\]$/mu;
 
 export function expectLlmsIndex(locale: Locale, index: string, full: string) {
   expect(index).toMatch(/^# Tenson\n\n> .+/u);
   expect(index).toContain(messages[locale === "zh-CN" ? "en-US" : locale].description);
-  expect(index.match(/^## .+/gmu)).toHaveLength(6);
+  expect(index.match(/^## .+/gmu)).toEqual([
+    "## " + messages[locale].docs,
+    ...expectedGroups(locale).map((group) => "## " + group.name),
+  ]);
   const links = extractMarkdownLinks(index);
   expect(links).toContain(repositoryUrl);
   for (const target of i18n.languages) {
