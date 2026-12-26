@@ -42,6 +42,7 @@ const DOCS_AND_META_EXACT = new Set([
   ".github/CODEOWNERS",
   ".github/dependabot.yml",
   ".github/workflows/pr-title.yml",
+  ".github/workflows/pr-migrations.yml",
   ".github/workflows/release.yml",
   ".github/workflows/security.yml",
 ]);

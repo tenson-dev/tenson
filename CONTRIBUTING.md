@@ -37,6 +37,10 @@ pnpm dev
   - Allowed types: `feat`, `fix`, `docs`, `style`, `refactor`, `perf`, `test`, `build`, `ci`, `chore`, `revert`.
   - Scope is optional and uses lowercase identifiers (comma-separated scopes such as `feat(api,admin): ...` are supported). Common scopes include `api`, `admin`, `web`, `db`, `ui`, `agent`, `knowledge`, `metering`, `shared`, `plop`, `deps`, `docker`, `adr`, `docs`, `release`.
 - **Shared Dependencies**: Put shared dependency versions in `pnpm-workspace.yaml` under `catalog:`.
+- **Database Migrations (Single Migration per PR & Immutability)**: Enforced by `.github/workflows/pr-migrations.yml` (`Database Migration Guard`) via `tooling/check-migrations.ts` and `pnpm db:check`:
+  - **Never modify, rename, or delete** historical SQL files (`packages/db/drizzle/*.sql`), snapshots (`packages/db/drizzle/meta/*_snapshot.json`), or existing entries in `packages/db/drizzle/meta/_journal.json` that already exist on the target branch.
+  - **Keep each PR to at most one new migration file**: if iterative local development or a rebase conflict against `develop` produced multiple migration files, remove your branch's newly added `*.sql` and `meta/*_snapshot.json` files, restore `meta/_journal.json` from the target branch, run `pnpm db:generate` once against your final schema, and verify with `pnpm db:check` (or `node tooling/check-migrations.ts --base origin/develop`).
+  - **Explicit exception**: when PostgreSQL transaction boundaries genuinely require separate files (for example separating transactional DDL from `CREATE/DROP INDEX CONCURRENTLY`, or following `ALTER TYPE ... ADD VALUE` with data backfills), explain why in the PR description and ask a maintainer to apply the `allow-multiple-migrations` label.
 - **OpenAPI Contract**: After changing API routes or Zod schemas, run `pnpm openapi:check` to keep `packages/api-client` in sync.
 - **Internationalization**: Keep `zh-CN`, `en-US`, and `ja-JP` catalogs in sync and verified via `pnpm i18n:check`.
 
@@ -46,6 +50,7 @@ Run the workspace checks locally before pushing:
 
 ```bash
 pnpm check              # Formatting, type-aware lint, architecture, typecheck, and i18n
+pnpm db:check           # Verify Drizzle migration journal/snapshot consistency
 pnpm openapi:check      # Verify OpenAPI 3.1 contract and generated SDK have zero drift
 pnpm test:unit          # Fast unit, component, architecture, and Plop tests (no Docker)
 pnpm test:integration   # API and DB integration tests (requires Docker)
@@ -58,10 +63,11 @@ pnpm test:scaffold-e2e  # Run separately because generation temporarily changes 
 
 ## Pull Request Process
 
-1. Open an issue first for substantial features or architectural changes so we can align on scope.
-2. Title your PR using Conventional Commits (`<type>(<scope>): <description>` or `<type>(<scope>)!: <description>`). All PRs are merged via **Squash Merge** using the PR title as the commit subject (blank commit body) and source branches are deleted automatically on merge.
-3. Fill out the pull request template with context, testing evidence, and any breaking changes.
-4. Ensure all required CI checks (`Conventional PR Title`, `Quality Gates & Scaffold Tests`, security scans, and tests) pass and address review feedback cleanly.
+1. Open an issue first for substantial features or architectural changes so we can align on scope before writing code. Keep each PR focused on a single cohesive change without unrelated refactors or formatting churn.
+2. AI-assisted pull requests are welcome, provided you understand every changed line, verify behavior locally, fold iterative database migrations into a single script, and take ownership of review feedback.
+3. Title your PR using Conventional Commits (`<type>(<scope>): <description>` or `<type>(<scope>)!: <description>`). All PRs are merged via **Squash Merge** using the PR title as the commit subject (blank commit body) and source branches are deleted automatically on merge.
+4. Fill out the pull request template with context, testing evidence, and any breaking changes.
+5. Ensure all required CI checks (`Conventional PR Title`, `Database Migration Guard`, `Quality Gates & Scaffold Tests`, security scans, and tests) pass and address review feedback cleanly.
 
 ## Hosting and Release Prerequisites (Maintainers & Forks)
 

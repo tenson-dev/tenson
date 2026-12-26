@@ -1,0 +1,34 @@
+name: PR Migrations
+
+on:
+  pull_request:
+    branches: [main, develop]
+    types: [opened, reopened, synchronize, labeled, unlabeled]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pr-migrations-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  database-migrations:
+    name: Database Migration Guard
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Checkout repository with full history
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+
+      - name: Setup Node.js 24
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24"
+
+      - name: Validate PR database migrations (single migration & immutability)
+        env:
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: node tooling/check-migrations.ts --pr

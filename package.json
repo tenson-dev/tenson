@@ -46,6 +46,7 @@
     "openapi:sync": "turbo run generate --filter=@tenson/api-client",
     "openapi:check": "pnpm openapi:sync && git diff --exit-code packages/api-client/src/generated",
     "db:generate": "pnpm --filter @tenson/db db:generate",
+    "db:check": "pnpm --filter @tenson/db db:check && node tooling/check-migrations.ts",
     "db:migrate": "pnpm --filter @tenson/db db:migrate",
     "db:seed": "pnpm --filter @tenson/api db:seed",
     "lint": "oxlint --type-aware",

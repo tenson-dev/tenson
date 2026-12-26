@@ -52,6 +52,7 @@
     "test:unit": "vitest run --project unit",
     "test:integration": "vitest run --project integration",
     "db:generate": "drizzle-kit generate",
+    "db:check": "drizzle-kit check",
     "db:migrate": "tsx src/migrate-cli.ts",
     "db:migrate:prod": "node --conditions=production --enable-source-maps dist/migrate-cli.js"
   },

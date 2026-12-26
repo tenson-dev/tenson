@@ -285,6 +285,15 @@ describe("Open-source baseline and repository hygiene", () => {
     const ciWorkflow = readFileSync(resolve(repoRoot, ".github/workflows/ci.yml"), "utf8");
     expect(ciWorkflow).toContain("detect-changes:");
     expect(ciWorkflow).toContain("node tooling/ci-changes.ts");
+
+    const prMigrationsWorkflow = readFileSync(
+      resolve(repoRoot, ".github/workflows/pr-migrations.yml"),
+      "utf8",
+    );
+    expect(prMigrationsWorkflow).toContain("name: Database Migration Guard");
+    expect(prMigrationsWorkflow).toContain("labeled");
+    expect(prMigrationsWorkflow).toContain("unlabeled");
+    expect(prMigrationsWorkflow).toContain("node tooling/check-migrations.ts --pr");
   });
 
   it("enforces strict SemVer 2.0.0 core/prerelease tags (without +build), manifest alignment, and non-empty release notes", () => {
