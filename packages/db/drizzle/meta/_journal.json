@@ -15,6 +15,13 @@
       "when": 1798189536387,
       "tag": "0001_knowledge_sections",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1798279474603,
+      "tag": "0002_colorful_champions",
+      "breakpoints": true
     }
   ]
 }

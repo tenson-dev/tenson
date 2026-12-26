@@ -177,6 +177,7 @@ export default {
       branding: "Branding",
       security: "Security",
       retention: "Data retention",
+      webhook: "Webhook health alerts",
       limits: "Export & storage limits",
       agent: "Chat & runtime",
       agentMemory: "Agent Memory",
@@ -221,6 +222,22 @@ export default {
         label: "Export file retention days",
         description:
           "How long asynchronous export files remain in object storage. Enter a whole number from 1 to 365.",
+      },
+      alertWindowMinutes: {
+        label: "Window (minutes)",
+        description: "Count non-test deliveries that finished within this period.",
+      },
+      alertFailureRateThreshold: {
+        label: "Failure threshold (%)",
+        description: "Alert when the percentage of dead letters exceeds this value.",
+      },
+      alertMinDeliveries: {
+        label: "Minimum deliveries",
+        description: "Require this many completed deliveries before evaluating alerts.",
+      },
+      alertCooldownMinutes: {
+        label: "Cooldown (minutes)",
+        description: "Minimum time between alerts for the same subscription.",
       },
       exportMaxRows: {
         label: "Maximum rows per export",

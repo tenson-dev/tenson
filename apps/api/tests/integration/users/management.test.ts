@@ -627,6 +627,10 @@ describe("Spec 03-06 — User management with read/write DataScope, anti-escalat
     const unchanged = await create("batch_unchanged");
     const firstSession = await harness.signIn("batch_first", "Password123!");
     const secondSession = await harness.signIn("batch_second", "Password123!");
+    const changes: unknown[] = [];
+    harness.domainEventBus.subscribe("batch-observer", ({ type }, data) => {
+      if (type === "user.status_changed") changes.push(data);
+    });
     const path = "/api/users/status";
     const disable = (userIds: string[], actor = admin) =>
       actor.json(path, "POST", { userIds, banned: true });
@@ -646,6 +650,8 @@ describe("Spec 03-06 — User management with read/write DataScope, anti-escalat
       ).status,
     ).toBe(200);
 
+    expect(changes).toEqual([{ id: unchanged, username: "batch_unchanged", banned: true }]);
+    changes.length = 0;
     const result = await disable([first, unchanged, second, first]);
     expect(result.status).toBe(200);
     expect(await result.json()).toEqual({ updatedCount: 2 });
@@ -672,6 +678,13 @@ describe("Spec 03-06 — User management with read/write DataScope, anti-escalat
       }
     }
     expect(await (await disable([first, second])).json()).toEqual({ updatedCount: 0 });
+    expect(changes).toHaveLength(2);
+    expect(changes).toEqual(
+      expect.arrayContaining([
+        { id: first, username: "batch_first", banned: true },
+        { id: second, username: "batch_second", banned: true },
+      ]),
+    );
     const enabled = await admin.json(path, "POST", { userIds: [first, second], banned: false });
     expect(await enabled.json()).toEqual({ updatedCount: 2 });
     const active = await admin.request(

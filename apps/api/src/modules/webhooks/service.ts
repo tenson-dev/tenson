@@ -1,15 +1,21 @@
 import { randomUUID } from "node:crypto";
 
 import { type Database, type FieldCryptoKeyRing, matchesKeyword, schema } from "@tenson/db";
-import { type WebhookEventType, WEBHOOK_SUBSCRIBABLE_EVENT_TYPES } from "@tenson/shared";
+import type { Locale } from "@tenson/shared/i18n";
 import { and, desc, eq, sql } from "drizzle-orm";
 import type { z } from "zod";
 
 import { DomainError } from "../../lib/errors";
+import { createApiTranslator } from "../../lib/i18n";
 import { logger } from "../../lib/observability";
 import { recordCommittedAuditDiff } from "../../middlewares/audit";
+import type { DomainEventRegistry } from "../domain-events";
+import type { SettingsReader } from "../settings/reader";
+import { loadHealth } from "./health";
 import type { WebhookDeliveriesQueueHandle } from "./queue";
+import { deliveryWhere, prepareBatchReplay } from "./replay";
 import type {
+  batchReplayBodySchema,
   createWebhookBodySchema,
   listWebhookDeliveriesQuerySchema,
   listWebhooksQuerySchema,
@@ -77,12 +83,10 @@ function toDeliveryItemDto(row: {
   };
 }
 
-export interface WebhookDispatcher {
-  dispatch: (eventType: WebhookEventType, data: Record<string, unknown>) => Promise<boolean>;
-}
-
 export function createWebhooksService(options: {
   readonly db: Database;
+  readonly registry: DomainEventRegistry;
+  readonly settings: SettingsReader;
   readonly fieldCryptoKeyRing: FieldCryptoKeyRing;
   readonly queue: WebhookDeliveriesQueueHandle;
   readonly retryBaseDelayMs?: number;
@@ -93,7 +97,7 @@ export function createWebhooksService(options: {
   async function enqueueDeliveryRecord(input: {
     subscriptionId: number;
     targetUrl: string;
-    eventType: WebhookEventType;
+    eventType: string;
     eventId: string;
     payload: Record<string, unknown>;
     maxAttempts: number;
@@ -116,60 +120,82 @@ export function createWebhooksService(options: {
       })
       .returning();
 
+    await enqueue(id, input.maxAttempts);
+    return inserted!;
+  }
+
+  async function enqueue(id: string, maxAttempts: number) {
     try {
-      await queue.enqueue({ deliveryId: id }, { attempts: input.maxAttempts, retryBaseDelayMs });
+      await queue.enqueue({ deliveryId: id }, { attempts: maxAttempts, retryBaseDelayMs });
     } catch (error) {
       logger.error(
         { scope: "webhooks:service", deliveryId: id, err: error },
         "Failed to enqueue webhook delivery; row remains pending for outbox recovery",
       );
     }
-    return inserted!;
+  }
+
+  function validateEvent(type: string, usage: "filter" | "subscription") {
+    if (usage === "filter" && type === "webhook.test") return;
+    const event = options.registry.get(type);
+    if (!event || (usage === "subscription" && event.webhookSubscribable === false))
+      throw DomainError.badRequest("errors.webhookInvalidEvent");
   }
 
   return {
-    listEventCatalog() {
-      return { events: [...WEBHOOK_SUBSCRIBABLE_EVENT_TYPES] };
+    listEventCatalog(locale: Locale) {
+      const t = createApiTranslator(locale);
+      type MessageKey = Parameters<typeof t>[0];
+      const translateOrFallback = (key: string, fallback: string) =>
+        t.has(key as MessageKey) ? t(key as MessageKey) : fallback;
+      const groups = Map.groupBy(
+        options.registry.list().filter((event) => event.webhookSubscribable !== false),
+        (event) => event.group,
+      );
+      return {
+        groups: Array.from(groups, ([group, events]) => ({
+          group,
+          label: translateOrFallback(`domainEvents.groups.${group}`, group),
+          events: events.map(({ type, labelKey, descriptionKey }) => ({
+            type,
+            labelKey,
+            descriptionKey,
+            label: translateOrFallback(labelKey, labelKey),
+            description: translateOrFallback(descriptionKey, descriptionKey),
+          })),
+        })),
+      };
     },
 
-    async dispatch(eventType: WebhookEventType, data: Record<string, unknown>): Promise<boolean> {
-      try {
-        const matched = await db
-          .select({
-            id: subscriptions.id,
-            url: subscriptions.url,
-            maxAttempts: subscriptions.maxAttempts,
-          })
-          .from(subscriptions)
-          .where(
-            and(eq(subscriptions.enabled, true), sql`${eventType} = ANY(${subscriptions.events})`),
-          );
-        if (matched.length === 0) return false;
-
-        const eventId = randomUUID();
-        const occurredAt = new Date().toISOString();
-        const payload = { id: eventId, event: eventType, occurredAt, data };
-
-        await Promise.all(
-          matched.map((sub) =>
-            enqueueDeliveryRecord({
-              subscriptionId: sub.id,
-              targetUrl: sub.url,
-              eventType,
-              eventId,
-              payload,
-              maxAttempts: sub.maxAttempts,
-            }),
-          ),
+    async dispatch(eventType: string, data: unknown) {
+      const matched = await db
+        .select({
+          id: subscriptions.id,
+          url: subscriptions.url,
+          maxAttempts: subscriptions.maxAttempts,
+        })
+        .from(subscriptions)
+        .where(
+          and(eq(subscriptions.enabled, true), sql`${eventType} = ANY(${subscriptions.events})`),
         );
-        return true;
-      } catch (error) {
-        logger.error(
-          { scope: "webhooks:dispatch", eventType, err: error },
-          "Webhook dispatch failed",
-        );
-        return false;
-      }
+      if (matched.length === 0) return;
+
+      const eventId = randomUUID();
+      const occurredAt = new Date().toISOString();
+      const payload = { id: eventId, event: eventType, occurredAt, data };
+
+      await Promise.all(
+        matched.map((sub) =>
+          enqueueDeliveryRecord({
+            subscriptionId: sub.id,
+            targetUrl: sub.url,
+            eventType,
+            eventId,
+            payload,
+            maxAttempts: sub.maxAttempts,
+          }),
+        ),
+      );
     },
 
     async listSubscriptions(query: z.output<typeof listWebhooksQuerySchema>) {
@@ -189,8 +215,13 @@ export function createWebhooksService(options: {
           .limit(query.pageSize)
           .offset((query.page - 1) * query.pageSize),
       ]);
+      const health = await loadHealth(
+        db,
+        options.settings,
+        rows.map((row) => row.id),
+      );
       return {
-        items: rows.map(toSubscriptionDto),
+        items: rows.map((row) => ({ ...toSubscriptionDto(row), ...health.get(row.id)! })),
         total,
         page: query.page,
         pageSize: query.pageSize,
@@ -198,6 +229,7 @@ export function createWebhooksService(options: {
     },
 
     async createSubscription(input: z.output<typeof createWebhookBodySchema>, actorUserId: string) {
+      for (const type of input.events) validateEvent(type, "subscription");
       const validatedUrl = await assertSafeWebhookUrl(input.url, urlValidation);
       const signingSecret = generateWebhookSecret();
       const secretPrefix = maskWebhookSecret(signingSecret);
@@ -242,6 +274,7 @@ export function createWebhooksService(options: {
       const [existing] = await db.select().from(subscriptions).where(eq(subscriptions.id, id));
       if (!existing) throw DomainError.notFound("errors.webhookNotFound");
 
+      if (input.events) for (const type of input.events) validateEvent(type, "subscription");
       const trimmedUrl = input.url?.trim();
       const normalizedInputUrl = trimmedUrl
         ? (URL.parse(trimmedUrl)?.toString() ?? trimmedUrl)
@@ -329,14 +362,8 @@ export function createWebhooksService(options: {
     },
 
     async listDeliveries(query: z.output<typeof listWebhookDeliveriesQuerySchema>) {
-      const whereClause = and(
-        query.subscriptionId !== undefined
-          ? eq(deliveries.subscriptionId, query.subscriptionId)
-          : undefined,
-        query.eventType !== undefined ? eq(deliveries.eventType, query.eventType) : undefined,
-        query.status !== undefined ? eq(deliveries.status, query.status) : undefined,
-      );
-
+      if (query.eventType) validateEvent(query.eventType, "filter");
+      const whereClause = deliveryWhere(query);
       const [total, rows] = await Promise.all([
         db.$count(deliveries, whereClause),
         db
@@ -410,6 +437,15 @@ export function createWebhooksService(options: {
       };
     },
 
+    async batchReplay(input: z.output<typeof batchReplayBodySchema>) {
+      if ("filters" in input && input.filters.eventType)
+        validateEvent(input.filters.eventType, "filter");
+      const { summary, jobs } = await prepareBatchReplay(db, input, urlValidation);
+      await recordCommittedAuditDiff({ meta: { ...input, ...summary } });
+      await Promise.all(jobs.map((job) => enqueue(job.id, job.maxAttempts)));
+      return summary;
+    },
+
     async replayDelivery(id: string) {
       const [original] = await db.select().from(deliveries).where(eq(deliveries.id, id));
       if (!original) throw DomainError.notFound("errors.webhookDeliveryNotFound");
@@ -428,7 +464,7 @@ export function createWebhooksService(options: {
       const replayed = await enqueueDeliveryRecord({
         subscriptionId: sub.id,
         targetUrl: sub.url,
-        eventType: original.eventType as WebhookEventType,
+        eventType: original.eventType,
         eventId: original.eventId,
         payload: original.payload,
         maxAttempts: sub.maxAttempts,

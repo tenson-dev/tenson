@@ -4,9 +4,7 @@ import {
   PERMISSIONS,
   REDACTED_VALUE,
   WEBHOOK_DELIVERY_STATUSES,
-  WEBHOOK_EVENT_TYPES,
   type WebhookDeliveryStatus,
-  type WebhookEventType,
 } from "@tenson/shared";
 import {
   createActionsColumn,
@@ -40,34 +38,55 @@ import {
 import { Switch } from "@tenson/ui/components/switch";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@tenson/ui/components/tabs";
 import { toast } from "@tenson/ui/components/toast";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useTranslations } from "use-intl";
 
 import { Can } from "../../../components/can";
 import { ConfirmActionDialog } from "../../../components/confirm-action-dialog";
 import { FormDialog } from "../../../components/form-dialog";
+import { LogDateRangeFilter } from "../../../components/logs/log-date-range-filter";
 import { QueryErrorAlert } from "../../../components/query-error-alert";
-import { AdminPage, ServerDataTable } from "../../../components/server-data-table";
+import { RefreshButton } from "../../../components/refresh-button";
+import {
+  AdminPage,
+  ServerDataTable,
+  type ServerTableSelectionHandle,
+} from "../../../components/server-data-table";
+import {
+  REPLAY_LIMIT,
+  type ReplayFilters,
+  ReplayMatchingButton,
+  ReplayMatchingDialog,
+  type ReplayResult,
+  ReplayResultBanner,
+} from "../../../components/system/webhook-batch-replay";
 import { getAdminDocumentTitle } from "../../../i18n/document-title";
 import { $api } from "../../../lib/api";
 import { useApiAction } from "../../../lib/api-action";
 import { requirePermission, useHasPermission } from "../../../lib/authz";
 import { useConfirmAction } from "../../../lib/confirm-action";
 import { useAdminDateTime } from "../../../lib/date";
+import { useAdminFormat } from "../../../lib/format";
 import { INVALIDATE_SCOPES } from "../../../lib/query-keys";
 import {
   defineTableSearch,
   enumFilter,
+  isoDateFilter,
   positiveIntFilter,
   stringFilter,
 } from "../../../lib/table-search";
 
-type WebhookSubscriptionItem = ApiComponents["schemas"]["WebhookSubscriptionItem"];
+type WebhookSubscriptionItem = ApiComponents["schemas"]["WebhookSubscriptionHealth"];
+type EventGroups = ApiComponents["schemas"]["WebhookEventCatalogResponse"]["groups"];
 type WebhookDeliveryItem = ApiComponents["schemas"]["WebhookDeliveryItem"];
 
 type WebhookConfirmAction =
   | { kind: "delete"; subscription: WebhookSubscriptionItem }
   | { kind: "rotate"; subscription: WebhookSubscriptionItem };
+
+function isReplayable(status: WebhookDeliveryStatus) {
+  return status === "failed" || status === "dead_letter";
+}
 
 const TAB_VALUES = ["subscriptions", "deliveries"] as const;
 const webhooksTableSearch = defineTableSearch({
@@ -77,10 +96,18 @@ const webhooksTableSearch = defineTableSearch({
     tab: enumFilter(TAB_VALUES),
     keyword: stringFilter,
     subscriptionId: positiveIntFilter,
-    eventType: enumFilter(WEBHOOK_EVENT_TYPES),
+    eventType: stringFilter,
+    createdFrom: isoDateFilter,
+    createdTo: isoDateFilter,
     status: enumFilter(WEBHOOK_DELIVERY_STATUSES),
   },
 });
+
+const HEALTH_BADGE = {
+  healthy: { variant: "success", labelKey: "webhooksHealthy" },
+  degraded: { variant: "warning", labelKey: "webhooksDegraded" },
+  unhealthy: { variant: "destructive", labelKey: "webhooksUnhealthy" },
+} as const;
 
 const DELIVERY_STATUS_BADGE: Record<
   WebhookDeliveryStatus,
@@ -103,29 +130,71 @@ export const Route = createFileRoute("/_dashboard/system/webhooks")({
   component: WebhooksPage,
 });
 
+function EventCheckbox({
+  type,
+  label,
+  description,
+  checked,
+  onToggle,
+}: {
+  type: string;
+  label: string;
+  description?: string;
+  checked: boolean;
+  onToggle: (type: string, checked: boolean) => void;
+}) {
+  const id = `webhook-event-${type}`;
+  return (
+    <label className="flex cursor-pointer items-start gap-2 text-sm" htmlFor={id}>
+      <Checkbox
+        checked={checked}
+        id={id}
+        onCheckedChange={(value) => onToggle(type, value === true)}
+      />
+      <span className="grid gap-0.5 wrap-anywhere">
+        {label}
+        {description && <span className="text-xs text-muted-foreground">{description}</span>}
+      </span>
+    </label>
+  );
+}
+
 function WebhookSubscriptionModal({
   open,
   onOpenChange,
   target,
-  availableEvents,
+  groups,
+  registeredTypes,
   onCreatedSecret,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   target: WebhookSubscriptionItem | null;
-  availableEvents: readonly string[];
+  groups: EventGroups;
+  registeredTypes: ReadonlySet<string>;
   onCreatedSecret: (secret: string) => void;
 }) {
   const t = useTranslations("operations");
   const action = useApiAction();
   const [name, setName] = useState(target?.name ?? "");
   const [url, setUrl] = useState(target?.url ?? "");
-  const [selectedEvents, setSelectedEvents] = useState<string[]>(
-    target ? [...target.events] : availableEvents.slice(0, 1),
-  );
+  const [selectedEvents, setSelectedEvents] = useState<string[]>(() => {
+    if (target) return target.events;
+    const first = groups[0]?.events[0];
+    return first ? [first.type] : [];
+  });
   const [enabled, setEnabled] = useState(target?.enabled ?? true);
   const [timeoutMs, setTimeoutMs] = useState(String(target?.timeoutMs ?? 10000));
   const [maxAttempts, setMaxAttempts] = useState(String(target?.maxAttempts ?? 5));
+
+  const unregistered = target?.events.filter((type) => !registeredTypes.has(type)) ?? [];
+  // PATCH 只校验提交的事件。未改动订阅范围时保留历史事件，避免修改其他字段时静默移除。
+  const eventsChanged =
+    !target ||
+    selectedEvents.length !== target.events.length ||
+    selectedEvents.some((type) => !target.events.includes(type));
+  const invalidSelection =
+    eventsChanged && selectedEvents.some((type) => !registeredTypes.has(type));
 
   const toggleEvent = (eventType: string, checked: boolean) => {
     setSelectedEvents((current) =>
@@ -147,7 +216,6 @@ function WebhookSubscriptionModal({
     const body = {
       name: name.trim(),
       url: url.trim(),
-      events: selectedEvents as Array<Exclude<WebhookEventType, "webhook.test">>,
       enabled,
       timeoutMs: Number.isFinite(parsedTimeout) ? parsedTimeout : 10000,
       maxAttempts: Number.isFinite(parsedMaxAttempts) ? parsedMaxAttempts : 5,
@@ -158,7 +226,7 @@ function WebhookSubscriptionModal({
         (api) =>
           api.PATCH("/api/webhooks/{id}", {
             params: { path: { id: target.id } },
-            body,
+            body: eventsChanged ? { ...body, events: selectedEvents } : body,
           }),
         {
           fallbackError: t("webhooksUpdateFailed"),
@@ -170,16 +238,19 @@ function WebhookSubscriptionModal({
       return;
     }
 
-    const ok = await action.run((api) => api.POST("/api/webhooks", { body }), {
-      fallbackError: t("webhooksCreateFailed"),
-      successMessage: t("webhooksCreated", { name: body.name }),
-      invalidateKeys: INVALIDATE_SCOPES.webhooks,
-      onSuccess: (created) => {
-        if (created?.signingSecret && created.signingSecret !== REDACTED_VALUE) {
-          onCreatedSecret(created.signingSecret);
-        }
+    const ok = await action.run(
+      (api) => api.POST("/api/webhooks", { body: { ...body, events: selectedEvents } }),
+      {
+        fallbackError: t("webhooksCreateFailed"),
+        successMessage: t("webhooksCreated", { name: body.name }),
+        invalidateKeys: INVALIDATE_SCOPES.webhooks,
+        onSuccess: (created) => {
+          if (created?.signingSecret && created.signingSecret !== REDACTED_VALUE) {
+            onCreatedSecret(created.signingSecret);
+          }
+        },
       },
-    });
+    );
     if (ok) onOpenChange(false);
   };
 
@@ -190,7 +261,9 @@ function WebhookSubscriptionModal({
       onSubmit={handleSubmit}
       open={open}
       pending={action.pending}
-      submitDisabled={!name.trim() || !url.trim() || selectedEvents.length === 0}
+      submitDisabled={
+        !name.trim() || !url.trim() || selectedEvents.length === 0 || invalidSelection
+      }
       submitLabel={target ? t("saveChanges") : t("webhooksCreate")}
       title={target ? t("webhooksEdit") : t("webhooksCreate")}
     >
@@ -222,26 +295,40 @@ function WebhookSubscriptionModal({
           <FieldTitle id="webhook-events-label" required>
             {t("webhooksEvents")}
           </FieldTitle>
-          <ScrollArea className="max-h-44 rounded-md border">
-            <div className="grid grid-cols-1 gap-2 p-3 sm:grid-cols-2">
-              {availableEvents.map((eventType) => {
-                const checked = selectedEvents.includes(eventType);
-                const checkboxId = `webhook-event-${eventType}`;
-                return (
-                  <label
-                    className="flex cursor-pointer items-center gap-2 text-xs"
-                    htmlFor={checkboxId}
-                    key={eventType}
-                  >
-                    <Checkbox
-                      checked={checked}
-                      id={checkboxId}
-                      onCheckedChange={(value) => toggleEvent(eventType, value === true)}
+          {unregistered.length > 0 && (
+            <div className="space-y-1 text-xs">
+              <DictBadge variant="warning">{t("webhooksUnregistered")}</DictBadge>
+              <p>{t("webhooksUnregisteredHint")}</p>
+            </div>
+          )}
+          <ScrollArea className="max-h-64 rounded-md border">
+            <div className="space-y-4 p-3">
+              {unregistered.map((type) => (
+                <EventCheckbox
+                  key={type}
+                  type={type}
+                  label={type}
+                  checked={selectedEvents.includes(type)}
+                  onToggle={toggleEvent}
+                />
+              ))}
+              {groups.map(({ group, label: groupLabel, events }) => (
+                <fieldset key={group} className="space-y-2">
+                  <legend className="text-xs font-semibold text-muted-foreground">
+                    {groupLabel}
+                  </legend>
+                  {events.map(({ type, label, description }) => (
+                    <EventCheckbox
+                      key={type}
+                      type={type}
+                      label={label}
+                      description={description}
+                      checked={selectedEvents.includes(type)}
+                      onToggle={toggleEvent}
                     />
-                    <code className="font-mono text-[11px]">{eventType}</code>
-                  </label>
-                );
-              })}
+                  ))}
+                </fieldset>
+              ))}
             </div>
           </ScrollArea>
         </fieldset>
@@ -393,6 +480,7 @@ function WebhookDeliveryDetailSheet({
 function WebhooksPage() {
   const t = useTranslations("operations");
   const formatDateTime = useAdminDateTime();
+  const { formatNumber } = useAdminFormat();
   const rawSearch = Route.useSearch();
   const navigate = useNavigate({ from: Route.fullPath });
   const { search, query, tableState, updateSearch } = webhooksTableSearch.createControls(
@@ -403,7 +491,6 @@ function WebhooksPage() {
   );
   const activeTab = search.tab ?? "subscriptions";
 
-  const canCreate = useHasPermission(PERMISSIONS.SYSTEM_WEBHOOK_CREATE);
   const canUpdate = useHasPermission(PERMISSIONS.SYSTEM_WEBHOOK_UPDATE);
   const canDelete = useHasPermission(PERMISSIONS.SYSTEM_WEBHOOK_DELETE);
   const canTest = useHasPermission(PERMISSIONS.SYSTEM_WEBHOOK_TEST);
@@ -411,6 +498,11 @@ function WebhooksPage() {
 
   const action = useApiAction();
   const confirm = useConfirmAction<WebhookConfirmAction>();
+
+  const selection = useRef<ServerTableSelectionHandle>(null);
+  const replaySelected = useConfirmAction<{ deliveryIds: string[]; clearSelection: () => void }>();
+  const [replayFilters, setReplayFilters] = useState<ReplayFilters>();
+  const [replayResult, setReplayResult] = useState<ReplayResult>();
 
   const [modalOpen, setModalOpen] = useState(false);
   const [editTarget, setEditTarget] = useState<WebhookSubscriptionItem | null>(null);
@@ -428,6 +520,10 @@ function WebhooksPage() {
       },
     },
   });
+  const { subscriptionId, eventType, createdFrom, createdTo, status } = search;
+  const replayStatus = status ?? "dead_letter";
+  const canBatchReplay = canReplay && isReplayable(replayStatus);
+  const deliveryFilters = { subscriptionId, eventType, createdFrom, createdTo };
   const deliveriesQuery = $api.useQuery(
     "get",
     "/api/webhooks/deliveries",
@@ -436,9 +532,8 @@ function WebhooksPage() {
         query: {
           page: query.page,
           pageSize: query.pageSize,
-          subscriptionId: search.subscriptionId,
-          eventType: search.eventType,
-          status: search.status,
+          ...deliveryFilters,
+          status,
         },
       },
     },
@@ -465,20 +560,24 @@ function WebhooksPage() {
     }),
   );
 
-  const eventTypeFilterOptions: DataTableFacetedFilterOption[] = WEBHOOK_EVENT_TYPES.map((evt) => ({
-    value: evt,
-    label: evt,
-  }));
+  const groups = eventsQuery.data?.groups;
+  const eventTypeFilterOptions: DataTableFacetedFilterOption[] = (groups ?? []).flatMap(
+    ({ label: groupLabel, events }) =>
+      events.map(({ type, label }) => ({ value: type, label, group: groupLabel })),
+  );
+  const registeredTypes = new Set(eventTypeFilterOptions.map(({ value }) => value));
+  eventTypeFilterOptions.push({ value: "webhook.test", label: t("webhooksTestEvent") });
 
   const subscriptionColumns: DataTableColumnDefList<WebhookSubscriptionItem> = [
     {
       accessorKey: "name",
       header: t("webhooksName"),
+      size: 200,
       enableSorting: false,
       cell: ({ row }) => (
         <div className="space-y-0.5">
           <div className="font-medium">{row.original.name}</div>
-          <div className="max-w-sm truncate font-mono text-[11px] text-muted-foreground">
+          <div className="max-w-xs truncate font-mono text-[11px] text-muted-foreground">
             {row.original.url}
           </div>
         </div>
@@ -487,12 +586,16 @@ function WebhooksPage() {
     {
       id: "events",
       header: t("webhooksEvents"),
+      size: 210,
       enableSorting: false,
       cell: ({ row }) => (
         <div className="flex flex-wrap items-center gap-1">
           <DictBadge variant="secondary">
             {t("webhooksEventsCount", { count: row.original.events.length })}
           </DictBadge>
+          {groups && row.original.events.some((type) => !registeredTypes.has(type)) && (
+            <DictBadge variant="warning">{t("webhooksUnregistered")}</DictBadge>
+          )}
           {row.original.events.slice(0, 2).map((evt) => (
             <code className="rounded bg-muted px-1.5 py-0.5 font-mono text-[11px]" key={evt}>
               {evt}
@@ -504,6 +607,7 @@ function WebhooksPage() {
     {
       accessorKey: "enabled",
       header: t("webhooksDeliveriesStatus"),
+      size: 76,
       enableSorting: false,
       cell: ({ row }) => (
         <DictBadge variant={row.original.enabled ? "success" : "secondary"}>
@@ -512,8 +616,26 @@ function WebhooksPage() {
       ),
     },
     {
+      accessorKey: "healthStatus",
+      header: t("webhooksHealth"),
+      size: 88,
+      enableSorting: false,
+      cell: ({ row }) => {
+        const badge = HEALTH_BADGE[row.original.healthStatus];
+        return <DictBadge variant={badge.variant}>{t(badge.labelKey)}</DictBadge>;
+      },
+    },
+    {
+      accessorKey: "deadLetterCount24h",
+      header: t("webhooksDeadLetters24h"),
+      size: 96,
+      enableSorting: false,
+      cell: ({ row }) => formatNumber(row.original.deadLetterCount24h),
+    },
+    {
       accessorKey: "secretPrefix",
       header: t("webhooksSecretPrefix"),
+      size: 108,
       enableSorting: false,
       cell: ({ row }) => (
         <code className="font-mono text-xs text-muted-foreground">
@@ -524,6 +646,7 @@ function WebhooksPage() {
     {
       accessorKey: "consecutiveFailures",
       header: t("webhooksConsecutiveFailures"),
+      size: 84,
       enableSorting: false,
       cell: ({ row }) => (
         <span
@@ -564,6 +687,7 @@ function WebhooksPage() {
             id: "edit",
             label: t("edit"),
             hidden: !canUpdate,
+            disabled: !groups,
             onSelect: () => {
               setEditTarget(sub);
               setModalOpen(true);
@@ -674,8 +798,7 @@ function WebhooksPage() {
       maxInline: 2,
       actions: (row) => {
         const delivery = row.original;
-        const canReplayRow =
-          canReplay && (delivery.status === "failed" || delivery.status === "dead_letter");
+        const canReplayRow = canReplay && isReplayable(delivery.status);
         return [
           {
             id: "detail",
@@ -700,6 +823,7 @@ function WebhooksPage() {
                   invalidateKeys: INVALIDATE_SCOPES.webhooks,
                   onSuccess: (replayed) => {
                     if (replayed) {
+                      selection.current?.removeRow(delivery.id);
                       toast.success(t("webhooksDeliveriesReplayed", { id: replayed.id }));
                     }
                   },
@@ -725,9 +849,22 @@ function WebhooksPage() {
   return (
     <AdminPage
       actions={
-        canCreate ? (
+        <>
+          <RefreshButton
+            refreshing={
+              subscriptionsQuery.isFetching || eventsQuery.isFetching || deliveriesQuery.isFetching
+            }
+            onRefresh={() =>
+              Promise.all([
+                subscriptionsQuery.refetch(),
+                eventsQuery.refetch(),
+                activeTab === "deliveries" && deliveriesQuery.refetch(),
+              ])
+            }
+          />
           <Can permission={PERMISSIONS.SYSTEM_WEBHOOK_CREATE}>
             <Button
+              disabled={!groups?.length}
               onClick={() => {
                 setEditTarget(null);
                 setModalOpen(true);
@@ -738,11 +875,17 @@ function WebhooksPage() {
               {t("webhooksCreate")}
             </Button>
           </Can>
-        ) : undefined
+        </>
       }
       description={t("webhooksDescription")}
       title={t("webhooksTitle")}
     >
+      {eventsQuery.isError && (
+        <QueryErrorAlert
+          message={t("webhooksEventsLoadFailed")}
+          onRetry={() => void eventsQuery.refetch()}
+        />
+      )}
       <Tabs
         className="gap-4"
         onValueChange={(next) => {
@@ -753,7 +896,9 @@ function WebhooksPage() {
               keyword: next === "subscriptions" ? search.keyword : undefined,
               subscriptionId: next === "deliveries" ? search.subscriptionId : undefined,
               status: next === "deliveries" ? search.status : undefined,
-              eventType: next === "deliveries" ? search.eventType : undefined,
+              eventType: next === "deliveries" ? eventType : undefined,
+              createdFrom: next === "deliveries" ? createdFrom : undefined,
+              createdTo: next === "deliveries" ? createdTo : undefined,
             });
           }
         }}
@@ -768,6 +913,7 @@ function WebhooksPage() {
           <ServerDataTable
             columns={subscriptionColumns}
             data={subscriptionsQuery.data?.items}
+            defaultColumnPinning={{ start: [], end: ["actions"] }}
             enableSorting={false}
             errorMessage={t("webhooksLoadFailed")}
             getRowId={(row) => String(row.id)}
@@ -783,9 +929,16 @@ function WebhooksPage() {
         </TabsContent>
 
         <TabsContent value="deliveries">
+          {replayResult && (
+            <ReplayResultBanner
+              result={replayResult}
+              onDismiss={() => setReplayResult(undefined)}
+            />
+          )}
           <ServerDataTable
             columns={deliveryColumns}
             data={deliveriesQuery.data?.items}
+            defaultColumnPinning={{ start: [], end: ["actions"] }}
             enableSorting={false}
             errorMessage={t("webhooksDeliveriesLoadFailed")}
             filters={
@@ -807,10 +960,25 @@ function WebhooksPage() {
                 />
                 <DataTableFacetedFilter
                   columnId="eventType"
+                  disabled={eventsQuery.isPending}
                   options={eventTypeFilterOptions}
                   selectionMode="single"
                   showCounts={false}
                   title={t("webhooksDeliveriesEventType")}
+                />
+                <LogDateRangeFilter
+                  startAt={createdFrom}
+                  endAt={createdTo}
+                  onChange={({ startAt, endBefore }) =>
+                    updateSearch({
+                      createdFrom: startAt,
+                      // 日期控件返回次日零点，投递查询与重放接口均包含结束时刻。
+                      createdTo: endBefore
+                        ? new Date(Date.parse(endBefore) - 1).toISOString()
+                        : undefined,
+                      page: 1,
+                    })
+                  }
                 />
               </>
             }
@@ -819,15 +987,91 @@ function WebhooksPage() {
             loading={deliveriesQuery.isPending}
             onRetry={() => void deliveriesQuery.refetch()}
             preferenceKey="/system/webhooks#deliveries"
+            toolbarActions={
+              canBatchReplay ? (
+                <ReplayMatchingButton
+                  disabled={
+                    deliveriesQuery.isFetching ||
+                    deliveriesQuery.isError ||
+                    !deliveriesQuery.data?.total
+                  }
+                  onClick={() => setReplayFilters({ ...deliveryFilters, status: replayStatus })}
+                />
+              ) : undefined
+            }
+            selection={
+              canBatchReplay
+                ? {
+                    ref: selection,
+                    canSelect: (delivery) => isReplayable(delivery.status),
+                    selectRowLabel: (delivery) => t("webhooksSelectDelivery", { id: delivery.id }),
+                    actions: ({ selectedRows, clearSelection }) => (
+                      <>
+                        {selectedRows.length > REPLAY_LIMIT && (
+                          <span role="alert" className="text-xs">
+                            {t("webhooksReplayLimit", { limit: REPLAY_LIMIT })}
+                          </span>
+                        )}
+                        <Button
+                          size="sm"
+                          disabled={selectedRows.length > REPLAY_LIMIT}
+                          onClick={() =>
+                            replaySelected.request({
+                              deliveryIds: selectedRows.map(({ id }) => id),
+                              clearSelection,
+                            })
+                          }
+                        >
+                          {t("webhooksReplaySelected")}
+                        </Button>
+                      </>
+                    ),
+                  }
+                : undefined
+            }
             tableState={tableState}
             total={deliveriesQuery.data?.total}
           />
         </TabsContent>
       </Tabs>
 
-      {modalOpen ? (
+      {canReplay && replayFilters && (
+        <ReplayMatchingDialog
+          filters={replayFilters}
+          onClose={() => setReplayFilters(undefined)}
+          onResult={setReplayResult}
+        />
+      )}
+      <ConfirmActionDialog
+        controller={replaySelected}
+        variant="default"
+        title={t("webhooksReplaySelected")}
+        description={({ deliveryIds }) =>
+          t("webhooksReplaySelectedHint", { count: deliveryIds.length })
+        }
+        confirmText={t("webhooksConfirmReplay")}
+        onConfirm={({ deliveryIds, clearSelection }, run) =>
+          run(
+            (api) =>
+              api.POST("/api/webhooks/deliveries/batch-replay", {
+                body: { deliveryIds, dryRun: false, excludeAlreadyReplayed: true },
+              }),
+            {
+              fallbackError: t("webhooksDeliveriesReplayFailed"),
+              invalidateKeys: INVALIDATE_SCOPES.webhooks,
+              onSuccess: (result) => {
+                if (result) setReplayResult(result);
+                clearSelection();
+              },
+            },
+          )
+        }
+      />
+
+      {modalOpen && groups ? (
         <WebhookSubscriptionModal
-          availableEvents={eventsQuery.data?.events ?? []}
+          groups={groups}
+          registeredTypes={registeredTypes}
           onCreatedSecret={setRevealedSecret}
           onOpenChange={setModalOpen}
           open={modalOpen}

@@ -13,6 +13,8 @@ import { limitsSettings } from "./limits";
 import { defineSettingsRegistry } from "./registry";
 import { retentionSettings } from "./retention";
 import { securitySettings } from "./security";
+import { webhookSettings } from "./webhook";
+export { webhookAlertSettings, webhookSettings } from "./webhook";
 
 export {
   agentGovernanceSettings,
@@ -107,6 +109,7 @@ export const systemSettings = defineSettingsRegistry([
   securitySettings,
   retentionSettings,
   limitsSettings,
+  webhookSettings,
 ]);
 export const agentSettingsRegistry = defineSettingsRegistry([
   agentSettings,

@@ -139,7 +139,7 @@ export function createDepartmentsRoute(runtime: ApiRuntime) {
       const body = c.req.valid("json");
       const actor = requireAuthzContext(c);
       const created = await service.create(body, actor);
-      await runtime.webhooksModule.dispatch("department.created", {
+      await runtime.domainEventBus.publish("department.created", {
         id: created.id,
         name: created.name,
         parentId: created.parentId,
@@ -161,7 +161,7 @@ export function createDepartmentsRoute(runtime: ApiRuntime) {
       const body = c.req.valid("json");
       const actor = requireAuthzContext(c);
       const updated = await service.update({ id, ...body }, actor);
-      await runtime.webhooksModule.dispatch("department.updated", {
+      await runtime.domainEventBus.publish("department.updated", {
         id: updated.id,
         name: updated.name,
         parentId: updated.parentId,
@@ -183,6 +183,11 @@ export function createDepartmentsRoute(runtime: ApiRuntime) {
       const { targetParentId } = c.req.valid("json");
       const actor = requireAuthzContext(c);
       const moved = await service.move({ id, targetParentId }, actor);
+      await runtime.domainEventBus.publish("department.updated", {
+        id: moved.id,
+        name: moved.name,
+        parentId: moved.parentId,
+      });
       return c.json(moved, 200);
     },
   );
@@ -199,7 +204,7 @@ export function createDepartmentsRoute(runtime: ApiRuntime) {
       const { id } = c.req.valid("param");
       const actor = requireAuthzContext(c);
       const result = await service.remove(id, actor);
-      await runtime.webhooksModule.dispatch("department.deleted", { id: result.id });
+      await runtime.domainEventBus.publish("department.deleted", { id: result.id });
       return c.json(result, 200);
     },
   );

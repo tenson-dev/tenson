@@ -159,7 +159,7 @@ export function createUserService(
         // 跨页勾选后状态可能已变。批量操作只改变状态不同的 User，保留已有停用原因。
         const targets = batch ? verified.filter((user) => user.banned !== input.banned) : verified;
         const changedIds = targets.map(({ id }) => id);
-        if (!changedIds.length) return { before: [], after: [], revoked: [], updatedCount: 0 };
+        if (!changedIds.length) return { before: [], after: [], revoked: [], changed: [] };
         const users = schema.sysUsers;
         const saved = await tx
           .update(users)
@@ -194,7 +194,7 @@ export function createUserService(
             before: targets.map(({ id, banned, banReason }) => ({ id, banned, banReason })),
             after: changedIds.map((id) => byId.get(id)!),
             revoked,
-            updatedCount: saved.length,
+            changed: targets.map(({ id, username }) => ({ id, username, banned: input.banned })),
           };
         }
         const target = targets[0]!;
@@ -363,8 +363,8 @@ export function createUserService(
     },
 
     async batchUpdateStatus(input: BatchUserStatusInput, actor: AuthzSnapshot) {
-      const { updatedCount } = await changeStatus(input, actor);
-      return { updatedCount: updatedCount! };
+      const { changed } = await changeStatus(input, actor);
+      return changed!;
     },
 
     async resetPassword(

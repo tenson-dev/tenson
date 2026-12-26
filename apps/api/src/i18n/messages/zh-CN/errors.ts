@@ -192,6 +192,8 @@ export default {
   chatUnconfigured: "请先为所选智能体配置可用的对话模型。",
   automationNameExists: "你已创建同名自动化",
   agentRunNotFound: "运行记录不存在",
+  webhookInvalidEvent: "无效的 Webhook 事件类型",
+  webhookReplayLimit: "一次最多重放 500 条投递，请缩小筛选范围",
   webhookNotFound: "Webhook 订阅不存在",
   webhookDeliveryNotFound: "Webhook 投递记录不存在",
   webhookUrlInvalid: "Webhook 目标地址必须是合法的 HTTP 或 HTTPS URL，且不能包含内嵌凭据",

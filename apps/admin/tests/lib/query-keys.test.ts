@@ -70,6 +70,7 @@ describe("OpenAPI-typed query keys and cross-resource invalidation registry", ()
   it("marks server-localized queries stale while preserving raw Scheduled Job names", async () => {
     const queryClient = new QueryClient();
     const localizedKeys = [
+      ["get", "/api/webhooks/events"],
       ["get", "/api/permissions"],
       ["get", "/api/files", { params: { query: { keyword: "HT-42" } } }],
       ["get", "/api/files/{id}", { params: { path: { id: 7 } } }],

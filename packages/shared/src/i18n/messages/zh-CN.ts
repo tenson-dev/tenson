@@ -167,6 +167,7 @@ export default {
       branding: "品牌外观",
       security: "安全策略",
       retention: "数据留存",
+      webhook: "Webhook 健康告警",
       limits: "容量与导出限制",
       agent: "对话与运行策略",
       agentMemory: "个人记忆策略",
@@ -207,6 +208,22 @@ export default {
       exportRetentionDays: {
         label: "导出文件保留天数",
         description: "异步导出文件在对象存储中的保留天数。请输入 1 至 365 之间的整数。",
+      },
+      alertWindowMinutes: {
+        label: "统计窗口（分钟）",
+        description: "统计最近这段时间内结束的正式投递。",
+      },
+      alertFailureRateThreshold: {
+        label: "失败率阈值（%）",
+        description: "死信占比超过此值时触发告警。",
+      },
+      alertMinDeliveries: {
+        label: "最小投递样本数",
+        description: "窗口内达到此投递数才判断是否告警。",
+      },
+      alertCooldownMinutes: {
+        label: "告警冷却时间（分钟）",
+        description: "同一订阅两次告警之间的最短间隔。",
       },
       exportMaxRows: {
         label: "单次导出最大行数",

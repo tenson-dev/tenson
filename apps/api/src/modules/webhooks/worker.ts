@@ -4,7 +4,7 @@ import { request as httpsRequest } from "node:https";
 import { type Database, type FieldCryptoKeyRing, schema } from "@tenson/db";
 import { redactSensitiveText, WEBHOOK_HEADERS } from "@tenson/shared";
 import { Worker } from "bullmq";
-import { and, asc, eq, lte, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, lte, sql } from "drizzle-orm";
 import type { Redis } from "ioredis";
 
 import { truncateText } from "../../lib/async-utils";
@@ -14,6 +14,9 @@ import {
   wrapManagedWorker,
 } from "../../lib/bullmq";
 import { logger } from "../../lib/observability";
+import type { RealtimeEventHub } from "../events/hub";
+import type { SettingsReader } from "../settings/reader";
+import { alertIfUnhealthy } from "./health";
 import type { WebhookDeliveriesQueueHandle, WebhookDeliveryQueuePayload } from "./queue";
 import { decryptWebhookSecret, signWebhookPayload } from "./signing";
 import {
@@ -35,6 +38,8 @@ export interface WebhookWorkerHandle extends ManagedWorkerHandle<WebhookDelivery
 
 export interface CreateWebhookWorkerDeps {
   readonly db: Database;
+  readonly settings: SettingsReader;
+  readonly eventHub: RealtimeEventHub;
   readonly redis: Redis;
   readonly fieldCryptoKeyRing: FieldCryptoKeyRing;
   readonly queue: WebhookDeliveriesQueueHandle;
@@ -146,6 +151,59 @@ export function createWebhookDeliveriesWorker(deps: CreateWebhookWorkerDeps): We
     return recovered;
   }
 
+  const deliveries = schema.sysWebhookDeliveries;
+  const subscriptions = schema.sysWebhookSubscriptions;
+  async function finishDelivery(
+    delivery: typeof deliveries.$inferSelect,
+    status: "succeeded" | "dead_letter",
+    result: Pick<
+      typeof deliveries.$inferInsert,
+      "lastError" | "lastStatusCode" | "durationMs" | "responseExcerpt"
+    >,
+  ) {
+    const now = new Date();
+    const changed = await db.transaction(async (tx) => {
+      const [transition] = await tx
+        .update(deliveries)
+        .set({
+          ...result,
+          status,
+          nextRetryAt: null,
+          updatedAt: now,
+          deliveredAt: status === "succeeded" ? now : null,
+        })
+        .where(
+          and(
+            eq(deliveries.id, delivery.id),
+            inArray(deliveries.status, ["pending", "delivering", "failed"]),
+          ),
+        )
+        .returning({ id: deliveries.id });
+      if (!transition || delivery.eventType === "webhook.test") return;
+      // Commit the terminal transition and its counter together, even for a disabled target.
+      const [updated] = await tx
+        .update(subscriptions)
+        .set({
+          consecutiveFailures:
+            status === "succeeded" ? 0 : sql`${subscriptions.consecutiveFailures} + 1`,
+          updatedAt: now,
+        })
+        .where(eq(subscriptions.id, delivery.subscriptionId))
+        .returning({ id: subscriptions.id, name: subscriptions.name });
+      return updated;
+    });
+    if (changed && status === "dead_letter") {
+      try {
+        await alertIfUnhealthy(deps, changed);
+      } catch (err) {
+        logger.error(
+          { scope: "webhooks:health", subscriptionId: changed.id, err },
+          "Webhook health alert failed",
+        );
+      }
+    }
+  }
+
   const worker = new Worker<WebhookDeliveryQueuePayload>(
     queueName,
     async (job) => {
@@ -163,26 +221,28 @@ export function createWebhookDeliveriesWorker(deps: CreateWebhookWorkerDeps): We
         .from(schema.sysWebhookSubscriptions)
         .where(eq(schema.sysWebhookSubscriptions.id, delivery.subscriptionId));
       if (!subscription || !subscription.enabled) {
-        await db
-          .update(schema.sysWebhookDeliveries)
-          .set({
-            status: "dead_letter",
-            lastError: subscription
-              ? "Webhook subscription is disabled"
-              : "Webhook subscription no longer exists",
-            nextRetryAt: null,
-            updatedAt: new Date(),
-          })
-          .where(eq(schema.sysWebhookDeliveries.id, deliveryId));
+        await finishDelivery(delivery, "dead_letter", {
+          lastError: subscription
+            ? "Webhook subscription is disabled"
+            : "Webhook subscription no longer exists",
+        });
         return;
       }
 
       const attemptNumber = delivery.attemptCount + 1;
       const maxAttempts = delivery.maxAttempts;
-      await db
-        .update(schema.sysWebhookDeliveries)
+      const [attempt] = await db
+        .update(deliveries)
         .set({ status: "delivering", attemptCount: attemptNumber, updatedAt: new Date() })
-        .where(eq(schema.sysWebhookDeliveries.id, deliveryId));
+        .where(
+          and(
+            eq(deliveries.id, deliveryId),
+            eq(deliveries.status, delivery.status),
+            eq(deliveries.attemptCount, delivery.attemptCount),
+          ),
+        )
+        .returning({ id: deliveries.id });
+      if (!attempt) return;
 
       const startedAt = Date.now();
       let statusCode: number | null = null;
@@ -246,61 +306,37 @@ export function createWebhookDeliveriesWorker(deps: CreateWebhookWorkerDeps): We
       }
 
       const durationMs = Math.max(0, Date.now() - startedAt);
-      const now = new Date();
-
-      if (failureMessage === null) {
-        await db.transaction(async (tx) => {
-          await tx
-            .update(schema.sysWebhookDeliveries)
-            .set({
-              status: "succeeded",
-              lastStatusCode: statusCode,
-              lastError: null,
-              responseExcerpt,
-              durationMs,
-              nextRetryAt: null,
-              deliveredAt: now,
-              updatedAt: now,
-            })
-            .where(eq(schema.sysWebhookDeliveries.id, deliveryId));
-          await tx
-            .update(schema.sysWebhookSubscriptions)
-            .set({ consecutiveFailures: 0, updatedAt: now })
-            .where(eq(schema.sysWebhookSubscriptions.id, subscription.id));
-        });
+      const result = {
+        lastStatusCode: statusCode,
+        lastError: failureMessage,
+        responseExcerpt,
+        durationMs,
+      };
+      if (failureMessage === null || attemptNumber >= maxAttempts) {
+        await finishDelivery(
+          delivery,
+          failureMessage === null ? "succeeded" : "dead_letter",
+          result,
+        );
         return;
       }
-
-      const isFinalAttempt = attemptNumber >= maxAttempts;
-      const nextRetryAt = isFinalAttempt
-        ? null
-        : new Date(now.getTime() + retryBaseDelayMs * 2 ** (attemptNumber - 1));
-
-      await db.transaction(async (tx) => {
-        await tx
-          .update(schema.sysWebhookDeliveries)
-          .set({
-            status: isFinalAttempt ? "dead_letter" : "failed",
-            lastStatusCode: statusCode,
-            lastError: failureMessage,
-            responseExcerpt,
-            durationMs,
-            nextRetryAt,
-            updatedAt: now,
-          })
-          .where(eq(schema.sysWebhookDeliveries.id, deliveryId));
-        await tx
-          .update(schema.sysWebhookSubscriptions)
-          .set({
-            consecutiveFailures: sql`${schema.sysWebhookSubscriptions.consecutiveFailures} + 1`,
-            updatedAt: now,
-          })
-          .where(eq(schema.sysWebhookSubscriptions.id, subscription.id));
-      });
-
-      if (!isFinalAttempt) {
-        throw new Error(failureMessage);
-      }
+      const now = new Date();
+      await db
+        .update(deliveries)
+        .set({
+          ...result,
+          status: "failed",
+          nextRetryAt: new Date(now.getTime() + retryBaseDelayMs * 2 ** (attemptNumber - 1)),
+          updatedAt: now,
+        })
+        .where(
+          and(
+            eq(deliveries.id, deliveryId),
+            eq(deliveries.status, "delivering"),
+            eq(deliveries.attemptCount, attemptNumber),
+          ),
+        );
+      throw new Error(failureMessage);
     },
     {
       connection: createBullMQConnectionOptions(redis),

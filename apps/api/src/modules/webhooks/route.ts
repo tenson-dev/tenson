@@ -1,6 +1,7 @@
 import { createRoute, z } from "@hono/zod-openapi";
 import { PERMISSIONS } from "@tenson/shared";
 
+import { getRequestPreferences } from "../../lib/i18n";
 import {
   createOpenAPIApp,
   errorResponses,
@@ -10,6 +11,8 @@ import {
 import type { ApiRuntime } from "../../lib/runtime";
 import { requireAuthContext } from "../../middlewares/auth";
 import {
+  batchReplayBodySchema,
+  batchReplayResponseSchema,
   createWebhookBodySchema,
   listWebhookDeliveriesQuerySchema,
   listWebhookDeliveriesResponseSchema,
@@ -139,6 +142,18 @@ const getWebhookDeliveryRoute = createRoute({
   },
 });
 
+const batchReplayRoute = createRoute({
+  method: "post",
+  path: "/api/webhooks/deliveries/batch-replay",
+  tags: ["Webhooks"],
+  summary: "Preview or replay up to 500 failed or dead-letter deliveries",
+  request: { body: requiredJsonBody(batchReplayBodySchema) },
+  responses: {
+    200: jsonResponse("Batch replay summary", batchReplayResponseSchema),
+    ...errorResponses(400, 401, 403, 429),
+  },
+});
+
 const replayWebhookDeliveryRoute = createRoute({
   method: "post",
   path: "/api/webhooks/deliveries/{id}/replay",
@@ -155,6 +170,7 @@ export const webhooksRouteContracts = [
   listWebhookEventsRoute,
   listWebhookDeliveriesRoute,
   getWebhookDeliveryRoute,
+  batchReplayRoute,
   replayWebhookDeliveryRoute,
   listWebhooksRoute,
   createWebhookRoute,
@@ -173,7 +189,7 @@ export function createWebhooksRoute(runtime: ApiRuntime) {
       ...listWebhookEventsRoute,
       middleware: runtime.protect({ permission: PERMISSIONS.SYSTEM_WEBHOOK_LIST }),
     },
-    (c) => c.json(service.listEventCatalog(), 200),
+    (c) => c.json(service.listEventCatalog(getRequestPreferences(c).locale), 200),
   );
 
   router.openapi(
@@ -190,6 +206,18 @@ export function createWebhooksRoute(runtime: ApiRuntime) {
       middleware: runtime.protect({ permission: PERMISSIONS.SYSTEM_WEBHOOK_LIST }),
     },
     async (c) => c.json(await service.getDeliveryById(c.req.valid("param").id), 200),
+  );
+
+  router.openapi(
+    {
+      ...batchReplayRoute,
+      middleware: runtime.protect({
+        permission: PERMISSIONS.SYSTEM_WEBHOOK_REPLAY,
+        rateTier: "sensitive",
+        audit: "system:webhook:replay",
+      }),
+    },
+    async (c) => c.json(await service.batchReplay(c.req.valid("json")), 200),
   );
 
   router.openapi(

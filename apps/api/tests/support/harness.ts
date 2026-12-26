@@ -16,6 +16,7 @@ import type { Logger } from "pino";
 import { inject } from "vitest";
 
 import { type AppDeps, createAppWithRuntime } from "../../src/app";
+import type { BackgroundRuntime } from "../../src/lib/background-runtime";
 import { createBackingStores } from "../../src/lib/bootstrap";
 import { createMailNotificationAdapter, type MailNotificationAdapter } from "../../src/lib/mail";
 import { createRedisClient } from "../../src/lib/redis";
@@ -200,6 +201,7 @@ export interface ApiTestHarnessOptions extends Pick<
   logger?: Logger;
   /** Optional slow-SQL threshold (ms) enabling production slow-SQL logging on the harness pool. */
   slowQueryThresholdMs?: number;
+  domainEvents?: AppDeps["domainEvents"];
   webhooks?: AppDeps["webhooks"];
 }
 
@@ -224,6 +226,8 @@ export interface ApiTestHarness {
   agentAutomations: ReturnType<typeof createAppWithRuntime>["runtime"]["agentAutomations"];
   exportsModule: ExportsModule;
   importsModule: ImportsModule;
+  domainEventBus: BackgroundRuntime["domainEventBus"];
+  settings: BackgroundRuntime["settings"];
   webhooksModule: WebhooksModule;
   objectStorage: ObjectStorageClient;
   fileStorage: ReturnType<typeof createAppWithRuntime>["runtime"]["fileStorage"];
@@ -420,6 +424,7 @@ export async function createApiTestHarness(
       sseLimits: options.sseLimits,
       rateLimit: options.rateLimit,
       enableDemoModules: options.enableDemoModules,
+      domainEvents: options.domainEvents,
       webhooks: options.webhooks,
       logger: options.logger,
     });
@@ -481,6 +486,8 @@ export async function createApiTestHarness(
       agentAutomations: runtime.agentAutomations,
       exportsModule: runtime.exportsModule,
       importsModule: runtime.importsModule,
+      domainEventBus: runtime.domainEventBus,
+      settings: runtime.settings,
       webhooksModule: runtime.webhooksModule,
       objectStorage: runtime.objectStorage,
       fileStorage: runtime.fileStorage,

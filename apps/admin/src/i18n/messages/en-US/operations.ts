@@ -345,7 +345,33 @@ export default {
   loginSelectRow: "Select login log #{id}",
   webhooksTitle: "Outbound Webhooks",
   webhooksDescription:
-    "Configure HMAC-SHA256 signed, SSRF-protected event subscriptions, inspect deliveries, and replay failed or dead-letter events.",
+    "Manage subscriptions, check delivery health and history, and replay failed or dead-letter deliveries.",
+  webhooksHealth: "Health",
+  webhooksHealthy: "Healthy",
+  webhooksDegraded: "Degraded",
+  webhooksUnhealthy: "Unhealthy",
+  webhooksDeadLetters24h: "Dead letters (24h)",
+  webhooksEventsLoadFailed: "Could not load the event catalog.",
+  webhooksUnregistered: "Unregistered events",
+  webhooksUnregisteredHint:
+    "To change the event selection, uncheck the unregistered events below. Editing other fields keeps them.",
+  webhooksSelectDelivery: "Select delivery {id}",
+  webhooksReplaySelected: "Replay selected",
+  webhooksReplaySelectedHint:
+    "Replay {count, plural, one {# selected delivery} other {# selected deliveries}}? Disabled subscriptions and previously replayed deliveries will be skipped.",
+  webhooksReplayMatching: "Batch replay matching",
+  webhooksReplayScope:
+    "Replay deliveries with status “{status}” that match the current filters across all pages.",
+  webhooksExcludeReplayed: "Exclude already replayed deliveries",
+  webhooksConfirmReplay: "Confirm replay",
+  webhooksReplayPreview:
+    "Matched {matched, number}. Will skip {skippedDisabled, number} for disabled subscriptions and {skippedAlreadyReplayed, number} already replayed.",
+  webhooksPreviewFailed: "Could not preview the replay.",
+  webhooksReplayLimit:
+    "The batch limit is {limit, number} matches. Narrow the filters or select fewer deliveries.",
+  webhooksReplayResult:
+    "Matched {matched, number}, queued {enqueued, number}. Skipped {skippedDisabled, number} for disabled subscriptions and {skippedAlreadyReplayed, number} already replayed.",
+  webhooksDismissResult: "Dismiss replay result",
   webhooksTabSubscriptions: "Subscriptions",
   webhooksTabDeliveries: "Deliveries",
   webhooksCreate: "New subscription",
@@ -378,6 +404,7 @@ export default {
   webhooksRotateSecretFailed: "Could not rotate the signing secret.",
   webhooksRotateSecretSucceeded: "Generated a new signing secret for “{name}”.",
   webhooksSendTest: "Send test event",
+  webhooksTestEvent: "Test delivery",
   webhooksSendTestQueued: "Queued test event delivery #{id}.",
   webhooksSendTestFailed: "Could not send the test event.",
   webhooksConfirmDelete:

@@ -8071,7 +8071,7 @@ export interface paths {
         get: {
             parameters: {
                 query: {
-                    namespace: "authz" | "dict" | "config" | "rateLimit" | "metering" | "agent" | "idempotency" | "bull" | "jobLock" | "sseReplay" | "serverNodes" | "ssoState" | "mcpOAuthState";
+                    namespace: "authz" | "dict" | "config" | "rateLimit" | "metering" | "agent" | "webhook" | "idempotency" | "bull" | "jobLock" | "sseReplay" | "serverNodes" | "ssoState" | "mcpOAuthState";
                     cursor?: string;
                     pageSize?: number;
                     keyword?: string;
@@ -8283,7 +8283,7 @@ export interface paths {
                 query?: never;
                 header?: never;
                 path: {
-                    namespace: "authz" | "dict" | "config" | "rateLimit" | "metering" | "agent" | "idempotency" | "bull" | "jobLock" | "sseReplay" | "serverNodes" | "ssoState" | "mcpOAuthState";
+                    namespace: "authz" | "dict" | "config" | "rateLimit" | "metering" | "agent" | "webhook" | "idempotency" | "bull" | "jobLock" | "sseReplay" | "serverNodes" | "ssoState" | "mcpOAuthState";
                 };
                 cookie?: never;
             };
@@ -10323,8 +10323,10 @@ export interface paths {
                 query?: {
                     page?: number;
                     pageSize?: number;
+                    eventType?: string;
+                    createdFrom?: string;
+                    createdTo?: string;
                     subscriptionId?: number;
-                    eventType?: "user.created" | "user.updated" | "user.status_changed" | "user.deleted" | "role.created" | "role.updated" | "role.deleted" | "department.created" | "department.updated" | "department.deleted" | "notice.published" | "webhook.test";
                     status?: "pending" | "delivering" | "succeeded" | "failed" | "dead_letter";
                 };
                 header?: never;
@@ -10447,6 +10449,82 @@ export interface paths {
         };
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/webhooks/deliveries/batch-replay": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Preview or replay up to 500 failed or dead-letter deliveries */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["WebhookBatchReplayRequest"];
+                };
+            };
+            responses: {
+                /** @description Batch replay summary */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["WebhookBatchReplayResponse"];
+                    };
+                };
+                /** @description Validation or domain rule error */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Unauthenticated */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Forbidden */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Rate limit exceeded */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
         delete?: never;
         options?: never;
         head?: never;
@@ -22825,7 +22903,7 @@ export interface components {
         };
         CacheNamespaceDescriptor: {
             /** @enum {string} */
-            id: "authz" | "dict" | "config" | "rateLimit" | "metering" | "agent" | "idempotency" | "bull" | "jobLock" | "sseReplay" | "serverNodes" | "ssoState" | "mcpOAuthState";
+            id: "authz" | "dict" | "config" | "rateLimit" | "metering" | "agent" | "webhook" | "idempotency" | "bull" | "jobLock" | "sseReplay" | "serverNodes" | "ssoState" | "mcpOAuthState";
             label: string;
             prefix: string;
             description: string;
@@ -22834,7 +22912,7 @@ export interface components {
         };
         ListCacheKeysResponse: {
             /** @enum {string} */
-            namespace: "authz" | "dict" | "config" | "rateLimit" | "metering" | "agent" | "idempotency" | "bull" | "jobLock" | "sseReplay" | "serverNodes" | "ssoState" | "mcpOAuthState";
+            namespace: "authz" | "dict" | "config" | "rateLimit" | "metering" | "agent" | "webhook" | "idempotency" | "bull" | "jobLock" | "sseReplay" | "serverNodes" | "ssoState" | "mcpOAuthState";
             prefix: string;
             items: components["schemas"]["CacheKeyItem"][];
             nextCursor: string;
@@ -22844,7 +22922,7 @@ export interface components {
             key: string;
             displayKey: string;
             /** @enum {string} */
-            namespace: "authz" | "dict" | "config" | "rateLimit" | "metering" | "agent" | "idempotency" | "bull" | "jobLock" | "sseReplay" | "serverNodes" | "ssoState" | "mcpOAuthState";
+            namespace: "authz" | "dict" | "config" | "rateLimit" | "metering" | "agent" | "webhook" | "idempotency" | "bull" | "jobLock" | "sseReplay" | "serverNodes" | "ssoState" | "mcpOAuthState";
             type: string;
             ttlSeconds: number;
         };
@@ -22852,7 +22930,7 @@ export interface components {
             key: string;
             displayKey: string;
             /** @enum {string} */
-            namespace: "authz" | "dict" | "config" | "rateLimit" | "metering" | "agent" | "idempotency" | "bull" | "jobLock" | "sseReplay" | "serverNodes" | "ssoState" | "mcpOAuthState";
+            namespace: "authz" | "dict" | "config" | "rateLimit" | "metering" | "agent" | "webhook" | "idempotency" | "bull" | "jobLock" | "sseReplay" | "serverNodes" | "ssoState" | "mcpOAuthState";
             type: string;
             ttlSeconds: number;
             sizeBytes: number;
@@ -22864,11 +22942,11 @@ export interface components {
             deleted: boolean;
             displayKey: string;
             /** @enum {string} */
-            namespace: "authz" | "dict" | "config" | "rateLimit" | "metering" | "agent" | "idempotency" | "bull" | "jobLock" | "sseReplay" | "serverNodes" | "ssoState" | "mcpOAuthState";
+            namespace: "authz" | "dict" | "config" | "rateLimit" | "metering" | "agent" | "webhook" | "idempotency" | "bull" | "jobLock" | "sseReplay" | "serverNodes" | "ssoState" | "mcpOAuthState";
         };
         ClearCacheNamespaceResponse: {
             /** @enum {string} */
-            namespace: "authz" | "dict" | "config" | "rateLimit" | "metering" | "agent" | "idempotency" | "bull" | "jobLock" | "sseReplay" | "serverNodes" | "ssoState" | "mcpOAuthState";
+            namespace: "authz" | "dict" | "config" | "rateLimit" | "metering" | "agent" | "webhook" | "idempotency" | "bull" | "jobLock" | "sseReplay" | "serverNodes" | "ssoState" | "mcpOAuthState";
             prefix: string;
             clearedKeys: number;
         };
@@ -23216,7 +23294,17 @@ export interface components {
             previewUrl: string;
         };
         WebhookEventCatalogResponse: {
-            events: string[];
+            groups: {
+                group: string;
+                label: string;
+                events: {
+                    type: string;
+                    labelKey: string;
+                    descriptionKey: string;
+                    label: string;
+                    description: string;
+                }[];
+            }[];
         };
         ListWebhookDeliveriesResponse: {
             items: components["schemas"]["WebhookDeliveryItem"][];
@@ -23254,11 +23342,53 @@ export interface components {
             };
             responseExcerpt: string | null;
         };
+        WebhookBatchReplayResponse: {
+            matched: number;
+            enqueued: number;
+            skippedDisabled: number;
+            skippedAlreadyReplayed: number;
+        };
+        WebhookBatchReplayRequest: {
+            /**
+             * @description Preview without writing deliveries. enqueued is zero during preview.
+             * @default false
+             */
+            dryRun: boolean;
+            /** @default true */
+            excludeAlreadyReplayed: boolean;
+            deliveryIds: string[];
+        } | {
+            /**
+             * @description Preview without writing deliveries. enqueued is zero during preview.
+             * @default false
+             */
+            dryRun: boolean;
+            /** @default true */
+            excludeAlreadyReplayed: boolean;
+            filters: {
+                eventType?: string;
+                /** Format: date-time */
+                createdFrom?: string;
+                /** Format: date-time */
+                createdTo?: string;
+                subscriptionId?: number;
+                /**
+                 * @default dead_letter
+                 * @enum {string}
+                 */
+                status: "dead_letter" | "failed";
+            };
+        };
         ListWebhooksResponse: {
-            items: components["schemas"]["WebhookSubscriptionItem"][];
+            items: components["schemas"]["WebhookSubscriptionHealth"][];
             total: number;
             page: number;
             pageSize: number;
+        };
+        WebhookSubscriptionHealth: components["schemas"]["WebhookSubscriptionItem"] & {
+            /** @enum {string} */
+            healthStatus: "healthy" | "degraded" | "unhealthy";
+            deadLetterCount24h: number;
         };
         WebhookSubscriptionItem: {
             id: number;
@@ -23282,7 +23412,7 @@ export interface components {
             name: string;
             /** Format: uri */
             url: string;
-            events: ("user.created" | "user.updated" | "user.status_changed" | "user.deleted" | "role.created" | "role.updated" | "role.deleted" | "department.created" | "department.updated" | "department.deleted" | "notice.published")[];
+            events: string[];
             /** @default true */
             enabled: boolean;
             /** @default 10000 */
@@ -23294,7 +23424,7 @@ export interface components {
             name?: string;
             /** Format: uri */
             url?: string;
-            events?: ("user.created" | "user.updated" | "user.status_changed" | "user.deleted" | "role.created" | "role.updated" | "role.deleted" | "department.created" | "department.updated" | "department.deleted" | "notice.published")[];
+            events?: string[];
             enabled?: boolean;
             timeoutMs?: number;
             maxAttempts?: number;

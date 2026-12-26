@@ -342,7 +342,33 @@ export default {
   loginSelectRow: "ログインログ #{id} を選択",
   webhooksTitle: "Outbound Webhooks",
   webhooksDescription:
-    "HMAC-SHA256 署名と SSRF 保護を備えたイベント購読を管理し、配信履歴の確認や失敗・デッドレターイベントの手動リプレイを行います。",
+    "イベント購読を管理し、配信の健全性や履歴を確認して、失敗した配信やデッドレターをリプレイできます。",
+  webhooksHealth: "健全性",
+  webhooksHealthy: "正常",
+  webhooksDegraded: "低下",
+  webhooksUnhealthy: "異常",
+  webhooksDeadLetters24h: "過去24時間のデッドレター数",
+  webhooksEventsLoadFailed: "イベント一覧を読み込めませんでした。",
+  webhooksUnregistered: "未登録のイベントあり",
+  webhooksUnregisteredHint:
+    "購読イベントを変更する場合は、以下の未登録イベントの選択を解除してください。他の項目のみを変更する場合は保持されます。",
+  webhooksSelectDelivery: "配信 {id} を選択",
+  webhooksReplaySelected: "選択した配信をリプレイ",
+  webhooksReplaySelectedHint:
+    "選択した {count, number} 件をリプレイしますか？無効な購読とリプレイ済みの配信はスキップされます。",
+  webhooksReplayMatching: "絞り込み結果を一括リプレイ",
+  webhooksReplayScope:
+    "すべてのページで現在の条件に一致し、ステータスが「{status}」の配信をリプレイします。",
+  webhooksExcludeReplayed: "リプレイ済みの配信を除外",
+  webhooksConfirmReplay: "リプレイを実行",
+  webhooksReplayPreview:
+    "一致 {matched, number} 件。購読が無効の {skippedDisabled, number} 件とリプレイ済みの {skippedAlreadyReplayed, number} 件をスキップします。",
+  webhooksPreviewFailed: "リプレイのプレビューを取得できませんでした。",
+  webhooksReplayLimit:
+    "一度に処理できるのは {limit, number} 件までです。条件を絞り込むか、選択件数を減らしてください。",
+  webhooksReplayResult:
+    "一致 {matched, number} 件、キューに追加 {enqueued, number} 件。購読が無効の {skippedDisabled, number} 件とリプレイ済みの {skippedAlreadyReplayed, number} 件をスキップしました。",
+  webhooksDismissResult: "リプレイ結果を閉じる",
   webhooksTabSubscriptions: "購読設定",
   webhooksTabDeliveries: "配信履歴",
   webhooksCreate: "購読を作成",
@@ -375,6 +401,7 @@ export default {
   webhooksRotateSecretFailed: "署名シークレットをローテーションできませんでした。",
   webhooksRotateSecretSucceeded: "「{name}」の新しい署名シークレットを生成しました。",
   webhooksSendTest: "テストイベントを送信",
+  webhooksTestEvent: "テスト配信",
   webhooksSendTestQueued: "テストイベントの配信をキューに追加しました（配信 #{id}）。",
   webhooksSendTestFailed: "テストイベントを送信できませんでした。",
   webhooksConfirmDelete:
