@@ -9,6 +9,7 @@
 
 - **原语优先** 表单与表格使用 `@tenson/ui`。组件选型、必填标识、表格操作列和无障碍约定见 `packages/ui/AGENTS.md`。
 - **业务文案去技术实现化**：面向业务操作者的表单标签、说明、提示与弹窗文案不暴露底层加密算法（如 `AES-256-GCM`）、存储引擎/扩展（如 `PostgreSQL`、`ltree`、`Redis`）、队列/推送协议（如 `BullMQ`、`SSE`）或内部缓存 Key（如 `dict:type:*`）；仅在本身面向运维的监控页面（如缓存监控、健康检查状态）或行业标准输入格式（如 `Cron 表达式`）中保留对应技术名词。
+- **页面拆分** `src/routes/_dashboard/` 保留路由声明、权限守卫和页面组合。Outbound Webhook 的订阅、投递、重放与列定义放在 `src/components/system/webhooks/`，服务器和缓存监控面板分别放在 `src/components/monitor/server/` 与 `src/components/monitor/cache/`。
 - **单页信息避免冗余展示**：同一页面（含顶部摘要栏、状态概览条、Tab 面板与正文卡片）中，相同实体的属性、状态或只读元数据只保留一处最合适的位置展示；新增头部摘要或重构布局时，必须同步移除或合并正文中已被覆盖的重复卡片与字段，不在只读展示与摘要区之间堆砌重复信息。
 
 ## 国际化与时间展示
@@ -23,7 +24,7 @@
 - **生态选型** 表单用 `@tanstack/react-form` 和 Zod，轻提示用 `@tenson/ui/components/toast`，图表用 `@tenson/ui/blocks/chart`。日期用 `date-fns`，SSE 用 `@microsoft/fetch-event-source`，Turnstile 用 `@marsidev/react-turnstile`，路由激活态用 `activeProps`，全局快捷键用 `@ui-sdk/react/shortcuts`。
 - **查询失败横幅与分页列表壳**：服务端分页列表统一使用 `<AdminPage>` + `<ServerDataTable>`（`src/components/table/server-data-table.tsx`，内建强制 `<QueryErrorAlert>`、稳定空数组兜底与手动分页/排序），非分页页面使用 `<QueryErrorAlert>`（`src/components/feedback/query-error-alert.tsx`），不在页面手写重复的 `bg-destructive/5` 重试条。
 - **写操作、刷新容错、确认弹窗与表单弹窗**：写操作使用 `useApiAction`（`src/lib/api/api-action.ts`）搭配 OpenAPI 类型安全的 `INVALIDATE_SCOPES`（`src/lib/api/query-keys.ts`），HTTP `200`/`202` 成功后的 `invalidateQueries` 单独容错避免将刷新异常误报为业务失败；危险确认操作使用 `useConfirmAction` + `<ConfirmActionDialog>`（`src/lib/hooks/confirm-action.ts`、`src/components/feedback/confirm-action-dialog.tsx`）；表单与导入弹窗统一使用 `<FormDialog>`（`src/components/form/form-dialog.tsx`）或外层 `if (!open) return null` 门控挂载内部 Body，不在父页面堆叠 `key=` 强制重挂载。
-- **绑定表单字段**：用 `useAdminForm` 和 `form.AppField` 绑定常用控件，用 `field.Control` 组合权限树等自定义控件。字段统一负责标签、描述、失焦及错误联动。`form.Dialog` 跟随 TanStack Form 的提交状态，`useDialogFormAction` 在写入成功后关闭弹窗。
+- **绑定表单字段** `src/components/form/admin-form/index.tsx` 统一注册并导出表单能力，同目录的 `context.ts` 创建共享上下文，`control.tsx` 负责字段绑定，`form-containers.tsx` 封装表单、弹窗与侧栏。消费端从 `components/form/admin-form` 导入，用 `useAdminForm` 和 `form.AppField` 绑定常用控件，用 `field.Control` 组合权限树等自定义控件。字段统一负责标签、描述、失焦及错误联动。`form.Dialog` 跟随 TanStack Form 的提交状态，`useDialogFormAction` 在写入成功后关闭弹窗。
 - **数据字典展示与筛选**：动态字典统一使用 `DictTag`、`DictSelect`（`src/components/table/dict-tag.tsx`）和 `DataTableDictionaryFilter`（`src/components/table/data-table-dictionary-filter.tsx`）。
 - **权限守卫**：路由 `beforeLoad` 使用 `requirePermission(...)`（`src/lib/auth/authz.tsx`），页面操作按钮使用 `<Can>`（`src/components/auth/can.tsx`），表格操作列结合 `useHasPermission` 传入 `hidden`。
 - **表格 URL 查询参数**：使用 `defineTableSearch`（`src/lib/table/table-search.ts`）解析分页、排序、筛选与 `toQuery`/`query` 投影参数。

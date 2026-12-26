@@ -35,6 +35,12 @@
 - 本地 Git 钩子在创建分支和提交时检查名称，架构测试复查当前分支。CI 校验 PR 来源分支。直接推送 `develop` 仅执行快速检查。PR 与 `main` 通过 `pnpm test` 运行架构测试。
 - 验证生产产物时先运行 `pnpm build`，再执行 `pnpm test:build` 检查 Admin 客户端、SSR 入口、Web 预渲染页面和搜索索引。
 
+## 目录入口
+
+- `packages/ui` 的多文件区块以 `src/blocks/<name>/index.tsx` 为入口，在包清单中显式导出 `./blocks/<name>`，保留 `./blocks/*` 供单文件区块使用。Tailwind 的 `@source` 递归覆盖 UI 与 Admin 源码目录。
+- `packages/db/src/pool/index.ts` 仅供包内装配，应用仍从 `@tenson/db` 导入。Admin 绑定表单由 `apps/admin/src/components/form/admin-form/index.tsx` 统一注册。
+- `apps/api/src/modules/excel/import/index.ts` 组织工作簿读取和分批处理，同目录维护归档安全、单元格解析、模板和 **Import Error Report** 生成。**Import Definition**、**Match Key** 和 **Import Conflict Policy** 的业务规则仍归业务模块与导入服务。
+
 ## 国际化归属
 
 - `@tenson/shared/i18n` 提供纯偏好解析与共享领域词条，三个语种独立导出。`apps/admin` 按语种懒加载界面词条，通过 React `use-intl` 消费。

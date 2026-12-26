@@ -17,22 +17,22 @@ import { cn } from "cn";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode, RefObject } from "react";
 
-import { UiLocaleProvider, useUiLocale } from "../lib/locale";
-import { useActionColumnSizing } from "./data-table/action-column-sizing";
-import { DataTableContent } from "./data-table/content";
-import { DataTableProvider, type DataTableContextValue } from "./data-table/context";
-import { dataTableFeatures } from "./data-table/features";
-import type { DataTableFeatures, DataTableInstance } from "./data-table/features";
-import { createDataTableLabels } from "./data-table/labels";
-import { DataTablePagination } from "./data-table/pagination";
+import { UiLocaleProvider, useUiLocale } from "../../lib/locale";
+import { useActionColumnSizing } from "./action-column-sizing";
+import { DataTableContent } from "./content";
+import { DataTableProvider, type DataTableContextValue } from "./context";
+import { dataTableFeatures } from "./features";
+import type { DataTableFeatures, DataTableInstance } from "./features";
+import { createDataTableLabels } from "./labels";
+import { DataTablePagination } from "./pagination";
 import {
   DataTableSearch,
   DataTableSelectionBar,
   DataTableToolbar,
   DataTableViewOptions,
-} from "./data-table/toolbar";
-import type { DataTableDensity, DataTableProps, DataTableViewState } from "./data-table/types";
-import { useDataTableViewState } from "./data-table/view-state";
+} from "./toolbar";
+import type { DataTableDensity, DataTableProps, DataTableViewState } from "./types";
+import { useDataTableViewState } from "./view-state";
 
 const DEFAULT_PAGE_SIZE = 10;
 const DEFAULT_PAGE_SIZE_OPTIONS: readonly number[] = [10, 20, 50, 100];
@@ -621,7 +621,7 @@ export {
   createActionsColumn,
   createExpandColumn,
   createSelectionColumn,
-} from "./data-table/column-helpers";
+} from "./column-helpers";
 export type {
   CreateActionsColumnOptions,
   CreateExpandColumnOptions,
@@ -632,20 +632,12 @@ export type {
   DataTableRowActionSeparator,
   DataTableRowActionsInput,
   DataTableRowActionsProps,
-} from "./data-table/column-helpers";
-export { DataTableContent, DataTableEmpty, DataTableLoading } from "./data-table/content";
-export type {
-  DataTableContentProps,
-  DataTableEmptyProps,
-  DataTableLoadingProps,
-} from "./data-table/content";
-export { useDataTable } from "./data-table/context";
-export type { DataTableContextValue } from "./data-table/context";
-export {
-  createDataTableColumnHelper,
-  dataTableFeatures,
-  filterFn_inArray,
-} from "./data-table/features";
+} from "./column-helpers";
+export { DataTableContent, DataTableEmpty, DataTableLoading } from "./content";
+export type { DataTableContentProps, DataTableEmptyProps, DataTableLoadingProps } from "./content";
+export { useDataTable } from "./context";
+export type { DataTableContextValue } from "./context";
+export { createDataTableColumnHelper, dataTableFeatures, filterFn_inArray } from "./features";
 export type {
   DataTableCell,
   DataTableColumn,
@@ -657,9 +649,9 @@ export type {
   DataTableHeaderGroup,
   DataTableInstance,
   DataTableRow,
-} from "./data-table/features";
-export { DataTablePagination } from "./data-table/pagination";
-export type { DataTablePaginationProps } from "./data-table/pagination";
+} from "./features";
+export { DataTablePagination } from "./pagination";
+export type { DataTablePaginationProps } from "./pagination";
 export {
   Table,
   TableBody,
@@ -670,7 +662,7 @@ export {
   TableHeader,
   TableRow,
   tableVariants,
-} from "./data-table/table-primitives";
+} from "./table-primitives";
 export type {
   TableBodyProps,
   TableCaptionProps,
@@ -681,7 +673,7 @@ export type {
   TableOwnProps,
   TableProps,
   TableRowProps,
-} from "./data-table/table-primitives";
+} from "./table-primitives";
 export {
   DataTableFacetedFilter,
   DataTableSearch,
@@ -690,7 +682,7 @@ export {
   DataTableToolbar,
   DataTableViewOptions,
   reconcileSearchDraft,
-} from "./data-table/toolbar";
+} from "./toolbar";
 export type {
   DataTableFacetedFilterOption,
   DataTableFacetedFilterProps,
@@ -700,22 +692,22 @@ export type {
   DataTableToolbarProps,
   DataTableViewOptionsProps,
   SearchDraftState,
-} from "./data-table/toolbar";
-export { createDataTableLabels, DEFAULT_DATA_TABLE_LABELS } from "./data-table/labels";
-export type { DataTableLabels, DataTableLocale } from "./data-table/labels";
+} from "./toolbar";
+export { createDataTableLabels, DEFAULT_DATA_TABLE_LABELS } from "./labels";
+export type { DataTableLabels, DataTableLocale } from "./labels";
 export {
   createTreeColumn,
   TreeTableCell,
   type CreateTreeColumnOptions,
   type TreeTableCellProps,
-} from "./tree-table";
+} from "../tree-table";
 export type {
   DataTableDensity,
   DataTableOwnProps,
   DataTableProps,
   DataTableViewCommit,
   DataTableViewState,
-} from "./data-table/types";
+} from "./types";
 
 // Re-export commonly used TanStack Table v9 utilities and state types so consumers
 // do not need to install `@tanstack/react-table` directly.

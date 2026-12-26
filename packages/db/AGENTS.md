@@ -2,7 +2,8 @@
 
 ## 职责归属与驱动隔离
 
-- **数据层单点真相**：本包独占 Drizzle 表定义（`src/schema/*`）、SQL 迁移（`drizzle/`）、连接池工厂与 `DbPool` 类型（`src/client.ts`）、五级 **Data Scope** SQL 查询构造器与批量 **Department** 范围过滤（`src/data-scope.ts`）、AES-256-GCM 字段加密与盲索引（`src/crypto.ts`、`src/searchable-field.ts`）以及 `LIKE` 通配符转义（`src/like.ts`）。
+- **数据层单点真相**：本包独占 Drizzle 表定义（`src/schema/*`）、SQL 迁移（`drizzle/`）、连接池工厂与 `DbPool` 类型（`src/pool/index.ts`，由 `src/client.ts` 再导出）、五级 **Data Scope** SQL 查询构造器与批量 **Department** 范围过滤（`src/data-scope.ts`）、AES-256-GCM 字段加密与盲索引（`src/crypto.ts`、`src/searchable-field.ts`）以及 `LIKE` 通配符转义（`src/like.ts`）。
+- **连接池** `src/pool/` 内部分离 TLS、超时配置、SQL 语句分析、事务计划、批量查询改写、客户端超时控制和慢查询记录。`src/client.ts` 负责 Drizzle 客户端、健康检查与事务重试。应用通过 `@tenson/db` 使用公开接口。
 - **驱动与迁移** API 从本包获取连接池工厂和 `DbPool`。迁移由独立 CLI 在部署前执行，集成测试通过 `migrateDatabase` 准备数据库。
 
 ## 核心不变量

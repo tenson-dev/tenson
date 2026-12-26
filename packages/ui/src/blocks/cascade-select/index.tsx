@@ -4,8 +4,8 @@ export type {
   CascadeSelectGetChildren,
   CascadeSelectOnSearch,
   CascadeSelectResolveValue,
-} from "./cascade-select/async";
-export * from "./cascade-select/columns";
+} from "./async";
+export * from "./columns";
 export {
   CascadeSelectAction,
   CascadeSelectFooter,
@@ -13,7 +13,7 @@ export {
   CascadeSelectSubmenuContent,
   CascadeSelectSubmenuTrigger,
   useCascadeSelectHasActions,
-} from "./cascade-select/footer";
+} from "./footer";
 export {
   CascadeSelectGroup,
   CascadeSelectItem,
@@ -22,12 +22,12 @@ export {
   CascadeSelectSeparator,
   type CascadeSelectItemProps,
   type CascadeSelectItemsProps,
-} from "./cascade-select/items";
-export * from "./cascade-select/navigation";
-export * from "./cascade-select/root";
-export type * from "./cascade-select/types";
+} from "./items";
+export * from "./navigation";
+export * from "./root";
+export type * from "./types";
 export {
   CascadeSelectVirtualColumn,
   CascadeSelectVirtualItems,
   useCascadeSelectVirtualizer,
-} from "./cascade-select/virtual";
+} from "./virtual";

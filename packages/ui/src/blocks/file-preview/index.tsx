@@ -8,12 +8,12 @@ import { ScrollArea } from "@tenson/ui/components/scroll-area";
 import { type UiLabelProps, useUiLabels } from "@tenson/ui/lib/labels";
 import { lazy, Suspense, useEffect, useState } from "react";
 
-import { PreviewButton } from "./file-preview/controls";
-import { FileTypeIcon } from "./file-type-icon";
+import { FileTypeIcon } from "../file-type-icon";
+import { PreviewButton } from "./controls";
 
-const ImagePreview = lazy(() => import("./file-preview/image"));
-const PdfPreview = lazy(() => import("./file-preview/pdf"));
-const CsvPreview = lazy(() => import("./file-preview/csv"));
+const ImagePreview = lazy(() => import("./image"));
+const PdfPreview = lazy(() => import("./pdf"));
+const CsvPreview = lazy(() => import("./csv"));
 
 export interface FilePreviewProps extends UiLabelProps<"filePreview"> {
   kind: "image" | "pdf" | "text" | "csv";

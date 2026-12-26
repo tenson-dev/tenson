@@ -3,20 +3,16 @@
 import type { JSONContent } from "@tiptap/core";
 import { cn } from "cn";
 
-import { uiLanguage, useUiLocale } from "../lib/locale";
+import { uiLanguage, useUiLocale } from "../../lib/locale";
 import {
   RichTextEditorBubbleMenu,
   RichTextEditorDragHandle,
   RichTextEditorSlashMenu,
-} from "./rich-text-editor/menus";
-import { editorMessages, type RichTextEditorLabels } from "./rich-text-editor/messages";
-import type { RichTextDoc, RichTextEditorProps } from "./rich-text-editor/root";
-import {
-  RichTextEditorContent,
-  RichTextEditorRoot,
-  RichTextEditorStatusBar,
-} from "./rich-text-editor/root";
-import { RichTextEditorToolbar } from "./rich-text-editor/toolbar";
+} from "./menus";
+import { editorMessages, type RichTextEditorLabels } from "./messages";
+import type { RichTextDoc, RichTextEditorProps } from "./root";
+import { RichTextEditorContent, RichTextEditorRoot, RichTextEditorStatusBar } from "./root";
+import { RichTextEditorToolbar } from "./toolbar";
 
 export const RichTextEditor = (props: RichTextEditorProps) => (
   <RichTextEditorRoot {...props}>
@@ -75,8 +71,8 @@ export const RichTextViewer = ({
 };
 
 export type { JSONContent } from "@tiptap/core";
-export { isSafeMediaSrc, SafeImage } from "./rich-text-editor/media";
-export type { RichTextEditorLabels, RichTextEditorLocale } from "./rich-text-editor/messages";
+export { isSafeMediaSrc, SafeImage } from "./media";
+export type { RichTextEditorLabels, RichTextEditorLocale } from "./messages";
 export type {
   RichTextDoc,
   RichTextEditorImageOptions,
@@ -88,17 +84,17 @@ export type {
   RichTextEditorRootProps,
   RichTextEditorVideoOptions,
   RichTextEditorVideoUrlOptions,
-} from "./rich-text-editor/root";
+} from "./root";
 export {
   RichTextEditorBubbleMenu,
   RichTextEditorDragHandle,
   RichTextEditorSlashMenu,
-} from "./rich-text-editor/menus";
+} from "./menus";
 export {
   EMPTY_RICH_TEXT_DOC,
   RichTextEditorContent,
   RichTextEditorRoot,
   RichTextEditorStatusBar,
   useRichTextEditor,
-} from "./rich-text-editor/root";
-export { RichTextEditorToolbar, type RichTextEditorToolbarProps } from "./rich-text-editor/toolbar";
+} from "./root";
+export { RichTextEditorToolbar, type RichTextEditorToolbarProps } from "./toolbar";
