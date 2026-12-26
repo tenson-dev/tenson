@@ -19,7 +19,36 @@ env:
 
 jobs:
   # Draft status is available only after event filtering. Skip jobs before allocating a runner.
+  detect-changes:
+    if: github.event.pull_request.draft != true
+    name: Detect Changed Scopes
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      scaffold: ${{ steps.scope.outputs.scaffold }}
+      app_tests: ${{ steps.scope.outputs.app_tests }}
+      e2e: ${{ steps.scope.outputs.e2e }}
+      docker: ${{ steps.scope.outputs.docker }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+
+      - name: Setup Node.js 24
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24"
+
+      - name: Classify changed files for CI gating
+        id: scope
+        env:
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: node tooling/ci-changes.ts
+
   quality-gates:
+    needs: [detect-changes]
     if: github.event.pull_request.draft != true
     name: Quality Gates & Scaffold Tests
     runs-on: ubuntu-latest
@@ -58,18 +87,19 @@ jobs:
       - name: 5. Locale catalog consistency
         run: pnpm i18n:check
 
-      # PRs and main already run the architecture suites as part of pnpm test.
-      - name: Verify architecture on direct develop pushes
-        if: github.ref == 'refs/heads/develop'
-        run: pnpm architecture:check
+      # Run fast repository & tooling checks here whenever the full test job is skipped.
+      - name: Verify architecture and tooling tests when full test suite is skipped
+        if: needs.detect-changes.outputs.app_tests != 'true'
+        run: pnpm repo:check
 
       # Generating modules temporarily rewrites routes and the OpenAPI client.
       - name: 6. Verify Plop code generator end-to-end compile & lint
-        if: github.ref != 'refs/heads/develop'
+        if: needs.detect-changes.outputs.scaffold == 'true'
         run: pnpm test:scaffold-e2e --reporter=verbose
 
   unit-and-integration-tests:
-    if: github.event.pull_request.draft != true && github.ref != 'refs/heads/develop'
+    needs: [detect-changes]
+    if: github.event.pull_request.draft != true && github.ref != 'refs/heads/develop' && needs.detect-changes.outputs.app_tests == 'true'
     name: Workspace Build, Unit & Testcontainers Integration Tests
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -110,7 +140,8 @@ jobs:
         run: pnpm test --concurrency=1
 
   e2e:
-    if: github.event.pull_request.draft != true && github.ref != 'refs/heads/develop'
+    needs: [detect-changes]
+    if: github.event.pull_request.draft != true && github.ref != 'refs/heads/develop' && needs.detect-changes.outputs.e2e == 'true'
     name: Playwright Same-Origin E2E Regression
     runs-on: ubuntu-latest
     timeout-minutes: 40
@@ -218,7 +249,8 @@ jobs:
         run: docker compose down -v
 
   docker-images:
-    if: github.event.pull_request.draft != true && github.ref != 'refs/heads/develop'
+    needs: [detect-changes]
+    if: github.event.pull_request.draft != true && github.ref != 'refs/heads/develop' && needs.detect-changes.outputs.docker == 'true'
     name: Multi-Stage Docker Builds & Trivy Scan
     runs-on: ubuntu-latest
     timeout-minutes: 25
