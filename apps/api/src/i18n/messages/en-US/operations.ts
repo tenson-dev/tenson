@@ -120,6 +120,10 @@ export default {
       label: "Job scheduling queues",
       description: "Protected, read-only queue metadata for scheduled and background jobs.",
     },
+    storageInspection: {
+      label: "Storage inspection lock",
+      description: "Prevents concurrent inspections of the shared bucket (read-only).",
+    },
     jobLock: {
       label: "Scheduled Job locks",
       description: "Protected, read-only per-job distributed mutex locks preventing overlap.",

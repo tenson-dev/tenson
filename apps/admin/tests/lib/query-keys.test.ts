@@ -41,6 +41,12 @@ describe("OpenAPI-typed query keys and cross-resource invalidation registry", ()
     expect(INVALIDATE_SCOPES.jobs).toContainEqual(["get", "/api/monitor/jobs/options"]);
     expect(INVALIDATE_SCOPES.jobs).toContainEqual(["get", "/api/monitor/job-logs"]);
 
+    expect(INVALIDATE_SCOPES.diagnostics).toEqual([
+      ["get", "/api/monitor/diagnostics/health"],
+      ["get", "/api/monitor/diagnostics/storage-inspections"],
+      ["get", "/api/monitor/diagnostics/storage-inspections/{id}"],
+    ]);
+
     expect(INVALIDATE_SCOPES.cache).toContainEqual(["get", "/api/monitor/cache/overview"]);
     expect(INVALIDATE_SCOPES.cache).toContainEqual(["get", "/api/monitor/cache/keys"]);
     expect(INVALIDATE_SCOPES.cache).toContainEqual(["get", "/api/monitor/cache/value"]);

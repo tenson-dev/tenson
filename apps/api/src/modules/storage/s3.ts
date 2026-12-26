@@ -8,6 +8,7 @@ import {
   GetObjectCommand,
   HeadBucketCommand,
   HeadObjectCommand,
+  ListObjectsV2Command,
   PutObjectCommand,
   S3Client,
   type S3ServiceException,
@@ -70,7 +71,18 @@ export interface ObjectDeletionResult {
   readonly deletedCount: number;
 }
 
+export interface ListedObject {
+  key: string;
+  sizeBytes: number;
+  lastModified: Date;
+}
+
 export interface ObjectStorageClient {
+  listObjects: (options: {
+    continuationToken?: string;
+    maxKeys: number;
+    signal?: AbortSignal;
+  }) => Promise<{ objects: ListedObject[]; nextToken?: string }>;
   readonly publicEndpoint?: string;
   readonly isConfigured: boolean;
   readonly bucket: string;
@@ -190,6 +202,29 @@ export function createS3ObjectStorageClient(config: ObjectStorageConfig): Object
     isConfigured: true,
     publicEndpoint: config.publicEndpoint,
     bucket,
+
+    async listObjects({ continuationToken, maxKeys, signal }) {
+      const page = await client.send(
+        new ListObjectsV2Command({
+          Bucket: bucket,
+          ContinuationToken: continuationToken,
+          MaxKeys: maxKeys,
+        }),
+        { abortSignal: signal },
+      );
+      // Missing metadata cannot establish the grace period or a complete inventory.
+      if (
+        page.IsTruncated &&
+        (!page.NextContinuationToken || page.NextContinuationToken === continuationToken)
+      )
+        throw new Error("Invalid S3 continuation token");
+      const objects = (page.Contents ?? []).map(({ Key, Size, LastModified }) => {
+        if (!Key || Size === undefined || !LastModified || !Number.isFinite(LastModified.getTime()))
+          throw new Error("Incomplete S3 listing");
+        return { key: Key, sizeBytes: Size, lastModified: LastModified };
+      });
+      return { objects, nextToken: page.NextContinuationToken };
+    },
 
     async checkBucket(signal) {
       await client.send(new HeadBucketCommand({ Bucket: bucket }), { abortSignal: signal });
@@ -360,6 +395,7 @@ export function createUnconfiguredObjectStorageClient(): ObjectStorageClient {
     createPresignedUploadUrl: notConfigured,
     createPresignedDownloadUrl: notConfigured,
     readObject: notConfigured,
+    listObjects: notConfigured,
     headObject: notConfigured,
     putObject: notConfigured,
     uploadStream: notConfigured,

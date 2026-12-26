@@ -8071,7 +8071,7 @@ export interface paths {
         get: {
             parameters: {
                 query: {
-                    namespace: "authz" | "dict" | "config" | "rateLimit" | "metering" | "agent" | "webhook" | "idempotency" | "bull" | "jobLock" | "sseReplay" | "serverNodes" | "ssoState" | "mcpOAuthState";
+                    namespace: "authz" | "dict" | "config" | "rateLimit" | "metering" | "agent" | "webhook" | "idempotency" | "bull" | "storageInspection" | "jobLock" | "sseReplay" | "serverNodes" | "ssoState" | "mcpOAuthState";
                     cursor?: string;
                     pageSize?: number;
                     keyword?: string;
@@ -8283,7 +8283,7 @@ export interface paths {
                 query?: never;
                 header?: never;
                 path: {
-                    namespace: "authz" | "dict" | "config" | "rateLimit" | "metering" | "agent" | "webhook" | "idempotency" | "bull" | "jobLock" | "sseReplay" | "serverNodes" | "ssoState" | "mcpOAuthState";
+                    namespace: "authz" | "dict" | "config" | "rateLimit" | "metering" | "agent" | "webhook" | "idempotency" | "bull" | "storageInspection" | "jobLock" | "sseReplay" | "serverNodes" | "ssoState" | "mcpOAuthState";
                 };
                 cookie?: never;
             };
@@ -8327,6 +8327,406 @@ export interface paths {
                 };
             };
         };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/monitor/diagnostics/health": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Check live dependency health probes */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Dependency health probes */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["DiagnosticHealth"];
+                    };
+                };
+                /** @description Unauthenticated */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Forbidden */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/monitor/diagnostics/storage-inspections": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List storage inspection reports */
+        get: {
+            parameters: {
+                query?: {
+                    page?: number;
+                    pageSize?: number;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Inspection history */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            items: components["schemas"]["StorageInspection"][];
+                            total: number;
+                            page: number;
+                            pageSize: number;
+                        };
+                    };
+                };
+                /** @description Validation or domain rule error */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Unauthenticated */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Forbidden */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        /** Queue a read-only storage inspection */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Pending inspection */
+                202: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["StorageInspection"];
+                    };
+                };
+                /** @description Unauthenticated */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Forbidden */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Service unavailable */
+                503: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/monitor/diagnostics/storage-inspections/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read an inspection and its orphan sample */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Inspection report */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["StorageInspectionDetail"];
+                    };
+                };
+                /** @description Validation or domain rule error */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Unauthenticated */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Forbidden */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Resource not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/monitor/diagnostics/storage-inspections/{id}/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Download sampled orphan metadata */
+        get: {
+            parameters: {
+                query?: {
+                    format?: "json" | "csv";
+                };
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Orphan sample */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            key: string;
+                            sizeBytes: number;
+                            /** Format: date-time */
+                            lastModified: string;
+                        }[];
+                        "text/csv": string;
+                    };
+                };
+                /** @description Validation or domain rule error */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Unauthenticated */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Forbidden */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Resource not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/monitor/diagnostics/snapshot": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Download a redacted diagnostic snapshot */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Diagnostic snapshot */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["DiagnosticSnapshot"];
+                    };
+                };
+                /** @description Unauthenticated */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Forbidden */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Service unavailable */
+                503: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -18012,7 +18412,7 @@ export interface paths {
                         name: string;
                         description: string;
                         contentMd: string;
-                        requiredPermissions: ("agent" | "agent:chat" | "agent:code:execute" | "agent:model:list" | "agent:model:create" | "agent:model:update" | "agent:model:delete" | "agent:model:test" | "agent:model:pull" | "agent:definition:list" | "agent:definition:create" | "agent:definition:update" | "agent:definition:delete" | "agent:knowledge:list" | "agent:knowledge:create" | "agent:knowledge:update" | "agent:knowledge:delete" | "agent:skill:list" | "agent:skill:create" | "agent:skill:update" | "agent:skill:delete" | "agent:mcp:list" | "agent:mcp:create" | "agent:mcp:update" | "agent:mcp:delete" | "agent:mcp:test" | "agent:automation:list" | "agent:automation:create" | "agent:automation:update" | "agent:automation:delete" | "agent:automation:run" | "agent:run:list" | "agent:evaluation:list" | "agent:evaluation:create" | "agent:evaluation:update" | "agent:evaluation:delete" | "agent:evaluation:run" | "agent:metering:list" | "agent:metering:create" | "agent:metering:update" | "agent:metering:delete" | "agent:setting:read" | "agent:setting:update" | "system" | "system:dept:list" | "system:dept:create" | "system:dept:update" | "system:dept:delete" | "system:authz:diagnose" | "system:role:list" | "system:role:create" | "system:role:update" | "system:role:delete" | "system:user:list" | "system:user:create" | "system:user:update" | "system:user:delete" | "system:user:reset-password" | "system:user:manage-api-keys" | "system:user:reset-mfa" | "system:user:impersonate" | "system:user:view-phone" | "system:user:export" | "system:user:import" | "system:dict:list" | "system:dict:create" | "system:dict:update" | "system:dict:delete" | "system:dict:refresh" | "system:config:list" | "system:config:create" | "system:config:update" | "system:config:delete" | "system:setting:read" | "system:setting:update" | "system:notice:list" | "system:notice:create" | "system:notice:update" | "system:notice:delete" | "system:notice:publish" | "system:file:list" | "system:file:upload" | "system:file:download" | "system:file:delete" | "system:webhook:list" | "system:webhook:create" | "system:webhook:update" | "system:webhook:delete" | "system:webhook:test" | "system:webhook:replay" | "monitor" | "monitor:online:list" | "monitor:online:revoke" | "monitor:cache:list" | "monitor:cache:delete" | "monitor:server:view" | "monitor:job:list" | "monitor:job:create" | "monitor:job:update" | "monitor:job:delete" | "monitor:job:run" | "monitor:job-log:list" | "monitor:queue:list" | "monitor:queue:operate" | "log" | "log:audit:list" | "log:audit:export" | "log:login:list" | "log:login:export")[];
+                        requiredPermissions: ("agent" | "agent:chat" | "agent:code:execute" | "agent:model:list" | "agent:model:create" | "agent:model:update" | "agent:model:delete" | "agent:model:test" | "agent:model:pull" | "agent:definition:list" | "agent:definition:create" | "agent:definition:update" | "agent:definition:delete" | "agent:knowledge:list" | "agent:knowledge:create" | "agent:knowledge:update" | "agent:knowledge:delete" | "agent:skill:list" | "agent:skill:create" | "agent:skill:update" | "agent:skill:delete" | "agent:mcp:list" | "agent:mcp:create" | "agent:mcp:update" | "agent:mcp:delete" | "agent:mcp:test" | "agent:automation:list" | "agent:automation:create" | "agent:automation:update" | "agent:automation:delete" | "agent:automation:run" | "agent:run:list" | "agent:evaluation:list" | "agent:evaluation:create" | "agent:evaluation:update" | "agent:evaluation:delete" | "agent:evaluation:run" | "agent:metering:list" | "agent:metering:create" | "agent:metering:update" | "agent:metering:delete" | "agent:setting:read" | "agent:setting:update" | "system" | "system:dept:list" | "system:dept:create" | "system:dept:update" | "system:dept:delete" | "system:authz:diagnose" | "system:role:list" | "system:role:create" | "system:role:update" | "system:role:delete" | "system:user:list" | "system:user:create" | "system:user:update" | "system:user:delete" | "system:user:reset-password" | "system:user:manage-api-keys" | "system:user:reset-mfa" | "system:user:impersonate" | "system:user:view-phone" | "system:user:export" | "system:user:import" | "system:dict:list" | "system:dict:create" | "system:dict:update" | "system:dict:delete" | "system:dict:refresh" | "system:config:list" | "system:config:create" | "system:config:update" | "system:config:delete" | "system:setting:read" | "system:setting:update" | "system:notice:list" | "system:notice:create" | "system:notice:update" | "system:notice:delete" | "system:notice:publish" | "system:file:list" | "system:file:upload" | "system:file:download" | "system:file:delete" | "system:webhook:list" | "system:webhook:create" | "system:webhook:update" | "system:webhook:delete" | "system:webhook:test" | "system:webhook:replay" | "monitor" | "monitor:online:list" | "monitor:online:revoke" | "monitor:cache:list" | "monitor:cache:delete" | "monitor:server:view" | "monitor:job:list" | "monitor:job:create" | "monitor:job:update" | "monitor:job:delete" | "monitor:job:run" | "monitor:job-log:list" | "monitor:queue:list" | "monitor:queue:operate" | "monitor:diagnostics:view" | "monitor:diagnostics:export" | "monitor:diagnostics:inspect" | "log" | "log:audit:list" | "log:audit:export" | "log:login:list" | "log:login:export")[];
                         agentIds: string[];
                         /** @enum {string} */
                         status: "active" | "disabled";
@@ -18909,7 +19309,7 @@ export interface paths {
                         name: string;
                         description: string;
                         contentMd: string;
-                        requiredPermissions: ("agent" | "agent:chat" | "agent:code:execute" | "agent:model:list" | "agent:model:create" | "agent:model:update" | "agent:model:delete" | "agent:model:test" | "agent:model:pull" | "agent:definition:list" | "agent:definition:create" | "agent:definition:update" | "agent:definition:delete" | "agent:knowledge:list" | "agent:knowledge:create" | "agent:knowledge:update" | "agent:knowledge:delete" | "agent:skill:list" | "agent:skill:create" | "agent:skill:update" | "agent:skill:delete" | "agent:mcp:list" | "agent:mcp:create" | "agent:mcp:update" | "agent:mcp:delete" | "agent:mcp:test" | "agent:automation:list" | "agent:automation:create" | "agent:automation:update" | "agent:automation:delete" | "agent:automation:run" | "agent:run:list" | "agent:evaluation:list" | "agent:evaluation:create" | "agent:evaluation:update" | "agent:evaluation:delete" | "agent:evaluation:run" | "agent:metering:list" | "agent:metering:create" | "agent:metering:update" | "agent:metering:delete" | "agent:setting:read" | "agent:setting:update" | "system" | "system:dept:list" | "system:dept:create" | "system:dept:update" | "system:dept:delete" | "system:authz:diagnose" | "system:role:list" | "system:role:create" | "system:role:update" | "system:role:delete" | "system:user:list" | "system:user:create" | "system:user:update" | "system:user:delete" | "system:user:reset-password" | "system:user:manage-api-keys" | "system:user:reset-mfa" | "system:user:impersonate" | "system:user:view-phone" | "system:user:export" | "system:user:import" | "system:dict:list" | "system:dict:create" | "system:dict:update" | "system:dict:delete" | "system:dict:refresh" | "system:config:list" | "system:config:create" | "system:config:update" | "system:config:delete" | "system:setting:read" | "system:setting:update" | "system:notice:list" | "system:notice:create" | "system:notice:update" | "system:notice:delete" | "system:notice:publish" | "system:file:list" | "system:file:upload" | "system:file:download" | "system:file:delete" | "system:webhook:list" | "system:webhook:create" | "system:webhook:update" | "system:webhook:delete" | "system:webhook:test" | "system:webhook:replay" | "monitor" | "monitor:online:list" | "monitor:online:revoke" | "monitor:cache:list" | "monitor:cache:delete" | "monitor:server:view" | "monitor:job:list" | "monitor:job:create" | "monitor:job:update" | "monitor:job:delete" | "monitor:job:run" | "monitor:job-log:list" | "monitor:queue:list" | "monitor:queue:operate" | "log" | "log:audit:list" | "log:audit:export" | "log:login:list" | "log:login:export")[];
+                        requiredPermissions: ("agent" | "agent:chat" | "agent:code:execute" | "agent:model:list" | "agent:model:create" | "agent:model:update" | "agent:model:delete" | "agent:model:test" | "agent:model:pull" | "agent:definition:list" | "agent:definition:create" | "agent:definition:update" | "agent:definition:delete" | "agent:knowledge:list" | "agent:knowledge:create" | "agent:knowledge:update" | "agent:knowledge:delete" | "agent:skill:list" | "agent:skill:create" | "agent:skill:update" | "agent:skill:delete" | "agent:mcp:list" | "agent:mcp:create" | "agent:mcp:update" | "agent:mcp:delete" | "agent:mcp:test" | "agent:automation:list" | "agent:automation:create" | "agent:automation:update" | "agent:automation:delete" | "agent:automation:run" | "agent:run:list" | "agent:evaluation:list" | "agent:evaluation:create" | "agent:evaluation:update" | "agent:evaluation:delete" | "agent:evaluation:run" | "agent:metering:list" | "agent:metering:create" | "agent:metering:update" | "agent:metering:delete" | "agent:setting:read" | "agent:setting:update" | "system" | "system:dept:list" | "system:dept:create" | "system:dept:update" | "system:dept:delete" | "system:authz:diagnose" | "system:role:list" | "system:role:create" | "system:role:update" | "system:role:delete" | "system:user:list" | "system:user:create" | "system:user:update" | "system:user:delete" | "system:user:reset-password" | "system:user:manage-api-keys" | "system:user:reset-mfa" | "system:user:impersonate" | "system:user:view-phone" | "system:user:export" | "system:user:import" | "system:dict:list" | "system:dict:create" | "system:dict:update" | "system:dict:delete" | "system:dict:refresh" | "system:config:list" | "system:config:create" | "system:config:update" | "system:config:delete" | "system:setting:read" | "system:setting:update" | "system:notice:list" | "system:notice:create" | "system:notice:update" | "system:notice:delete" | "system:notice:publish" | "system:file:list" | "system:file:upload" | "system:file:download" | "system:file:delete" | "system:webhook:list" | "system:webhook:create" | "system:webhook:update" | "system:webhook:delete" | "system:webhook:test" | "system:webhook:replay" | "monitor" | "monitor:online:list" | "monitor:online:revoke" | "monitor:cache:list" | "monitor:cache:delete" | "monitor:server:view" | "monitor:job:list" | "monitor:job:create" | "monitor:job:update" | "monitor:job:delete" | "monitor:job:run" | "monitor:job-log:list" | "monitor:queue:list" | "monitor:queue:operate" | "monitor:diagnostics:view" | "monitor:diagnostics:export" | "monitor:diagnostics:inspect" | "log" | "log:audit:list" | "log:audit:export" | "log:login:list" | "log:login:export")[];
                         agentIds: string[];
                         /** @enum {string} */
                         status: "active" | "disabled";
@@ -19083,7 +19483,7 @@ export interface paths {
                         /** @enum {string} */
                         status?: "active" | "disabled";
                         agentIds?: string[];
-                        requiredPermissions?: ("agent" | "agent:chat" | "agent:code:execute" | "agent:model:list" | "agent:model:create" | "agent:model:update" | "agent:model:delete" | "agent:model:test" | "agent:model:pull" | "agent:definition:list" | "agent:definition:create" | "agent:definition:update" | "agent:definition:delete" | "agent:knowledge:list" | "agent:knowledge:create" | "agent:knowledge:update" | "agent:knowledge:delete" | "agent:skill:list" | "agent:skill:create" | "agent:skill:update" | "agent:skill:delete" | "agent:mcp:list" | "agent:mcp:create" | "agent:mcp:update" | "agent:mcp:delete" | "agent:mcp:test" | "agent:automation:list" | "agent:automation:create" | "agent:automation:update" | "agent:automation:delete" | "agent:automation:run" | "agent:run:list" | "agent:evaluation:list" | "agent:evaluation:create" | "agent:evaluation:update" | "agent:evaluation:delete" | "agent:evaluation:run" | "agent:metering:list" | "agent:metering:create" | "agent:metering:update" | "agent:metering:delete" | "agent:setting:read" | "agent:setting:update" | "system" | "system:dept:list" | "system:dept:create" | "system:dept:update" | "system:dept:delete" | "system:authz:diagnose" | "system:role:list" | "system:role:create" | "system:role:update" | "system:role:delete" | "system:user:list" | "system:user:create" | "system:user:update" | "system:user:delete" | "system:user:reset-password" | "system:user:manage-api-keys" | "system:user:reset-mfa" | "system:user:impersonate" | "system:user:view-phone" | "system:user:export" | "system:user:import" | "system:dict:list" | "system:dict:create" | "system:dict:update" | "system:dict:delete" | "system:dict:refresh" | "system:config:list" | "system:config:create" | "system:config:update" | "system:config:delete" | "system:setting:read" | "system:setting:update" | "system:notice:list" | "system:notice:create" | "system:notice:update" | "system:notice:delete" | "system:notice:publish" | "system:file:list" | "system:file:upload" | "system:file:download" | "system:file:delete" | "system:webhook:list" | "system:webhook:create" | "system:webhook:update" | "system:webhook:delete" | "system:webhook:test" | "system:webhook:replay" | "monitor" | "monitor:online:list" | "monitor:online:revoke" | "monitor:cache:list" | "monitor:cache:delete" | "monitor:server:view" | "monitor:job:list" | "monitor:job:create" | "monitor:job:update" | "monitor:job:delete" | "monitor:job:run" | "monitor:job-log:list" | "monitor:queue:list" | "monitor:queue:operate" | "log" | "log:audit:list" | "log:audit:export" | "log:login:list" | "log:login:export")[];
+                        requiredPermissions?: ("agent" | "agent:chat" | "agent:code:execute" | "agent:model:list" | "agent:model:create" | "agent:model:update" | "agent:model:delete" | "agent:model:test" | "agent:model:pull" | "agent:definition:list" | "agent:definition:create" | "agent:definition:update" | "agent:definition:delete" | "agent:knowledge:list" | "agent:knowledge:create" | "agent:knowledge:update" | "agent:knowledge:delete" | "agent:skill:list" | "agent:skill:create" | "agent:skill:update" | "agent:skill:delete" | "agent:mcp:list" | "agent:mcp:create" | "agent:mcp:update" | "agent:mcp:delete" | "agent:mcp:test" | "agent:automation:list" | "agent:automation:create" | "agent:automation:update" | "agent:automation:delete" | "agent:automation:run" | "agent:run:list" | "agent:evaluation:list" | "agent:evaluation:create" | "agent:evaluation:update" | "agent:evaluation:delete" | "agent:evaluation:run" | "agent:metering:list" | "agent:metering:create" | "agent:metering:update" | "agent:metering:delete" | "agent:setting:read" | "agent:setting:update" | "system" | "system:dept:list" | "system:dept:create" | "system:dept:update" | "system:dept:delete" | "system:authz:diagnose" | "system:role:list" | "system:role:create" | "system:role:update" | "system:role:delete" | "system:user:list" | "system:user:create" | "system:user:update" | "system:user:delete" | "system:user:reset-password" | "system:user:manage-api-keys" | "system:user:reset-mfa" | "system:user:impersonate" | "system:user:view-phone" | "system:user:export" | "system:user:import" | "system:dict:list" | "system:dict:create" | "system:dict:update" | "system:dict:delete" | "system:dict:refresh" | "system:config:list" | "system:config:create" | "system:config:update" | "system:config:delete" | "system:setting:read" | "system:setting:update" | "system:notice:list" | "system:notice:create" | "system:notice:update" | "system:notice:delete" | "system:notice:publish" | "system:file:list" | "system:file:upload" | "system:file:download" | "system:file:delete" | "system:webhook:list" | "system:webhook:create" | "system:webhook:update" | "system:webhook:delete" | "system:webhook:test" | "system:webhook:replay" | "monitor" | "monitor:online:list" | "monitor:online:revoke" | "monitor:cache:list" | "monitor:cache:delete" | "monitor:server:view" | "monitor:job:list" | "monitor:job:create" | "monitor:job:update" | "monitor:job:delete" | "monitor:job:run" | "monitor:job-log:list" | "monitor:queue:list" | "monitor:queue:operate" | "monitor:diagnostics:view" | "monitor:diagnostics:export" | "monitor:diagnostics:inspect" | "log" | "log:audit:list" | "log:audit:export" | "log:login:list" | "log:login:export")[];
                     };
                 };
             };
@@ -22903,7 +23303,7 @@ export interface components {
         };
         CacheNamespaceDescriptor: {
             /** @enum {string} */
-            id: "authz" | "dict" | "config" | "rateLimit" | "metering" | "agent" | "webhook" | "idempotency" | "bull" | "jobLock" | "sseReplay" | "serverNodes" | "ssoState" | "mcpOAuthState";
+            id: "authz" | "dict" | "config" | "rateLimit" | "metering" | "agent" | "webhook" | "idempotency" | "bull" | "storageInspection" | "jobLock" | "sseReplay" | "serverNodes" | "ssoState" | "mcpOAuthState";
             label: string;
             prefix: string;
             description: string;
@@ -22912,7 +23312,7 @@ export interface components {
         };
         ListCacheKeysResponse: {
             /** @enum {string} */
-            namespace: "authz" | "dict" | "config" | "rateLimit" | "metering" | "agent" | "webhook" | "idempotency" | "bull" | "jobLock" | "sseReplay" | "serverNodes" | "ssoState" | "mcpOAuthState";
+            namespace: "authz" | "dict" | "config" | "rateLimit" | "metering" | "agent" | "webhook" | "idempotency" | "bull" | "storageInspection" | "jobLock" | "sseReplay" | "serverNodes" | "ssoState" | "mcpOAuthState";
             prefix: string;
             items: components["schemas"]["CacheKeyItem"][];
             nextCursor: string;
@@ -22922,7 +23322,7 @@ export interface components {
             key: string;
             displayKey: string;
             /** @enum {string} */
-            namespace: "authz" | "dict" | "config" | "rateLimit" | "metering" | "agent" | "webhook" | "idempotency" | "bull" | "jobLock" | "sseReplay" | "serverNodes" | "ssoState" | "mcpOAuthState";
+            namespace: "authz" | "dict" | "config" | "rateLimit" | "metering" | "agent" | "webhook" | "idempotency" | "bull" | "storageInspection" | "jobLock" | "sseReplay" | "serverNodes" | "ssoState" | "mcpOAuthState";
             type: string;
             ttlSeconds: number;
         };
@@ -22930,7 +23330,7 @@ export interface components {
             key: string;
             displayKey: string;
             /** @enum {string} */
-            namespace: "authz" | "dict" | "config" | "rateLimit" | "metering" | "agent" | "webhook" | "idempotency" | "bull" | "jobLock" | "sseReplay" | "serverNodes" | "ssoState" | "mcpOAuthState";
+            namespace: "authz" | "dict" | "config" | "rateLimit" | "metering" | "agent" | "webhook" | "idempotency" | "bull" | "storageInspection" | "jobLock" | "sseReplay" | "serverNodes" | "ssoState" | "mcpOAuthState";
             type: string;
             ttlSeconds: number;
             sizeBytes: number;
@@ -22942,14 +23342,177 @@ export interface components {
             deleted: boolean;
             displayKey: string;
             /** @enum {string} */
-            namespace: "authz" | "dict" | "config" | "rateLimit" | "metering" | "agent" | "webhook" | "idempotency" | "bull" | "jobLock" | "sseReplay" | "serverNodes" | "ssoState" | "mcpOAuthState";
+            namespace: "authz" | "dict" | "config" | "rateLimit" | "metering" | "agent" | "webhook" | "idempotency" | "bull" | "storageInspection" | "jobLock" | "sseReplay" | "serverNodes" | "ssoState" | "mcpOAuthState";
         };
         ClearCacheNamespaceResponse: {
             /** @enum {string} */
-            namespace: "authz" | "dict" | "config" | "rateLimit" | "metering" | "agent" | "webhook" | "idempotency" | "bull" | "jobLock" | "sseReplay" | "serverNodes" | "ssoState" | "mcpOAuthState";
+            namespace: "authz" | "dict" | "config" | "rateLimit" | "metering" | "agent" | "webhook" | "idempotency" | "bull" | "storageInspection" | "jobLock" | "sseReplay" | "serverNodes" | "ssoState" | "mcpOAuthState";
             prefix: string;
             clearedKeys: number;
         };
+        DiagnosticHealth: {
+            db: {
+                /** @enum {string} */
+                status: "ok" | "error" | "not_configured";
+                latencyMs: number | null;
+            };
+            redis: {
+                /** @enum {string} */
+                status: "ok" | "error" | "not_configured";
+                latencyMs: number | null;
+            };
+            s3: {
+                /** @enum {string} */
+                status: "ok" | "error" | "not_configured";
+                latencyMs: number | null;
+            };
+            clamav: {
+                /** @enum {string} */
+                status: "ok" | "error" | "not_configured";
+                latencyMs: number | null;
+            };
+        };
+        StorageInspection: {
+            /** @enum {string} */
+            status: "pending" | "running" | "completed" | "failed";
+            /** Format: date-time */
+            startedAt: string | null;
+            /** Format: date-time */
+            finishedAt: string | null;
+            summary: components["schemas"]["StorageInspectionTotals"];
+            truncated: boolean;
+            pendingCleanup: number | null;
+            quarantined: number | null;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: uuid */
+            id: string;
+            triggeredBy: string | null;
+            errorMessage: string | null;
+            /** Format: date-time */
+            updatedAt: string;
+        };
+        StorageInspectionTotals: {
+            managed: {
+                count: number;
+                bytes: number;
+            };
+            grace_period: {
+                count: number;
+                bytes: number;
+            };
+            orphan: {
+                count: number;
+                bytes: number;
+            };
+            retained: {
+                count: number;
+                bytes: number;
+            };
+            unmanaged: {
+                count: number;
+                bytes: number;
+            };
+        } | null;
+        StorageInspectionDetail: components["schemas"]["StorageInspection"] & {
+            orphanSample: {
+                key: string;
+                sizeBytes: number;
+                /** Format: date-time */
+                lastModified: string;
+            }[];
+        };
+        DiagnosticSnapshot: {
+            meta: {
+                /** @enum {number} */
+                schemaVersion: 1;
+                /** Format: date-time */
+                generatedAt: string;
+                appVersion: string;
+                nodeVersion: string;
+                platform: string;
+                /** @enum {string} */
+                environment: "development" | "test" | "production";
+            };
+            health: components["schemas"]["DiagnosticHealth"];
+            nodes: {
+                /** @enum {string} */
+                role: "api" | "worker";
+                /** @enum {string} */
+                status: "running" | "draining";
+                uptimeSeconds: number;
+                cpuUsagePercent: number;
+                memoryUsagePercent: number;
+            }[];
+            queues: {
+                name: components["schemas"]["QueueName"];
+                counts: {
+                    waiting: number;
+                    active: number;
+                    delayed: number;
+                    failed: number;
+                    paused: number;
+                    completed: number;
+                };
+            }[];
+            webhooks: {
+                subscriptions: number;
+                enabled: number;
+                deliveries24h: number;
+                deadLetterCount24h: number;
+                degraded: number;
+                unhealthy: number;
+            };
+            storage: {
+                files: {
+                    /** @enum {string} */
+                    status: "pending" | "pending_scan" | "quarantined" | "ready" | "pending_cleanup" | "cleaned";
+                    /** @enum {string} */
+                    bizType: "general_attachment" | "standalone" | "agent_attachment" | "export_artifact" | "import_error_report" | "import_source";
+                    count: number;
+                }[];
+                latestInspection: {
+                    /** @enum {string} */
+                    status: "pending" | "running" | "completed" | "failed";
+                    /** Format: date-time */
+                    startedAt: string | null;
+                    /** Format: date-time */
+                    finishedAt: string | null;
+                    summary: components["schemas"]["StorageInspectionTotals"];
+                    truncated: boolean;
+                    pendingCleanup: number | null;
+                    quarantined: number | null;
+                    /** Format: date-time */
+                    createdAt: string;
+                } | null;
+            };
+            database: {
+                migrations: {
+                    count: number;
+                    latest: number | null;
+                };
+                pool: {
+                    totalCount: number;
+                    idleCount: number;
+                    waitingCount: number;
+                    max: number;
+                };
+            };
+            settings: {
+                enableEmbeddedWorkers: boolean;
+                coldArchiveEnabled: boolean;
+                /** @enum {string} */
+                mfaPolicy: "off" | "optional" | "required_all" | "required_roles";
+                webhookAlerts: {
+                    windowMinutes: number;
+                    failureRateThreshold: number;
+                    minDeliveries: number;
+                    cooldownMinutes: number;
+                };
+            };
+        };
+        /** @enum {string} */
+        QueueName: "scheduled-jobs" | "export-jobs" | "import-jobs" | "storage-inspections" | "file-scans" | "attachment-probes" | "attachment-transcriptions" | "mail" | "metering-ingest" | "knowledge-index" | "agent-automations" | "agent-approvals" | "agent-audit" | "agent-eval-dataset-runs" | "agent-evaluation" | "webhook-deliveries";
         QueueOverview: {
             name: components["schemas"]["QueueName"];
             counts: {
@@ -22967,8 +23530,6 @@ export interface components {
             allowPause: boolean;
             relatedRoute: string | null;
         };
-        /** @enum {string} */
-        QueueName: "scheduled-jobs" | "export-jobs" | "import-jobs" | "file-scans" | "attachment-probes" | "attachment-transcriptions" | "mail" | "metering-ingest" | "knowledge-index" | "agent-automations" | "agent-approvals" | "agent-audit" | "agent-eval-dataset-runs" | "agent-evaluation" | "webhook-deliveries";
         QueueJobList: {
             items: components["schemas"]["QueueJob"][];
             total: number;
@@ -24560,7 +25121,7 @@ export interface components {
         AgentSkill: {
             name: string;
             description: string;
-            requiredPermissions: ("agent" | "agent:chat" | "agent:code:execute" | "agent:model:list" | "agent:model:create" | "agent:model:update" | "agent:model:delete" | "agent:model:test" | "agent:model:pull" | "agent:definition:list" | "agent:definition:create" | "agent:definition:update" | "agent:definition:delete" | "agent:knowledge:list" | "agent:knowledge:create" | "agent:knowledge:update" | "agent:knowledge:delete" | "agent:skill:list" | "agent:skill:create" | "agent:skill:update" | "agent:skill:delete" | "agent:mcp:list" | "agent:mcp:create" | "agent:mcp:update" | "agent:mcp:delete" | "agent:mcp:test" | "agent:automation:list" | "agent:automation:create" | "agent:automation:update" | "agent:automation:delete" | "agent:automation:run" | "agent:run:list" | "agent:evaluation:list" | "agent:evaluation:create" | "agent:evaluation:update" | "agent:evaluation:delete" | "agent:evaluation:run" | "agent:metering:list" | "agent:metering:create" | "agent:metering:update" | "agent:metering:delete" | "agent:setting:read" | "agent:setting:update" | "system" | "system:dept:list" | "system:dept:create" | "system:dept:update" | "system:dept:delete" | "system:authz:diagnose" | "system:role:list" | "system:role:create" | "system:role:update" | "system:role:delete" | "system:user:list" | "system:user:create" | "system:user:update" | "system:user:delete" | "system:user:reset-password" | "system:user:manage-api-keys" | "system:user:reset-mfa" | "system:user:impersonate" | "system:user:view-phone" | "system:user:export" | "system:user:import" | "system:dict:list" | "system:dict:create" | "system:dict:update" | "system:dict:delete" | "system:dict:refresh" | "system:config:list" | "system:config:create" | "system:config:update" | "system:config:delete" | "system:setting:read" | "system:setting:update" | "system:notice:list" | "system:notice:create" | "system:notice:update" | "system:notice:delete" | "system:notice:publish" | "system:file:list" | "system:file:upload" | "system:file:download" | "system:file:delete" | "system:webhook:list" | "system:webhook:create" | "system:webhook:update" | "system:webhook:delete" | "system:webhook:test" | "system:webhook:replay" | "monitor" | "monitor:online:list" | "monitor:online:revoke" | "monitor:cache:list" | "monitor:cache:delete" | "monitor:server:view" | "monitor:job:list" | "monitor:job:create" | "monitor:job:update" | "monitor:job:delete" | "monitor:job:run" | "monitor:job-log:list" | "monitor:queue:list" | "monitor:queue:operate" | "log" | "log:audit:list" | "log:audit:export" | "log:login:list" | "log:login:export")[];
+            requiredPermissions: ("agent" | "agent:chat" | "agent:code:execute" | "agent:model:list" | "agent:model:create" | "agent:model:update" | "agent:model:delete" | "agent:model:test" | "agent:model:pull" | "agent:definition:list" | "agent:definition:create" | "agent:definition:update" | "agent:definition:delete" | "agent:knowledge:list" | "agent:knowledge:create" | "agent:knowledge:update" | "agent:knowledge:delete" | "agent:skill:list" | "agent:skill:create" | "agent:skill:update" | "agent:skill:delete" | "agent:mcp:list" | "agent:mcp:create" | "agent:mcp:update" | "agent:mcp:delete" | "agent:mcp:test" | "agent:automation:list" | "agent:automation:create" | "agent:automation:update" | "agent:automation:delete" | "agent:automation:run" | "agent:run:list" | "agent:evaluation:list" | "agent:evaluation:create" | "agent:evaluation:update" | "agent:evaluation:delete" | "agent:evaluation:run" | "agent:metering:list" | "agent:metering:create" | "agent:metering:update" | "agent:metering:delete" | "agent:setting:read" | "agent:setting:update" | "system" | "system:dept:list" | "system:dept:create" | "system:dept:update" | "system:dept:delete" | "system:authz:diagnose" | "system:role:list" | "system:role:create" | "system:role:update" | "system:role:delete" | "system:user:list" | "system:user:create" | "system:user:update" | "system:user:delete" | "system:user:reset-password" | "system:user:manage-api-keys" | "system:user:reset-mfa" | "system:user:impersonate" | "system:user:view-phone" | "system:user:export" | "system:user:import" | "system:dict:list" | "system:dict:create" | "system:dict:update" | "system:dict:delete" | "system:dict:refresh" | "system:config:list" | "system:config:create" | "system:config:update" | "system:config:delete" | "system:setting:read" | "system:setting:update" | "system:notice:list" | "system:notice:create" | "system:notice:update" | "system:notice:delete" | "system:notice:publish" | "system:file:list" | "system:file:upload" | "system:file:download" | "system:file:delete" | "system:webhook:list" | "system:webhook:create" | "system:webhook:update" | "system:webhook:delete" | "system:webhook:test" | "system:webhook:replay" | "monitor" | "monitor:online:list" | "monitor:online:revoke" | "monitor:cache:list" | "monitor:cache:delete" | "monitor:server:view" | "monitor:job:list" | "monitor:job:create" | "monitor:job:update" | "monitor:job:delete" | "monitor:job:run" | "monitor:job-log:list" | "monitor:queue:list" | "monitor:queue:operate" | "monitor:diagnostics:view" | "monitor:diagnostics:export" | "monitor:diagnostics:inspect" | "log" | "log:audit:list" | "log:audit:export" | "log:login:list" | "log:login:export")[];
             agentIds: string[];
             /** @enum {string} */
             status: "active" | "disabled";
@@ -24751,7 +25312,7 @@ export interface components {
                 [key: string]: string;
             };
             authHeaderNames: string[];
-            requiredPermissions: ("agent" | "agent:chat" | "agent:code:execute" | "agent:model:list" | "agent:model:create" | "agent:model:update" | "agent:model:delete" | "agent:model:test" | "agent:model:pull" | "agent:definition:list" | "agent:definition:create" | "agent:definition:update" | "agent:definition:delete" | "agent:knowledge:list" | "agent:knowledge:create" | "agent:knowledge:update" | "agent:knowledge:delete" | "agent:skill:list" | "agent:skill:create" | "agent:skill:update" | "agent:skill:delete" | "agent:mcp:list" | "agent:mcp:create" | "agent:mcp:update" | "agent:mcp:delete" | "agent:mcp:test" | "agent:automation:list" | "agent:automation:create" | "agent:automation:update" | "agent:automation:delete" | "agent:automation:run" | "agent:run:list" | "agent:evaluation:list" | "agent:evaluation:create" | "agent:evaluation:update" | "agent:evaluation:delete" | "agent:evaluation:run" | "agent:metering:list" | "agent:metering:create" | "agent:metering:update" | "agent:metering:delete" | "agent:setting:read" | "agent:setting:update" | "system" | "system:dept:list" | "system:dept:create" | "system:dept:update" | "system:dept:delete" | "system:authz:diagnose" | "system:role:list" | "system:role:create" | "system:role:update" | "system:role:delete" | "system:user:list" | "system:user:create" | "system:user:update" | "system:user:delete" | "system:user:reset-password" | "system:user:manage-api-keys" | "system:user:reset-mfa" | "system:user:impersonate" | "system:user:view-phone" | "system:user:export" | "system:user:import" | "system:dict:list" | "system:dict:create" | "system:dict:update" | "system:dict:delete" | "system:dict:refresh" | "system:config:list" | "system:config:create" | "system:config:update" | "system:config:delete" | "system:setting:read" | "system:setting:update" | "system:notice:list" | "system:notice:create" | "system:notice:update" | "system:notice:delete" | "system:notice:publish" | "system:file:list" | "system:file:upload" | "system:file:download" | "system:file:delete" | "system:webhook:list" | "system:webhook:create" | "system:webhook:update" | "system:webhook:delete" | "system:webhook:test" | "system:webhook:replay" | "monitor" | "monitor:online:list" | "monitor:online:revoke" | "monitor:cache:list" | "monitor:cache:delete" | "monitor:server:view" | "monitor:job:list" | "monitor:job:create" | "monitor:job:update" | "monitor:job:delete" | "monitor:job:run" | "monitor:job-log:list" | "monitor:queue:list" | "monitor:queue:operate" | "log" | "log:audit:list" | "log:audit:export" | "log:login:list" | "log:login:export")[];
+            requiredPermissions: ("agent" | "agent:chat" | "agent:code:execute" | "agent:model:list" | "agent:model:create" | "agent:model:update" | "agent:model:delete" | "agent:model:test" | "agent:model:pull" | "agent:definition:list" | "agent:definition:create" | "agent:definition:update" | "agent:definition:delete" | "agent:knowledge:list" | "agent:knowledge:create" | "agent:knowledge:update" | "agent:knowledge:delete" | "agent:skill:list" | "agent:skill:create" | "agent:skill:update" | "agent:skill:delete" | "agent:mcp:list" | "agent:mcp:create" | "agent:mcp:update" | "agent:mcp:delete" | "agent:mcp:test" | "agent:automation:list" | "agent:automation:create" | "agent:automation:update" | "agent:automation:delete" | "agent:automation:run" | "agent:run:list" | "agent:evaluation:list" | "agent:evaluation:create" | "agent:evaluation:update" | "agent:evaluation:delete" | "agent:evaluation:run" | "agent:metering:list" | "agent:metering:create" | "agent:metering:update" | "agent:metering:delete" | "agent:setting:read" | "agent:setting:update" | "system" | "system:dept:list" | "system:dept:create" | "system:dept:update" | "system:dept:delete" | "system:authz:diagnose" | "system:role:list" | "system:role:create" | "system:role:update" | "system:role:delete" | "system:user:list" | "system:user:create" | "system:user:update" | "system:user:delete" | "system:user:reset-password" | "system:user:manage-api-keys" | "system:user:reset-mfa" | "system:user:impersonate" | "system:user:view-phone" | "system:user:export" | "system:user:import" | "system:dict:list" | "system:dict:create" | "system:dict:update" | "system:dict:delete" | "system:dict:refresh" | "system:config:list" | "system:config:create" | "system:config:update" | "system:config:delete" | "system:setting:read" | "system:setting:update" | "system:notice:list" | "system:notice:create" | "system:notice:update" | "system:notice:delete" | "system:notice:publish" | "system:file:list" | "system:file:upload" | "system:file:download" | "system:file:delete" | "system:webhook:list" | "system:webhook:create" | "system:webhook:update" | "system:webhook:delete" | "system:webhook:test" | "system:webhook:replay" | "monitor" | "monitor:online:list" | "monitor:online:revoke" | "monitor:cache:list" | "monitor:cache:delete" | "monitor:server:view" | "monitor:job:list" | "monitor:job:create" | "monitor:job:update" | "monitor:job:delete" | "monitor:job:run" | "monitor:job-log:list" | "monitor:queue:list" | "monitor:queue:operate" | "monitor:diagnostics:view" | "monitor:diagnostics:export" | "monitor:diagnostics:inspect" | "log" | "log:audit:list" | "log:audit:export" | "log:login:list" | "log:login:export")[];
             agentIds: string[];
             resourcePolicy: {
                 name: string;
@@ -24808,7 +25369,7 @@ export interface components {
                     [key: string]: string;
                 };
                 timeoutMs: number;
-                requiredPermissions: ("agent" | "agent:chat" | "agent:code:execute" | "agent:model:list" | "agent:model:create" | "agent:model:update" | "agent:model:delete" | "agent:model:test" | "agent:model:pull" | "agent:definition:list" | "agent:definition:create" | "agent:definition:update" | "agent:definition:delete" | "agent:knowledge:list" | "agent:knowledge:create" | "agent:knowledge:update" | "agent:knowledge:delete" | "agent:skill:list" | "agent:skill:create" | "agent:skill:update" | "agent:skill:delete" | "agent:mcp:list" | "agent:mcp:create" | "agent:mcp:update" | "agent:mcp:delete" | "agent:mcp:test" | "agent:automation:list" | "agent:automation:create" | "agent:automation:update" | "agent:automation:delete" | "agent:automation:run" | "agent:run:list" | "agent:evaluation:list" | "agent:evaluation:create" | "agent:evaluation:update" | "agent:evaluation:delete" | "agent:evaluation:run" | "agent:metering:list" | "agent:metering:create" | "agent:metering:update" | "agent:metering:delete" | "agent:setting:read" | "agent:setting:update" | "system" | "system:dept:list" | "system:dept:create" | "system:dept:update" | "system:dept:delete" | "system:authz:diagnose" | "system:role:list" | "system:role:create" | "system:role:update" | "system:role:delete" | "system:user:list" | "system:user:create" | "system:user:update" | "system:user:delete" | "system:user:reset-password" | "system:user:manage-api-keys" | "system:user:reset-mfa" | "system:user:impersonate" | "system:user:view-phone" | "system:user:export" | "system:user:import" | "system:dict:list" | "system:dict:create" | "system:dict:update" | "system:dict:delete" | "system:dict:refresh" | "system:config:list" | "system:config:create" | "system:config:update" | "system:config:delete" | "system:setting:read" | "system:setting:update" | "system:notice:list" | "system:notice:create" | "system:notice:update" | "system:notice:delete" | "system:notice:publish" | "system:file:list" | "system:file:upload" | "system:file:download" | "system:file:delete" | "system:webhook:list" | "system:webhook:create" | "system:webhook:update" | "system:webhook:delete" | "system:webhook:test" | "system:webhook:replay" | "monitor" | "monitor:online:list" | "monitor:online:revoke" | "monitor:cache:list" | "monitor:cache:delete" | "monitor:server:view" | "monitor:job:list" | "monitor:job:create" | "monitor:job:update" | "monitor:job:delete" | "monitor:job:run" | "monitor:job-log:list" | "monitor:queue:list" | "monitor:queue:operate" | "log" | "log:audit:list" | "log:audit:export" | "log:login:list" | "log:login:export")[];
+                requiredPermissions: ("agent" | "agent:chat" | "agent:code:execute" | "agent:model:list" | "agent:model:create" | "agent:model:update" | "agent:model:delete" | "agent:model:test" | "agent:model:pull" | "agent:definition:list" | "agent:definition:create" | "agent:definition:update" | "agent:definition:delete" | "agent:knowledge:list" | "agent:knowledge:create" | "agent:knowledge:update" | "agent:knowledge:delete" | "agent:skill:list" | "agent:skill:create" | "agent:skill:update" | "agent:skill:delete" | "agent:mcp:list" | "agent:mcp:create" | "agent:mcp:update" | "agent:mcp:delete" | "agent:mcp:test" | "agent:automation:list" | "agent:automation:create" | "agent:automation:update" | "agent:automation:delete" | "agent:automation:run" | "agent:run:list" | "agent:evaluation:list" | "agent:evaluation:create" | "agent:evaluation:update" | "agent:evaluation:delete" | "agent:evaluation:run" | "agent:metering:list" | "agent:metering:create" | "agent:metering:update" | "agent:metering:delete" | "agent:setting:read" | "agent:setting:update" | "system" | "system:dept:list" | "system:dept:create" | "system:dept:update" | "system:dept:delete" | "system:authz:diagnose" | "system:role:list" | "system:role:create" | "system:role:update" | "system:role:delete" | "system:user:list" | "system:user:create" | "system:user:update" | "system:user:delete" | "system:user:reset-password" | "system:user:manage-api-keys" | "system:user:reset-mfa" | "system:user:impersonate" | "system:user:view-phone" | "system:user:export" | "system:user:import" | "system:dict:list" | "system:dict:create" | "system:dict:update" | "system:dict:delete" | "system:dict:refresh" | "system:config:list" | "system:config:create" | "system:config:update" | "system:config:delete" | "system:setting:read" | "system:setting:update" | "system:notice:list" | "system:notice:create" | "system:notice:update" | "system:notice:delete" | "system:notice:publish" | "system:file:list" | "system:file:upload" | "system:file:download" | "system:file:delete" | "system:webhook:list" | "system:webhook:create" | "system:webhook:update" | "system:webhook:delete" | "system:webhook:test" | "system:webhook:replay" | "monitor" | "monitor:online:list" | "monitor:online:revoke" | "monitor:cache:list" | "monitor:cache:delete" | "monitor:server:view" | "monitor:job:list" | "monitor:job:create" | "monitor:job:update" | "monitor:job:delete" | "monitor:job:run" | "monitor:job-log:list" | "monitor:queue:list" | "monitor:queue:operate" | "monitor:diagnostics:view" | "monitor:diagnostics:export" | "monitor:diagnostics:inspect" | "log" | "log:audit:list" | "log:audit:export" | "log:login:list" | "log:login:export")[];
                 agentIds: string[];
                 toolPolicy: {
                     name: string;
@@ -24853,7 +25414,7 @@ export interface components {
                 [key: string]: string;
             };
             /** @default [] */
-            requiredPermissions: ("agent" | "agent:chat" | "agent:code:execute" | "agent:model:list" | "agent:model:create" | "agent:model:update" | "agent:model:delete" | "agent:model:test" | "agent:model:pull" | "agent:definition:list" | "agent:definition:create" | "agent:definition:update" | "agent:definition:delete" | "agent:knowledge:list" | "agent:knowledge:create" | "agent:knowledge:update" | "agent:knowledge:delete" | "agent:skill:list" | "agent:skill:create" | "agent:skill:update" | "agent:skill:delete" | "agent:mcp:list" | "agent:mcp:create" | "agent:mcp:update" | "agent:mcp:delete" | "agent:mcp:test" | "agent:automation:list" | "agent:automation:create" | "agent:automation:update" | "agent:automation:delete" | "agent:automation:run" | "agent:run:list" | "agent:evaluation:list" | "agent:evaluation:create" | "agent:evaluation:update" | "agent:evaluation:delete" | "agent:evaluation:run" | "agent:metering:list" | "agent:metering:create" | "agent:metering:update" | "agent:metering:delete" | "agent:setting:read" | "agent:setting:update" | "system" | "system:dept:list" | "system:dept:create" | "system:dept:update" | "system:dept:delete" | "system:authz:diagnose" | "system:role:list" | "system:role:create" | "system:role:update" | "system:role:delete" | "system:user:list" | "system:user:create" | "system:user:update" | "system:user:delete" | "system:user:reset-password" | "system:user:manage-api-keys" | "system:user:reset-mfa" | "system:user:impersonate" | "system:user:view-phone" | "system:user:export" | "system:user:import" | "system:dict:list" | "system:dict:create" | "system:dict:update" | "system:dict:delete" | "system:dict:refresh" | "system:config:list" | "system:config:create" | "system:config:update" | "system:config:delete" | "system:setting:read" | "system:setting:update" | "system:notice:list" | "system:notice:create" | "system:notice:update" | "system:notice:delete" | "system:notice:publish" | "system:file:list" | "system:file:upload" | "system:file:download" | "system:file:delete" | "system:webhook:list" | "system:webhook:create" | "system:webhook:update" | "system:webhook:delete" | "system:webhook:test" | "system:webhook:replay" | "monitor" | "monitor:online:list" | "monitor:online:revoke" | "monitor:cache:list" | "monitor:cache:delete" | "monitor:server:view" | "monitor:job:list" | "monitor:job:create" | "monitor:job:update" | "monitor:job:delete" | "monitor:job:run" | "monitor:job-log:list" | "monitor:queue:list" | "monitor:queue:operate" | "log" | "log:audit:list" | "log:audit:export" | "log:login:list" | "log:login:export")[];
+            requiredPermissions: ("agent" | "agent:chat" | "agent:code:execute" | "agent:model:list" | "agent:model:create" | "agent:model:update" | "agent:model:delete" | "agent:model:test" | "agent:model:pull" | "agent:definition:list" | "agent:definition:create" | "agent:definition:update" | "agent:definition:delete" | "agent:knowledge:list" | "agent:knowledge:create" | "agent:knowledge:update" | "agent:knowledge:delete" | "agent:skill:list" | "agent:skill:create" | "agent:skill:update" | "agent:skill:delete" | "agent:mcp:list" | "agent:mcp:create" | "agent:mcp:update" | "agent:mcp:delete" | "agent:mcp:test" | "agent:automation:list" | "agent:automation:create" | "agent:automation:update" | "agent:automation:delete" | "agent:automation:run" | "agent:run:list" | "agent:evaluation:list" | "agent:evaluation:create" | "agent:evaluation:update" | "agent:evaluation:delete" | "agent:evaluation:run" | "agent:metering:list" | "agent:metering:create" | "agent:metering:update" | "agent:metering:delete" | "agent:setting:read" | "agent:setting:update" | "system" | "system:dept:list" | "system:dept:create" | "system:dept:update" | "system:dept:delete" | "system:authz:diagnose" | "system:role:list" | "system:role:create" | "system:role:update" | "system:role:delete" | "system:user:list" | "system:user:create" | "system:user:update" | "system:user:delete" | "system:user:reset-password" | "system:user:manage-api-keys" | "system:user:reset-mfa" | "system:user:impersonate" | "system:user:view-phone" | "system:user:export" | "system:user:import" | "system:dict:list" | "system:dict:create" | "system:dict:update" | "system:dict:delete" | "system:dict:refresh" | "system:config:list" | "system:config:create" | "system:config:update" | "system:config:delete" | "system:setting:read" | "system:setting:update" | "system:notice:list" | "system:notice:create" | "system:notice:update" | "system:notice:delete" | "system:notice:publish" | "system:file:list" | "system:file:upload" | "system:file:download" | "system:file:delete" | "system:webhook:list" | "system:webhook:create" | "system:webhook:update" | "system:webhook:delete" | "system:webhook:test" | "system:webhook:replay" | "monitor" | "monitor:online:list" | "monitor:online:revoke" | "monitor:cache:list" | "monitor:cache:delete" | "monitor:server:view" | "monitor:job:list" | "monitor:job:create" | "monitor:job:update" | "monitor:job:delete" | "monitor:job:run" | "monitor:job-log:list" | "monitor:queue:list" | "monitor:queue:operate" | "monitor:diagnostics:view" | "monitor:diagnostics:export" | "monitor:diagnostics:inspect" | "log" | "log:audit:list" | "log:audit:export" | "log:login:list" | "log:login:export")[];
             /**
              * @default [
              *       "copilot"
@@ -24896,7 +25457,7 @@ export interface components {
             clearOAuthClientSecret?: boolean;
             clearAuthSecret?: boolean;
             clearAuthHeaders?: boolean;
-            requiredPermissions: ("agent" | "agent:chat" | "agent:code:execute" | "agent:model:list" | "agent:model:create" | "agent:model:update" | "agent:model:delete" | "agent:model:test" | "agent:model:pull" | "agent:definition:list" | "agent:definition:create" | "agent:definition:update" | "agent:definition:delete" | "agent:knowledge:list" | "agent:knowledge:create" | "agent:knowledge:update" | "agent:knowledge:delete" | "agent:skill:list" | "agent:skill:create" | "agent:skill:update" | "agent:skill:delete" | "agent:mcp:list" | "agent:mcp:create" | "agent:mcp:update" | "agent:mcp:delete" | "agent:mcp:test" | "agent:automation:list" | "agent:automation:create" | "agent:automation:update" | "agent:automation:delete" | "agent:automation:run" | "agent:run:list" | "agent:evaluation:list" | "agent:evaluation:create" | "agent:evaluation:update" | "agent:evaluation:delete" | "agent:evaluation:run" | "agent:metering:list" | "agent:metering:create" | "agent:metering:update" | "agent:metering:delete" | "agent:setting:read" | "agent:setting:update" | "system" | "system:dept:list" | "system:dept:create" | "system:dept:update" | "system:dept:delete" | "system:authz:diagnose" | "system:role:list" | "system:role:create" | "system:role:update" | "system:role:delete" | "system:user:list" | "system:user:create" | "system:user:update" | "system:user:delete" | "system:user:reset-password" | "system:user:manage-api-keys" | "system:user:reset-mfa" | "system:user:impersonate" | "system:user:view-phone" | "system:user:export" | "system:user:import" | "system:dict:list" | "system:dict:create" | "system:dict:update" | "system:dict:delete" | "system:dict:refresh" | "system:config:list" | "system:config:create" | "system:config:update" | "system:config:delete" | "system:setting:read" | "system:setting:update" | "system:notice:list" | "system:notice:create" | "system:notice:update" | "system:notice:delete" | "system:notice:publish" | "system:file:list" | "system:file:upload" | "system:file:download" | "system:file:delete" | "system:webhook:list" | "system:webhook:create" | "system:webhook:update" | "system:webhook:delete" | "system:webhook:test" | "system:webhook:replay" | "monitor" | "monitor:online:list" | "monitor:online:revoke" | "monitor:cache:list" | "monitor:cache:delete" | "monitor:server:view" | "monitor:job:list" | "monitor:job:create" | "monitor:job:update" | "monitor:job:delete" | "monitor:job:run" | "monitor:job-log:list" | "monitor:queue:list" | "monitor:queue:operate" | "log" | "log:audit:list" | "log:audit:export" | "log:login:list" | "log:login:export")[];
+            requiredPermissions: ("agent" | "agent:chat" | "agent:code:execute" | "agent:model:list" | "agent:model:create" | "agent:model:update" | "agent:model:delete" | "agent:model:test" | "agent:model:pull" | "agent:definition:list" | "agent:definition:create" | "agent:definition:update" | "agent:definition:delete" | "agent:knowledge:list" | "agent:knowledge:create" | "agent:knowledge:update" | "agent:knowledge:delete" | "agent:skill:list" | "agent:skill:create" | "agent:skill:update" | "agent:skill:delete" | "agent:mcp:list" | "agent:mcp:create" | "agent:mcp:update" | "agent:mcp:delete" | "agent:mcp:test" | "agent:automation:list" | "agent:automation:create" | "agent:automation:update" | "agent:automation:delete" | "agent:automation:run" | "agent:run:list" | "agent:evaluation:list" | "agent:evaluation:create" | "agent:evaluation:update" | "agent:evaluation:delete" | "agent:evaluation:run" | "agent:metering:list" | "agent:metering:create" | "agent:metering:update" | "agent:metering:delete" | "agent:setting:read" | "agent:setting:update" | "system" | "system:dept:list" | "system:dept:create" | "system:dept:update" | "system:dept:delete" | "system:authz:diagnose" | "system:role:list" | "system:role:create" | "system:role:update" | "system:role:delete" | "system:user:list" | "system:user:create" | "system:user:update" | "system:user:delete" | "system:user:reset-password" | "system:user:manage-api-keys" | "system:user:reset-mfa" | "system:user:impersonate" | "system:user:view-phone" | "system:user:export" | "system:user:import" | "system:dict:list" | "system:dict:create" | "system:dict:update" | "system:dict:delete" | "system:dict:refresh" | "system:config:list" | "system:config:create" | "system:config:update" | "system:config:delete" | "system:setting:read" | "system:setting:update" | "system:notice:list" | "system:notice:create" | "system:notice:update" | "system:notice:delete" | "system:notice:publish" | "system:file:list" | "system:file:upload" | "system:file:download" | "system:file:delete" | "system:webhook:list" | "system:webhook:create" | "system:webhook:update" | "system:webhook:delete" | "system:webhook:test" | "system:webhook:replay" | "monitor" | "monitor:online:list" | "monitor:online:revoke" | "monitor:cache:list" | "monitor:cache:delete" | "monitor:server:view" | "monitor:job:list" | "monitor:job:create" | "monitor:job:update" | "monitor:job:delete" | "monitor:job:run" | "monitor:job-log:list" | "monitor:queue:list" | "monitor:queue:operate" | "monitor:diagnostics:view" | "monitor:diagnostics:export" | "monitor:diagnostics:inspect" | "log" | "log:audit:list" | "log:audit:export" | "log:login:list" | "log:login:export")[];
             /**
              * @default [
              *       "copilot"

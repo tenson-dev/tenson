@@ -227,6 +227,7 @@ export interface ApiTestHarness {
   exportsModule: ExportsModule;
   importsModule: ImportsModule;
   domainEventBus: BackgroundRuntime["domainEventBus"];
+  storageInspections: BackgroundRuntime["storageInspections"];
   settings: BackgroundRuntime["settings"];
   webhooksModule: WebhooksModule;
   objectStorage: ObjectStorageClient;
@@ -414,6 +415,7 @@ export async function createApiTestHarness(
       jobHandlerRegistry: options.jobHandlerRegistry,
       excel: options.excel,
       permissionCodes: options.permissionCodes,
+      environment: "test",
       objectStorage: options.objectStorage,
       fileScanner: options.fileScanner,
       knowledge: options.knowledge,
@@ -487,6 +489,7 @@ export async function createApiTestHarness(
       exportsModule: runtime.exportsModule,
       importsModule: runtime.importsModule,
       domainEventBus: runtime.domainEventBus,
+      storageInspections: runtime.storageInspections,
       settings: runtime.settings,
       webhooksModule: runtime.webhooksModule,
       objectStorage: runtime.objectStorage,

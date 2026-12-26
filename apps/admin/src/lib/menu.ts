@@ -27,6 +27,7 @@ import {
   Settings02Icon,
   ShieldUserIcon,
   SlidersHorizontalIcon,
+  StethoscopeIcon,
   Structure01Icon,
   TimeScheduleIcon,
   UserGroupIcon,
@@ -117,6 +118,7 @@ export const MENU_LEAF_KEYWORDS = {
   "/monitor/jobs": "kwJobs",
   "/monitor/job-logs": "kwJobLogs",
   "/monitor/queues": "kwQueues",
+  "/monitor/diagnostics": "kwDiagnostics",
 } as const satisfies Partial<Record<AdminRoutePath, keyof AdminMessages["shell"]>>;
 
 type MenuLeafRoutePath = keyof typeof MENU_LEAF_KEYWORDS;
@@ -157,6 +159,7 @@ export const MENU_LEAF_ICONS = {
   "/monitor/jobs": TimeScheduleIcon,
   "/monitor/job-logs": FileClockIcon,
   "/monitor/queues": Layers01Icon,
+  "/monitor/diagnostics": StethoscopeIcon,
 } as const satisfies Record<MenuLeafRoutePath, AdminMenuIcon>;
 
 /**
@@ -191,6 +194,7 @@ export const MENU_LEAF_SECTIONS = {
   "/monitor/jobs": "jobs",
   "/monitor/job-logs": "jobs",
   "/monitor/queues": "jobs",
+  "/monitor/diagnostics": "runtime",
 } as const satisfies Partial<Record<MenuLeafRoutePath, string>>;
 
 export function isMenuLeafRoutePath(routeKey: string | null): routeKey is MenuLeafRoutePath {

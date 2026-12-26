@@ -344,7 +344,10 @@ export function createIdempotencyMiddleware(
       .toLowerCase()
       .split(",")
       .some((directive) => directive.trim() === "no-store");
-    if (!isNoBodyStatus && !isTextLikeContentType) {
+    // A no-store download must be generated on demand. Replaying only the JSON body
+    // would also lose its attachment disposition and skip the export audit.
+    const isDownload = c.res.headers.get("content-disposition")?.startsWith("attachment");
+    if ((isNoStore && isDownload) || (!isNoBodyStatus && !isTextLikeContentType)) {
       await releaseOwnedLock(redisKey, pendingJson);
       return undefined;
     }
