@@ -119,7 +119,7 @@ export const {{camelPlural}}ImportDefinition: ImportDefinition<Key, Insert> = {
         {{name}}: {{#if (eq kind "datetime")}}{{#if required}}new Date(row.{{name}}){{else}}row.{{name}} ? new Date(row.{{name}}) : null{{/if}}{{else}}row.{{name}}{{/if}},
         {{/each}}
         {{#if (or enableDataScope deptIdRequired)}}
-        deptId: actor.deptId!,
+        deptId: actor.deptId,
         {{/if}}
         {{#if hasCreatedBy}}
         createdBy: actor.userId,

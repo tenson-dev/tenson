@@ -21,6 +21,7 @@ import { QueryErrorAlert } from "../../feedback/query-error-alert";
 import type { DictTypeItem } from "../dictionary-modals";
 
 const EMPTY_TYPES: DictTypeItem[] = [];
+const MAX_AUTO_FETCH_PAGES = 20;
 const DIRECTORY_SKELETON_KEYS = ["a", "b", "c", "d", "e"] as const;
 
 export function useDictionaryDirectory(
@@ -43,8 +44,26 @@ export function useDictionaryDirectory(
   // 深链接可能指向尚未加载的页，此时不能让用户误编辑首个字典。
   const selectedType =
     typeId === undefined ? dictTypes[0] : dictTypes.find((item) => item.id === typeId);
+  const createdMatches = createdType && createdType.id === typeId;
+  const { fetchNextPage } = typesQuery;
+  const pageCount = typesQuery.data?.pages.length;
+  const shouldFindType =
+    typeId !== undefined &&
+    !selectedType &&
+    !createdMatches &&
+    typesQuery.hasNextPage &&
+    !typesQuery.isFetchingNextPage &&
+    !typesQuery.isFetchNextPageError;
+
+  // 无效深链接只查有限页，翻页失败后由用户手动重试。
+  useEffect(() => {
+    if (shouldFindType && pageCount !== undefined && pageCount < MAX_AUTO_FETCH_PAGES) {
+      void fetchNextPage();
+    }
+  }, [shouldFindType, pageCount, fetchNextPage]);
+
   // 目录按 ID 升序分页。新字典所在页加载前，直接展示创建响应，不改变分页边界。
-  if (createdType && createdType.id === typeId && !selectedType) {
+  if (createdMatches && !selectedType) {
     return {
       typesQuery,
       dictTypes: [...dictTypes, createdType],

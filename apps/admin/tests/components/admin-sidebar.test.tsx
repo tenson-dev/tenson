@@ -201,6 +201,28 @@ describe("AdminSidebar UI and UX behavior", () => {
     expect(onOpenChange).toHaveBeenCalledWith(true);
   });
 
+  it("keeps only the latest group menu open in the collapsed icon rail", () => {
+    render(<SidebarHarness open={false} />);
+
+    fireEvent.click(screen.getByRole("button", { name: "AI 智能体" }));
+    expect(screen.getByRole("menuitem", { name: "知识库" })).toBeDefined();
+
+    fireEvent.click(screen.getByRole("button", { name: "系统管理" }));
+    expect(screen.getByRole("menuitem", { name: "用户管理" })).toBeDefined();
+    expect(screen.queryByRole("menuitem", { name: "知识库" })).toBeNull();
+    expect(screen.getAllByRole("menu")).toHaveLength(1);
+  });
+
+  it("does not reopen the previous menu when returning to the icon rail", () => {
+    const { rerender } = render(<SidebarHarness open={false} />);
+    fireEvent.click(screen.getByRole("button", { name: "AI 智能体" }));
+    expect(screen.getByRole("menuitem", { name: "知识库" })).toBeDefined();
+
+    rerender(<SidebarHarness open />);
+    rerender(<SidebarHarness open={false} />);
+    expect(screen.queryByRole("menu")).toBeNull();
+  });
+
   it("finds active group id accurately for nested and root routes", () => {
     expect(findActiveGroupId(fullMenu, "/")).toBeNull();
     expect(findActiveGroupId(fullMenu, "/agent/chat")).toBe("agent");

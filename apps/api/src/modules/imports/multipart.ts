@@ -4,6 +4,7 @@ import { readFile, unlink } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Readable } from "node:stream";
+import { finished } from "node:stream/promises";
 
 import { ERROR_CODES } from "@tenson/shared";
 
@@ -152,10 +153,7 @@ async function writeChunkToFile(
 }
 
 async function closeWriteStream(stream: ReturnType<typeof createWriteStream>): Promise<void> {
-  await new Promise<void>((resolve, reject) => {
-    stream.once("error", reject);
-    stream.end(() => resolve());
-  });
+  await finished(stream.end(), { cleanup: true });
 }
 
 /**
@@ -204,7 +202,9 @@ export async function parseStreamingImportMultipart(
 
   const cleanupTemp = async () => {
     if (activeFileStream) {
-      activeFileStream.destroy();
+      // A successful write() can still have pending I/O. Drain it before unlinking
+      // the discarded upload, preserving the original rejection on cleanup failure.
+      await closeWriteStream(activeFileStream).catch(() => undefined);
       activeFileStream = null;
     }
     if (tempFilePath) {

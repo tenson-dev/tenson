@@ -117,7 +117,8 @@ export function redactSensitiveData(value: unknown, options: RedactOptions = {})
     const result: Record<string, unknown> = {};
     for (const [key, entry] of Object.entries(record)) {
       if (entry === undefined) continue;
-      if (isSensitive(key) || redactedPairValues?.has(key)) {
+      // Audit Log 用 null 表示没有覆盖值，脱敏占位符则表示存在敏感值。
+      if (entry !== null && (isSensitive(key) || redactedPairValues?.has(key))) {
         result[key] = REDACTED_VALUE;
       } else {
         result[key] = walk(entry, depth + 1);

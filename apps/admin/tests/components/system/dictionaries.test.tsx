@@ -10,15 +10,11 @@ import {
 import { PERMISSIONS } from "@tenson/shared";
 import { publicSettingsDefaults } from "@tenson/shared/settings";
 import { Toaster } from "@tenson/ui/components/toast";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { IntlProvider } from "use-intl";
-import { afterEach, expect, it, vi } from "vitest";
+import { afterEach, expect, it, onTestFinished, vi } from "vitest";
 
 import { UnsavedChangesProvider } from "@/components/form/unsaved-changes";
-import {
-  DirectorySidebar,
-  useDictionaryDirectory,
-} from "@/components/system/dictionaries/directory-sidebar";
 import en from "@/i18n/messages/en-US";
 import { AuthzProvider, type AuthzMe } from "@/lib/auth/authz";
 import { Route } from "@/routes/_dashboard/system/dictionaries";
@@ -67,6 +63,22 @@ it.each([
       response(200).json({ code: String(params.code), items: [] }),
     ),
   );
+  const router = renderDictionaries(search + "typeId=1");
+  await screen.findByRole("heading", { name: previous.name });
+  fireEvent.click(screen.getByRole("button", { name: en.system.dictionaries.create }));
+  fireEvent.input(screen.getByRole("textbox", { name: en.system.dictionaries.code }), {
+    target: { value: created.code },
+  });
+  fireEvent.input(screen.getByRole("textbox", { name: en.dictionaryTranslations.defaultName }), {
+    target: { value: created.name },
+  });
+  fireEvent.click(screen.getByRole("button", { name: en.system.dictionaries.save }));
+  await screen.findByRole("heading", { name: created.name });
+  expect(await screen.findByRole("button", { name: /Region/, current: true })).toBeDefined();
+  expect(router.state.location.search).toMatchObject({ typeId: created.id });
+});
+
+function renderDictionaries(search: string) {
   const authz: AuthzMe = {
     userId: "editor",
     deptId: 1,
@@ -85,7 +97,7 @@ it.each([
   } as Parameters<typeof Route.update>[0]);
   const router = createRouter({
     history: createMemoryHistory({
-      initialEntries: [`/system/dictionaries?${search}typeId=1`],
+      initialEntries: [`/system/dictionaries?${search}`],
     }),
     routeTree: root.addChildren([dashboard.addChildren([page])]),
     context: {
@@ -96,41 +108,25 @@ it.each([
   });
   const client = new QueryClient();
   const unbind = bindTestRegionalPreferences();
-  try {
-    render(
-      <QueryClientProvider client={client}>
-        <AuthzProvider initialAuthz={authz}>
-          <IntlProvider locale="en-US" messages={en} timeZone="UTC">
-            <RouterProvider router={router} InnerWrap={UnsavedChangesProvider} />
-            <Toaster />
-          </IntlProvider>
-        </AuthzProvider>
-      </QueryClientProvider>,
-    );
-    await screen.findByRole("heading", { name: previous.name });
-    fireEvent.click(screen.getByRole("button", { name: en.system.dictionaries.create }));
-    fireEvent.input(screen.getByRole("textbox", { name: en.system.dictionaries.code }), {
-      target: { value: created.code },
-    });
-    fireEvent.input(screen.getByRole("textbox", { name: en.dictionaryTranslations.defaultName }), {
-      target: { value: created.name },
-    });
-    fireEvent.click(screen.getByRole("button", { name: en.system.dictionaries.save }));
-    await screen.findByRole("heading", { name: created.name });
-    expect(await screen.findByRole("button", { name: /Region/, current: true })).toBeDefined();
-    expect(router.state.location.search).toMatchObject({ typeId: created.id });
-  } finally {
+  onTestFinished(() => {
     client.clear();
     unbind();
-  }
-});
-
-function LinkedDirectory() {
-  const directory = useDictionaryDirectory("team", 2);
-  return <DirectorySidebar directory={directory} updateKeyword={vi.fn()} onSelect={vi.fn()} />;
+  });
+  render(
+    <QueryClientProvider client={client}>
+      <AuthzProvider initialAuthz={authz}>
+        <IntlProvider locale="en-US" messages={en} timeZone="UTC">
+          <RouterProvider router={router} InnerWrap={UnsavedChangesProvider} />
+          <Toaster />
+        </IntlProvider>
+      </AuthzProvider>
+    </QueryClientProvider>,
+  );
+  return router;
 }
 
-it("loads only the requested Dictionary page and selects a deep link after loading more", async () => {
+it("auto-loads a deep-linked Dictionary on page two and requests only its items", async () => {
+  const itemPaths: string[] = [];
   const pages: string[] = [];
   server.use(
     api.get("/api/dictionaries", ({ request, response }) => {
@@ -140,7 +136,7 @@ it("loads only the requested Dictionary page and selects a deep link after loadi
       return response(200).json({
         page,
         pageSize: 1,
-        total: 2,
+        total: 3,
         items: [
           {
             id: page,
@@ -156,29 +152,25 @@ it("loads only the requested Dictionary page and selects a deep link after loadi
         ],
       });
     }),
+    api.get("/api/dictionaries/{typeId}/items", ({ request, response }) => {
+      itemPaths.push(new URL(request.url).pathname);
+      return response(200).json({ items: [] });
+    }),
+    api.get("/api/dictionaries/by-code/{code}", ({ params, response }) =>
+      response(200).json({ code: String(params.code), items: [] }),
+    ),
   );
-  const unbind = bindTestRegionalPreferences();
-  const client = new QueryClient();
-  try {
-    render(
-      <QueryClientProvider client={client}>
-        <IntlProvider locale="en-US" messages={en} timeZone="UTC">
-          <LinkedDirectory />
-        </IntlProvider>
-      </QueryClientProvider>,
-    );
-    const first = await screen.findByRole("button", { name: /Team 1/ });
-    expect(first.hasAttribute("aria-current")).toBe(false);
-    expect(pages).toEqual(["team-1"]);
-    const more = { name: en.system.dictionaries.loadMore };
-    fireEvent.click(screen.getByRole("button", more));
-    const second = await screen.findByRole("button", { name: /Team 2/ });
-    expect(second.getAttribute("aria-current")).toBe("true");
-    expect(first.isConnected).toBe(true);
-    expect(screen.queryByRole("button", more)).toBeNull();
-    expect(pages).toEqual(["team-1", "team-2"]);
-  } finally {
-    client.clear();
-    unbind();
-  }
+  renderDictionaries("keyword=team&typeId=2");
+  const target = await screen.findByRole("button", { name: /Team 2/, current: true });
+  expect(target.getAttribute("aria-current")).toBe("true");
+  await waitFor(() => expect(itemPaths).toEqual(["/api/dictionaries/2/items"]));
+  expect(pages).toEqual(["team-1", "team-2"]);
+
+  const more = { name: en.system.dictionaries.loadMore };
+  fireEvent.click(screen.getByRole("button", more));
+  await screen.findByRole("button", { name: /Team 3/ });
+  expect(target.isConnected).toBe(true);
+  expect(screen.queryByRole("button", more)).toBeNull();
+  expect(pages).toEqual(["team-1", "team-2", "team-3"]);
+  expect(itemPaths).toEqual(["/api/dictionaries/2/items"]);
 });

@@ -116,6 +116,20 @@ describe("Spec 05-01 — Sensitive data redaction & phone normalization/masking"
     });
   });
 
+  it("preserves null for a removed override while redacting every supplied sensitive value", () => {
+    const key = "billing.connection";
+    const payload = { before: { [key]: "private" }, after: { [key]: null } };
+    expect(redactSensitiveData(payload, { isSensitiveKey: (name) => name === key })).toEqual({
+      before: { [key]: REDACTED_VALUE },
+      after: { [key]: null },
+    });
+    expect(redactSensitiveData({ password: "", token: false, secret: 0 })).toEqual({
+      password: REDACTED_VALUE,
+      token: REDACTED_VALUE,
+      secret: REDACTED_VALUE,
+    });
+  });
+
   it("preserves password policy diffs only with the System Config sensitivity predicate", () => {
     const minimum = "sys.user.initPasswordMinLength";
     const history = "sys.user.passwordHistory";
