@@ -8,9 +8,6 @@ import { tanstackStart } from "@tanstack/react-start/plugin/vite";
 import viteReact from "@vitejs/plugin-react";
 import { defineConfig, type PluginOption } from "vite";
 
-const apiTarget =
-  process.env.API_PROXY_TARGET ?? `http://127.0.0.1:${process.env.API_PORT ?? "3001"}`;
-
 const sentryAuthToken = process.env.SENTRY_AUTH_TOKEN?.trim();
 const sentryOrg = process.env.SENTRY_ORG?.trim();
 const sentryProject = process.env.SENTRY_PROJECT?.trim();
@@ -36,13 +33,17 @@ if (sentryAuthToken && sentryOrg && sentryProject) {
   );
 }
 
-function readViteEnvKeysFromDir(dir: string, mode: string): Record<string, string> {
+function readEnvKeysFromDir(
+  dir: string,
+  mode: string,
+  predicate: (key: string) => boolean,
+): Record<string, string> {
   const result: Record<string, string> = {};
   for (const file of [".env", ".env.local", `.env.${mode}`, `.env.${mode}.local`]) {
     const filePath = resolve(dir, file);
     if (!existsSync(filePath)) continue;
     for (const [key, value] of Object.entries(parseEnv(readFileSync(filePath, "utf8")))) {
-      if (key.startsWith("VITE_") && value !== undefined) {
+      if (predicate(key) && value !== undefined) {
         result[key] = value;
       }
     }
@@ -50,17 +51,40 @@ function readViteEnvKeysFromDir(dir: string, mode: string): Record<string, strin
   return result;
 }
 
+function parsePort(value: string | undefined, fallback: number): number {
+  const parsed = Number.parseInt(value?.trim() ?? "", 10);
+  return Number.isSafeInteger(parsed) && parsed >= 1 && parsed <= 65535 ? parsed : fallback;
+}
+
+const LOCAL_PORT_KEYS = new Set(["ADMIN_PORT", "API_PORT"]);
+
 export default defineConfig(({ mode }) => {
   // Inherit only `VITE_*` variables from repo-root `.env*` without letting root `NODE_ENV=development`
   // override production `vite build` / SSR JSX runtime. Shell env and `apps/admin/.env*` take precedence.
   const rootDir = resolve(import.meta.dirname, "../..");
-  const adminViteEnv = readViteEnvKeysFromDir(import.meta.dirname, mode);
-  const rootViteEnv = readViteEnvKeysFromDir(rootDir, mode);
+  const adminViteEnv = readEnvKeysFromDir(import.meta.dirname, mode, (key) =>
+    key.startsWith("VITE_"),
+  );
+  const rootViteEnv = readEnvKeysFromDir(rootDir, mode, (key) => key.startsWith("VITE_"));
   for (const [key, value] of Object.entries(rootViteEnv)) {
     if (process.env[key] === undefined && adminViteEnv[key] === undefined) {
       process.env[key] = value;
     }
   }
+
+  const adminPortEnv = readEnvKeysFromDir(import.meta.dirname, mode, (key) =>
+    LOCAL_PORT_KEYS.has(key),
+  );
+  const rootPortEnv = readEnvKeysFromDir(rootDir, mode, (key) => LOCAL_PORT_KEYS.has(key));
+  const adminPort = parsePort(
+    process.env.ADMIN_PORT ?? adminPortEnv.ADMIN_PORT ?? rootPortEnv.ADMIN_PORT,
+    3000,
+  );
+  const apiPort = parsePort(
+    process.env.API_PORT ?? adminPortEnv.API_PORT ?? rootPortEnv.API_PORT,
+    3001,
+  );
+  const apiTarget = process.env.API_PROXY_TARGET ?? `http://127.0.0.1:${apiPort}`;
 
   return {
     // CSV 解析器只由预览 Worker 引用。预先优化，避免首次打开 CSV 时开发服务器刷新整个页面。
@@ -85,6 +109,7 @@ export default defineConfig(({ mode }) => {
       sourcemap: "hidden",
     },
     server: {
+      port: adminPort,
       proxy: {
         "/api": {
           target: apiTarget,
@@ -107,6 +132,9 @@ export default defineConfig(({ mode }) => {
           xfwd: true,
         },
       },
+    },
+    preview: {
+      port: adminPort,
     },
     plugins,
   };
