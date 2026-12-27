@@ -393,7 +393,13 @@ export function createDefinitionService(runtime: ApiRuntime) {
       departmentAuditSkill: allowed(departmentAudit.requiredPermissions),
       models: catalog.models
         .filter((m) => m.type === "llm")
-        .map(({ id, name, displayName, provider }) => ({ id, name, displayName, provider })),
+        .map(({ id, name, displayName, provider, api }) => ({
+          id,
+          name,
+          displayName,
+          provider,
+          api,
+        })),
       reasoningEfforts: catalog.reasoningEfforts,
     };
   }

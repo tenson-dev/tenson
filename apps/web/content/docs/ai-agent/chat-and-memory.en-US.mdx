@@ -56,16 +56,16 @@ If acknowledgment is missing, retry with the same question, attachment order, sk
 
 </Callout>
 
-## Default processing limits
+## Built-in processing limits
 
-| Setting                               | Default             |
-| ------------------------------------- | ------------------- |
-| `agent.attachment.maxFilesPerMessage` | 5 files per message |
-| `agent.attachment.maxPdfPages`        | 500 pages           |
-| `agent.attachment.maxAudioSeconds`    | 600 seconds         |
-| `agent.dictation.maxDurationSeconds`  | 120 seconds         |
+| Item                     | Default limit       |
+| ------------------------ | ------------------- |
+| Attachments per message  | 5 files per message |
+| PDF pages                | 500 pages           |
+| Audio / video duration   | 600 seconds         |
+| Voice dictation duration | 120 seconds         |
 
-Administrator settings and model capabilities determine actual limits. Transcription requires Worker access to the original and speech service. See [Model assignments](/en-US/docs/ai-agent).
+These limits are built-in runtime defaults; actual capabilities also depend on the selected model. Transcription requires Worker access to the original and speech service. See [Model assignments](/en-US/docs/ai-agent).
 
 ## Memory lifecycle
 

@@ -7,10 +7,6 @@ import {
   PERMISSIONS,
   type AuthzSnapshot,
 } from "@tenson/shared";
-import {
-  knowledgeExcerptMaxCharsSetting,
-  knowledgeRerankMinScorePercentSetting,
-} from "@tenson/shared/settings";
 import { and, eq, exists, inArray } from "drizzle-orm";
 import { z } from "zod";
 
@@ -19,7 +15,7 @@ import { knowledgeBinding, knowledgeScope, currentKnowledgeActor } from "./acces
 import { activeEmbedding } from "./assignments";
 import { publishedDocument } from "./documents";
 import { searchKnowledge } from "./search";
-import { retrievalDefaults } from "./settings";
+import { KNOWLEDGE_RETRIEVAL_DEFAULTS, retrievalDefaults } from "./settings";
 
 const { agentKnowledgeBases: bases, agentKnowledgeDocuments: documents, sysFiles: files } = schema;
 
@@ -72,14 +68,11 @@ export async function knowledgeTools(
         definitionId,
       };
       const actor = await currentKnowledgeActor(runtime, identity);
-      const [selected, { retrievalTopK, minScore }, rerankPercent, excerptMaxChars] =
-        await Promise.all([
-          available(runtime, actor, definitionId),
-          retrievalDefaults(runtime.settings),
-          runtime.settings.get(knowledgeRerankMinScorePercentSetting),
-          runtime.settings.get(knowledgeExcerptMaxCharsSetting),
-        ]);
-      const rerankMinScore = rerankPercent / 100;
+      const [selected, { retrievalTopK, minScore }] = await Promise.all([
+        available(runtime, actor, definitionId),
+        retrievalDefaults(runtime.settings),
+      ]);
+      const { rerankMinScore, excerptMaxChars } = KNOWLEDGE_RETRIEVAL_DEFAULTS;
       const results = await Promise.all(
         selected.map(({ id }) =>
           searchKnowledge(

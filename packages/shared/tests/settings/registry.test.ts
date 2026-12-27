@@ -213,13 +213,7 @@ describe("System Setting registry", () => {
   });
 
   it("registers the declarative Agent Settings groups and Agent retention settings", () => {
-    expect(agentSettingsRegistry.groups.map((g) => g.id)).toEqual([
-      "agent",
-      "memory",
-      "knowledge",
-      "media",
-      "governance",
-    ]);
+    expect(agentSettingsRegistry.groups.map((g) => g.id)).toEqual(["agent", "metering"]);
 
     const allGroups: readonly SettingGroup[] = [
       ...systemSettings.groups,
@@ -240,7 +234,7 @@ describe("System Setting registry", () => {
     }
 
     const meteringMode = agentSettingsRegistry.get("agent.metering.enforcementMode");
-    expect(meteringMode?.group).toBe("governance");
+    expect(meteringMode?.group).toBe("metering");
     expect(meteringMode?.defaultValue).toBe("enforce");
     expect(meteringMode?.parseStored("observe")).toEqual({ success: true, data: "observe" });
     expect(meteringMode?.parseStored("invalid").success).toBe(false);

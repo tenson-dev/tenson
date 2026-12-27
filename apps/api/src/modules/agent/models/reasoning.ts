@@ -259,8 +259,11 @@ export function sessionModelApi(
   modelId: string,
   base: { modelId: string; api: AgentModelApi },
   override?: readonly string[] | null,
+  modelApi?: AgentModelApi | null,
 ) {
-  return modelId === base.modelId ? base.api : preferredApi(provider, name, base.api, override);
+  if (modelId === base.modelId) return base.api;
+  if (modelApi && modelProtocols(provider).includes(modelApi)) return modelApi;
+  return preferredApi(provider, name, base.api, override);
 }
 
 export function effortOptions(

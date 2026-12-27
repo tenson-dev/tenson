@@ -1,12 +1,6 @@
 import type { z } from "zod";
 
-import {
-  agentGovernanceSettings,
-  agentKnowledgeSettings,
-  agentMediaSettings,
-  agentMemorySettings,
-  agentSettings,
-} from "./agent";
+import { agentMeteringSettings, agentSettings } from "./agent";
 import { brandingSettings } from "./branding";
 import { generalSettings } from "./general";
 import { limitsSettings } from "./limits";
@@ -17,52 +11,12 @@ import { webhookSettings } from "./webhook";
 export { webhookAlertSettings, webhookSettings } from "./webhook";
 
 export {
-  agentGovernanceSettings,
-  agentKnowledgeSettings,
-  agentMediaSettings,
-  agentMemorySettings,
+  agentMeteringSettings,
   agentSettings,
   allowSessionModelOverrideSetting,
-  approvalNotifyDelaySecondsSetting,
-  approvalTimeoutMinutesSetting,
-  attachmentInlineCharactersSetting,
-  attachmentMaxAudioSecondsSetting,
-  attachmentMaxFilesSetting,
-  attachmentMaxPdfPagesSetting,
-  attachmentReadTurnCharactersSetting,
-  automationDefaultApprovalTimeoutMinutesSetting,
-  automationDefaultTimeoutSecondsSetting,
-  automationMaxConsecutiveFailuresSetting,
-  automationMaxPerUserSetting,
   chatEnabledSetting,
-  compactionTimeoutSecondsSetting,
-  compactionTriggerPercentSetting,
-  defaultContextWindowSetting,
-  dictationMaxDurationSecondsSetting,
-  dictationMaxSizeMbSetting,
-  evaluationExtraCriteriaSetting,
-  evaluationJudgeMaxCharsSetting,
-  evaluationJudgeTimeoutSecondsSetting,
-  evaluationPassThresholdPercentSetting,
-  maxVisibleSkillsSetting,
-  memoryMaxExtractPerTurnSetting,
-  memoryMaxItemsPerOwnerSetting,
-  memoryMinScorePercentSetting,
-  memoryRecallTopKSetting,
-  memoryRecencyHalfLifeDaysSetting,
   METERING_ENFORCEMENT_MODES,
-  knowledgeChunkStrategySetting,
-  knowledgeChunkSizeSetting,
-  knowledgeChunkOverlapSetting,
-  knowledgeParentMaxCharsSetting,
-  knowledgeRetrievalTopKSetting,
-  knowledgeMinScorePercentSetting,
-  knowledgeRerankMinScorePercentSetting,
-  knowledgeExcerptMaxCharsSetting,
   meteringEnforcementModeSetting,
-  runDeadlineSecondsSetting,
-  stopAfterWriteSetting,
-  toolCacheTtlSecondsSetting,
   type MeteringEnforcementMode,
 } from "./agent";
 export { defaultLocaleSetting, defaultTimezoneSetting, siteNameSetting } from "./general";
@@ -111,13 +65,7 @@ export const systemSettings = defineSettingsRegistry([
   limitsSettings,
   webhookSettings,
 ]);
-export const agentSettingsRegistry = defineSettingsRegistry([
-  agentSettings,
-  agentMemorySettings,
-  agentKnowledgeSettings,
-  agentMediaSettings,
-  agentGovernanceSettings,
-]);
+export const agentSettingsRegistry = defineSettingsRegistry([agentSettings, agentMeteringSettings]);
 
 // Configs share one key space and group locks across both administration surfaces.
 export const managedSettings = defineSettingsRegistry([

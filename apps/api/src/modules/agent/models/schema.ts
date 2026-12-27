@@ -16,8 +16,10 @@ const connectionFields = {
   gatewayId: z.string().trim().max(128),
 };
 const reasoningEffort = z.enum(schema.agentReasoningEfforts);
+const modelApi = z.enum(schema.agentModelApis);
 const price = z.int32().nonnegative().nullable().describe("Micro-USD per million tokens");
 const overrides = {
+  api: modelApi.nullable(),
   contextWindow: z.int32().positive().nullable(),
   inputPricePerMillion: price,
   outputPricePerMillion: price,
@@ -58,6 +60,7 @@ export const modelBody = z
     (body) =>
       body.type === "llm" ||
       (!body.supportsVision &&
+        body.api == null &&
         body.contextWindow == null &&
         body.outputPricePerMillion == null &&
         body.reasoningEfforts == null &&
@@ -97,6 +100,7 @@ export const discoveryResult = z
 
 const batchFields = {
   type: modelType,
+  api: modelApi.nullable().optional(),
   enabled: modelFields.enabled,
   items: z
     .array(batchCandidate)
@@ -108,7 +112,10 @@ export const batchBody = z
     z.strictObject({ ...batchFields, connectionId: id }),
     z.strictObject({ ...batchFields, connection: modelConnectionBody }),
   ])
-  .refine((body) => body.type === "llm" || body.items.every((item) => !item.supportsVision))
+  .refine(
+    (body) =>
+      body.type === "llm" || (body.api == null && body.items.every((item) => !item.supportsVision)),
+  )
   .openapi("AgentModelBatchBody");
 export type AgentModelDiscoveryBody = z.output<typeof discoveryBody>;
 export type AgentModelDiscovery = z.output<typeof discoveryResult>;
@@ -232,6 +239,7 @@ const sceneModel = z
     name: modelFields.name,
     displayName: modelFields.displayName,
     type: modelType,
+    api: modelApi.nullable(),
     connectionName: connectionFields.name,
     provider: connectionFields.provider,
   })

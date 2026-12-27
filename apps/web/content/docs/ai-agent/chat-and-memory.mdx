@@ -56,16 +56,16 @@ icon: MessagesSquare
 
 </Callout>
 
-## 默认处理上限
+## 内置处理上限
 
-| 设置                                  | 默认值            |
-| ------------------------------------- | ----------------- |
-| `agent.attachment.maxFilesPerMessage` | 每条消息 5 个文件 |
-| `agent.attachment.maxPdfPages`        | 500 页            |
-| `agent.attachment.maxAudioSeconds`    | 600 秒            |
-| `agent.dictation.maxDurationSeconds`  | 120 秒            |
+| 项目         | 默认上限 |
+| ------------ | -------- |
+| 单条消息附件 | 5 个文件 |
+| PDF 解析页数 | 500 页   |
+| 音视频时长   | 600 秒   |
+| 语音听写时长 | 120 秒   |
 
-实际使用受管理员设置和模型能力限制。转写需要 Worker 访问原件与语音服务。详见[模型分配](/docs/ai-agent)。
+以上为系统内置默认上限，实际可用能力还受所选模型支持范围限制。转写需要 Worker 访问原件与语音服务。详见[模型分配](/docs/ai-agent)。
 
 ## 个人记忆的生命周期
 

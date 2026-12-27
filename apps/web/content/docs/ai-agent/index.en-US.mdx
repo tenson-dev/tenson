@@ -45,7 +45,7 @@ The API encrypts provider keys at rest. Keep them out of client-side `VITE_*` va
 
 ## 2. Register and test a model
 
-Choose a connection at `/agent/models` and register the model ID and type. Chat requires tool calling. The catalog lists candidates. Actual access and capabilities depend on credentials, model and protocol.
+Choose a connection at `/agent/models` and register the model ID, type and API protocol (language models default to the provider's standard protocol and can be adjusted for compatible gateways). When adding the first enabled language model, you can keep "Set as default chat model" enabled to assign the chat scene automatically. Chat requires tool calling. The catalog lists candidates; actual access and capabilities depend on credentials, model and protocol.
 
 Listing, creating and testing require `agent:model:list`, `agent:model:create` and `agent:model:test` respectively. Tests call the provider and may incur charges.
 
@@ -54,7 +54,7 @@ Listing, creating and testing require `agent:model:list`, `agent:model:create` a
 
 ## 3. Assign models by purpose
 
-At `/agent/settings`, reading assignments requires `agent:setting:read` and saving also requires `agent:setting:update`. Assign chat first and add other uses as needed.
+At `/agent/settings`, reading assignments requires `agent:setting:read` and saving also requires `agent:setting:update`. Each scene only asks for the model (inheriting the protocol configured on the model). Assign chat first and enable other uses as needed.
 
 | Purpose                  | Required capabilities                                  | If unassigned                                |
 | ------------------------ | ------------------------------------------------------ | -------------------------------------------- |

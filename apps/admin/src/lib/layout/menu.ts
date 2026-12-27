@@ -40,6 +40,8 @@ import {
   hasPermissions,
   PERMISSION_CATALOG,
   PERMISSION_TYPES,
+  PERMISSIONS,
+  type PermissionCheckMode,
   type PermissionCode,
 } from "@tenson/shared";
 
@@ -58,8 +60,10 @@ export interface AdminMenuItem {
   pathPrefix?: string;
   icon?: AdminMenuIcon;
   section?: string;
+  sidebarHidden?: boolean;
   keywords?: readonly string[];
   requiredPermission?: PermissionCode | readonly PermissionCode[];
+  permissionMode?: PermissionCheckMode;
   children?: readonly AdminMenuItem[];
 }
 
@@ -169,11 +173,11 @@ export const MENU_LEAF_ICONS = {
  */
 export const MENU_LEAF_SECTIONS = {
   "/agent/chat": "use",
+  "/agent/automations": "use",
   "/agent/definitions": "build",
   "/agent/knowledge": "build",
   "/agent/skills": "build",
   "/agent/mcp": "build",
-  "/agent/automations": "operate",
   "/agent/runs": "operate",
   "/agent/metering": "operate",
   "/agent/models": "configure",
@@ -196,6 +200,27 @@ export const MENU_LEAF_SECTIONS = {
   "/monitor/queues": "jobs",
   "/monitor/diagnostics": "runtime",
 } as const satisfies Partial<Record<MenuLeafRoutePath, string>>;
+
+/**
+ * Secondary or merged routes hidden from the primary sidebar while remaining accessible
+ * via page tabs, parent entry points, breadcrumbs, and Cmd+K search.
+ */
+export const SIDEBAR_HIDDEN_MENU_PATHS: ReadonlySet<MenuLeafRoutePath> = new Set([
+  "/monitor/job-logs",
+  "/system/configs",
+  "/system/access-diagnostics",
+]);
+
+/**
+ * Routes that host merged tabs from multiple permissions so users holding any hosted
+ * tab's permission still see the combined sidebar entry.
+ */
+const MENU_LEAF_ANY_PERMISSIONS: Readonly<
+  Partial<Record<MenuLeafRoutePath, readonly PermissionCode[]>>
+> = {
+  "/monitor/jobs": [PERMISSIONS.MONITOR_JOB_LIST, PERMISSIONS.MONITOR_JOB_LOG_LIST],
+  "/system/settings": [PERMISSIONS.SYSTEM_SETTING_READ, PERMISSIONS.SYSTEM_CONFIG_LIST],
+};
 
 export function isMenuLeafRoutePath(routeKey: string | null): routeKey is MenuLeafRoutePath {
   return routeKey !== null && Object.hasOwn(MENU_LEAF_KEYWORDS, routeKey);
@@ -230,13 +255,17 @@ export function buildAdminMenuTree(
         const section = Object.hasOwn(MENU_LEAF_SECTIONS, menu.routeKey)
           ? MENU_LEAF_SECTIONS[menu.routeKey as keyof typeof MENU_LEAF_SECTIONS]
           : undefined;
+        const anyPermissions = MENU_LEAF_ANY_PERMISSIONS[menu.routeKey];
+        const sidebarHidden = SIDEBAR_HIDDEN_MENU_PATHS.has(menu.routeKey);
         return {
           id: routeKeyToMenuId(menu.routeKey),
           label: messages.permissions[menu.code],
           to: menu.routeKey,
           icon: MENU_LEAF_ICONS[menu.routeKey],
           ...(section ? { section } : {}),
-          requiredPermission: menu.code,
+          ...(sidebarHidden ? { sidebarHidden: true } : {}),
+          requiredPermission: anyPermissions ?? menu.code,
+          ...(anyPermissions ? { permissionMode: "ANY" as const } : {}),
           keywords: messages.shell[MENU_LEAF_KEYWORDS[menu.routeKey]].split(", "),
         };
       });
@@ -283,20 +312,31 @@ export function buildAdminMenuTree(
 export function filterMenuTree(
   items: readonly AdminMenuItem[],
   authz: { permissions: readonly string[]; isSuperAdmin: boolean } | null | undefined,
+  options?: { readonly includeHidden?: boolean },
 ): AdminMenuItem[] {
   if (!authz) return [];
+  const includeHidden = options?.includeHidden ?? false;
 
   const filtered: AdminMenuItem[] = [];
   for (const item of items) {
+    if (!includeHidden && item.sidebarHidden) {
+      continue;
+    }
+
     if (
       item.requiredPermission &&
-      !hasPermissions(authz.permissions, authz.isSuperAdmin, item.requiredPermission, "ALL")
+      !hasPermissions(
+        authz.permissions,
+        authz.isSuperAdmin,
+        item.requiredPermission,
+        item.permissionMode ?? "ALL",
+      )
     ) {
       continue;
     }
 
     if (item.children) {
-      const visibleChildren = filterMenuTree(item.children, authz);
+      const visibleChildren = filterMenuTree(item.children, authz, options);
       if (visibleChildren.length === 0) {
         continue;
       }
@@ -314,7 +354,7 @@ export function flattenAuthorizedMenus(
   authz: { permissions: readonly string[]; isSuperAdmin: boolean } | null | undefined,
   rootGroup: string,
 ): FlattenedMenuItem[] {
-  const visibleTree = filterMenuTree(items, authz);
+  const visibleTree = filterMenuTree(items, authz, { includeHidden: true });
   const flat: FlattenedMenuItem[] = [];
 
   const walk = (nodes: readonly AdminMenuItem[], group: string) => {

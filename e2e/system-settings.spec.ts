@@ -43,6 +43,16 @@ async function openSettings(page: Page, group = "general") {
   await expect(page.getByRole("heading", { name: "系统设置", exact: true })).toBeVisible();
 }
 
+async function enableShowManaged(page: Page) {
+  const toggle = page.getByRole("switch", { name: "显示系统设置托管项" });
+  await expect(async () => {
+    if ((await toggle.getAttribute("aria-checked")) !== "true") {
+      await toggle.click();
+    }
+    await expect(toggle).toHaveAttribute("aria-checked", "true", { timeout: 500 });
+  }).toPass({ timeout: 15_000 });
+}
+
 async function signOut(page: Page) {
   await openMenu(page.getByRole("button", { name: "用户菜单", exact: true }));
   await page.getByRole("menuitem", { name: "退出登录", exact: true }).click();
@@ -102,7 +112,7 @@ test("系统设置从默认值初始化，站点名称跨页面即时生效并�
       );
       await page
         .getByRole("navigation", { name: "后台导航" })
-        .getByRole("link", { name: "系统参数", exact: true })
+        .getByRole("link", { name: "用户管理", exact: true })
         .hover();
       expect((await intent).ok()).toBe(true);
       expect(publicSettingsRequests).toEqual([]);
@@ -397,6 +407,8 @@ test("参数管理标注受管键并阻止越界、改名占用和删除", async
     try {
       await loginViaUI(page, adminCredentials);
       await page.goto("/system/configs");
+      await expect(page).toHaveURL(/\/system\/settings\?group=configs/);
+      await enableShowManaged(page);
       const managedRow = page.getByRole("row").filter({ hasText: managedKey });
       await expect(managedRow.getByText("受系统设置托管", { exact: true })).toBeVisible();
       const settingsLink = managedRow.getByRole("link", { name: "前往设置", exact: true });
@@ -407,6 +419,7 @@ test("参数管理标注受管键并阻止越界、改名占用和删除", async
         "true",
       );
       await page.goto("/system/configs");
+      await enableShowManaged(page);
 
       await managedRow.getByRole("button", { name: "编辑", exact: true }).click();
       const edit = page.getByRole("dialog", { name: "编辑系统参数" });
@@ -476,8 +489,9 @@ test("通过参数管理创建和编辑站点名称后立即更新当前页面",
     await expect(
       page.locator('[data-slot="sidebar-header"]').getByText(createdName, { exact: true }),
     ).toBeVisible();
-    await expect(page).toHaveTitle("系统参数 - " + createdName);
+    await expect(page).toHaveTitle("系统设置 - " + createdName);
 
+    await enableShowManaged(page);
     const row = page.getByRole("row").filter({ hasText: configKey });
     await row.getByRole("button", { name: "编辑", exact: true }).click();
     const edit = page.getByRole("dialog", { name: "编辑系统参数" });
@@ -486,7 +500,7 @@ test("通过参数管理创建和编辑站点名称后立即更新当前页面",
     await expect(
       page.locator('[data-slot="sidebar-header"]').getByText(updatedName, { exact: true }),
     ).toBeVisible();
-    await expect(page).toHaveTitle("系统参数 - " + updatedName);
+    await expect(page).toHaveTitle("系统设置 - " + updatedName);
   } finally {
     await restoreDefaults(settingsAdmin, "general");
   }

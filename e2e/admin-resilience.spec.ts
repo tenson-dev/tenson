@@ -127,7 +127,11 @@ test("synchronizes Impersonation start, stop and logout between browser tabs", a
 
     await sibling.getByRole("button", { name: "结束模拟", exact: true }).click();
     await expect(page.getByRole("button", { name: "结束模拟", exact: true })).toBeHidden();
-    await expect(page.getByText(`@${adminCredentials.username}`, { exact: true })).toBeVisible();
+    await expect(page.getByRole("heading", { name: /你好，/ })).toBeVisible();
+    expect(await (await page.request.get("/api/me")).json()).toMatchObject({
+      username: adminCredentials.username,
+      impersonatedBy: null,
+    });
 
     await page.getByRole("button", { name: "快捷搜索菜单" }).click();
     await page.getByRole("option", { name: "退出登录", exact: true }).click();

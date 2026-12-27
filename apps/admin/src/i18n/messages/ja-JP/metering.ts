@@ -30,6 +30,8 @@ export default {
   saved: "上限を保存しました。",
   deleted: "上限を削除しました。",
   saveFailed: "上限を保存できませんでした。",
+  enforcementSaved: "実行モードを更新しました。",
+  enforcementSaveFailed: "実行モードを更新できませんでした。",
   deleteFailed: "上限を削除できませんでした。",
   loadFailed: "上限を読み込めませんでした。",
   estimatedCost: "推定費用",

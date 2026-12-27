@@ -147,6 +147,8 @@ export function createConfigsRoute(runtime: ApiRuntime) {
         await service.list({
           ...query,
           isBuiltin: query.isBuiltin === undefined ? undefined : query.isBuiltin === "true",
+          includeManaged:
+            query.includeManaged === undefined ? undefined : query.includeManaged === "true",
         }),
         200,
       );

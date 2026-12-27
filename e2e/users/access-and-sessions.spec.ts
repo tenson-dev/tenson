@@ -91,13 +91,16 @@ test.describe.serial("Core E2E Regression Suite", () => {
     await page.getByRole("button", { name: "登录", exact: true }).click();
 
     await expect(page).toHaveURL((url) => url.pathname === "/");
-    await expect(page.getByRole("heading", { name: "当前会话与权限快照" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: /你好，/ })).toBeVisible();
 
     const sidebarNav = page.getByRole("navigation", { name: "后台导航" });
     await expect(sidebarNav.getByRole("link", { name: "部门管理" })).toBeVisible();
     await expect(sidebarNav.getByRole("link", { name: "角色管理" })).toBeVisible();
     const users = sidebarNav.getByRole("link", { name: "用户管理" });
     await expect(users).toBeVisible();
+    const monitorGroup = sidebarNav.getByRole("button", { name: "系统监控", exact: true });
+    await expect(monitorGroup).toBeVisible();
+    await monitorGroup.click();
     await expect(sidebarNav.getByRole("link", { name: "在线用户" })).toBeVisible();
 
     await expect(users).toHaveAccessibleDescription("");
@@ -532,10 +535,9 @@ test.describe.serial("Core E2E Regression Suite", () => {
         password: E2E_CONFIG.adminPassword,
       });
 
-      await adminPage
-        .getByRole("navigation", { name: "后台导航" })
-        .getByRole("link", { name: "在线用户" })
-        .click();
+      const adminSidebar = adminPage.getByRole("navigation", { name: "后台导航" });
+      await adminSidebar.getByRole("button", { name: "系统监控", exact: true }).click();
+      await adminSidebar.getByRole("link", { name: "在线用户" }).click();
       await expect(adminPage).toHaveURL(/\/monitor\/online/);
       await expect(adminPage.getByRole("heading", { name: "在线用户" })).toBeVisible();
       await expect(adminPage.locator("tbody tr").first()).toBeVisible();

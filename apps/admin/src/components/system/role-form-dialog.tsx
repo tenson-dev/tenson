@@ -6,9 +6,11 @@ import {
   DATA_SCOPE_VALUES,
   type DataScope,
   dataScopeSchema,
+  PERMISSIONS,
   type PermissionCode,
 } from "@tenson/shared";
 import { type DeptTreeNode, DeptTreeSelect } from "@tenson/ui/blocks/dept-tree-select";
+import { Button } from "@tenson/ui/components/button";
 import { useTranslations } from "use-intl";
 import { z } from "zod";
 
@@ -37,6 +39,74 @@ const roleFormSchema = z.object({
   permCodes: z.array(z.string()),
   customDeptIds: z.array(z.number()),
 });
+
+const ROLE_STARTER_TEMPLATES: readonly {
+  readonly id: "member" | "deptAdmin" | "auditor";
+  readonly labelKey: "roles.templateMember" | "roles.templateDeptAdmin" | "roles.templateAuditor";
+  readonly preferredScopes: readonly DataScope[];
+  readonly permissions: readonly PermissionCode[];
+}[] = [
+  {
+    id: "member",
+    labelKey: "roles.templateMember",
+    preferredScopes: [DATA_SCOPES.SELF],
+    permissions: [
+      PERMISSIONS.AGENT_CHAT,
+      PERMISSIONS.AGENT_AUTOMATION_LIST,
+      PERMISSIONS.AGENT_AUTOMATION_CREATE,
+      PERMISSIONS.AGENT_AUTOMATION_UPDATE,
+      PERMISSIONS.AGENT_AUTOMATION_DELETE,
+      PERMISSIONS.AGENT_AUTOMATION_RUN,
+    ],
+  },
+  {
+    id: "deptAdmin",
+    labelKey: "roles.templateDeptAdmin",
+    preferredScopes: [DATA_SCOPES.DEPT_AND_CHILD, DATA_SCOPES.DEPT, DATA_SCOPES.SELF],
+    permissions: [
+      PERMISSIONS.SYSTEM_USER_LIST,
+      PERMISSIONS.SYSTEM_USER_CREATE,
+      PERMISSIONS.SYSTEM_USER_UPDATE,
+      PERMISSIONS.SYSTEM_USER_RESET_PASSWORD,
+      PERMISSIONS.SYSTEM_USER_EXPORT,
+      PERMISSIONS.SYSTEM_DEPT_LIST,
+      PERMISSIONS.SYSTEM_ROLE_LIST,
+      PERMISSIONS.SYSTEM_NOTICE_LIST,
+      PERMISSIONS.SYSTEM_FILE_LIST,
+      PERMISSIONS.SYSTEM_FILE_UPLOAD,
+      PERMISSIONS.SYSTEM_FILE_DOWNLOAD,
+      PERMISSIONS.AGENT_CHAT,
+      PERMISSIONS.AGENT_AUTOMATION_LIST,
+      PERMISSIONS.AGENT_AUTOMATION_CREATE,
+      PERMISSIONS.AGENT_AUTOMATION_UPDATE,
+      PERMISSIONS.AGENT_AUTOMATION_DELETE,
+      PERMISSIONS.AGENT_AUTOMATION_RUN,
+      PERMISSIONS.AGENT_RUN_LIST,
+      PERMISSIONS.LOG_AUDIT_LIST,
+      PERMISSIONS.LOG_LOGIN_LIST,
+    ],
+  },
+  {
+    id: "auditor",
+    labelKey: "roles.templateAuditor",
+    preferredScopes: [
+      DATA_SCOPES.ALL,
+      DATA_SCOPES.DEPT_AND_CHILD,
+      DATA_SCOPES.DEPT,
+      DATA_SCOPES.SELF,
+    ],
+    permissions: [
+      PERMISSIONS.LOG_AUDIT_LIST,
+      PERMISSIONS.LOG_LOGIN_LIST,
+      PERMISSIONS.MONITOR_JOB_LOG_LIST,
+      PERMISSIONS.SYSTEM_AUTHZ_DIAGNOSE,
+      PERMISSIONS.AGENT_RUN_LIST,
+      PERMISSIONS.SYSTEM_USER_LIST,
+      PERMISSIONS.SYSTEM_ROLE_LIST,
+      PERMISSIONS.SYSTEM_DEPT_LIST,
+    ],
+  },
+];
 
 export interface RoleFormDialogProps {
   open: boolean;
@@ -194,6 +264,36 @@ function RoleFormDialogBody({
             : tSystem("roles.create")
         }
       >
+        {!editingRole && !cloneSource ? (
+          <div className="flex flex-wrap items-center gap-2 rounded-lg border bg-muted/25 px-3 py-2">
+            <span className="text-xs font-medium text-muted-foreground">
+              {tSystem("roles.templatesLabel")}
+            </span>
+            {ROLE_STARTER_TEMPLATES.map((template) => {
+              const matchedPerms = template.permissions.filter((code) => grantable.has(code));
+              const scope =
+                template.preferredScopes.find((candidate) => allowedScopes.includes(candidate)) ??
+                allowedScopes[0] ??
+                DATA_SCOPES.SELF;
+              return (
+                <Button
+                  disabled={matchedPerms.length === 0}
+                  key={template.id}
+                  onClick={() => {
+                    form.setFieldValue("dataScope", scope);
+                    form.setFieldValue("permCodes", matchedPerms);
+                  }}
+                  size="xs"
+                  type="button"
+                  variant="outline"
+                >
+                  {tSystem(template.labelKey)}
+                </Button>
+              );
+            })}
+          </div>
+        ) : null}
+
         <div className="grid gap-3 sm:grid-cols-2">
           <form.AppField name="code">
             {(field) => (

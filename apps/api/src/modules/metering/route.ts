@@ -1,5 +1,10 @@
 import { createRoute, z } from "@hono/zod-openapi";
 import { PERMISSIONS } from "@tenson/shared";
+import {
+  agentSettingsRegistry,
+  METERING_ENFORCEMENT_MODES,
+  meteringEnforcementModeSetting,
+} from "@tenson/shared/settings";
 
 import {
   createOpenAPIApp,
@@ -9,6 +14,8 @@ import {
 } from "../../lib/http/openapi";
 import type { ApiRuntime } from "../../lib/runtime/api";
 import { requireAuthzContext } from "../../middlewares/auth";
+import { loadMeteringEnforcementMode } from "../agent/policy/settings";
+import { createSettingsService } from "../settings/service";
 import {
   createQuotaSchema,
   quotaParamSchema,
@@ -103,11 +110,70 @@ const usage = createRoute({
   responses: { 200: jsonResponse("Scoped usage", usageResponseSchema), ...errors },
 });
 
-export const meteringRouteContracts = [list, targets, create, update, remove, usage];
+const enforcementModeSchema = z
+  .object({
+    mode: z.enum(METERING_ENFORCEMENT_MODES),
+  })
+  .openapi("MeteringEnforcementModeResponse");
+
+const getEnforcementMode = createRoute({
+  method: "get",
+  path: "/api/metering/enforcement-mode",
+  tags,
+  summary: "Read current AI Metering enforcement mode",
+  responses: { 200: jsonResponse("Enforcement mode", enforcementModeSchema), ...errors },
+});
+
+const updateEnforcementMode = createRoute({
+  method: "patch",
+  path: "/api/metering/enforcement-mode",
+  tags,
+  summary: "Update AI Metering enforcement mode",
+  request: { body: requiredJsonBody(enforcementModeSchema) },
+  responses: { 200: jsonResponse("Updated enforcement mode", enforcementModeSchema), ...errors },
+});
+
+export const meteringRouteContracts = [
+  list,
+  targets,
+  create,
+  update,
+  remove,
+  usage,
+  getEnforcementMode,
+  updateEnforcementMode,
+];
 export function createMeteringRoute(runtime: ApiRuntime) {
   const router = createOpenAPIApp();
   const service = createQuotaService(runtime.db);
+  const meteringSettings = createSettingsService(
+    runtime.db,
+    runtime.configValues,
+    agentSettingsRegistry,
+  );
   const read = runtime.protect({ permission: PERMISSIONS.AGENT_METERING_LIST });
+  router.openapi({ ...getEnforcementMode, middleware: read }, async (c) =>
+    c.json({ mode: await loadMeteringEnforcementMode(runtime.settings) }, 200),
+  );
+  router.openapi(
+    {
+      ...updateEnforcementMode,
+      middleware: runtime.protect({
+        permission: PERMISSIONS.AGENT_METERING_UPDATE,
+        blockImpersonation: true,
+        audit: "agent:metering:update",
+      }),
+    },
+    async (c) => {
+      const { mode } = c.req.valid("json");
+      await meteringSettings.update(
+        "metering",
+        { [meteringEnforcementModeSetting.key]: mode },
+        requireAuthzContext(c).userId,
+      );
+      return c.json({ mode }, 200);
+    },
+  );
   router.openapi({ ...list, middleware: read }, async (c) =>
     c.json(await service.list(requireAuthzContext(c), c.req.valid("query")), 200),
   );

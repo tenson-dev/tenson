@@ -25,6 +25,7 @@ export default {
     modifiedCount: "{count} modified",
     invalidCount: "{count} invalid",
     unsavedChanges: "Unsaved changes",
+    storageUnit: "Storage unit",
     groupDescriptions: {
       general: "Configure the site name and default language and time zone.",
       branding:
@@ -33,8 +34,7 @@ export default {
       retention:
         "Set retention periods for logs, export artifacts, and agent history, plus cold archive options.",
       limits: "Control per-export row caps and total managed file storage limits.",
-      agent:
-        "Manage chat availability, approval timeouts, tool caching, and context compaction rules.",
+      agent: "Manage global chat availability and session-level model override policy.",
       memory:
         "Control personal memory recall count, relevance threshold, recency decay, and per-owner cap.",
       knowledge:
@@ -189,6 +189,10 @@ export default {
   },
   roles: {
     clone: "Clone Role",
+    templatesLabel: "Starter templates",
+    templateMember: "Standard member",
+    templateDeptAdmin: "Department admin",
+    templateAuditor: "Read-only auditor",
     copyName: "{name} (Copy)",
     catalogFailed: "Could not load Permissions or Departments for Role configuration.",
     modules: "Permission modules",
@@ -493,6 +497,8 @@ export default {
     itemListTitle: "Dictionary items",
   },
   configs: {
+    extendedTab: "Extended configs",
+    showManaged: "Show managed settings",
     managedByAgent: "Managed by Agent Settings",
     managed: "Managed by System Settings",
     openSettings: "Open settings",

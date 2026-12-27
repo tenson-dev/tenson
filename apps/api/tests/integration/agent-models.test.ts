@@ -130,6 +130,7 @@ describe("Agent Model management", () => {
     const created = (await response.json()) as { id: string; connectionId: string };
     expect(created).toEqual({
       ...model,
+      api: null,
       reasoningEfforts: null,
       id: expect.any(String),
       connectionId: expect.any(String),
@@ -225,6 +226,7 @@ describe("Agent Model management", () => {
     expect(disabled.status).toBe(200);
     expect(await disabled.json()).toEqual({
       ...model,
+      api: null,
       reasoningEfforts: null,
       id,
       enabled: false,

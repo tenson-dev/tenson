@@ -43,6 +43,7 @@ export const listConfigsQuerySchema = z.object({
   ...paginationQueryFields(),
   keyword: z.string().optional(),
   isBuiltin: z.enum(["true", "false"]).optional(),
+  includeManaged: z.enum(["true", "false"]).optional(),
   sortBy: z.enum(["id", "configKey", "name", "updatedAt"]).default("id"),
   sortOrder: sortOrderSchema.default("asc"),
 });

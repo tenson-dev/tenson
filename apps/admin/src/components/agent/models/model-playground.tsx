@@ -1,5 +1,5 @@
 import { useSelector } from "@tanstack/react-form";
-import { modelProtocols } from "@tenson/shared";
+import { modelProtocols, resolveModelProtocol } from "@tenson/shared";
 import { MessageText } from "@tenson/ui/ai-elements/message";
 import { Reasoning } from "@tenson/ui/ai-elements/reasoning";
 import { Button } from "@tenson/ui/components/button";
@@ -119,8 +119,9 @@ export function ModelPlayground({
     api: keyof typeof protocolLabels;
     effort: typeof initialInput.effort;
   } {
+    const found = models.find((item) => item.id === id);
     const provider = providerFor(id);
-    const api = provider === "anthropic" || provider === "gemini" ? provider : "chat-completions";
+    const api = resolveModelProtocol(provider, found?.api);
     return { id, api, effort: initialInput.effort };
   }
   const a = useModelDebug();

@@ -1,4 +1,4 @@
-import { createFileRoute, useNavigate } from "@tanstack/react-router";
+import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import {
   buildTree,
   DATA_SCOPES,
@@ -13,7 +13,7 @@ import {
   DataTableColumnHeader,
   type DataTableColumnDefList,
 } from "@tenson/ui/blocks/data-table";
-import { Button } from "@tenson/ui/components/button";
+import { Button, buttonVariants } from "@tenson/ui/components/button";
 import { useMemo, useState } from "react";
 import { useTranslations } from "use-intl";
 
@@ -229,11 +229,21 @@ function RolesPage() {
   return (
     <AdminPage
       actions={
-        <Can permission={PERMISSIONS.SYSTEM_ROLE_CREATE}>
-          <Button onClick={() => setWorkspace({})} disabled={!ready} size="sm">
-            {tSystem("roles.create")}
-          </Button>
-        </Can>
+        <>
+          <Can permission={PERMISSIONS.SYSTEM_AUTHZ_DIAGNOSE}>
+            <Link
+              className={buttonVariants({ size: "sm", variant: "outline" })}
+              to="/system/access-diagnostics"
+            >
+              {tSystem("diagnosis.title")}
+            </Link>
+          </Can>
+          <Can permission={PERMISSIONS.SYSTEM_ROLE_CREATE}>
+            <Button onClick={() => setWorkspace({})} disabled={!ready} size="sm">
+              {tSystem("roles.create")}
+            </Button>
+          </Can>
+        </>
       }
       description={tSystem("roles.description")}
       title={tSystem("roles.title")}

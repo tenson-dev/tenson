@@ -224,10 +224,9 @@ test.describe("表格视图偏好", () => {
     await page.reload();
     await expectCustomizedView();
 
-    await page
-      .getByRole("navigation", { name: "后台导航" })
-      .locator('a[href="/logs/audit"]')
-      .click();
+    const sidebar = page.getByRole("navigation", { name: "后台导航" });
+    await sidebar.getByRole("button", { name: "日志管理", exact: true }).click();
+    await sidebar.locator('a[href="/logs/audit"]').click();
     await expect(page).toHaveURL(/\/logs\/audit$/);
     await expect(table.getByRole("columnheader", { name: /请求接口/ })).toBeVisible();
     await expect(table).toHaveAttribute("data-density", "default");

@@ -248,7 +248,7 @@ describe("RBAC menu derivation, filtering, <Can>, and /403 route permission guar
       makeAuthz({ permissions: [PERMISSIONS.MONITOR_JOB_LOG_LIST] }),
     );
     expect(jobLogOnlyTree.map((item) => item.id)).toEqual(["dashboard", "monitor"]);
-    expect(jobLogOnlyTree[1]?.children?.map((child) => child.id)).toEqual(["monitor-job-logs"]);
+    expect(jobLogOnlyTree[1]?.children?.map((child) => child.id)).toEqual(["monitor-jobs"]);
   });
 
   it("only lists file management under System for a User with file list permission", () => {
@@ -276,11 +276,11 @@ describe("RBAC menu derivation, filtering, <Can>, and /403 route permission guar
     const agentChildren = allMenus.find((item) => item.id === "agent")?.children ?? [];
     expect(agentChildren.map((child) => child.to)).toEqual([
       "/agent/chat",
+      "/agent/automations",
       "/agent/definitions",
       "/agent/knowledge",
       "/agent/skills",
       "/agent/mcp",
-      "/agent/automations",
       "/agent/runs",
       "/agent/metering",
       "/agent/models",
@@ -288,11 +288,11 @@ describe("RBAC menu derivation, filtering, <Can>, and /403 route permission guar
     ]);
     expect(agentChildren.map((child) => child.section)).toEqual([
       "use",
+      "use",
       "build",
       "build",
       "build",
       "build",
-      "operate",
       "operate",
       "operate",
       "configure",
@@ -300,28 +300,24 @@ describe("RBAC menu derivation, filtering, <Can>, and /403 route permission guar
     ]);
     const systemChildren = allMenus.find((item) => item.id === "system")?.children ?? [];
     // The generator appends business pages after the built-in System pages.
-    const systemDefaults = systemChildren.slice(0, 10);
+    const systemDefaults = systemChildren.slice(0, 8);
     expect(systemDefaults.map((child) => child.to)).toEqual([
       "/system/users",
       "/system/roles",
-      "/system/access-diagnostics",
       "/system/departments",
       "/system/notices",
       "/system/files",
       "/system/webhooks",
       "/system/dictionaries",
-      "/system/configs",
       "/system/settings",
     ]);
     expect(systemDefaults.map((child) => child.section)).toEqual([
       "identity",
       "identity",
       "identity",
-      "identity",
       "resources",
       "resources",
       "resources",
-      "configure",
       "configure",
       "configure",
     ]);
@@ -331,7 +327,6 @@ describe("RBAC menu derivation, filtering, <Can>, and /403 route permission guar
       "/monitor/server",
       "/monitor/cache",
       "/monitor/jobs",
-      "/monitor/job-logs",
       "/monitor/queues",
       "/monitor/diagnostics",
     ]);
@@ -339,7 +334,6 @@ describe("RBAC menu derivation, filtering, <Can>, and /403 route permission guar
       "runtime",
       "runtime",
       "runtime",
-      "jobs",
       "jobs",
       "jobs",
       "runtime",

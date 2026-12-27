@@ -74,7 +74,7 @@ To verify JSON, preserve the original order and compute the hexadecimal SHA-256 
 
 ## Why automations pause
 
-Failures generate notices. Lost permissions or repeated failures pause the schedule. `agent.automation.maxConsecutiveFailures` defaults to 5. Check model assignments and owner permissions before resuming.
+Failures generate notices. Lost permissions or repeated failures (5 consecutive failures by default) pause the schedule. Check model assignments and owner permissions before resuming.
 
 ## Quality evaluation
 

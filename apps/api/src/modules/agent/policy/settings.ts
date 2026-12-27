@@ -1,88 +1,63 @@
 import type { JudgePolicy, MemoryPolicy, RuntimePolicy } from "@tenson/agent/server";
 import { AGENT_ATTACHMENT_HARD_MAX_FILES, VOICE_DICTATION_HARD_MAX_BYTES } from "@tenson/shared";
 import {
-  approvalNotifyDelaySecondsSetting,
-  approvalTimeoutMinutesSetting,
-  attachmentInlineCharactersSetting,
-  attachmentMaxAudioSecondsSetting,
-  attachmentMaxFilesSetting,
-  attachmentMaxPdfPagesSetting,
-  attachmentReadTurnCharactersSetting,
-  automationDefaultApprovalTimeoutMinutesSetting,
-  automationDefaultTimeoutSecondsSetting,
-  automationMaxConsecutiveFailuresSetting,
-  automationMaxPerUserSetting,
   chatEnabledSetting,
-  compactionTimeoutSecondsSetting,
-  compactionTriggerPercentSetting,
-  defaultContextWindowSetting,
-  dictationMaxDurationSecondsSetting,
-  dictationMaxSizeMbSetting,
-  evaluationExtraCriteriaSetting,
-  evaluationJudgeMaxCharsSetting,
-  evaluationJudgeTimeoutSecondsSetting,
-  evaluationPassThresholdPercentSetting,
-  maxVisibleSkillsSetting,
-  memoryMaxExtractPerTurnSetting,
-  memoryMaxItemsPerOwnerSetting,
-  memoryMinScorePercentSetting,
-  memoryRecallTopKSetting,
-  memoryRecencyHalfLifeDaysSetting,
   meteringEnforcementModeSetting,
-  runDeadlineSecondsSetting,
-  stopAfterWriteSetting,
-  toolCacheTtlSecondsSetting,
   type MeteringEnforcementMode,
 } from "@tenson/shared/settings";
 
-import {
-  resolveStrictSetting,
-  resolveStrictSettings,
-  type SettingsReader,
-} from "../../settings/reader";
+import { resolveStrictSetting, type SettingsReader } from "../../settings/reader";
 
-const runtimeSettingMap = {
-  chatEnabled: chatEnabledSetting,
-  stopAfterWrite: stopAfterWriteSetting,
-  runDeadlineSeconds: runDeadlineSecondsSetting,
-  approvalTimeoutMinutes: approvalTimeoutMinutesSetting,
-  approvalNotifyDelaySeconds: approvalNotifyDelaySecondsSetting,
-  maxVisibleSkills: maxVisibleSkillsSetting,
-  toolCacheTtlSeconds: toolCacheTtlSecondsSetting,
-  defaultContextWindow: defaultContextWindowSetting,
-  compactionTriggerPercent: compactionTriggerPercentSetting,
-  compactionTimeoutSeconds: compactionTimeoutSecondsSetting,
-  attachmentReadTurnCharacters: attachmentReadTurnCharactersSetting,
-  judgeMaxChars: evaluationJudgeMaxCharsSetting,
-  memoryRecallTopK: memoryRecallTopKSetting,
-  memoryMinScorePercent: memoryMinScorePercentSetting,
-  memoryRecencyHalfLifeDays: memoryRecencyHalfLifeDaysSetting,
-  memoryMaxExtractPerTurn: memoryMaxExtractPerTurnSetting,
-  memoryMaxItemsPerOwner: memoryMaxItemsPerOwnerSetting,
+/**
+ * Code-owned internal runtime defaults for AI Agent execution.
+ * Kept as named constants rather than back-office UI knobs to minimize operator cognitive load.
+ */
+export const AGENT_RUNTIME_DEFAULTS = {
+  stopAfterWrite: true,
+  runDeadlineMs: 300_000,
+  approvalTimeoutMinutes: 1_440,
+  approvalNotifyDelayMs: 30_000,
+  maxVisibleSkills: 10,
+  toolCacheTtlMs: 15_000,
+  defaultContextWindow: 16_384,
+  compactionTriggerRatio: 0.9,
+  compactionTimeoutMs: 30_000,
+  attachmentReadTurnCharacters: 16_000,
+  judgeMaxChars: 4_096,
 } as const;
 
-const mediaSettingMap = {
-  maxFilesPerMessage: attachmentMaxFilesSetting,
-  maxPdfPages: attachmentMaxPdfPagesSetting,
-  maxAudioSeconds: attachmentMaxAudioSecondsSetting,
-  inlineCharacters: attachmentInlineCharactersSetting,
-  readTurnCharacters: attachmentReadTurnCharactersSetting,
-  dictationMaxSizeMb: dictationMaxSizeMbSetting,
-  dictationMaxDurationSeconds: dictationMaxDurationSecondsSetting,
+export const AGENT_MEMORY_DEFAULTS: MemoryPolicy = {
+  recallTopK: 6,
+  minScore: 0.35,
+  recencyHalfLifeSeconds: 30 * 86_400,
+  maxExtractPerTurn: 5,
+  maxItemsPerOwner: 200,
+};
+
+const dictationDefaultBytes = Math.min(5 * 1024 * 1024, VOICE_DICTATION_HARD_MAX_BYTES);
+
+export const AGENT_MEDIA_DEFAULTS = {
+  maxFilesPerMessage: Math.min(5, AGENT_ATTACHMENT_HARD_MAX_FILES),
+  maxPdfPages: 500,
+  maxAudioSeconds: 600,
+  inlineCharacters: 12_000,
+  readTurnCharacters: 16_000,
+  dictationMaxBytes: dictationDefaultBytes,
+  dictationMaxSizeMb: Math.floor(dictationDefaultBytes / (1024 * 1024)),
+  dictationMaxDurationSeconds: 120,
 } as const;
 
-const automationSettingMap = {
-  maxPerUser: automationMaxPerUserSetting,
-  maxConsecutiveFailures: automationMaxConsecutiveFailuresSetting,
-  defaultTimeoutSeconds: automationDefaultTimeoutSecondsSetting,
-  defaultApprovalTimeoutMinutes: automationDefaultApprovalTimeoutMinutesSetting,
+export const AGENT_AUTOMATION_DEFAULTS = {
+  maxPerUser: 50,
+  maxConsecutiveFailures: 5,
+  defaultTimeoutMs: 300_000,
+  defaultApprovalTimeoutMinutes: 1_440,
 } as const;
 
-const evaluationSettingMap = {
-  judgeTimeoutSeconds: evaluationJudgeTimeoutSecondsSetting,
-  judgeMaxChars: evaluationJudgeMaxCharsSetting,
-  passThresholdPercent: evaluationPassThresholdPercentSetting,
-  extraCriteria: evaluationExtraCriteriaSetting,
+export const AGENT_EVALUATION_DEFAULTS = {
+  judgeTimeoutMs: 15_000,
+  judgeMaxChars: 4_096,
+  passThreshold: 0.5,
 } as const;
 
 export interface AgentRunPolicySnapshot {
@@ -95,29 +70,23 @@ export interface AgentRunPolicySnapshot {
 export async function loadAgentRunPolicy(
   settings: SettingsReader,
 ): Promise<AgentRunPolicySnapshot> {
-  const values = await resolveStrictSettings(settings, runtimeSettingMap);
+  const chatEnabled = await resolveStrictSetting(settings, chatEnabledSetting);
   return {
-    chatEnabled: values.chatEnabled,
-    stopAfterWrite: values.stopAfterWrite,
+    chatEnabled,
+    stopAfterWrite: AGENT_RUNTIME_DEFAULTS.stopAfterWrite,
     runtime: {
-      runDeadlineMs: values.runDeadlineSeconds * 1000,
-      approvalTimeoutMinutes: values.approvalTimeoutMinutes,
-      approvalNotifyDelayMs: values.approvalNotifyDelaySeconds * 1000,
-      maxVisibleSkills: values.maxVisibleSkills,
-      toolCacheTtlMs: values.toolCacheTtlSeconds * 1000,
-      defaultContextWindow: values.defaultContextWindow,
-      compactionTriggerRatio: values.compactionTriggerPercent / 100,
-      compactionTimeoutMs: values.compactionTimeoutSeconds * 1000,
-      attachmentReadTurnCharacters: values.attachmentReadTurnCharacters,
-      judgeMaxChars: values.judgeMaxChars,
+      runDeadlineMs: AGENT_RUNTIME_DEFAULTS.runDeadlineMs,
+      approvalTimeoutMinutes: AGENT_RUNTIME_DEFAULTS.approvalTimeoutMinutes,
+      approvalNotifyDelayMs: AGENT_RUNTIME_DEFAULTS.approvalNotifyDelayMs,
+      maxVisibleSkills: AGENT_RUNTIME_DEFAULTS.maxVisibleSkills,
+      toolCacheTtlMs: AGENT_RUNTIME_DEFAULTS.toolCacheTtlMs,
+      defaultContextWindow: AGENT_RUNTIME_DEFAULTS.defaultContextWindow,
+      compactionTriggerRatio: AGENT_RUNTIME_DEFAULTS.compactionTriggerRatio,
+      compactionTimeoutMs: AGENT_RUNTIME_DEFAULTS.compactionTimeoutMs,
+      attachmentReadTurnCharacters: AGENT_RUNTIME_DEFAULTS.attachmentReadTurnCharacters,
+      judgeMaxChars: AGENT_RUNTIME_DEFAULTS.judgeMaxChars,
     },
-    memory: {
-      recallTopK: values.memoryRecallTopK,
-      minScore: values.memoryMinScorePercent / 100,
-      recencyHalfLifeSeconds: values.memoryRecencyHalfLifeDays * 86_400,
-      maxExtractPerTurn: values.memoryMaxExtractPerTurn,
-      maxItemsPerOwner: values.memoryMaxItemsPerOwner,
-    },
+    memory: AGENT_MEMORY_DEFAULTS,
   };
 }
 
@@ -133,24 +102,9 @@ export interface AgentMediaPolicySnapshot {
 }
 
 export async function loadAgentMediaPolicy(
-  settings: SettingsReader,
+  _settings?: SettingsReader,
 ): Promise<AgentMediaPolicySnapshot> {
-  const values = await resolveStrictSettings(settings, mediaSettingMap);
-  const maxFilesPerMessage = Math.min(values.maxFilesPerMessage, AGENT_ATTACHMENT_HARD_MAX_FILES);
-  const dictationMaxBytes = Math.min(
-    values.dictationMaxSizeMb * 1024 * 1024,
-    VOICE_DICTATION_HARD_MAX_BYTES,
-  );
-  return {
-    maxFilesPerMessage,
-    maxPdfPages: values.maxPdfPages,
-    maxAudioSeconds: values.maxAudioSeconds,
-    inlineCharacters: values.inlineCharacters,
-    readTurnCharacters: values.readTurnCharacters,
-    dictationMaxBytes,
-    dictationMaxSizeMb: Math.floor(dictationMaxBytes / (1024 * 1024)),
-    dictationMaxDurationSeconds: values.dictationMaxDurationSeconds,
-  };
+  return AGENT_MEDIA_DEFAULTS;
 }
 
 export interface AgentAutomationPolicySnapshot {
@@ -161,15 +115,9 @@ export interface AgentAutomationPolicySnapshot {
 }
 
 export async function loadAgentAutomationPolicy(
-  settings: SettingsReader,
+  _settings?: SettingsReader,
 ): Promise<AgentAutomationPolicySnapshot> {
-  const values = await resolveStrictSettings(settings, automationSettingMap);
-  return {
-    maxPerUser: values.maxPerUser,
-    maxConsecutiveFailures: values.maxConsecutiveFailures,
-    defaultTimeoutMs: values.defaultTimeoutSeconds * 1000,
-    defaultApprovalTimeoutMinutes: values.defaultApprovalTimeoutMinutes,
-  };
+  return AGENT_AUTOMATION_DEFAULTS;
 }
 
 export interface AgentEvaluationPolicySnapshot {
@@ -179,16 +127,14 @@ export interface AgentEvaluationPolicySnapshot {
 }
 
 export async function loadAgentEvaluationPolicy(
-  settings: SettingsReader,
+  _settings?: SettingsReader,
 ): Promise<AgentEvaluationPolicySnapshot> {
-  const values = await resolveStrictSettings(settings, evaluationSettingMap);
   return {
     judge: {
-      timeoutMs: values.judgeTimeoutSeconds * 1000,
-      extraCriteria: values.extraCriteria || undefined,
+      timeoutMs: AGENT_EVALUATION_DEFAULTS.judgeTimeoutMs,
     },
-    judgeMaxChars: values.judgeMaxChars,
-    passThreshold: values.passThresholdPercent / 100,
+    judgeMaxChars: AGENT_EVALUATION_DEFAULTS.judgeMaxChars,
+    passThreshold: AGENT_EVALUATION_DEFAULTS.passThreshold,
   };
 }
 

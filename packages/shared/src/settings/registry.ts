@@ -32,8 +32,13 @@ export interface SettingGroupSection {
 }
 
 type SettingInput =
-  | { type: "string"; schema: z.ZodType<string>; widget?: "timezone" | "textarea" }
-  | { type: "integer"; schema: z.ZodType<number>; numberRange?: SettingNumberRange }
+  | { type: "string"; schema: z.ZodType<string>; widget?: "timezone" | "textarea" | "role-codes" }
+  | {
+      type: "integer";
+      schema: z.ZodType<number>;
+      numberRange?: SettingNumberRange;
+      widget?: "bytes";
+    }
   | { type: "boolean"; schema: z.ZodType<boolean> }
   | {
       type: "enum";
