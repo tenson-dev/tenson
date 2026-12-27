@@ -10,6 +10,7 @@ import { and, desc, eq, inArray, or } from "drizzle-orm";
 import { DomainError } from "../../../lib/errors";
 import { recordAuditDiff } from "../../../middlewares/audit";
 import type { SettingsReader } from "../../settings/reader";
+import { loadBindings } from "../definitions/access";
 import { knowledgeScope, knowledgeReference } from "./access";
 import { embeddingModel, embeddingSlot, rerankAssignment } from "./assignments";
 import type { KnowledgeFields } from "./route";
@@ -49,19 +50,26 @@ export async function releaseDocuments(tx: DatabaseTransaction, ids: number[]) {
 
 export function knowledgeService(db: Database, settings: SettingsReader) {
   return {
-    list(actor: AuthzSnapshot) {
-      return db
-        .select({
-          id: bases.id,
-          name: bases.name,
-          description: bases.description,
-          deptId: bases.deptId,
-          allowedRoleIds: bases.allowedRoleIds,
-          status: bases.status,
-        })
-        .from(bases)
-        .where(knowledgeScope(actor))
-        .orderBy(desc(bases.id));
+    async list(actor: AuthzSnapshot) {
+      const [rows, bindings] = await Promise.all([
+        db
+          .select({
+            id: bases.id,
+            name: bases.name,
+            description: bases.description,
+            deptId: bases.deptId,
+            allowedRoleIds: bases.allowedRoleIds,
+            status: bases.status,
+          })
+          .from(bases)
+          .where(knowledgeScope(actor))
+          .orderBy(desc(bases.id)),
+        loadBindings(db, actor),
+      ]);
+      return rows.map((row) => ({
+        ...row,
+        boundAgents: bindings((config) => config.knowledgeBaseIds.includes(row.id)),
+      }));
     },
     async options(actor: AuthzSnapshot) {
       const [all, roleChoices, assigned, defaults] = await Promise.all([

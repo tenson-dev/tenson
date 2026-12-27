@@ -229,7 +229,7 @@ it("exposes only runtime metadata to Agent Settings readers", async () => {
 it("audits ownership changes and protects assigned models independently of Knowledge Bases", async () => {
   const base = await create();
   expect(await (await admin.request(path)).json()).toEqual([
-    { id: baseId(base), ...fields, status: "ready" },
+    { id: baseId(base), ...fields, status: "ready", boundAgents: [] },
   ]);
   expect((await admin.json(path, "POST", { ...fields, chunkSize: 64 })).status).toBe(400);
   expect((await admin.json(base, "PUT", { ...fields, ...assigned })).status).toBe(400);
@@ -1306,4 +1306,88 @@ it("invalidates indexed bases only for changes to the active embedding target", 
   expect(await baseStates(populated, empty)).toEqual(["ready", "ready"]);
   expect((await update(baseUrl + "/other")).status).toBe(200);
   expect(await baseStates(populated, empty)).toEqual(["needs_reindex", "ready"]);
+});
+
+it("lists published and draft Agent Definition bindings per Knowledge Base while enforcing Role visibility", async () => {
+  const participant = createAttachmentParticipantFactory(h, admin);
+  const reader = await participant("kbbindreader", [PERMISSIONS.AGENT_KNOWLEDGE_LIST], "DEPT");
+  const restricted = await participant("kbbindonly", [PERMISSIONS.AGENT_KNOWLEDGE_LIST], "DEPT");
+  const base = await create();
+  const id = baseId(base);
+
+  const listBindings = async (session: typeof admin) => {
+    const response = await session.request(path);
+    expect(response.status).toBe(200);
+    const items = (await response.json()) as {
+      id: number;
+      boundAgents: { slug: string; name: string; published: boolean; draft: boolean }[];
+    }[];
+    return items.find((item) => item.id === id)?.boundAgents;
+  };
+
+  expect(await listBindings(admin)).toEqual([]);
+
+  const publicSlug = "kb-bind-public";
+  const publicConfig = {
+    ...definition,
+    name: "Public assistant",
+    knowledgeBaseIds: [id],
+    allowedRoleIds: [],
+  };
+  expect(
+    (await admin.json(definitions, "POST", { ...publicConfig, slug: publicSlug, mode: "draft" }))
+      .status,
+  ).toBe(201);
+  expect(await listBindings(admin)).toEqual([
+    { slug: publicSlug, name: "Public assistant", published: false, draft: true },
+  ]);
+
+  expect((await admin.json(`${definitions}/${publicSlug}/publish`, "POST", {})).status).toBe(200);
+  expect(await listBindings(admin)).toEqual([
+    { slug: publicSlug, name: "Public assistant", published: true, draft: false },
+  ]);
+
+  expect(
+    (await admin.json(`${definitions}/${publicSlug}`, "PUT", { ...publicConfig, mode: "draft" }))
+      .status,
+  ).toBe(200);
+  expect(await listBindings(admin)).toEqual([
+    { slug: publicSlug, name: "Public assistant", published: true, draft: true },
+  ]);
+
+  const restrictedSlug = "kb-bind-restricted";
+  expect(
+    (
+      await admin.json(definitions, "POST", {
+        ...definition,
+        slug: restrictedSlug,
+        name: "Restricted assistant",
+        knowledgeBaseIds: [id],
+        allowedRoleIds: [restricted.roleId],
+      })
+    ).status,
+  ).toBe(201);
+
+  const both = [
+    { slug: publicSlug, name: "Public assistant", published: true, draft: true },
+    { slug: restrictedSlug, name: "Restricted assistant", published: true, draft: false },
+  ];
+  expect(await listBindings(admin)).toEqual(both);
+  expect(await listBindings(restricted.session)).toEqual(both);
+  expect(await listBindings(reader.session)).toEqual([
+    { slug: publicSlug, name: "Public assistant", published: true, draft: true },
+  ]);
+
+  expect(
+    (
+      await admin.json(`${definitions}/${publicSlug}`, "PUT", {
+        ...publicConfig,
+        knowledgeBaseIds: [],
+      })
+    ).status,
+  ).toBe(200);
+  expect(await listBindings(reader.session)).toEqual([]);
+  expect(await listBindings(admin)).toEqual([
+    { slug: restrictedSlug, name: "Restricted assistant", published: true, draft: false },
+  ]);
 });

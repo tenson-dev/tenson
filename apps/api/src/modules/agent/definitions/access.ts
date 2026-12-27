@@ -95,6 +95,7 @@ export async function loadBindings(db: DbSelectable, actor: AuthzSnapshot) {
       published: {
         skillIds: versions.skillIds,
         mcpServerIds: versions.mcpServerIds,
+        knowledgeBaseIds: versions.knowledgeBaseIds,
         tools: versions.tools,
         departmentAuditSkill: versions.departmentAuditSkill,
       },

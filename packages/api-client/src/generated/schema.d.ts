@@ -25554,6 +25554,12 @@ export interface components {
             id: number;
             /** @enum {string} */
             status: "ready" | "needs_reindex";
+            boundAgents: {
+                slug: string;
+                name: string;
+                published: boolean;
+                draft: boolean;
+            }[];
         };
         KnowledgeOptions: {
             departments: {

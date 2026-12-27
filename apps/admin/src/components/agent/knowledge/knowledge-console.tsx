@@ -12,6 +12,7 @@ import { PERMISSIONS, validationMessage } from "@tenson/shared";
 import { DataTableRowActions } from "@tenson/ui/blocks/data-table";
 import { DictBadge } from "@tenson/ui/blocks/dict-badge";
 import { Alert, AlertDescription } from "@tenson/ui/components/alert";
+import { Badge } from "@tenson/ui/components/badge";
 import { Button } from "@tenson/ui/components/button";
 import {
   InputGroup,
@@ -35,6 +36,7 @@ import { QueryErrorAlert } from "../../feedback/query-error-alert";
 import { useAdminForm, useDialogFormAction } from "../../form/admin-form";
 import { rowActionIcons } from "../../table/row-action-icons";
 import { AdminPage } from "../../table/server-data-table";
+import { BoundAgents } from "../shared/bound-agents";
 import { KnowledgeDocuments } from "./knowledge-documents";
 
 type Base = ApiComponents["schemas"]["KnowledgeBase"];
@@ -203,13 +205,21 @@ export function KnowledgeConsole({
               <p className="text-xs text-muted-foreground/60">{labels("noDescription")}</p>
             )}
           </div>
+
+          <div className="mt-auto flex flex-wrap items-center gap-1.5">
+            <Badge
+              variant="secondary"
+              className="h-5 max-w-full rounded-md px-1.5 text-[11px] font-normal"
+              title={roleNames?.join(", ")}
+            >
+              <span className="truncate">{roleText}</span>
+            </Badge>
+          </div>
         </div>
 
         <div className="flex min-h-11 items-center justify-between gap-2 rounded-b-[calc(var(--radius-xl)-1px)] border-t border-border/60 bg-muted/25 px-4 py-2">
-          <div className="min-w-0 text-xs text-muted-foreground">
-            <span className="block truncate" title={roleNames?.join(", ")}>
-              {roleText}
-            </span>
+          <div className="flex min-w-0 flex-wrap items-center gap-1 text-xs text-muted-foreground">
+            <BoundAgents agents={item.boundAgents} />
           </div>
           <DataTableRowActions<Base, Base>
             row={item}
