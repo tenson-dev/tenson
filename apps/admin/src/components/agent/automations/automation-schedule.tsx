@@ -68,14 +68,14 @@ export function Schedule({
   const t = useTranslations("agent.automations");
   const locale = useLocale();
   const { frequency, time, weekday, monthday, interval } = parseSchedule(rule.cronExpression);
-  if (rule.triggerType === "once")
-    return (
-      <span>
-        {t("once")} · {formatDateTime(rule.runAt, { locale, timezone: rule.timezone })}
-      </span>
-    );
   function label() {
-    switch (frequency) {
+    switch (rule.triggerType === "once" ? "once" : frequency) {
+      case "once":
+        return (
+          <>
+            {t("once")} · {formatDateTime(rule.runAt, { locale, timezone: rule.timezone })}
+          </>
+        );
       case "daily":
         return t("dailyAt", { time });
       case "weekly":

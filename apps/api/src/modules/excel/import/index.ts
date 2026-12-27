@@ -1,6 +1,5 @@
-import { randomUUID } from "node:crypto";
 import { createReadStream } from "node:fs";
-import { unlink } from "node:fs/promises";
+import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Readable } from "node:stream";
@@ -59,13 +58,11 @@ async function streamFirstWorksheet(buffer: Buffer, onRow: ReadRow) {
       }
     }
   } catch (error) {
-    if (abortError) {
-      throw abortError;
+    // Destroying the stream can raise a second error. Preserve the row validation error below.
+    if (!abortError) {
+      if (error instanceof ExcelImportError) throw error;
+      throw new ExcelImportError("MALFORMED_WORKBOOK", "errors.excelMalformed");
     }
-    if (error instanceof ExcelImportError) {
-      throw error;
-    }
-    throw new ExcelImportError("MALFORMED_WORKBOOK", "errors.excelMalformed");
   }
 
   if (abortError) {
@@ -203,26 +200,27 @@ export async function* iterateExcelRowBatchesFromFile(
     currentBatch.push({ rowNumber, cells: record });
   };
 
-  let reorderedTempPath: string | null = null;
-  let streamFilePath = options.filePath;
-  if (hasOutOfOrderWorkbookEntries) {
-    reorderedTempPath = join(tmpdir(), `tenson-import-ordered-${randomUUID()}.xlsx`);
-    await reorderZipArchiveFileForStreaming(options.filePath, reorderedTempPath, options);
-    streamFilePath = reorderedTempPath;
-  }
-
-  const sourceStream = createReadStream(streamFilePath, {
-    highWaterMark: ZIP_STREAM_VERIFY_CHUNK_BYTES,
-  });
-  const reader = new ExcelJS.stream.xlsx.WorkbookReader(sourceStream, {
-    entries: "emit",
-    sharedStrings: "cache",
-    worksheets: "emit",
-  });
-
+  const tempDir = hasOutOfOrderWorkbookEntries
+    ? await mkdtemp(join(tmpdir(), "tenson-import-ordered-"))
+    : null;
+  let sourceStream: ReturnType<typeof createReadStream> | undefined;
   let foundWorksheet = false;
   let abortError: ExcelImportError | null = null;
   try {
+    let streamFilePath = options.filePath;
+    if (tempDir) {
+      streamFilePath = join(tempDir, "ordered.xlsx");
+      await reorderZipArchiveFileForStreaming(options.filePath, streamFilePath, options);
+    }
+    sourceStream = createReadStream(streamFilePath, {
+      highWaterMark: ZIP_STREAM_VERIFY_CHUNK_BYTES,
+    });
+    const reader = new ExcelJS.stream.xlsx.WorkbookReader(sourceStream, {
+      entries: "emit",
+      sharedStrings: "cache",
+      worksheets: "emit",
+    });
+
     for await (const worksheet of reader) {
       if (foundWorksheet || !("id" in worksheet) || worksheet.id !== reader.model.sheets[0]?.id) {
         continue;
@@ -249,13 +247,17 @@ export async function* iterateExcelRowBatchesFromFile(
       if (abortError) break;
     }
   } catch (error) {
-    if (abortError) throw abortError;
-    if (error instanceof ExcelImportError) throw error;
-    throw new ExcelImportError("MALFORMED_WORKBOOK", "errors.excelMalformed");
+    // Reordering can fail or be cancelled before ExcelJS starts reading.
+    if (!sourceStream) throw error;
+    // Destroying the stream can raise a second error. Preserve the row validation error below.
+    if (!abortError) {
+      if (error instanceof ExcelImportError) throw error;
+      throw new ExcelImportError("MALFORMED_WORKBOOK", "errors.excelMalformed");
+    }
   } finally {
-    sourceStream.destroy();
-    if (reorderedTempPath) {
-      await unlink(reorderedTempPath).catch(() => undefined);
+    sourceStream?.destroy();
+    if (tempDir) {
+      await rm(tempDir, { recursive: true, force: true }).catch(() => undefined);
     }
   }
 

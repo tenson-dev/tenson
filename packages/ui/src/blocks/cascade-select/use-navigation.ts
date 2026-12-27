@@ -251,8 +251,6 @@ export function useCascadeNavigation<T>({
     if (!pendingNavigation) return;
     const state = loadStates.get(pendingNavigation.value);
     if (!state || state.loading || state.error) return;
-
-    // oxlint-disable-next-line react/set-state-in-effect -- The loader settles the pending navigation after the user's request.
     setPendingNavigation(null);
 
     // Asked again against the index as it is NOW: a new `items` or a landed
@@ -288,7 +286,6 @@ export function useCascadeNavigation<T>({
   // A popup that closes mid-flight must not drill in when the answer arrives;
   // the loader aborts the request, this drops the intent.
   React.useEffect(() => {
-    // oxlint-disable-next-line react/set-state-in-effect -- A controlled popup can be closed by its owner during a load.
     if (!open && !inline) setPendingNavigation(null);
   }, [open, inline, setPendingNavigation]);
 

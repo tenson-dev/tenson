@@ -16,6 +16,7 @@ import { Checkbox } from "@tenson/ui/components/checkbox";
 import { useLocale, useTranslations } from "use-intl";
 import { z } from "zod";
 
+import { useApiAction } from "../../lib/api/api-action";
 import { INVALIDATE_SCOPES } from "../../lib/api/query-keys";
 import { getDictionaryText } from "../../lib/table/dict";
 import { INTEGER_NUMBER_FORMAT, normalizeSortOrder } from "../../lib/table/sort-order";
@@ -84,6 +85,7 @@ const dictItemSchema = z.object({
 export interface DictTypeFormDialogProps {
   open: boolean;
   editing: DictTypeItem | null;
+  onCreated?: (created: DictTypeItem) => void;
   onOpenChange: (open: boolean) => void;
 }
 
@@ -92,9 +94,14 @@ export function DictTypeFormDialog(props: DictTypeFormDialogProps) {
   return <DictTypeFormDialogBody {...props} key={props.editing?.id ?? "create"} />;
 }
 
-function DictTypeFormDialogBody({ open, editing, onOpenChange }: DictTypeFormDialogProps) {
+function DictTypeFormDialogBody({
+  open,
+  editing,
+  onCreated,
+  onOpenChange,
+}: DictTypeFormDialogProps) {
   const tSystem = useTranslations("system");
-  const action = useDialogFormAction(() => onOpenChange(false));
+  const action = useApiAction();
   const locale = useLocale();
   const tTranslations = useTranslations("dictionaryTranslations");
 
@@ -107,7 +114,7 @@ function DictTypeFormDialogBody({ open, editing, onOpenChange }: DictTypeFormDia
       remark: editing?.remark ?? "",
     },
     ...formValidation(dictTypeSchema),
-    onSubmit: async ({ value }) => {
+    onSubmit: async ({ value, formApi }) => {
       const body = {
         name: value.name.trim(),
         translations: changedTranslations(value.translations, editing?.translations),
@@ -125,6 +132,7 @@ function DictTypeFormDialogBody({ open, editing, onOpenChange }: DictTypeFormDia
             fallbackError: tSystem("dictionaries.updateFailed"),
             successMessage: tSystem("dictionaries.updated"),
             invalidateKeys: INVALIDATE_SCOPES.dictionaryTypes,
+            onSuccess: () => onOpenChange(false),
           },
         );
         return;
@@ -139,6 +147,12 @@ function DictTypeFormDialogBody({ open, editing, onOpenChange }: DictTypeFormDia
           fallbackError: tSystem("dictionaries.createFailed"),
           successMessage: tSystem("dictionaries.created"),
           invalidateKeys: INVALIDATE_SCOPES.dictionaryTypes,
+          onSuccess: (created) => {
+            // 选中新字典会触发路由守卫，弹窗卸载前就要将已保存的表单标记为未修改。
+            formApi.reset(value);
+            onOpenChange(false);
+            if (created) onCreated?.(created);
+          },
         },
       );
     },
@@ -273,17 +287,18 @@ function DictItemFormDialogBody({
   const locale = useLocale();
   const tTranslations = useTranslations("dictionaryTranslations");
 
+  const defaultValues: z.input<typeof dictItemSchema> = {
+    label: editing?.label ?? "",
+    translations: translationDefaults(editing?.translations),
+    value: editing?.value ?? missingValues?.[0] ?? "",
+    tagVariant: editing?.tagVariant ?? "default",
+    sortOrder: editing?.sortOrder ?? 0,
+    isDefault: editing?.isDefault ?? false,
+    status: editing?.status ?? "active",
+    remark: editing?.remark ?? "",
+  };
   const form = useAdminForm({
-    defaultValues: {
-      label: editing?.label ?? "",
-      translations: translationDefaults(editing?.translations),
-      value: editing?.value ?? missingValues?.[0] ?? "",
-      tagVariant: editing?.tagVariant ?? "default",
-      sortOrder: (editing?.sortOrder ?? 0) as number | null,
-      isDefault: editing?.isDefault ?? false,
-      status: editing?.status ?? "active",
-      remark: editing?.remark ?? "",
-    },
+    defaultValues,
     ...formValidation(dictItemSchema),
     onSubmit: async ({ value }) => {
       const body = {

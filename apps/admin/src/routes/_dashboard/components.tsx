@@ -46,7 +46,7 @@ import { isDemoModulesEnabled } from "../../lib/runtime/demo-modules";
 export const Route = createFileRoute("/_dashboard/components")({
   beforeLoad: () => {
     if (!isDemoModulesEnabled()) {
-      throw notFound();
+      notFound({ throw: true });
     }
   },
   head: ({ match }) => ({

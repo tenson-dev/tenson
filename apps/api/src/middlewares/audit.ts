@@ -3,6 +3,7 @@ import { isIP } from "node:net";
 
 import { type AuditLogPayload, type Database, schema } from "@tenson/db";
 import { REDACTED_VALUE, redactSensitiveData } from "@tenson/shared";
+import { isSensitiveConfigKey } from "@tenson/shared/settings";
 import type { Context, MiddlewareHandler } from "hono";
 import { createMiddleware } from "hono/factory";
 
@@ -235,7 +236,9 @@ export function createAuditMiddlewareFactory(
 
         const sanitizedPayload: AuditLogPayload | null =
           Object.keys(rawPayload).length > 0
-            ? (redactSensitiveData(rawPayload) as AuditLogPayload)
+            ? (redactSensitiveData(rawPayload, {
+                isSensitiveKey: isSensitiveConfigKey,
+              }) as AuditLogPayload)
             : null;
 
         try {

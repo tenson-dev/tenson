@@ -27,7 +27,7 @@ import {
   SheetTitle,
   SheetFooter,
 } from "@tenson/ui/components/sheet";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useTranslations } from "use-intl";
 import { z } from "zod";
 
@@ -36,9 +36,10 @@ import { $api } from "../../../lib/api/client";
 import { INVALIDATE_SCOPES } from "../../../lib/api/query-keys";
 import { useHasPermission } from "../../../lib/auth/authz";
 import { formValidation, useAdminForm } from "../../form/admin-form";
+import { useDiscardConfirmDialog } from "../../form/unsaved-changes";
 import { PermissionSelector } from "../shared/permission-selector";
 import { McpJsonImportPanel } from "./mcp-json-import-panel";
-import { McpTools } from "./mcp-tools";
+import { McpTools, type McpToolsHandle } from "./mcp-tools";
 import type { AgentMcpServerItem } from "./mcp-types";
 
 const SLUG_REGEX = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
@@ -211,6 +212,8 @@ export function McpServerSheet({
   const canUpdate = useHasPermission(PERMISSIONS.AGENT_MCP_UPDATE);
   const [server, setServer] = useState(initialServer);
   const [step, setStep] = useState(initialStep);
+  const tools = useRef<McpToolsHandle>(null);
+  const { confirmDiscard, dialog } = useDiscardConfirmDialog();
   const save = useApiAction();
   const [advanced, setAdvanced] = useState(false);
   const form = useAdminForm({
@@ -303,11 +306,23 @@ export function McpServerSheet({
   const authorization = personal.data?.find((item) => item.slug === server?.slug);
   const secretAction = useSelector(form.store, (state) => state.values.secretAction);
 
+  async function leaveStep(next?: 1 | 2) {
+    if (next === step || form.state.isSubmitting || tools.current?.pending) return;
+    const dirty = step === 1 ? !form.state.isDefaultValue : tools.current?.dirty;
+    if (dirty && !(await confirmDiscard())) return;
+    if (!next) return onClose();
+    if (dirty) {
+      if (step === 1) form.reset(defaults(server));
+      else tools.current?.reset();
+    }
+    setStep(next);
+  }
+
   return (
     <Sheet
       open
       onOpenChange={(open) => {
-        if (!open && !save.pending) onClose();
+        if (!open) void leaveStep();
       }}
     >
       <SheetContent
@@ -333,7 +348,7 @@ export function McpServerSheet({
                   disabled={
                     save.pending || (n === 2 ? !server : !options || (!!server && !canUpdate))
                   }
-                  onClick={() => setStep(n)}
+                  onClick={() => void leaveStep(n)}
                 >
                   <span
                     aria-hidden
@@ -353,7 +368,7 @@ export function McpServerSheet({
         </SheetHeader>
         {step === 1 && options && (
           <form.AppForm>
-            <form.Form className="flex min-h-0 flex-1 flex-col">
+            <form.Form protectUnsaved className="flex min-h-0 flex-1 flex-col">
               <SheetBody className="space-y-5 px-4 sm:px-6">
                 <McpJsonImportPanel
                   editing={!!server}
@@ -705,7 +720,7 @@ export function McpServerSheet({
                   type="button"
                   size="sm"
                   variant="outline"
-                  onClick={onClose}
+                  onClick={() => void leaveStep()}
                   disabled={save.pending}
                 >
                   {copilot("cancel")}
@@ -717,7 +732,16 @@ export function McpServerSheet({
             </form.Form>
           </form.AppForm>
         )}
-        {server && <McpTools server={server} active={step === 2} onClose={onClose} />}
+        {server && (
+          <McpTools
+            ref={tools}
+            server={server}
+            active={step === 2}
+            onCancel={() => void leaveStep()}
+            onClose={onClose}
+          />
+        )}
+        {dialog}
       </SheetContent>
     </Sheet>
   );

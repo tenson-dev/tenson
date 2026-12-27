@@ -10,7 +10,8 @@ export const Route = createFileRoute("/_auth")({
       location.pathname !== "/change-password"
     ) {
       const target = new URLSearchParams(location.searchStr).get("redirect");
-      throw redirect({
+      redirect({
+        throw: true,
         to: "/change-password",
         search: typeof target === "string" ? { redirect: target } : {},
       });

@@ -5,4 +5,7 @@ export const protocolLabels = {
   "chat-completions": "Chat Completions",
   anthropic: "Anthropic Messages",
   gemini: "Gemini",
-} satisfies Record<ApiComponents["schemas"]["AgentModelScenes"]["chat"]["api"], string>;
+} satisfies Record<
+  NonNullable<ApiComponents["schemas"]["AgentModelScenes"]["chat"]>["api"],
+  string
+>;

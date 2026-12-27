@@ -31,15 +31,20 @@ async function resetProjects(host: Host) {
   return initial!;
 }
 
-async function expectFailure(response: Response, status: number, messageKey?: string) {
+async function expectFailure(
+  response: Response,
+  status: 400 | 403 | 409 | 422,
+  messageKey?: string,
+) {
   expect(response.status, await response.clone().text()).toBe(status);
   const payload = await response.json();
-  if (status === 422)
-    expect(payload).toMatchObject({ code: "IMPORT_VALIDATION_FAILED", importedCount: 0 });
-  if (status === 400) expect(payload).toMatchObject({ code: "VALIDATION_ERROR", messageKey });
-  if (status === 409)
-    expect(payload).toMatchObject({ code: "CONFLICT", messageKey: "errors.importConflict" });
-  if (status === 403) expect(payload).toMatchObject({ code: "FORBIDDEN" });
+  const errors = {
+    400: { code: "VALIDATION_ERROR", messageKey },
+    403: { code: "FORBIDDEN" },
+    409: { code: "CONFLICT", messageKey: "errors.importConflict" },
+    422: { code: "IMPORT_VALIDATION_FAILED", importedCount: 0 },
+  };
+  expect(payload).toMatchObject(errors[status]);
   return payload;
 }
 
@@ -200,15 +205,15 @@ describe("Project Excel import", () => {
       expect(failure).toMatchObject({ errors: [{ field: "name", rowNumber: 4 }] });
       expect(await read()).toEqual([initial]);
       const response = await submit(host, rows, policy);
-      if (policy === "skip") {
-        await expectSuccess(response, 0, 0, 1);
-        expect(await read()).toEqual([initial]);
-      } else {
-        await expectSuccess(response, 0, 1, 0);
-        expect(await read()).toMatchObject([
-          { code: "P001", name: "研发平台", remark: "新备注", version: 9007199254740993n },
-        ]);
-      }
+      const skip = policy === "skip";
+      await expectSuccess(response, 0, skip ? 0 : 1, skip ? 1 : 0);
+      const updated = expect.objectContaining({
+        code: "P001",
+        name: "研发平台",
+        remark: "新备注",
+        version: 9007199254740993n,
+      });
+      expect(await read()).toEqual([skip ? initial : updated]);
     },
   );
 
@@ -300,7 +305,7 @@ describe("Project Excel import", () => {
   it.each(["skip", "update"] as const)(
     "rechecks that the %s target is still authorized, live and uniquely identified",
     async (policy) => {
-      for (const change of ["delete", "softDelete", "remap", "move"]) {
+      for (const change of ["delete", "softDelete", "remap", "move"] as const) {
         const previous = await resetProjects(host);
         const response = await commitDuringImport(
           host,
@@ -325,16 +330,16 @@ describe("Project Excel import", () => {
         );
         await expectFailure(response, 409);
         const records = await read();
-        if (change === "delete") expect(records).toEqual([]);
-        if (change === "softDelete")
-          expect(records).toMatchObject([{ id: previous.id, deleted: true }]);
-        if (change === "move")
-          expect(records).toMatchObject([{ id: previous.id, deptId: otherDept }]);
-        if (change === "remap")
-          expect(records).toMatchObject([
+        const expected = {
+          delete: [],
+          softDelete: [{ id: previous.id, deleted: true }],
+          move: [{ id: previous.id, deptId: otherDept }],
+          remap: [
             { id: previous.id, code: "MOVED" },
             { code: "P001", name: "替代项目" },
-          ]);
+          ],
+        };
+        expect(records).toMatchObject(expected[change]);
       }
     },
   );

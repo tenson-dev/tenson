@@ -8,6 +8,7 @@ const lengthRangeMessage = validationMessage("validation.passwordMinLengthRange"
 
 export const passwordMinLengthSetting = defineSetting({
   key: "sys.user.initPasswordMinLength",
+  sensitive: false,
   group: "security",
   name: "用户密码最小长度",
   type: "integer",
@@ -25,6 +26,7 @@ export const passwordMinLengthSetting = defineSetting({
 function definePasswordRule(rule: "Uppercase" | "Lowercase" | "Symbol", name: string) {
   return defineSetting({
     key: `sys.user.passwordRequire${rule}`,
+    sensitive: false,
     group: "security",
     name,
     type: "boolean",
@@ -43,6 +45,7 @@ export const MAX_PASSWORD_HISTORY = 24;
 
 export const passwordHistorySetting = defineSetting({
   key: "sys.user.passwordHistory",
+  sensitive: false,
   group: "security",
   name: "密码防复用次数",
   type: "integer",
@@ -54,6 +57,7 @@ export const passwordHistorySetting = defineSetting({
 
 export const passwordExpiryDaysSetting = defineSetting({
   key: "sys.user.passwordExpiryDays",
+  sensitive: false,
   group: "security",
   name: "密码有效天数",
   type: "integer",

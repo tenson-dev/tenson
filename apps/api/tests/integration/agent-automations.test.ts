@@ -326,9 +326,10 @@ it("isolates every personal route even from Super Admin and blocks Impersonation
   } = (await (await operator.request(path(id) + "/runs")).json()) as { items: [Run] };
   const chat = "/api/agents/copilot/chat?threadId=" + briefing.threadId;
   expect(await (await operator.request(chat)).text()).toContain("Only the owner sees this report");
-  for (const route of [chat, runs + "?automationId=" + id, runs + "/" + briefing.runId]) {
+  expect(await (await admin.request(chat)).text()).not.toContain("Only the owner sees this report");
+  for (const route of [runs + "?automationId=" + id, runs + "/" + briefing.runId]) {
     const result = await admin.request(route);
-    if (route !== chat) expect(result.status).toBe(200);
+    expect(result.status).toBe(200);
     expect(await result.text()).not.toContain("Only the owner sees this report");
   }
   const adminId = await create(input.name);
@@ -904,10 +905,8 @@ it.each(["initial", "resumed"] as const)(
         [run.runId],
       );
       expect(rows).toEqual([{ saved: false }]);
-      if (phase === "resumed")
-        expect(
-          await (await admin.request("/api/notices?keyword=One%20approved%20action")).json(),
-        ).toMatchObject({ total: 1 });
+      const notices = await admin.request("/api/notices?keyword=One%20approved%20action");
+      expect(await notices.json()).toMatchObject({ total: phase === "resumed" ? 1 : 0 });
       await waitForCondition(async () => {
         const { rows: audits } = await h.pool.query(
           "select status_code from sys_audit_logs where action='agent:automation:execute' and payload->'meta'->>'runId'=$1",

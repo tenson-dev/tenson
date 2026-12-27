@@ -29,7 +29,15 @@ import {
   useSidebar,
 } from "@tenson/ui/components/sidebar";
 import { cn } from "@tenson/ui/lib/utils";
-import { Fragment, useCallback, useEffect, useMemo, useRef, useSyncExternalStore } from "react";
+import {
+  Fragment,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import { useTranslations } from "use-intl";
 
 import type { AdminMenuItem } from "../../lib/layout/menu";
@@ -216,10 +224,17 @@ export function AdminSidebar({
   const pathname = useLocation({ select: (location) => location.pathname });
   const { isMobile, state, setOpenMobile } = useSidebar();
   const isIconRail = !isMobile && state === "collapsed";
+  const [openRailGroupId, setOpenRailGroupId] = useState<string | null>(null);
   const navRef = useRef<HTMLElement>(null);
   const lastAutoExpandedPathRef = useRef<string | null>(null);
 
+  // Leaving the rail unmounts its menus without firing onOpenChange.
+  if (!isIconRail && openRailGroupId !== null) {
+    setOpenRailGroupId(null);
+  }
+
   const handleNavigate = useCallback(() => {
+    setOpenRailGroupId(null);
     if (isMobile) setOpenMobile(false);
     onNavigate?.();
   }, [isMobile, onNavigate, setOpenMobile]);
@@ -277,11 +292,20 @@ export function AdminSidebar({
                 const children = item.children;
                 const isActiveGroup = hasActiveDescendant(item, pathname);
                 const isGroupOpen = !collapsedGroups.has(item.id);
+                const isRailMenuOpen = isIconRail && openRailGroupId === item.id;
 
                 if (isIconRail) {
                   return (
                     <SidebarMenuItem key={item.id}>
-                      <DropdownMenu>
+                      <DropdownMenu
+                        onOpenChange={(open) => {
+                          // A delayed close from the previous group must leave the new menu open.
+                          setOpenRailGroupId((current) =>
+                            open ? item.id : current === item.id ? null : current,
+                          );
+                        }}
+                        open={isRailMenuOpen}
+                      >
                         <SidebarMenuButton
                           aria-label={item.label}
                           className={cn(
@@ -295,7 +319,10 @@ export function AdminSidebar({
                               render={<button aria-label={item.label} type="button" />}
                             />
                           }
-                          tooltip={item.label}
+                          // Removing the tooltip wrapper remounts the trigger and breaks Escape focus restoration.
+                          tooltip={
+                            isRailMenuOpen ? { children: item.label, hidden: true } : item.label
+                          }
                         >
                           {item.icon ? (
                             <HugeiconsIcon aria-hidden icon={item.icon} strokeWidth={1.85} />

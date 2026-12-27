@@ -11,7 +11,6 @@ import { useSelector } from "@tanstack/react-form";
 import type { ApiComponents } from "@tenson/api-client";
 import { resolveModelProtocol, validationMessage } from "@tenson/shared";
 import { Alert, AlertDescription } from "@tenson/ui/components/alert";
-import { Badge } from "@tenson/ui/components/badge";
 import { Button } from "@tenson/ui/components/button";
 import { Switch } from "@tenson/ui/components/switch";
 import { cn } from "@tenson/ui/lib/utils";
@@ -30,27 +29,29 @@ import { ModelFallbackFields } from "./model-fallback-fields";
 
 type SceneSettings = ApiComponents["schemas"]["AgentSceneSettings"];
 type Scenes = ApiComponents["schemas"]["AgentModelScenes"];
-type OptionalScene = "memory" | "evaluation" | "knowledge";
+type ChatScene = NonNullable<Scenes["chat"]>;
 type MemoryScene = NonNullable<Scenes["memory"]>;
 type KnowledgeScene = NonNullable<Scenes["knowledge"]>;
 type EvaluationScene = NonNullable<Scenes["evaluation"]>;
 
 const sections = [
-  { key: "chat", icon: Message01Icon },
-  { key: "memory", icon: AiBrain01Icon },
-  { key: "evaluation", icon: CheckmarkCircle01Icon },
+  { key: "chat", icon: Message01Icon, toggle: "enableChat" },
+  { key: "memory", icon: AiBrain01Icon, toggle: "enableMemory" },
+  { key: "evaluation", icon: CheckmarkCircle01Icon, toggle: "enableEvaluation" },
 ] as const;
-type LanguageScene = (typeof sections)[number]["key"];
+type LanguageSection = (typeof sections)[number];
+type LanguageScene = LanguageSection["key"];
+type OptionalScene = LanguageScene | "knowledge";
 const selection = {
   onChange: z.string().min(1, validationMessage("validation.agentModelSelectionRequired")),
 };
 const sampleError = validationMessage("validation.agentEvaluationSamplePercent");
-const initialLanguage: Scenes["chat"] = { modelId: "", api: "responses", reasoningEffort: null };
+const initialLanguage: ChatScene = { modelId: "", api: "responses", reasoningEffort: null };
 const initialMemory: MemoryScene = { ...initialLanguage, embeddingModelId: "" };
 const initialKnowledge: KnowledgeScene = { embeddingModelId: "", rerankModelId: null };
 const initialEvaluation: EvaluationScene = { ...initialLanguage, samplePercent: 10 };
 const initialScenes: Scenes = {
-  chat: initialLanguage,
+  chat: null,
   memory: null,
   knowledge: null,
   evaluation: null,
@@ -81,6 +82,7 @@ function ScenesForm({ catalog, canUpdate }: { catalog: SceneSettings; canUpdate:
   const save = useApiAction();
   const disabled = !canUpdate || save.pending;
   const heading = useId();
+  const chatDraft = useRef<ChatScene>(catalog.scenes?.chat ?? initialLanguage);
   const memoryDraft = useRef<MemoryScene>(catalog.scenes?.memory ?? initialMemory);
   const knowledgeDraft = useRef(catalog.scenes?.knowledge ?? initialKnowledge);
   const evaluationDraft = useRef<EvaluationScene>(catalog.scenes?.evaluation ?? initialEvaluation);
@@ -102,7 +104,7 @@ function ScenesForm({ catalog, canUpdate }: { catalog: SceneSettings; canUpdate:
   const transcribers = choices("asr");
   const missing = !languages.length;
   const effortOptions = useEffortOptions();
-  function effortSettings(key: LanguageScene, config: Scenes["chat"] | null) {
+  function effortSettings(key: LanguageScene, config: Scenes["chat"]) {
     if (!config) return { levels: undefined, required: false };
     const { modelId, api } = config;
     const supported = catalog.reasoningEfforts[modelId];
@@ -126,10 +128,11 @@ function ScenesForm({ catalog, canUpdate }: { catalog: SceneSettings; canUpdate:
   const values = useSelector(form.store, (state) => state.values);
   const dirty = useSelector(form.store, (state) => state.isDirty);
   const chat = effortSettings("chat", values.chat);
-  const needsEffort = chat.required && !values.chat.reasoningEffort;
+  const needsEffort = chat.required && !values.chat?.reasoningEffort;
   const missingEmbedding =
     (values.memory !== null || values.knowledge !== null) && !embeddings.length;
-  const blocked = disabled || missing || missingEmbedding || needsEffort;
+  const missingLanguage = missing && sections.some(({ key }) => values[key] !== null);
+  const blocked = disabled || missingLanguage || missingEmbedding || needsEffort;
   function clearUnsupportedEffort(key: LanguageScene) {
     const current = form.state.values[key];
     if (!current) return;
@@ -153,23 +156,23 @@ function ScenesForm({ catalog, canUpdate }: { catalog: SceneSettings; canUpdate:
         >
           <HugeiconsIcon aria-hidden icon={icon} className="size-4" />
         </span>
-        <div className="flex min-w-0 items-center gap-2">
-          <h4
-            id={heading + key}
-            className={cn(
-              "truncate text-sm font-semibold",
-              muted ? "text-muted-foreground" : "text-foreground",
-            )}
-          >
-            {t(key)}
-          </h4>
-          {key === "chat" ? <Badge variant="secondary">{t("required")}</Badge> : null}
-        </div>
+        <h4
+          id={heading + key}
+          className={cn(
+            "truncate text-sm font-semibold",
+            muted ? "text-muted-foreground" : "text-foreground",
+          )}
+        >
+          {t(key)}
+        </h4>
       </div>
     );
   }
   function toggleOptional(key: OptionalScene, enabled: boolean) {
-    if (key === "memory") {
+    if (key === "chat") {
+      if (values.chat) chatDraft.current = values.chat;
+      form.setFieldValue("chat", enabled ? chatDraft.current : null);
+    } else if (key === "memory") {
       if (values.memory) memoryDraft.current = values.memory;
       form.setFieldValue("memory", enabled ? memoryDraft.current : null);
     } else if (key === "knowledge") {
@@ -213,7 +216,13 @@ function ScenesForm({ catalog, canUpdate }: { catalog: SceneSettings; canUpdate:
           />
         </div>
         {enabled ? (
-          <div className="space-y-4 p-5">{children}</div>
+          <div
+            className={
+              key === "chat" ? "grid items-start gap-5 p-5 2xl:grid-cols-2" : "space-y-4 p-5"
+            }
+          >
+            {children}
+          </div>
         ) : (
           <p className="px-5 pb-4 text-xs leading-relaxed text-muted-foreground">
             {t(`${key}DisabledHint`)}
@@ -264,7 +273,7 @@ function ScenesForm({ catalog, canUpdate }: { catalog: SceneSettings; canUpdate:
     );
   }
 
-  function renderLanguageSection(key: LanguageScene, icon: typeof AiAudioIcon) {
+  function renderLanguageSection({ key, icon, toggle }: LanguageSection) {
     const sectionValue = values[key];
     const isEnabled = sectionValue !== null;
     const { levels, required } = key === "chat" ? chat : effortSettings(key, sectionValue);
@@ -308,7 +317,7 @@ function ScenesForm({ catalog, canUpdate }: { catalog: SceneSettings; canUpdate:
               items={languages}
               disabled={disabled || missing}
               placeholder={t("select")}
-              value={(field.state.value as string | undefined) || null}
+              value={field.state.value || null}
             />
           )}
         </form.AppField>
@@ -328,11 +337,7 @@ function ScenesForm({ catalog, canUpdate }: { catalog: SceneSettings; canUpdate:
                 required={required}
                 placeholder={required ? t("selectEffort") : undefined}
                 description={required ? t("toolsEffort") : undefined}
-                value={
-                  required
-                    ? (field.state.value as string | null)
-                    : ((field.state.value as string | null) ?? "default")
-                }
+                value={required ? field.state.value : (field.state.value ?? "default")}
                 onValueChange={(value) => {
                   const next =
                     value === "default" ? null : (levels?.find((level) => level === value) ?? null);
@@ -350,7 +355,7 @@ function ScenesForm({ catalog, canUpdate }: { catalog: SceneSettings; canUpdate:
                 label={t("embedding")}
                 items={embeddings}
                 disabled={disabled || !embeddings.length}
-                value={(field.state.value as string | undefined) || null}
+                value={field.state.value || null}
                 placeholder={t("select")}
                 descriptionClassName="text-xs"
                 description={
@@ -399,30 +404,14 @@ function ScenesForm({ catalog, canUpdate }: { catalog: SceneSettings; canUpdate:
       </div>
     ) : null;
 
-    if (key !== "chat") {
-      return renderOptionalSection(
-        key,
-        icon,
-        key === "memory" ? t("enableMemory") : t("enableEvaluation"),
-        <>
-          {primaryFields}
-          {resilienceBlock}
-        </>,
-      );
-    }
-    return (
-      <section
-        aria-labelledby={heading + key}
-        className="overflow-hidden rounded-xl border bg-card shadow-2xs"
-      >
-        <div className="flex items-center justify-between gap-3 border-b px-5 py-3.5">
-          {sectionHeading(key, icon)}
-        </div>
-        <div className="grid items-start gap-5 p-5 2xl:grid-cols-2">
-          {primaryFields}
-          {resilienceBlock}
-        </div>
-      </section>
+    return renderOptionalSection(
+      key,
+      icon,
+      t(toggle),
+      <>
+        {primaryFields}
+        {resilienceBlock}
+      </>,
     );
   }
 
@@ -442,7 +431,7 @@ function ScenesForm({ catalog, canUpdate }: { catalog: SceneSettings; canUpdate:
             {canUpdate ? t("description") : t("readOnly")}
           </p>
         </div>
-        {missing ? (
+        {missingLanguage ? (
           <Alert>
             <HugeiconsIcon aria-hidden icon={AlertCircleIcon} />
             <AlertDescription>{t("missing")}</AlertDescription>
@@ -452,14 +441,14 @@ function ScenesForm({ catalog, canUpdate }: { catalog: SceneSettings; canUpdate:
           <h3 className="text-xs font-medium tracking-wide text-muted-foreground">
             {t("coreSection")}
           </h3>
-          {renderLanguageSection(chatSection.key, chatSection.icon)}
+          {renderLanguageSection(chatSection)}
         </div>
         <div className="space-y-3">
           <h3 className="text-xs font-medium tracking-wide text-muted-foreground">
             {t("optionalSection")}
           </h3>
           <div className="grid items-start gap-4 2xl:grid-cols-2">
-            {optionalLanguageSections.map(({ key, icon }) => renderLanguageSection(key, icon))}
+            {optionalLanguageSections.map(renderLanguageSection)}
             {renderKnowledgeSection()}
             <section
               aria-labelledby={heading + "attachmentTranscription"}

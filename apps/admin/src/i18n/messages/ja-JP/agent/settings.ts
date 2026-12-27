@@ -1,0 +1,82 @@
+export default {
+  title: "エージェント設定",
+  description: "用途別のモデル割り当て、対話ポリシー、外部連携を設定します。",
+  integrations: "外部連携",
+  knowledgeRuntime: {
+    title: "ナレッジベースの稼働状況",
+    engine: "全文検索エンジン",
+    parser: "外部ドキュメントパーサー",
+    configured: "設定済み",
+    unconfigured: "未設定",
+    fallback: "必要時のみ（fallback）",
+    always: "常に使用（always）",
+    loadFailed: "ナレッジベースの稼働状況を読み込めませんでした。",
+  },
+  scenes: {
+    fallbacks: "代替モデル（試行順）",
+    addFallback: "代替モデルを追加",
+    moveUp: "{model} を上へ",
+    moveDown: "{model} を下へ",
+    removeFallback: "{model} を削除",
+    timeout: "試行ごとのタイムアウト（ミリ秒）",
+    noTimeout: "個別設定なし",
+    loading: "用途別設定を読み込み中…",
+    loadFailed: "用途別設定を読み込めませんでした。もう一度お試しください。",
+    readOnly: "用途別設定を閲覧できますが、変更する権限はありません。",
+    title: "用途別設定",
+    description:
+      "チャット、メモリ、ナレッジベース、評価、添付ファイルの文字起こしに使用するモデルを選択します。",
+    resilience: "代替モデルとタイムアウト",
+    coreSection: "コアチャット",
+    optionalSection: "オプション機能",
+    chat: "チャット",
+    memory: "メモリ",
+    evaluation: "評価",
+    samplePercent: "品質評価のサンプリング率（%）",
+    sampleHint:
+      "抽出した回答をモデルで評価するため、料金が発生する場合があります。0 にするとルールによる評価のみを行います。",
+    attachmentTranscription: "添付ファイルの文字起こし",
+    speechModel: "音声認識モデル",
+    off: "使用しない",
+    transcriptionHint:
+      "モデルを選択すると、添付した音声や動画の音声を文字に変換できます。料金が発生する場合があります。",
+    missingSpeechModel:
+      "音声や動画の文字起こしには、対応する音声認識モデルを追加して有効にしてください。",
+    language: "言語モデル",
+    embedding: "埋め込みモデル",
+    api: "API プロトコル",
+    select: "モデルを選択",
+    selectEffort: "推論の強度を選択",
+    toolsEffort: "このプロトコルでツールを呼び出すには「なし」を選択してください。",
+    toolsRequireResponses:
+      "このモデルでツールを呼び出すには、API プロトコルを Responses に変更してください。",
+    missing: "先に言語モデルを追加して有効にしてください。",
+    enableChat: "チャットを有効にする",
+    chatDisabledHint: "チャットは無効です。有効にして言語モデルを選択すると、会話を開始できます。",
+    enableMemory: "メモリを有効にする",
+    memoryDisabledHint:
+      "自動メモリはオフです。保存済みのメモリは個人設定で引き続き確認・削除できます。",
+    knowledge: "ナレッジベース",
+    enableKnowledge: "ナレッジ検索を有効にする",
+    knowledgeDisabledHint:
+      "有効にして埋め込みモデルを選ぶと、すべてのナレッジベースの索引作成と検索に使用されます。",
+    knowledgeReindex:
+      "埋め込みモデルを変更すると、索引があるすべてのナレッジベースが再構築の対象になります。",
+    rerank: "再ランキングモデル",
+    missingEmbedding: "先に埋め込みモデルを追加して有効にしてください。",
+    enableEvaluation: "品質評価を有効にする",
+    evaluationDisabledHint:
+      "モデルによる自動評価はオフです。ルール評価とユーザーフィードバックは引き続き動作します。",
+    reembed:
+      "次回のメモリ利用時に新しいモデルで原文からベクトルを再生成します。料金が発生する場合があります。",
+    saved: "用途別設定を保存しました",
+    failed: "用途別設定を保存できませんでした。",
+  },
+  loading: "エージェント設定を読み込み中…",
+  loadFailed: "エージェント設定を読み込めませんでした。もう一度お試しください。",
+  saveFailed: "エージェント設定を保存できませんでした。もう一度お試しください。",
+  saved: "エージェント設定を保存しました",
+  impersonationBlockedTitle: "代理ログイン中はエージェント設定を管理できません",
+  impersonationBlockedDescription:
+    "代理ログインを終了してから、エージェント設定を確認または変更してください。",
+};

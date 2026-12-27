@@ -50,8 +50,7 @@ export interface ChartProps {
   initChart?: EChartsInitFn;
 }
 
-const defaultInitChart: EChartsInitFn = (container, theme) =>
-  echarts.init(container, theme) as unknown as EChartsType;
+const defaultInitChart: EChartsInitFn = (container, theme) => echarts.init(container, theme);
 
 /**
  * Pure lifecycle controller binding an ECharts instance to a DOM container with automatic

@@ -1,3 +1,4 @@
+import { redirect } from "@tanstack/react-router";
 import { createIsomorphicFn } from "@tanstack/react-start";
 import {
   getRequestHeader,
@@ -159,6 +160,25 @@ function buildForwardedHeaders(
     if (value) headers.set(name, value);
   }
   return headers;
+}
+
+type RequiredAction = Extract<
+  BootstrapResult,
+  { status: "password-change-required" | "mfa-setup-required" }
+>;
+
+export function requireAuthAction(
+  bootstrap: BootstrapResult,
+  status: RequiredAction["status"],
+  search: { redirect?: string },
+): asserts bootstrap is RequiredAction {
+  if (bootstrap.status === status) return;
+  if (bootstrap.status === "ok") redirect({ throw: true, href: search.redirect ?? "/" });
+  if (bootstrap.status === "password-change-required")
+    redirect({ throw: true, to: "/change-password", search });
+  if (bootstrap.status === "mfa-setup-required")
+    redirect({ throw: true, to: "/mfa-setup", search });
+  redirect({ throw: true, to: "/login", search });
 }
 
 export function rejectFailedBootstrap(bootstrap: BootstrapResult) {

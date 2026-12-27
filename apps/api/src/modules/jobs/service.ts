@@ -625,7 +625,7 @@ export function createScheduledJobService(deps: {
     /**
      * Recovers stale `running` Job Logs orphaned by a crashed worker process.
      * A running log is eligible once `startedAt + (job.timeoutMs ?? 300s) + staleGraceMs <= now`
-     * and the job does not currently hold an active Redis execution lock within the double-grace ceiling.
+     * and the Redis execution lock, when configured, is confirmed absent.
      */
     async recoverStaleJobLogs(
       options: RecoverStaleJobLogsOptions = {},
@@ -663,11 +663,13 @@ export function createScheduledJobService(deps: {
         // lock for this Scheduled Job (e.g. a legitimately long-running untimed job). If the worker
         // crashes, its Redis lock TTL expires and recovery will safely reclaim the orphaned log.
         if (redis) {
-          const lockAlive = await redis
-            .exists(scheduledJobLockKey(row.jobId))
-            .then((count) => count > 0)
-            .catch(() => false);
-          if (lockAlive) {
+          try {
+            if (await redis.exists(scheduledJobLockKey(row.jobId))) continue;
+          } catch (err) {
+            logger.warn(
+              { scope: "jobs:recovery", jobId: row.jobId, err },
+              "Skipping Job Log recovery because the execution lock could not be checked",
+            );
             continue;
           }
         }

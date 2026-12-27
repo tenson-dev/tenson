@@ -119,7 +119,7 @@ export function parseCliArgs(argv: readonly string[]): ScaffoldCliArgs {
       parsed[key] = value;
     }
   }
-  return parsed as ScaffoldCliArgs;
+  return parsed;
 }
 
 /**

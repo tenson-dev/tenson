@@ -3,11 +3,15 @@ import { Add01Icon, Copy01Icon, Key02Icon, Search01Icon } from "@hugeicons/core-
 import { HugeiconsIcon } from "@hugeicons/react";
 import { useQuery } from "@tanstack/react-query";
 import type { ApiComponents } from "@tenson/api-client";
-import { PERMISSIONS, type AuditActionModuleValue, type PermissionCode } from "@tenson/shared";
+import {
+  validationMessage,
+  PERMISSIONS,
+  type AuditActionModuleValue,
+  type PermissionCode,
+} from "@tenson/shared";
 import { DEFAULT_TIMEZONE } from "@tenson/shared/i18n";
 import { DateTimePicker } from "@tenson/ui/blocks/datetime-picker";
 import { DictBadge } from "@tenson/ui/blocks/dict-badge";
-import { Alert, AlertDescription } from "@tenson/ui/components/alert";
 import { Badge } from "@tenson/ui/components/badge";
 import { Button } from "@tenson/ui/components/button";
 import {
@@ -36,7 +40,7 @@ import {
 import { Skeleton } from "@tenson/ui/components/skeleton";
 import { toast } from "@tenson/ui/components/toast";
 import { addDays, format } from "date-fns";
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { useTimeZone, useTranslations } from "use-intl";
 import { z } from "zod";
 
@@ -65,11 +69,6 @@ const VISIBLE_PERMISSION_LIMIT = 4;
 function formatPresetInputValue(days: number, timezone: string): string {
   const target = addDays(new TZDate(Date.now(), timezone), days);
   return format(target, DATE_TIME_INPUT_PATTERN);
-}
-
-function getPermissionGroupKey(code: string): string {
-  const parts = code.split(":");
-  return parts.length >= 2 ? `${parts[0]}:${parts[1]}` : (parts[0] ?? "other");
 }
 
 function ApiKeyRow({
@@ -262,14 +261,9 @@ export function ApiKeysPanel({ userId }: { userId?: string }) {
           </DialogHeader>
           <ScrollArea className="min-h-0">
             {revealed ? (
-              <div className="space-y-3">
-                <Alert>
-                  <AlertDescription>{t("copyNow")}</AlertDescription>
-                </Alert>
-                <code className="block rounded-lg border bg-muted/40 p-3 font-mono text-xs break-all select-all">
-                  {revealed}
-                </code>
-              </div>
+              <code className="block rounded-lg border bg-muted/40 p-3 font-mono text-xs break-all select-all">
+                {revealed}
+              </code>
             ) : null}
           </ScrollArea>
           <DialogFooter>
@@ -317,13 +311,29 @@ function CreateApiKeyDialog({
   const [preset, setPreset] = useState<ExpiryPreset>("30d");
   const [search, setSearch] = useState("");
 
+  const [defaultValues] = useState(() => ({
+    name: "",
+    expiresAt: formatPresetInputValue(PRESET_DAYS["30d"], timezone),
+    permissions: [] as string[],
+  }));
   const form = useAdminForm({
-    defaultValues: { name: "", expiresAt: "", permissions: [] as string[] },
+    defaultValues,
     ...formValidation(
       z.object({
-        name: z.string().trim().min(1).max(80),
-        expiresAt: z.string().refine((value) => parseDateTimeInput(value, timezone) !== null),
-        permissions: z.array(z.string()).min(1),
+        name: z
+          .string()
+          .trim()
+          .min(1, validationMessage("validation.apiKeyNameRequired"))
+          .max(80, validationMessage("validation.apiKeyNameMax")),
+        expiresAt: z
+          .string()
+          .refine(
+            (value) => parseDateTimeInput(value, timezone) !== null,
+            validationMessage("validation.apiKeyExpirationInvalid"),
+          ),
+        permissions: z
+          .array(z.string())
+          .min(1, validationMessage("validation.apiKeyPermissionsRequired")),
       }),
     ),
     onSubmit: async ({ value }) => {
@@ -347,25 +357,23 @@ function CreateApiKeyDialog({
     },
   });
 
-  useEffect(() => {
-    form.setFieldValue("expiresAt", formatPresetInputValue(PRESET_DAYS["30d"], timezone));
-  }, [form, timezone]);
-
   const permissionItems = useMemo(
     () =>
       permissions.map((value) => {
         const label = permissionLabels.has(value as PermissionCode)
           ? permissionLabels(value as PermissionCode)
           : value;
-        const groupKey = getPermissionGroupKey(value);
-        const modulePrefix = `${groupKey}:` as AuditActionModuleValue;
-        const topSegment = value.split(":")[0] as PermissionCode;
-        const groupLabel = auditModuleLabels.has(modulePrefix)
-          ? auditModuleLabels(modulePrefix)
+        const segments = value.split(":", 2);
+        const rawGroupKey = segments.join(":");
+        const modulePrefix = `${rawGroupKey}:` as AuditActionModuleValue;
+        const topSegment = segments[0] as PermissionCode;
+        // 分组键与标题使用同一层级，避免同一顶级权限下出现多个同名分组。
+        const group = auditModuleLabels.has(modulePrefix)
+          ? { groupKey: rawGroupKey, groupLabel: auditModuleLabels(modulePrefix) }
           : permissionLabels.has(topSegment)
-            ? permissionLabels(topSegment)
-            : t("otherPermissionsGroup");
-        return { value, label, groupKey, groupLabel };
+            ? { groupKey: topSegment, groupLabel: permissionLabels(topSegment) }
+            : { groupKey: "__other__", groupLabel: t("otherPermissionsGroup") };
+        return { value, label, ...group };
       }),
     [permissions, permissionLabels, auditModuleLabels, t],
   );
@@ -383,11 +391,11 @@ function CreateApiKeyDialog({
     return Array.from(Map.groupBy(matched, (item) => item.groupKey).entries()).map(
       ([groupKey, items]) => ({
         groupKey,
-        groupLabel: items[0]?.groupLabel ?? t("otherPermissionsGroup"),
+        groupLabel: items[0]!.groupLabel,
         items,
       }),
     );
-  }, [permissionItems, search, t]);
+  }, [permissionItems, search]);
 
   return (
     <form.AppForm>
@@ -514,7 +522,7 @@ function CreateApiKeyDialog({
                   <fieldset
                     aria-describedby={attrs["aria-describedby"]}
                     aria-labelledby={attrs["aria-labelledby"]}
-                    className="space-y-2.5"
+                    className="space-y-2.5 text-foreground"
                     id={attrs.id}
                   >
                     <div className="relative">
@@ -545,7 +553,11 @@ function CreateApiKeyDialog({
                               selectedSet.has(code),
                             );
                             return (
-                              <div className="space-y-2 p-3" key={group.groupKey}>
+                              <fieldset
+                                aria-label={group.groupLabel}
+                                className="min-w-0 space-y-2 p-3"
+                                key={group.groupKey}
+                              >
                                 <div className="flex items-center justify-between gap-2">
                                   <span className="text-xs font-medium text-muted-foreground">
                                     {group.groupLabel}
@@ -586,7 +598,7 @@ function CreateApiKeyDialog({
                                     );
                                   })}
                                 </div>
-                              </div>
+                              </fieldset>
                             );
                           })}
                         </div>

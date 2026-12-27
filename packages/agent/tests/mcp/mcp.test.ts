@@ -386,10 +386,13 @@ describe("@tenson/agent/mcp loader", () => {
       ).toBe(false);
 
       // Read tool executes with auth header and records an audit event without synthetic interruptId.
-      const result = await readEntry.tool.execute!({ ticketId: "T-42" }, {
-        context: auth,
-        toolCallId: "call_1",
-      } as never);
+      const result = await readEntry.tool.execute!(
+        { ticketId: "T-42" },
+        {
+          context: auth,
+          toolCallId: "call_1",
+        },
+      );
       expect(JSON.stringify(result)).toContain("T-42");
       expect(mcpServer.calls.at(-1)?.headers["x-gateway-token"]).toBe("secret-token");
       expect(audited).toHaveLength(1);
@@ -431,10 +434,13 @@ describe("@tenson/agent/mcp loader", () => {
       );
       try {
         expect(loaded.tools.map((t) => t.tool.name)).toEqual(["mcp__sse-gw__pingSse"]);
-        const result = await loaded.tools[0]!.tool.execute!({ msg: "hello-sse" }, {
-          context: auth,
-          toolCallId: "sse_call_1",
-        } as never);
+        const result = await loaded.tools[0]!.tool.execute!(
+          { msg: "hello-sse" },
+          {
+            context: auth,
+            toolCallId: "sse_call_1",
+          },
+        );
         expect(JSON.stringify(result)).toContain("hello-sse");
         expect(sseServer.calls.at(-1)?.headers["x-sse-token"]).toBe("sse-secret");
       } finally {

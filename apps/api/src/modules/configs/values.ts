@@ -1,4 +1,4 @@
-import { type Database, schema } from "@tenson/db";
+import { type DbSelectable, schema } from "@tenson/db";
 import {
   type PublicSettings,
   publicSettingsSchema,
@@ -25,7 +25,7 @@ export function configCacheKey(key: string): string {
   return `${REDIS_CACHE_NAMESPACES.config.prefix}${key.trim()}`;
 }
 
-export function createConfigValues(db: Database, redis: Redis) {
+export function createConfigValues(db: DbSelectable, redis: Redis) {
   const cache = createRedisJsonCache<ConfigValue | typeof MISSING_MANAGED_CONFIG | null>({
     redis,
     ...REDIS_CACHE_NAMESPACES.config,

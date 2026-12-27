@@ -178,6 +178,8 @@ export default {
     effective: "已生效",
   },
   roles: {
+    noOptions: "暂无可选角色",
+    loading: "正在加载角色列表…",
     clone: "克隆角色",
     templatesLabel: "快速套用角色模板",
     templateMember: "普通成员",
@@ -393,6 +395,7 @@ export default {
     asyncProcessing: "后台导入处理中…",
   },
   dictionaries: {
+    loadMore: "加载更多",
     title: "数据字典",
     description: "管理系统字典和显示标签，变更即时生效。",
     tagDefault: "默认主色 (default)",

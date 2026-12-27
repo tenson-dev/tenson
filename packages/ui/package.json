@@ -82,6 +82,7 @@
     "@tenson/tsconfig": "workspace:*",
     "@testing-library/dom": "catalog:",
     "@testing-library/react": "catalog:",
+    "@testing-library/user-event": "catalog:",
     "@types/node": "catalog:",
     "@types/papaparse": "catalog:",
     "@types/react": "catalog:",

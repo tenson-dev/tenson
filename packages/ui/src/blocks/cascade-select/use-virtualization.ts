@@ -2,7 +2,7 @@
 
 import * as React from "react";
 
-import { cascadeSelectDevelopment } from "./tree";
+import { cascadeSelectDevelopment, warnCascadeSelectOnce } from "./tree";
 
 export function useVirtualization({
   levelKey,
@@ -59,8 +59,9 @@ export function useVirtualization({
     // Deferred a tick: the renderer registers from a layout effect, so a
     // synchronous check would report every correctly wired cascade-select.
     const timeout = setTimeout(() => {
-      console.error(
-        "[CascadeSelect] `virtualize` is true but no windowing renderer is mounted. " +
+      warnCascadeSelectOnce(
+        "missing-virtual-renderer",
+        "`virtualize` is true but no windowing renderer is mounted. " +
           "Render <CascadeSelectVirtualItems /> inside <CascadeSelectList>, or " +
           "<CascadeSelectVirtualColumn /> through the <CascadeSelectColumns> slot.",
       );

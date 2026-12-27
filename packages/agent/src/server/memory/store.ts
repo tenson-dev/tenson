@@ -1,5 +1,3 @@
-import { createHash } from "node:crypto";
-
 import { type Database, type DatabaseTransaction, schema } from "@tenson/db";
 import { and, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 
@@ -14,9 +12,7 @@ export type StoreOptions = {
 };
 
 export function memoryStore({ db }: StoreOptions, { tenantId, userId, apiKeyId }: Owner) {
-  const threadId = createHash("sha256")
-    .update(JSON.stringify([tenantId, userId, apiKeyId]))
-    .digest("hex");
+  const threadId = Buffer.from(JSON.stringify([tenantId, userId, apiKeyId])).toString("base64url");
   const scope = { threadId, userId, tenantId };
   const owner = { tenantId: tenantId ?? "", userId, apiKeyId: apiKeyId ?? "" };
   function belongsTo(table: typeof owners | typeof facts) {

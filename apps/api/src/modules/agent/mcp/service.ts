@@ -23,7 +23,6 @@ import {
   type AuthzSnapshot,
   hasPermissions,
   hasDuplicateMcpHeaders,
-  type PermissionCode,
   REDACTED_VALUE,
   redactSensitiveText,
   sanitizeSentryUrl,
@@ -762,7 +761,7 @@ export function createMcpServerService(options: McpServerServiceOptions) {
             ...config.remote,
             secrets: row.authMode === "header" ? config.secrets : undefined,
             authMode: row.authMode,
-            requiredPermissions: row.requiredPermissions as readonly PermissionCode[],
+            requiredPermissions: row.requiredPermissions,
             toolPolicy: row.toolPolicy,
             resourcePolicy: row.resourcePolicy,
           });

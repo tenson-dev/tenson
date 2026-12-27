@@ -15,6 +15,8 @@ import { RoleFormDialog } from "@/components/system/role-form-dialog";
 import type { PermissionCatalogItem, RoleItem } from "@/components/system/role-matrix";
 import enUS from "@/i18n/messages/en-US";
 
+const { api, server, calls } = await vi.hoisted(() => import("../../support/api-server"));
+
 const root = {
   id: 1,
   parentId: null,
@@ -42,14 +44,13 @@ const role: RoleItem = {
   createdAt: "",
   updatedAt: "",
 };
-afterEach(() => {
-  cleanup();
-  vi.unstubAllGlobals();
-});
+afterEach(cleanup);
 function open(clone = false) {
   const router = createRouter({ routeTree: createRootRoute(), history: createMemoryHistory() });
-  const fetch = vi.fn<typeof globalThis.fetch>(async () => Response.json(role));
-  vi.stubGlobal("fetch", fetch);
+  server.use(
+    api.patch("/api/roles/{id}", () => Response.json(role)),
+    api.post("/api/roles", () => Response.json(role, { status: 201 })),
+  );
   render(
     <QueryClientProvider client={new QueryClient()}>
       <RouterContextProvider router={router}>
@@ -69,13 +70,12 @@ function open(clone = false) {
       </RouterContextProvider>
     </QueryClientProvider>,
   );
-  return fetch;
 }
 function submit() {
   fireEvent.click(screen.getByRole("button", { name: "Save role" }));
 }
 it("keeps disabled Permissions unchanged and shows a named diff before PATCH", async () => {
-  const fetch = open();
+  open();
   const parent = screen.getByRole("checkbox", { name: /System administration/ });
   expect(parent.getAttribute("aria-checked")).toBe("mixed");
   fireEvent.click(screen.getByText("Select visible"));
@@ -86,35 +86,42 @@ it("keeps disabled Permissions unchanged and shows a named diff before PATCH", a
   fireEvent.click(screen.getByRole("checkbox", { name: /North/ }));
   submit();
   const review = await screen.findByRole("alertdialog");
-  expect(fetch).not.toHaveBeenCalled();
+  expect(calls).toHaveLength(0);
   expect(review.textContent).toContain("North");
   expect(review.textContent).toContain("System administration");
   expect(review.textContent).toContain("12");
   fireEvent.click(within(review).getByRole("button", { name: "Save role" }));
-  await waitFor(() => expect(fetch).toHaveBeenCalledOnce());
-  const request = new Request(fetch.mock.calls[0]![0]);
+  await waitFor(() => expect(calls).toHaveLength(1));
+  const request = calls[0]!;
   expect(request.method).toBe("PATCH");
+  expect(new URL(request.url).pathname).toBe("/api/roles/7");
   expect(await request.json()).toMatchObject({
     customDeptIds: [],
     permissionCodes: [PERMISSIONS.SYSTEM_ROLE_LIST, PERMISSIONS.SYSTEM],
   });
 });
 it("saves a name-only change without confirming or rewriting authorization", async () => {
-  const fetch = open();
-  fireEvent.input(document.querySelector("#role-name")!, { target: { value: "Renamed" } });
+  open();
+  fireEvent.input(screen.getByRole("textbox", { name: "Role name" }), {
+    target: { value: "Renamed" },
+  });
   submit();
-  await waitFor(() => expect(fetch).toHaveBeenCalledOnce());
-  expect(await new Request(fetch.mock.calls[0]![0]).json()).toEqual({ name: "Renamed" });
+  await waitFor(() => expect(calls).toHaveLength(1));
+  expect(calls[0]!.method).toBe("PATCH");
+  expect(new URL(calls[0]!.url).pathname).toBe("/api/roles/7");
+  expect(await calls[0]!.json()).toEqual({ name: "Renamed" });
 });
 it("creates a clone of the protected Role through the existing POST", async () => {
-  const fetch = open(true);
-  expect(document.querySelector<HTMLInputElement>("#role-name")?.value).toBe("Operator (Copy)");
-  const code = document.querySelector<HTMLInputElement>("#role-code")!;
+  open(true);
+  expect(screen.getByRole<HTMLInputElement>("textbox", { name: "Role name" }).value).toBe(
+    "Operator (Copy)",
+  );
+  const code = screen.getByRole<HTMLInputElement>("textbox", { name: "Role code" });
   expect(code.value).toBe("");
   fireEvent.input(code, { target: { value: "copied" } });
   submit();
-  await waitFor(() => expect(fetch).toHaveBeenCalledOnce());
-  const request = new Request(fetch.mock.calls[0]![0]);
+  await waitFor(() => expect(calls).toHaveLength(1));
+  const request = calls[0]!;
   expect(request.method).toBe("POST");
   expect(new URL(request.url).pathname).toBe("/api/roles");
   expect(await request.json()).toMatchObject({

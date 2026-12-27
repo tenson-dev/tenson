@@ -1,14 +1,13 @@
-import { DataTableRowActions } from "@tenson/ui/blocks/data-table";
 // @vitest-environment happy-dom
-import { createAgent } from "@ui-sdk/react/agent";
-import { act } from "react";
-import { expect, it, vi } from "vitest";
+import { DataTableRowActions } from "@tenson/ui/blocks/data-table";
+import { cleanup, render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { afterEach, expect, it, vi } from "vitest";
 
-import { createTestRoot } from "../../support/dom";
+afterEach(cleanup);
 
 it("keeps menu icons out of inline actions and selects the named action on its own row", async () => {
-  const agent = createAgent();
-  const { container, root } = createTestRoot();
+  const user = userEvent.setup();
   const row = { id: "notice-1" };
   const publish = vi.fn();
   const remove = vi.fn();
@@ -21,27 +20,20 @@ it("keeps menu icons out of inline actions and selects the named action on its o
     <DataTableRowActions actions={actions} locale="en-US" maxInline={maxInline} row={row} />
   );
 
-  await act(async () => root.render(renderActions(1)));
-  const inline = container.querySelector("button:not([aria-haspopup])")!;
+  const { rerender } = render(renderActions(1));
+  const inline = screen.getByRole("button", { name: "Publish" });
   expect(inline.textContent).toBe("Publish");
   expect(inline.querySelector("svg")).toBeNull();
 
-  await act(async () => root.render(renderActions(0)));
-  const trigger = container.querySelector<HTMLButtonElement>('button[aria-haspopup="menu"]')!;
-  await act(async () => trigger.click());
-  const items = Array.from(document.querySelectorAll('[role="menuitem"]'));
+  rerender(renderActions(0));
+  const trigger = screen.getByRole("button", { name: "Row actions" });
+  await user.click(trigger);
+  const items = screen.getAllByRole("menuitem");
   expect(items.map((item) => item.textContent)).toEqual(["Publish", "Delete"]);
   for (const item of items) {
     expect(item.querySelector('svg[aria-hidden="true"]')).not.toBeNull();
   }
-  const menu = agent.snapshot().find((entry) => entry.component === "menu");
-  expect(menu?.label).toBe("Row actions");
-  await act(async () => {
-    const result = await agent.act({
-      steps: [{ ref: menu!.ref, action: "press", args: ["Publish"] }],
-    });
-    expect(result.ok, result.error?.message).toBe(true);
-  });
+  await user.click(screen.getByRole("menuitem", { name: "Publish" }));
   expect(publish).toHaveBeenCalledExactlyOnceWith(row);
   expect(remove).not.toHaveBeenCalled();
   expect(trigger.getAttribute("aria-expanded")).toBe("false");

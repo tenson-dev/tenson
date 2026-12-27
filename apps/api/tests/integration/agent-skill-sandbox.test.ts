@@ -471,12 +471,11 @@ it("requires every Skill Permission at tool registration and rechecks governance
       await caller.session.json(chat, "POST", agentTurn(randomUUID(), randomUUID()))
     ).text();
     expect(names).toContain("runCode");
-    if (change) {
-      expect(names).toContain("runSkillScript");
-      expect(updated).toBe(true);
-      expect(stream).toContain("FORBIDDEN");
-    } else expect(names).not.toContain("runSkillScript");
+    expect(names.includes("runSkillScript")).toBe(Boolean(change));
+    expect(updated).toBe(Boolean(change));
     expect(requests).toHaveLength(before);
+    if (!change) return;
+    expect(stream).toContain("FORBIDDEN");
   }
   try {
     await turn(() => admin.json(skill, "PATCH", restricted));

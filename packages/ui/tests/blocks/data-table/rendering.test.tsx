@@ -216,11 +216,7 @@ describe("<DataTable/> column order SSR contract", () => {
       const [header, body] = html.split("</thead>");
       expect(header).toMatch(/选择列.*邮箱列.*姓名列.*操作列/);
       expect(body).toMatch(/选择按钮.*order@example\.test.*测试用户.*操作按钮/);
-      if (property === "viewState") {
-        expect(html).toContain("data-customized");
-      } else {
-        expect(html).not.toContain("data-customized");
-      }
+      expect(html.includes("data-customized")).toBe(property === "viewState");
     },
   );
 

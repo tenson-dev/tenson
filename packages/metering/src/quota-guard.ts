@@ -238,6 +238,7 @@ export function createQuotaGuard(redis: Redis, prefix: string) {
     async close() {
       await pending;
       connection?.disconnect();
+      connection = undefined;
     },
   };
 }

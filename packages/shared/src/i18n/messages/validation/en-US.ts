@@ -1,4 +1,8 @@
 export default {
+  apiKeyNameRequired: "Enter a key name.",
+  apiKeyNameMax: "Key names must be 80 characters or fewer.",
+  apiKeyExpirationInvalid: "Choose a valid expiration date and time.",
+  apiKeyPermissionsRequired: "Select at least one permission.",
   knowledgeWindow:
     "Use 32 to 4,096 characters per chunk and an overlap of at most half the chunk size.",
   agentModelConnectionRequired: "Enter a service configuration name.",

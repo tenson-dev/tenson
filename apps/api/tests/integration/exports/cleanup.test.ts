@@ -698,9 +698,9 @@ describe("Spec 08-05 — Expired Export & File Cleanup Scheduled Job and System 
         expect(state.file).toBe(
           cleaned ? "cleaned" : state.key.endsWith("locked.xlsx") ? "ready" : "pending_cleanup",
         );
-        if (!state.key.endsWith("report.xlsx")) {
-          expect(state.job).toBe(cleaned ? "expired" : "completed");
-        }
+        expect(state.job).toBe(
+          state.key.endsWith("report.xlsx") ? null : cleaned ? "expired" : "completed",
+        );
         expect((await rustfs.storage.headObject(state.key)).exists).toBe(!cleaned);
       }
     }

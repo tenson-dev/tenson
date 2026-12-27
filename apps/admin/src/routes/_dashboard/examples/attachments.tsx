@@ -13,7 +13,7 @@ export const Route = createFileRoute("/_dashboard/examples/attachments")({
   },
   beforeLoad: ({ context, search }) => {
     if (!isDemoModulesEnabled()) {
-      throw notFound();
+      notFound({ throw: true });
     }
     return requirePermission(
       search.recordNo

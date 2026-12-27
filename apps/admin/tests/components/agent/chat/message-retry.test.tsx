@@ -221,7 +221,7 @@ describe("Message edit & resend and regenerate latest reply", () => {
 
     // Open then cancel leaves messages intact.
     fireEvent.click(editButtons[0]!);
-    const editor = screen.getByRole("textbox", { name: labels.editMessage }) as HTMLTextAreaElement;
+    const editor = screen.getByRole<HTMLTextAreaElement>("textbox", { name: labels.editMessage });
     expect(editor.value).toBe("Original Q1");
     fireEvent.change(editor, { target: { value: "Temporary draft" } });
     fireEvent.click(screen.getByRole("button", { name: labels.cancel }));
@@ -484,75 +484,93 @@ it.each(["workspace", "drawer"] as const)(
   },
 );
 
-it.each(["plain", "with-files", "regenerate", "edit"])(
-  "restores the turn and reports THREAD_BUSY for %s",
-  async (kind) => {
-    const sent: unknown[] = [];
-    server.use(
-      api.untyped.get(chatPath, () =>
-        Response.json({
-          messages: [
-            { role: "user", id: "u1", parts: [{ type: "text", content: "Previous Q" }] },
-            { role: "assistant", id: "a1", parts: [{ type: "text", content: "Previous A" }] },
-          ],
-          activeRun: null,
-          interrupts: null,
-        }),
-      ),
-      api.untyped.post(chatPath, async ({ request }) => {
-        sent.push(await request.json());
-        return Response.json({ reasonCode: "THREAD_BUSY" }, { status: 409 });
+async function renderBusyConversation(kind: string) {
+  const sent: unknown[] = [];
+  server.use(
+    api.untyped.get(chatPath, () =>
+      Response.json({
+        messages: [
+          { role: "user", id: "u1", parts: [{ type: "text", content: "Previous Q" }] },
+          { role: "assistant", id: "a1", parts: [{ type: "text", content: "Previous A" }] },
+        ],
+        activeRun: null,
+        interrupts: null,
       }),
-      api.get(`${base}/candidates`, ({ response }) =>
-        response(200).json({ items: candidates, total: 2, page: 1, pageSize: 10 }),
-      ),
-      api.post(`${base}/candidates/check`, ({ response }) =>
-        response(200).json(candidates.map(({ fileId }) => ({ fileId, ...ready }))),
-      ),
-    );
-    renderConversation("test-busy-" + kind);
-    await screen.findByText("Previous A");
-    const textbox = await screen.findByRole<HTMLTextAreaElement>("textbox", {
-      name: labels.message,
-    });
-    if (kind === "regenerate") {
-      fireEvent.click(screen.getByRole("button", { name: labels.regenerate }));
-    } else if (kind === "edit") {
-      fireEvent.click(screen.getByRole("button", { name: labels.editMessage }));
-      const editor = screen.getByRole("textbox", { name: labels.editMessage });
-      fireEvent.change(editor, { target: { value: "Edited Q" } });
-      fireEvent.click(screen.getByRole("button", { name: labels.saveAndResend }));
-    } else {
-      fireEvent.change(textbox, { target: { value: "Keep my question" } });
-      if (kind === "with-files") {
-        fireEvent.click(await screen.findByRole("button", { name: labels.addAttachment }));
-        fireEvent.click(await screen.findByRole("menuitem", { name: labels.availableFiles }));
-        for (const id of [42, 41])
-          fireEvent.click(await screen.findByRole("checkbox", { name: new RegExp("item-" + id) }));
-        fireEvent.click(screen.getByRole("button", { name: "Confirm selection" }));
-        await waitFor(() => expect(screen.getAllByText(/Ready to send/)).toHaveLength(2));
-      }
-      fireEvent.click(screen.getByRole("button", { name: labels.send }));
-    }
+    ),
+    api.untyped.post(chatPath, async ({ request }) => {
+      sent.push(await request.json());
+      return Response.json({ reasonCode: "THREAD_BUSY" }, { status: 409 });
+    }),
+    api.get(`${base}/candidates`, ({ response }) =>
+      response(200).json({ items: candidates, total: 2, page: 1, pageSize: 10 }),
+    ),
+    api.post(`${base}/candidates/check`, ({ response }) =>
+      response(200).json(candidates.map(({ fileId }) => ({ fileId, ...ready }))),
+    ),
+  );
+  renderConversation("test-busy-" + kind);
+  await screen.findByText("Previous A");
+  const textbox = await screen.findByRole<HTMLTextAreaElement>("textbox", {
+    name: labels.message,
+  });
+  return { sent, textbox };
+}
 
-    await screen.findByText(labels.retryBusy);
-    if (kind === "edit") {
-      expect(screen.getByText("Previous Q")).toBeDefined();
-      expect(screen.queryByRole("textbox", { name: labels.editMessage })).toBeNull();
-      expect(screen.queryByText("Edited Q")).toBeNull();
-      expect(sent[0]).toMatchObject({ forwardedProps: { action: "edit" } });
-    }
-    expect(sent).toHaveLength(1);
-    expect(screen.getByText("Previous A")).toBeDefined();
-    if (kind !== "regenerate" && kind !== "edit") expect(textbox.value).toBe("Keep my question");
-    if (kind === "with-files") {
-      expect(sent[0]).toMatchObject({ forwardedProps: { attachmentIds: [42, 41] } });
-      expect(
-        screen.getAllByText(/Ready to send/).map((el) => el.closest("li")?.textContent),
-      ).toEqual([expect.stringContaining("item-42"), expect.stringContaining("item-41")]);
-    }
-  },
-);
+async function expectBusyTurn(sent: unknown[]) {
+  await screen.findByText(labels.retryBusy);
+  expect(sent).toHaveLength(1);
+  expect(screen.getByText("Previous A")).toBeDefined();
+}
+
+it("restores the turn and reports THREAD_BUSY for regeneration", async () => {
+  const { sent } = await renderBusyConversation("regenerate");
+
+  fireEvent.click(screen.getByRole("button", { name: labels.regenerate }));
+  await expectBusyTurn(sent);
+});
+
+it("restores the original question after THREAD_BUSY for an edit", async () => {
+  const { sent } = await renderBusyConversation("edit");
+
+  fireEvent.click(screen.getByRole("button", { name: labels.editMessage }));
+  const editor = screen.getByRole("textbox", { name: labels.editMessage });
+  fireEvent.change(editor, { target: { value: "Edited Q" } });
+  fireEvent.click(screen.getByRole("button", { name: labels.saveAndResend }));
+  await expectBusyTurn(sent);
+
+  expect(screen.getByText("Previous Q")).toBeDefined();
+  expect(screen.queryByRole("textbox", { name: labels.editMessage })).toBeNull();
+  expect(screen.queryByText("Edited Q")).toBeNull();
+  expect(sent[0]).toMatchObject({ forwardedProps: { action: "edit" } });
+});
+
+it("preserves a plain draft after THREAD_BUSY", async () => {
+  const { sent, textbox } = await renderBusyConversation("plain");
+  fireEvent.change(textbox, { target: { value: "Keep my question" } });
+  fireEvent.click(screen.getByRole("button", { name: labels.send }));
+  await expectBusyTurn(sent);
+  expect(textbox.value).toBe("Keep my question");
+});
+
+it("preserves the draft and attachment order after THREAD_BUSY", async () => {
+  const { sent, textbox } = await renderBusyConversation("with-files");
+  fireEvent.change(textbox, { target: { value: "Keep my question" } });
+
+  fireEvent.click(await screen.findByRole("button", { name: labels.addAttachment }));
+  fireEvent.click(await screen.findByRole("menuitem", { name: labels.availableFiles }));
+  for (const id of [42, 41])
+    fireEvent.click(await screen.findByRole("checkbox", { name: new RegExp("item-" + id) }));
+  fireEvent.click(screen.getByRole("button", { name: "Confirm selection" }));
+  await waitFor(() => expect(screen.getAllByText(/Ready to send/)).toHaveLength(2));
+  fireEvent.click(screen.getByRole("button", { name: labels.send }));
+  await expectBusyTurn(sent);
+  expect(textbox.value).toBe("Keep my question");
+  expect(sent[0]).toMatchObject({ forwardedProps: { attachmentIds: [42, 41] } });
+  expect(screen.getAllByText(/Ready to send/).map((el) => el.closest("li")?.textContent)).toEqual([
+    expect.stringContaining("item-42"),
+    expect.stringContaining("item-41"),
+  ]);
+});
 
 it.each([
   { name: "delegate_research", resultMetadata: { delegations: [] } },

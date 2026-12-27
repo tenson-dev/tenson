@@ -82,10 +82,12 @@ export function useThumbnails(
           : result.error?.messageKey === "errors.storageQuotaExceeded"
             ? "STORAGE_LIMIT"
             : "PREVIEW_FAILED";
-      return visibleIds.map((fileId) => ({
-        fileId,
-        previewError: error as Exclude<Thumbnail, Blob>,
-      }));
+      return visibleIds.map<{ fileId: number; previewError: Exclude<Thumbnail, Blob> }>(
+        (fileId) => ({
+          fileId,
+          previewError: error,
+        }),
+      );
     }
     async function refresh() {
       window.clearTimeout(timer);

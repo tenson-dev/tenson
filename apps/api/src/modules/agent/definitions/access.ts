@@ -21,6 +21,19 @@ export const agentSlug = z
   .regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/);
 export const delegateSlugs = z.array(agentSlug).refine((ids) => new Set(ids).size === ids.length);
 const table = schema.agentDefinitions;
+
+export function chatConfig({
+  modelId,
+  api,
+  reasoningEffort,
+  fallbackModelIds,
+  attemptTimeoutMs,
+}: NonNullable<(typeof table.$inferSelect)["draft"]>) {
+  return modelId && api
+    ? { modelId, api, reasoningEffort, fallbackModelIds, attemptTimeoutMs }
+    : null;
+}
+
 export function registeredFor(actor: AuthzSnapshot) {
   return and(
     isNull(table.deletedAt),

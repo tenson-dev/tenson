@@ -104,9 +104,11 @@ const inbound = z.strictObject({
     .optional(),
 });
 
+class InvalidChatRequest extends Error {}
+
 export function parseChatInbound(body: unknown): ParsedChatInbound {
   const parsed = inbound.safeParse(body);
-  if (!parsed.success) throw new Response(null, { status: 400 });
+  if (!parsed.success) throw new InvalidChatRequest();
   const ids = parsed.data.forwardedProps?.attachmentIds;
   const pageContext = parsed.data.forwardedProps?.pageContext;
   const skillName = parsed.data.forwardedProps?.skillName;
@@ -116,14 +118,13 @@ export function parseChatInbound(body: unknown): ParsedChatInbound {
   const action = parsed.data.forwardedProps?.action;
   const targetMessageId = parsed.data.forwardedProps?.targetMessageId;
   if (ids && (parsed.data.resume || !z.uuidv4().safeParse(parsed.data.messages.at(-1)?.id).success))
-    throw new Response(null, { status: 400 });
-  if (pageContext && parsed.data.resume) throw new Response(null, { status: 400 });
-  if (skillName && (parsed.data.resume || action === "regenerate"))
-    throw new Response(null, { status: 400 });
-  if (hasModelOverride && parsed.data.resume) throw new Response(null, { status: 400 });
-  if (targetMessageId && !action) throw new Response(null, { status: 400 });
-  if (action && (parsed.data.resume || ids)) throw new Response(null, { status: 400 });
-  if (action === "edit" && !targetMessageId) throw new Response(null, { status: 400 });
+    throw new InvalidChatRequest();
+  if (pageContext && parsed.data.resume) throw new InvalidChatRequest();
+  if (skillName && (parsed.data.resume || action === "regenerate")) throw new InvalidChatRequest();
+  if (hasModelOverride && parsed.data.resume) throw new InvalidChatRequest();
+  if (targetMessageId && !action) throw new InvalidChatRequest();
+  if (action && (parsed.data.resume || ids)) throw new InvalidChatRequest();
+  if (action === "edit" && !targetMessageId) throw new InvalidChatRequest();
   return {
     attachmentIds: ids,
     pageContext,
@@ -162,6 +163,7 @@ export const httpError = (status: number) => new Response(null, { status });
 const pgUniqueViolation = z.object({ code: z.literal("23505") });
 
 export function mapKnownRuntimeError(cause: unknown): Response | undefined {
+  if (cause instanceof InvalidChatRequest) return httpError(400);
   if (cause instanceof Response) return cause;
   if (cause instanceof ChatRejected) return cause.response();
   if (cause instanceof ResumeError) return httpError(cause.status);

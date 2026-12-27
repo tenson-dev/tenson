@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { redactChatText } from "../../src/server/execution/middleware";
 import { formatPageContextSupplement } from "../../src/server/execution/page-context";
-import { parseChatInbound } from "../../src/server/execution/protocol";
+import { mapKnownRuntimeError, parseChatInbound } from "../../src/server/execution/protocol";
 
 function envelope(forwardedProps?: unknown, resume?: unknown[]) {
   return {
@@ -56,8 +56,8 @@ describe("parseChatInbound pageContext validation", () => {
       } catch (err) {
         caught = err;
       }
-      expect(caught).toBeInstanceOf(Response);
-      expect((caught as Response).status).toBe(400);
+      expect(caught).toBeInstanceOf(Error);
+      expect(mapKnownRuntimeError(caught)?.status).toBe(400);
     }
   });
 
@@ -70,8 +70,8 @@ describe("parseChatInbound pageContext validation", () => {
     } catch (err) {
       caught = err;
     }
-    expect(caught).toBeInstanceOf(Response);
-    expect((caught as Response).status).toBe(400);
+    expect(caught).toBeInstanceOf(Error);
+    expect(mapKnownRuntimeError(caught)?.status).toBe(400);
   });
 });
 

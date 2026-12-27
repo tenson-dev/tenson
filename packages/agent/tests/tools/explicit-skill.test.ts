@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { parseChatInbound } from "../../src/server/execution/protocol";
+import { mapKnownRuntimeError, parseChatInbound } from "../../src/server/execution/protocol";
 import { formatExplicitSkillSupplement } from "../../src/server/tools/skills";
 
 function envelope(forwardedProps?: unknown, resume?: unknown[]) {
@@ -42,8 +42,8 @@ describe("parseChatInbound skillName validation", () => {
       } catch (err) {
         caught = err;
       }
-      expect(caught).toBeInstanceOf(Response);
-      expect((caught as Response).status).toBe(400);
+      expect(caught).toBeInstanceOf(Error);
+      expect(mapKnownRuntimeError(caught)?.status).toBe(400);
     }
   });
 
@@ -58,8 +58,8 @@ describe("parseChatInbound skillName validation", () => {
       } catch (err) {
         caught = err;
       }
-      expect(caught).toBeInstanceOf(Response);
-      expect((caught as Response).status).toBe(400);
+      expect(caught).toBeInstanceOf(Error);
+      expect(mapKnownRuntimeError(caught)?.status).toBe(400);
     }
   });
 });

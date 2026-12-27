@@ -15,6 +15,10 @@ import {
 
 const skills = "/api/agents/skills";
 const install = skills + "/import-source";
+const bundlePaths = new Map([
+  ["ch", "/bundle/ch.zip"],
+  ["cn", "/bundle/cn.zip"],
+]);
 let h: ApiTestHarness;
 let owner: TestSession;
 let origin: string;
@@ -31,6 +35,10 @@ const server = createServer((req, res) => {
     return;
   }
   const url = new URL(req.url!, origin);
+  function sendJson(body: unknown) {
+    res.setHeader("content-type", "application/json; charset=utf-8");
+    res.end(JSON.stringify(body));
+  }
   switch (url.pathname) {
     case "/codeload.github.com/org/repo/zip/refs/tags/v2":
       res.end(
@@ -62,30 +70,29 @@ const server = createServer((req, res) => {
         res.writeHead(400).end();
         break;
       }
-      res.end(
-        JSON.stringify({
-          installKind: "github",
-          github: { repo: "org/repo", commit: "abc123", path: "skills/one" },
-        }),
-      );
+      sendJson({
+        installKind: "github",
+        github: { repo: "org/repo", commit: "abc123", path: "skills/one" },
+      });
       break;
     case "/api.skillhub.cn/api/v1/download":
-    case "/clawhub.ai/api/v1/download":
-      if (url.searchParams.get("slug") === "linked") {
-        res.end(
-          JSON.stringify({
-            archiveUrl: "https://github.com/org/repo/archive/refs/tags/v2.zip",
-            path: "/skills/item/",
-          }),
-        );
+    case "/clawhub.ai/api/v1/download": {
+      const slug = url.searchParams.get("slug");
+      if (slug === "linked") {
+        sendJson({
+          archiveUrl: "https://github.com/org/repo/archive/refs/tags/v2.zip",
+          path: "/skills/item/",
+        });
         break;
       }
-      res.end(
-        JSON.stringify({
-          archive: { downloadUrl: origin + "/bundle/" + url.searchParams.get("slug") + ".zip" },
-        }),
-      );
+      const path = slug && bundlePaths.get(slug);
+      if (!path) {
+        res.writeHead(400).end();
+        break;
+      }
+      sendJson({ archive: { downloadUrl: origin + path } });
       break;
+    }
     case "/bundle/ch.zip":
     case "/bundle/cn.zip":
       res.end(zipSync({ "SKILL.md": document(url.pathname.slice(8, -4)) }));
@@ -94,10 +101,10 @@ const server = createServer((req, res) => {
       res.writeHead(302, { location: origin + "/direct.zip" }).end();
       break;
     case "/unsafe.zip":
-      res.end(JSON.stringify({ downloadUrl: "http://127.0.0.1/private.zip" }));
+      sendJson({ downloadUrl: "http://127.0.0.1/private.zip" });
       break;
     case "/secret.zip":
-      res.end(JSON.stringify({ archiveUrl: "http://admin:password@127.0.0.1/private.zip" }));
+      sendJson({ archiveUrl: "http://admin:password@127.0.0.1/private.zip" });
       break;
     case "/large.zip":
       res.write(Buffer.alloc(10 * 1024 * 1024));
@@ -105,11 +112,8 @@ const server = createServer((req, res) => {
       break;
     case "/hops.zip": {
       const remaining = Number(url.searchParams.get("left"));
-      res.end(
-        remaining
-          ? JSON.stringify({ archiveUrl: "/hops.zip?left=" + (remaining - 1) })
-          : document("hops"),
-      );
+      if (remaining) sendJson({ archiveUrl: "/hops.zip?left=" + (remaining - 1) });
+      else res.end(document("hops"));
       break;
     }
     case "/rolling.zip": {
@@ -325,9 +329,11 @@ it("requires create for import and update for overwrite or sync, and blocks Impe
     const session = await h.signIn(username, "Password123!");
     const source = origin + "/demo.md";
     expect((await session.json(install, "POST", { source, overwrite: true })).status).toBe(403);
-    if (username === "creator")
-      expect((await session.json(skills + "/demo/sync", "POST")).status).toBe(403);
-    else expect((await session.json(install, "POST", { source })).status).toBe(403);
+    const missingPermission =
+      username === "creator"
+        ? await session.json(skills + "/demo/sync", "POST")
+        : await session.json(install, "POST", { source });
+    expect(missingPermission.status).toBe(403);
     const result = await owner.json("/api/users/" + user.id + "/impersonate", "POST");
     expect(result.status).toBe(200);
     const headers = {

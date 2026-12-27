@@ -14,22 +14,42 @@ import {
 } from "@tenson/ui/components/segmented-control";
 import { SheetBody, SheetFooter } from "@tenson/ui/components/sheet";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@tenson/ui/components/tabs";
-import { useId, useMemo, useState, useRef, useEffect, useEffectEvent } from "react";
+import {
+  type Ref,
+  useImperativeHandle,
+  useId,
+  useMemo,
+  useState,
+  useRef,
+  useEffect,
+  useEffectEvent,
+} from "react";
 import { useTranslations } from "use-intl";
 
 import { useApiAction } from "../../../lib/api/api-action";
 import { INVALIDATE_SCOPES } from "../../../lib/api/query-keys";
 import { useHasPermission } from "../../../lib/auth/authz";
 import { useAdminDateTime } from "../../../lib/i18n/date";
+import { useUnsavedChanges } from "../../form/unsaved-changes";
 import type { AgentMcpServerItem } from "./mcp-types";
 
 type ToolDraft = AgentMcpServerItem["toolPolicy"][number] & { isNew: boolean };
 
+export interface McpToolsHandle {
+  pending: boolean;
+  dirty: boolean;
+  reset: () => void;
+}
+
 export function McpTools({
+  ref,
+  onCancel,
   server,
   active,
   onClose,
 }: {
+  ref: Ref<McpToolsHandle>;
+  onCancel: () => void;
   server: AgentMcpServerItem;
   active: boolean;
   onClose: () => void;
@@ -52,6 +72,27 @@ export function McpTools({
   const [drafts, setDrafts] = useState<ToolDraft[]>(() =>
     server.toolPolicy.map((entry) => ({ ...entry, isNew: false })),
   );
+
+  // 自动发现只更新可选项，只有操作者对审批选择的修改需要确认。
+  const [baseline, setBaseline] = useState({ drafts, resources, prompts });
+  const dirty =
+    drafts.some(
+      (item, i) =>
+        item.enabled !== baseline.drafts[i]?.enabled ||
+        item.riskLevel !== baseline.drafts[i]?.riskLevel,
+    ) ||
+    resources.some((item, i) => item.enabled !== baseline.resources[i]?.enabled) ||
+    prompts.some((item, i) => item.enabled !== baseline.prompts[i]?.enabled);
+  useUnsavedChanges(() => active && dirty);
+  useImperativeHandle(ref, () => ({
+    pending: saveAction.pending,
+    dirty,
+    reset() {
+      setDrafts(baseline.drafts);
+      setResources(baseline.resources);
+      setPrompts(baseline.prompts);
+    },
+  }));
 
   const count = drafts.length + resources.length + prompts.length;
   const approvedCount = useMemo(() => drafts.filter((item) => item.enabled).length, [drafts]);
@@ -80,7 +121,7 @@ export function McpTools({
           setTestError(data.error);
           setAuthNeeded(!!data.authNeeded);
           if (!data.ok) return;
-          setResources((previous) =>
+          const discoveredResources = (previous: typeof resources) =>
             data.resources.map(({ uri, name, mimeType, description, enabled }) => ({
               uri,
               name,
@@ -88,18 +129,16 @@ export function McpTools({
               description,
               enabled: previous.find((p) => p.uri === uri)?.enabled ?? enabled,
               discoveredAt: data.testedAt,
-            })),
-          );
-          setPrompts((previous) =>
+            }));
+          const discoveredPrompts = (previous: typeof prompts) =>
             data.prompts.map(({ name, arguments: args, description, enabled }) => ({
               name,
               arguments: args,
               description,
               enabled: previous.find((p) => p.name === name)?.enabled ?? enabled,
               discoveredAt: data.testedAt,
-            })),
-          );
-          setDrafts((previous) => {
+            }));
+          const discoveredTools = (previous: ToolDraft[]) => {
             const prevByName = new Map(previous.map((item) => [item.name, item]));
             return data.tools.map((discovered) => {
               const prev = prevByName.get(discovered.name);
@@ -113,7 +152,15 @@ export function McpTools({
                 discoveredAt: data.testedAt,
               };
             });
-          });
+          };
+          setResources(discoveredResources);
+          setPrompts(discoveredPrompts);
+          setDrafts(discoveredTools);
+          setBaseline((previous) => ({
+            drafts: discoveredTools(previous.drafts),
+            resources: discoveredResources(previous.resources),
+            prompts: discoveredPrompts(previous.prompts),
+          }));
         },
       },
     );
@@ -122,7 +169,7 @@ export function McpTools({
   const entered = useRef<AgentMcpServerItem | null>(null);
   const discover = useEffectEvent(handleRunTest);
   useEffect(() => {
-    // 切换步骤保留未保存的审批选择。同一份连接配置只自动发现一次。
+    // 同一份连接配置只自动发现一次。
     if (!active || !canTest || entered.current === server) return;
     entered.current = server;
     if (
@@ -357,7 +404,7 @@ export function McpTools({
 
       <SheetFooter className="flex-row flex-wrap items-center justify-end gap-2">
         <Button
-          onClick={onClose}
+          onClick={onCancel}
           disabled={saveAction.pending}
           size="sm"
           type="button"

@@ -30,20 +30,24 @@ function Combobox<T = string, Multiple extends boolean | undefined = false>({
   );
 }
 
-function ComboboxValue({
+// The SDK erases the root item type in context, so render slots specify it independently.
+type ComboboxSelection<T, Multiple extends boolean> = Multiple extends true ? T[] : T | null;
+
+function ComboboxValue<T = string, Multiple extends boolean = false>({
   children,
   locale,
   labels,
   ...props
 }: Omit<React.ComponentProps<typeof ComboboxPrimitive.ComboboxValue>, "children"> &
   UiLabelProps<"list"> & {
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    children?: React.ReactNode | ((value: any) => React.ReactNode);
+    children?: React.ReactNode | ((value: ComboboxSelection<T, Multiple>) => React.ReactNode);
   }) {
   const text = useListLabels({ locale, labels });
   return (
     <ComboboxPrimitive.ComboboxValue getMoreLabel={text.more} {...props}>
-      {typeof children === "function" ? (state) => children(state.value) : children}
+      {typeof children === "function"
+        ? (state) => children(state.value as ComboboxSelection<T, Multiple>)
+        : children}
     </ComboboxPrimitive.ComboboxValue>
   );
 }
@@ -180,13 +184,14 @@ function ComboboxContent({
   );
 }
 
-function ComboboxList({
+type ComboboxEntry = ComboboxPrimitive.ComboboxContentState["items"][number];
+
+function ComboboxList<T extends ComboboxEntry = ComboboxEntry>({
   className,
   children,
   ...props
 }: Omit<React.ComponentProps<typeof ComboboxPrimitive.ComboboxList>, "children"> & {
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  children?: React.ReactNode | ((item: any, index: number) => React.ReactNode);
+  children?: React.ReactNode | ((item: T, index: number) => React.ReactNode);
 }) {
   return (
     <ComboboxPrimitive.ComboboxList
@@ -197,7 +202,7 @@ function ComboboxList({
       {...props}
     >
       {typeof children === "function"
-        ? (state) => state.items.map((item, index) => children(item, index))
+        ? (state) => state.items.map((item, index) => children(item as T, index))
         : children}
     </ComboboxPrimitive.ComboboxList>
   );

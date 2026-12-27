@@ -313,8 +313,29 @@ describe("Session governance and Auth HTTP boundary (Testcontainers PG 17 + Redi
       operator.applyResponse(started);
       const impersonationCookie = operator.cookie;
 
-      const setExpiry = (days: number) =>
-        admin.json("/api/settings/security", "PATCH", { [passwordExpiryDaysSetting.key]: days });
+      async function setExpiry(days: number) {
+        const response = await admin.json("/api/settings/security", "PATCH", {
+          [passwordExpiryDaysSetting.key]: days,
+        });
+        expect(response.status).toBe(200);
+      }
+
+      async function changeExpiredPassword() {
+        const stillRestricted = await operator.request("/api/me");
+        expect(stillRestricted.status).toBe(403);
+        expect(await stillRestricted.json()).toMatchObject({
+          messageKey: "errors.passwordChangeRequired",
+          messageParams: { action: "changePassword" },
+        });
+        expect(
+          (
+            await operator.json("/api/me/password", "POST", {
+              currentPassword: "Password123!",
+              newPassword: "Changed123!",
+            })
+          ).status,
+        ).toBe(200);
+      }
       try {
         if (restricted === "target") {
           await harness.pool.query(
@@ -326,7 +347,7 @@ describe("Session governance and Auth HTTP boundary (Testcontainers PG 17 + Redi
             "UPDATE sys_users SET password_changed_at = now() - INTERVAL '2 days' WHERE id = $1",
             [original.userId],
           );
-          expect((await setExpiry(1)).status).toBe(200);
+          await setExpiry(1);
         }
 
         const blocked = await operator.request("/api/me");
@@ -350,25 +371,10 @@ describe("Session governance and Auth HTTP boundary (Testcontainers PG 17 + Redi
           (await harness.app.request("/api/me", { headers: { cookie: impersonationCookie } }))
             .status,
         ).toBe(401);
-        if (restricted === "operator") {
-          const stillRestricted = await operator.request("/api/me");
-          expect(stillRestricted.status).toBe(403);
-          expect(await stillRestricted.json()).toMatchObject({
-            messageKey: "errors.passwordChangeRequired",
-            messageParams: { action: "changePassword" },
-          });
-          expect(
-            (
-              await operator.json("/api/me/password", "POST", {
-                currentPassword: "Password123!",
-                newPassword: "Changed123!",
-              })
-            ).status,
-          ).toBe(200);
-        }
+        if (restricted === "operator") await changeExpiredPassword();
         expect(await currentSession(operator)).toEqual(original);
       } finally {
-        if (restricted === "operator") expect((await setExpiry(0)).status).toBe(200);
+        if (restricted === "operator") await setExpiry(0);
       }
     },
   );
@@ -430,11 +436,11 @@ describe("Session governance and Auth HTTP boundary (Testcontainers PG 17 + Redi
         expect((await operations[action]()).status).toBe(200);
         await stream.nextRealtimeEvent(REALTIME_EVENT_TYPES.SESSION_REVOKED);
         await expect(stream.nextChunk()).rejects.toThrow("SSE stream ended unexpectedly");
-        if (action !== "target_ban") {
-          expect(
-            (await harness.app.request("/api/me", { headers: { cookie: originalCookie } })).status,
-          ).toBe(401);
-        }
+        const originalRequest =
+          action === "target_ban"
+            ? undefined
+            : await harness.app.request("/api/me", { headers: { cookie: originalCookie } });
+        expect(originalRequest?.status).toBe(action === "target_ban" ? undefined : 401);
         expect((await operator.request("/api/me")).status).toBe(401);
         expect((await operator.json("/api/sessions/stop-impersonating", "POST")).status).toBe(401);
         expect(
@@ -447,14 +453,10 @@ describe("Session governance and Auth HTTP boundary (Testcontainers PG 17 + Redi
       } finally {
         await stream.close();
       }
-      if (action === "target_ban") {
-        const signedIn = await harness.signIn(username, "Password123!");
-        expect((await currentSession(signedIn)).userId).toBe(actor.id);
-      }
-      if (action === "password_reset") {
-        const signedIn = await harness.signIn(username, "ReplacedPassword123!");
-        expect((await currentSession(signedIn)).userId).toBe(actor.id);
-      }
+      if (action !== "target_ban" && action !== "password_reset") return;
+      const password = action === "password_reset" ? "ReplacedPassword123!" : "Password123!";
+      const signedIn = await harness.signIn(username, password);
+      expect((await currentSession(signedIn)).userId).toBe(actor.id);
     },
   );
 

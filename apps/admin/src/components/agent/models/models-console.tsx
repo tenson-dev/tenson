@@ -39,6 +39,7 @@ import { rowActionIcons } from "../../table/row-action-icons";
 import { AdminPage } from "../../table/server-data-table";
 import {
   type AgentModel,
+  type ConnectedModel,
   type ModelConnection,
   lastConnectionName,
   modelTypes,
@@ -52,7 +53,6 @@ import { ModelFormSheet } from "./model-form-sheet";
 import { ProviderMark } from "./model-provider-picker";
 import { OllamaSheet } from "./ollama-sheet";
 
-const EMPTY_MODELS: AgentModel[] = [];
 const categories = ["all", ...modelTypes] as const;
 
 export function AgentModelsConsole({ impersonated = false }: { impersonated?: boolean }) {
@@ -81,18 +81,34 @@ export function AgentModelsConsole({ impersonated = false }: { impersonated?: bo
     );
   }
   const connections = new Map(query.data?.connections.map((item) => [item.id, item]));
-  const models = query.data?.items ?? EMPTY_MODELS;
-  const counts = Map.groupBy(models, (model) => model.type);
+  const models = (query.data?.items ?? []).flatMap((model) => {
+    const connection = connections.get(model.connectionId);
+    return connection ? [{ model, connection }] : [];
+  });
+  const counts = Map.groupBy(models, ({ model }) => model.type);
+  const debug = models.find(({ model }) => model.id === debugId);
+  const initialDebug = models.find(({ model }) => model.type === category) ?? models[0];
+  const canAdd = query.data?.providers.some(
+    (provider) =>
+      provider.id !== "ollama" && provider.types.includes(category === "all" ? "llm" : category),
+  );
+  // 目标消失即结束本次编辑或调试，后续刷新恢复同一 ID 时也不重新打开。
+  if (debugId && !debug) setDebugId(null);
+  if (
+    editor &&
+    (editor === "create" ? !canAdd : !models.some(({ model }) => model.id === editor.id))
+  )
+    setEditor(null);
+  if (editingConnection && !connections.has(editingConnection.id)) setEditingConnection(null);
+
   const keyword = search.trim().toLowerCase();
-  const visible = models.filter((model) => {
+  const visible = models.filter(({ model, connection }) => {
     if (category !== "all" && model.type !== category) return false;
-    const connection = connections.get(model.connectionId)!;
     return [model.name, model.displayName, connection.name, providerName(connection.provider)].some(
       (text) => text.toLowerCase().includes(keyword),
     );
   });
-  function modelCard(model: AgentModel) {
-    const connection = connections.get(model.connectionId)!;
+  function modelCard({ model, connection }: ConnectedModel) {
     const title = model.displayName || model.name;
     const vendor = providerName(connection.provider);
     return (
@@ -217,7 +233,7 @@ export function AgentModelsConsole({ impersonated = false }: { impersonated?: bo
                 hidden: !canUpdate,
                 inline: false,
                 menuIcon: rowActionIcons.resetPassword,
-                onSelect: (row) => setEditingConnection(connections.get(row.connectionId)!),
+                onSelect: () => setEditingConnection(connection),
               },
               { type: "separator" },
               {
@@ -227,8 +243,10 @@ export function AgentModelsConsole({ impersonated = false }: { impersonated?: bo
                 destructive: true,
                 inline: false,
                 menuIcon: rowActionIcons.delete,
-                onSelect: (model) =>
-                  remove.request({ model, released: lastConnectionName(query.data!, model) }),
+                onSelect: (model) => {
+                  if (query.data)
+                    remove.request({ model, released: lastConnectionName(query.data, model) });
+                },
               },
             ]}
           />
@@ -256,17 +274,15 @@ export function AgentModelsConsole({ impersonated = false }: { impersonated?: bo
             <Button
               size="sm"
               variant="outline"
-              disabled={!models.length}
-              onClick={() =>
-                setDebugId((models.find((model) => model.type === category) ?? models[0]!).id)
-              }
+              disabled={!initialDebug}
+              onClick={() => setDebugId(initialDebug?.model.id ?? null)}
             >
               <HugeiconsIcon aria-hidden icon={PlayCircleIcon} />
               {t("debug.title")}
             </Button>
           </Can>
           <Can permission={PERMISSIONS.AGENT_MODEL_CREATE}>
-            <Button size="sm" disabled={!query.data} onClick={() => setEditor("create")}>
+            <Button size="sm" disabled={!canAdd} onClick={() => setEditor("create")}>
               <HugeiconsIcon aria-hidden icon={Add01Icon} />
               {t("create")}
             </Button>
@@ -328,7 +344,7 @@ export function AgentModelsConsole({ impersonated = false }: { impersonated?: bo
               ? [0, 1, 2].map((i) => <Skeleton key={i} className="h-[114px] rounded-xl" />)
               : null}
             {visible.map(modelCard)}
-            {query.data && !keyword && canCreate ? (
+            {canAdd && !keyword && canCreate ? (
               <Button
                 variant="outline"
                 className="h-full min-h-[114px] flex-col gap-2 rounded-xl border-dashed bg-muted/10 text-muted-foreground shadow-none hover:border-foreground/35 hover:bg-muted/30 hover:text-foreground"
@@ -340,7 +356,7 @@ export function AgentModelsConsole({ impersonated = false }: { impersonated?: bo
                 {t("addCard")}
               </Button>
             ) : null}
-            {query.data && !visible.length && (keyword || !canCreate) ? (
+            {query.data && !visible.length && (keyword || !canCreate || !canAdd) ? (
               <div className="col-span-full flex min-h-40 flex-col items-center justify-center gap-2 text-sm text-muted-foreground">
                 {keyword ? t("noResults") : t("empty")}
                 {keyword ? (
@@ -353,10 +369,11 @@ export function AgentModelsConsole({ impersonated = false }: { impersonated?: bo
           </div>
         </TabsContent>
       </Tabs>
-      {canTest && debugId && query.data && models.some((model) => model.id === debugId) ? (
+      {canTest && debug && query.data ? (
         <ModelDebugSheet
-          catalog={query.data}
-          modelId={debugId}
+          models={models}
+          selected={debug}
+          reasoningEfforts={query.data.reasoningEfforts}
           onSelect={setDebugId}
           onClose={() => setDebugId(null)}
         />

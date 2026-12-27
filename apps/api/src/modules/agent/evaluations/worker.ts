@@ -11,6 +11,7 @@ import {
   wrapManagedWorker,
   type QueueRegistry,
 } from "../../../lib/infra/bullmq";
+import { logger } from "../../../lib/infra/observability";
 import type { ApiRuntime } from "../../../lib/runtime/api";
 import type { SettingsReader } from "../../settings/reader";
 import { registeredFor, visibleTo } from "../definitions/access";
@@ -60,7 +61,7 @@ export function createDatasetWorker(
   });
   let worker: ReturnType<typeof wrapManagedWorker<Task>> | undefined;
 
-  async function fail(id: string, errorMessage: string) {
+  async function fail(id: string, errorMessage: "access" | "execution") {
     await db
       .update(runs)
       .set({ status: "failed", errorMessage, finishedAt: new Date() })
@@ -176,6 +177,15 @@ export function createDatasetWorker(
       } catch {
         // Provider errors may echo input or credentials. Only expose a bounded failure category.
         row.errorMessage = row.actualOutput ? "judge" : "inference";
+        logger.warn(
+          {
+            scope: "agent:evaluation",
+            runId: id,
+            caseIndex: results.length,
+            category: row.errorMessage,
+          },
+          "Evaluation case failed",
+        );
       }
       row.latencyMs = Date.now() - start;
       await db.transaction(async (tx) => {
@@ -203,6 +213,10 @@ export function createDatasetWorker(
       try {
         await queue.getQueue().add("regression", task, { jobId: task.id });
       } catch (error) {
+        logger.error(
+          { scope: "agent:evaluation", runId: task.id, category: "queue" },
+          "Failed to enqueue evaluation",
+        );
         // A lost acknowledgement can race a Worker that has already claimed the batch.
         await db
           .update(runs)
@@ -219,6 +233,10 @@ export function createDatasetWorker(
             try {
               await execute(job.data);
             } catch {
+              logger.error(
+                { scope: "agent:evaluation", runId: job.data.id, category: "execution" },
+                "Evaluation run failed",
+              );
               await fail(job.data.id, "execution");
             }
           },

@@ -19,11 +19,8 @@ import { DEFAULT_MAX_IMPORT_FILE_SIZE_BYTES, USER_PASSWORD_MAX_LENGTH } from "@t
 import { z } from "zod";
 
 import { findInvalidTrustedProxyCidrs } from "./lib/http/client-ip";
-import {
-  agentObserverEnvFields,
-  loadWorkspaceEnvFile,
-  observabilityEnvFields,
-} from "./lib/infra/observability";
+import { agentObserverEnvFields, observabilityEnvFields } from "./lib/infra/observability/config";
+import { loadWorkspaceEnvFile } from "./lib/infra/observability/env-file";
 import { isValidAllowedHostEntry } from "./lib/infra/ssrf";
 import type { CaptchaConfig } from "./middlewares/captcha";
 import { DEFAULT_OLLAMA_BASE_URL } from "./modules/agent/models/providers/catalog";

@@ -464,7 +464,7 @@ describe("Spec 03-02 — Five-level Data Scope & Anti-Escalation Security Gate (
       const missingDeptPath = makeSnapshot({
         userId: "u_east",
         deptId: east.id,
-        deptPath: undefined as unknown as string | null,
+        deptPath: undefined,
         dataScopes: [
           {
             roleId: 100,

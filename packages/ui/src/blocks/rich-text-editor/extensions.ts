@@ -48,7 +48,6 @@ export function useEditorExtensions({
         trailingNode: false,
       }),
       TaskList,
-      // oxlint-disable-next-line react/refs -- Tiptap reads this callback when its node view renders.
       TaskItem.configure({
         nested: true,
         HTMLAttributes: { "data-type": "taskItem" },
@@ -56,18 +55,14 @@ export function useEditorExtensions({
       }),
       TableKit.configure({ table: { resizable: true, renderWrapper: true } }),
       TextAlign.configure({ types: ["heading", "paragraph"] }),
-      // oxlint-disable-next-line react/refs -- CharacterCount reads this callback when counting words.
       CharacterCount.configure({
         autoTrim: false,
         limit: null,
         textCounter: countGraphemes,
         wordCounter: countLocaleWords,
       }),
-      // oxlint-disable-next-line react/refs -- The decoration plugin reads this callback after mount.
       Placeholder.configure({ placeholder: getPlaceholder }),
     ];
-
-    /* oxlint-disable react/refs -- The URL predicates run when ProseMirror parses pasted HTML. */
     if (imageConfig.enabled) {
       baseExtensions.push(
         SafeImage.configure({
@@ -87,7 +82,6 @@ export function useEditorExtensions({
         Video.configure({ canPasteUrl: (url, embed) => canPasteMediaUrl("video", url, embed) }),
       );
     }
-    /* oxlint-enable react/refs */
 
     return baseExtensions;
   }, [

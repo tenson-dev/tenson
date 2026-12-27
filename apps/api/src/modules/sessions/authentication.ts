@@ -11,7 +11,6 @@ import type { DatabaseTransaction } from "../authz/service";
 import type { SettingsReader } from "../settings/reader";
 import type { LoginLockout } from "./login-lockout";
 import { evaluateMfaPolicy, getUserMfaSummary, isMfaSetupRequired } from "./mfa/policy";
-import type { MfaMethod } from "./mfa/schema";
 import { hashPassword, needsPasswordRehash, verifyPassword } from "./password";
 import {
   passwordChangeRequired,
@@ -174,7 +173,7 @@ export function createSessionAuthentication(options: {
       });
       return {
         mfaRequired: true as const,
-        methods: mfaSummary.methods as MfaMethod[],
+        methods: mfaSummary.methods,
         setCookie: challenge.setCookie,
       };
     }

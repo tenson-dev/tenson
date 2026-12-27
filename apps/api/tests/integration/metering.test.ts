@@ -261,14 +261,6 @@ it("filters both quotas and totals before grouping and prevents out-of-scope wri
     });
     const costs = await service.usage(reader, { days: 30, metricCode: "estimatedCost" });
     expect(costs.estimatedCostMicroUsd).toBe(String(quantity * 11));
-    if (scope === DATA_SCOPES.CUSTOM)
-      expect(costs.items).toMatchObject([
-        {
-          deptId: child.id,
-          estimatedCostMicroUsd: "44",
-          dailyEstimatedCostMicroUsd: { [costs.throughDay]: "44" },
-        },
-      ]);
     const result = await service.list(reader, {
       page: 1,
       pageSize: 10,
@@ -278,6 +270,14 @@ it("filters both quotas and totals before grouping and prevents out-of-scope wri
     expect(result.items.map((item) => item.id)).toEqual(
       [global.id, agent.id, target.id].slice(3 - policies),
     );
+    if (scope !== DATA_SCOPES.CUSTOM) continue;
+    expect(costs.items).toMatchObject([
+      {
+        deptId: child.id,
+        estimatedCostMicroUsd: "44",
+        dailyEstimatedCostMicroUsd: { [costs.throughDay]: "44" },
+      },
+    ]);
   }
   const reader = scoped(DATA_SCOPES.DEPT);
   await expect(service.change(reader, target.id, null)).rejects.toMatchObject({ status: 404 });

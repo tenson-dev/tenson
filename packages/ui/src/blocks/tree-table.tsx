@@ -185,7 +185,7 @@ export function createTreeColumn<TData extends RowData, TValue extends CellData 
       ...shared,
       ...(id ? { id } : {}),
       accessorKey,
-    } as DataTableColumnDef<TData, TValue>;
+    };
   }
   return {
     ...shared,

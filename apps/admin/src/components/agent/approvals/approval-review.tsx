@@ -116,8 +116,13 @@ export function Review({
     (item.status === "pending" && minutes !== undefined && minutes <= 0);
   const disabled = expired || action.pending || !pending || now === undefined;
   const original = JSON.stringify(item.originalArgs, null, 2);
+  const defaultValues: Pick<Decision, "decision"> & { args: string; reason: string } = {
+    args: original,
+    reason: "",
+    decision: "approve",
+  };
   const form = useAdminForm({
-    defaultValues: { args: original, reason: "", decision: "approve" as Decision["decision"] },
+    defaultValues,
     onSubmit: async ({ value }) => {
       if (disabled) return;
       const body: Decision = { decision: value.decision, reason: value.reason.trim() || undefined };

@@ -213,7 +213,7 @@ export function pickEntityTranslations<Type extends EntityType>(
     );
     if (Object.keys(fields).length) result[locale] = fields;
   }
-  return result as EntityTranslations<Type>;
+  return result;
 }
 
 export async function upsertEntityTranslations(

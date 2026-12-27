@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { SidebarProvider } from "@tenson/ui/components/sidebar";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import type { ReactNode } from "react";
 import { IntlProvider } from "use-intl";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -199,6 +200,47 @@ describe("AdminSidebar UI and UX behavior", () => {
     expect(rail).not.toBeNull();
     fireEvent.click(rail!);
     expect(onOpenChange).toHaveBeenCalledWith(true);
+  });
+
+  it("keeps the collapsed group trigger mounted and restores focus to it on Escape", async () => {
+    const user = userEvent.setup();
+    render(<SidebarHarness open={false} />);
+    const trigger = screen.getByRole("button", { name: "系统管理" });
+
+    await user.click(trigger);
+    expect(screen.getByRole("menuitem", { name: "用户管理" })).toBeDefined();
+    expect(screen.getByRole("button", { name: "系统管理" })).toBe(trigger);
+    await waitFor(() =>
+      expect(screen.getByRole("menu").contains(document.activeElement)).toBe(true),
+    );
+
+    await user.keyboard("{Escape}");
+    await waitFor(() => {
+      expect(screen.queryByRole("menu")).toBeNull();
+      expect(document.activeElement).toBe(trigger);
+    });
+  });
+
+  it("keeps only the latest group menu open in the collapsed icon rail", () => {
+    render(<SidebarHarness open={false} />);
+
+    fireEvent.click(screen.getByRole("button", { name: "AI 智能体" }));
+    expect(screen.getByRole("menuitem", { name: "知识库" })).toBeDefined();
+
+    fireEvent.click(screen.getByRole("button", { name: "系统管理" }));
+    expect(screen.getByRole("menuitem", { name: "用户管理" })).toBeDefined();
+    expect(screen.queryByRole("menuitem", { name: "知识库" })).toBeNull();
+    expect(screen.getAllByRole("menu")).toHaveLength(1);
+  });
+
+  it("does not reopen the previous menu when returning to the icon rail", () => {
+    const { rerender } = render(<SidebarHarness open={false} />);
+    fireEvent.click(screen.getByRole("button", { name: "AI 智能体" }));
+    expect(screen.getByRole("menuitem", { name: "知识库" })).toBeDefined();
+
+    rerender(<SidebarHarness open />);
+    rerender(<SidebarHarness open={false} />);
+    expect(screen.queryByRole("menu")).toBeNull();
   });
 
   it("finds active group id accurately for nested and root routes", () => {

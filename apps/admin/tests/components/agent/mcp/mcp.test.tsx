@@ -172,6 +172,37 @@ describe("MCP Tool Sources Console (/agent/mcp)", () => {
     ).toBeDefined();
   });
 
+  it("protects unsaved connection and approval edits when switching steps or closing", async () => {
+    server.use(
+      api.get("/api/agents/mcp-servers", ({ response }) => response(200).json([gateway])),
+      api.get("/api/agents/mcp-servers/options", ({ response }) =>
+        response(200).json({ permissions: [] }),
+      ),
+    );
+    renderConsole();
+    fireEvent.click(await screen.findByRole("button", { name: commonLabels.edit }));
+    const ui = within(await screen.findByRole("dialog"));
+    fireEvent.change(await ui.findByDisplayValue(gateway.name), { target: { value: "Draft" } });
+    fireEvent.click(ui.getByRole("button", { name: copilotLabels.cancel }));
+    fireEvent.click(await screen.findByRole("button", { name: "Keep editing" }));
+    expect(ui.getByDisplayValue("Draft")).toBeDefined();
+    fireEvent.click(ui.getByRole("button", { name: labels.approval }));
+    fireEvent.click(await screen.findByRole("button", { name: "Discard changes" }));
+    fireEvent.click(await ui.findByRole("checkbox", { name: /readTicket/ }));
+    fireEvent.click(ui.getByRole("button", { name: labels.connection }));
+    fireEvent.click(await screen.findByRole("button", { name: "Discard changes" }));
+    expect(await ui.findByDisplayValue(gateway.name)).toBeDefined();
+    fireEvent.click(ui.getByRole("button", { name: labels.approval }));
+    const tool = await ui.findByRole("checkbox", { name: /readTicket/, checked: true });
+    fireEvent.click(tool);
+    fireEvent.keyDown(tool, { key: "Escape" });
+    fireEvent.click(await screen.findByRole("button", { name: "Keep editing" }));
+    expect(tool.getAttribute("aria-checked")).toBe("false");
+    fireEvent.click(ui.getByRole("button", { name: copilotLabels.cancel }));
+    fireEvent.click(await screen.findByRole("button", { name: "Discard changes" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  });
+
   it("keeps the policy on a failed refresh and can revoke all tools after an empty discovery", async () => {
     const saved = vi.fn();
     let online = false;
@@ -330,7 +361,7 @@ describe("MCP Tool Sources Console (/agent/mcp)", () => {
     fireEvent.change(ui.getByLabelText(labels.name, { exact: false }), {
       target: { value: "Helpdesk Gateway" },
     });
-    const slug = ui.getByLabelText(labels.slug, { exact: false }) as HTMLInputElement;
+    const slug = ui.getByLabelText<HTMLInputElement>(labels.slug, { exact: false });
     expect(slug.value).toBe("helpdesk-gateway");
     fireEvent.change(slug, { target: { value: "helpdesk" } });
     fireEvent.change(ui.getByLabelText(labels.name, { exact: false }), {
@@ -341,7 +372,7 @@ describe("MCP Tool Sources Console (/agent/mcp)", () => {
     });
     expect(ui.queryByRole("checkbox", { name: "Support Agent" })).toBeNull();
     fireEvent.click(ui.getByRole("radio", { name: labels.authHeaders }));
-    const secret = ui.getByPlaceholderText(labels.authHeaderValuePlaceholder) as HTMLInputElement;
+    const secret = ui.getByPlaceholderText<HTMLInputElement>(labels.authHeaderValuePlaceholder);
     expect(secret.type).toBe("password");
     fireEvent.input(secret, { target: { value: "Bearer top-secret" } });
     fireEvent.click(ui.getByRole("button", { name: labels.addHeader }));
@@ -356,10 +387,10 @@ describe("MCP Tool Sources Console (/agent/mcp)", () => {
     expect(createdPayload).toBeUndefined();
     fireEvent.change(ui.getByPlaceholderText("X-Team"), { target: { value: "X-Team" } });
     fireEvent.click(ui.getByRole("button", { name: /Advanced/ }));
-    const timeout = (await ui.findByLabelText(labels.timeoutSeconds, {
+    const timeout = await ui.findByLabelText<HTMLInputElement>(labels.timeoutSeconds, {
       exact: false,
       selector: "input",
-    })) as HTMLInputElement;
+    });
     expect(timeout.value).toBe("10");
     fireEvent.input(timeout, { target: { value: "7.5" } });
     fireEvent.blur(timeout);
@@ -383,15 +414,13 @@ describe("MCP Tool Sources Console (/agent/mcp)", () => {
     expect(await ui.findByText("readTicket")).toBeDefined();
     expect(screen.getByRole("dialog")).toBe(sheet);
     fireEvent.click(ui.getByRole("button", { name: labels.connection }));
-    expect((ui.getByDisplayValue("helpdesk") as HTMLInputElement).disabled).toBe(true);
+    expect(ui.getByDisplayValue<HTMLInputElement>("helpdesk").disabled).toBe(true);
     expect(ui.queryByDisplayValue("Bearer top-secret")).toBeNull();
     expect(
-      (
-        ui.getByLabelText(labels.timeoutSeconds, {
-          exact: false,
-          selector: "input",
-        }) as HTMLInputElement
-      ).value,
+      ui.getByLabelText<HTMLInputElement>(labels.timeoutSeconds, {
+        exact: false,
+        selector: "input",
+      }).value,
     ).toBe("7.5");
     fireEvent.click(ui.getByRole("button", { name: labels.approval }));
     expect(within(sheet).getByText("closeTicket")).toBeDefined();

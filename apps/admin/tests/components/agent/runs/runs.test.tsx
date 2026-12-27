@@ -449,22 +449,15 @@ it("creates and edits an Evaluation Dataset, runs a candidate, compares results 
       response(200).json([...batches]),
     ),
     api.post("/api/agents/evaluations/datasets/{id}/runs", async ({ request, response }) => {
-      if (!batches.length) {
-        expect(await request.json()).toEqual({
-          agentSlug: "copilot",
-          versionNumber: 2,
-          modelId: null,
-        });
-        batches.push(base);
-        return response(202).json(base);
-      }
-      expect(await request.json()).toEqual({
-        agentSlug: "copilot",
-        modelId: "new",
-        target: "draft",
-      });
-      batches.push(target);
-      return response(202).json(target);
+      const first = batches.length === 0;
+      expect(await request.json()).toEqual(
+        first
+          ? { agentSlug: "copilot", versionNumber: 2, modelId: null }
+          : { agentSlug: "copilot", modelId: "new", target: "draft" },
+      );
+      const batch = first ? base : target;
+      batches.push(batch);
+      return response(202).json(batch);
     }),
     api.get("/api/agents/evaluations/runs/compare", ({ request, response }) => {
       const params = new URL(request.url).searchParams;

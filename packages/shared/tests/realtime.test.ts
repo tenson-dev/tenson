@@ -23,9 +23,8 @@ describe("Spec 06-01 — Monitor Permission catalog & SSE realtime event contrac
     }
 
     for (const entry of PERMISSION_CATALOG) {
-      if (entry.parentCode !== null) {
-        expect(codeSet.has(entry.parentCode), `invalid parent ${entry.parentCode}`).toBe(true);
-      }
+      if (entry.parentCode === null) continue;
+      expect(codeSet.has(entry.parentCode), `invalid parent ${entry.parentCode}`).toBe(true);
     }
   });
 

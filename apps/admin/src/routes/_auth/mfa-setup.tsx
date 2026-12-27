@@ -1,5 +1,5 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { createFileRoute, redirect, useRouter } from "@tanstack/react-router";
+import { createFileRoute, useRouter } from "@tanstack/react-router";
 import { Button } from "@tenson/ui/components/button";
 import { useTranslations } from "use-intl";
 
@@ -7,6 +7,7 @@ import { MfaSecurityPanel } from "../../components/account/mfa-security-panel";
 import { AuthPageHeading } from "../../components/auth/auth-page-heading";
 import { getAdminDocumentTitle } from "../../i18n/document-title";
 import { useApiAction } from "../../lib/api/api-action";
+import { requireAuthAction } from "../../lib/auth/auth-bootstrap";
 import { sanitizeRedirectTarget } from "../../lib/auth/redirect";
 
 export const Route = createFileRoute("/_auth/mfa-setup")({
@@ -18,13 +19,7 @@ export const Route = createFileRoute("/_auth/mfa-setup")({
     return target === "/" || target === "/mfa-setup" ? {} : { redirect: target };
   },
   beforeLoad: ({ context, search }) => {
-    if (context.bootstrap.status === "ok") throw redirect({ href: search.redirect ?? "/" });
-    if (context.bootstrap.status === "password-change-required") {
-      throw redirect({ to: "/change-password", search });
-    }
-    if (context.bootstrap.status !== "mfa-setup-required") {
-      throw redirect({ to: "/login", search });
-    }
+    requireAuthAction(context.bootstrap, "mfa-setup-required", search);
     return { impersonating: context.bootstrap.action === "stopImpersonation" };
   },
   head: ({ match }) => ({

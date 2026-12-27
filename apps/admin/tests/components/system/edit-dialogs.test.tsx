@@ -6,7 +6,7 @@ import {
   createRouter,
   RouterContextProvider,
 } from "@tanstack/react-router";
-import { cleanup, render as renderView, fireEvent } from "@testing-library/react";
+import { cleanup, render as renderView, fireEvent, screen, waitFor } from "@testing-library/react";
 import { act, type ReactElement } from "react";
 import { IntlProvider } from "use-intl";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
@@ -15,19 +15,24 @@ import { ConfigFormDialog, type SystemConfigItem } from "@/components/system/con
 import { DictTypeFormDialog, type DictTypeItem } from "@/components/system/dictionary-modals";
 import { loadAdminMessages } from "@/i18n/messages";
 
+const { api, server, calls } = await vi.hoisted(() => import("../../support/api-server"));
+
 beforeEach(() => vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true));
 afterEach(() => vi.unstubAllGlobals());
 
 async function saveEdit(
   dialog: ReactElement,
-  selector: string,
+  label: string,
   value: string,
   saved: DictTypeItem | SystemConfigItem,
 ) {
   const router = createRouter({ routeTree: createRootRoute(), history: createMemoryHistory() });
   const client = new QueryClient();
-  const fetch = vi.fn<typeof globalThis.fetch>(async () => Response.json(saved));
-  vi.stubGlobal("fetch", fetch);
+  server.use(
+    api.patch("configKey" in saved ? "/api/configs/{id}" : "/api/dictionaries/{id}", () =>
+      Response.json(saved),
+    ),
+  );
   const messages = await loadAdminMessages("en-US");
   try {
     renderView(
@@ -39,13 +44,11 @@ async function saveEdit(
         </RouterContextProvider>
       </QueryClientProvider>,
     );
-    const input = document.querySelector<HTMLInputElement>(selector)!;
+    const input = screen.getByRole("textbox", { name: label });
     fireEvent.input(input, { target: { value } });
-    await act(async () =>
-      document.querySelector<HTMLButtonElement>('[role="dialog"] button[type="submit"]')!.click(),
-    );
-    expect(fetch).toHaveBeenCalledOnce();
-    const request = new Request(fetch.mock.calls[0]![0]);
+    await act(async () => screen.getByRole("button", { name: /^Save( dictionary)?$/u }).click());
+    await waitFor(() => expect(calls).toHaveLength(1));
+    const request = calls[0]!;
     expect(request.method).toBe("PATCH");
     return { path: new URL(request.url).pathname, body: await request.json() };
   } finally {
@@ -69,7 +72,7 @@ it("submits only the edited Dictionary translation, preserving the other Locale"
   };
   const change = await saveEdit(
     <DictTypeFormDialog open editing={editing} onOpenChange={vi.fn()} />,
-    "#dict-type-translation-en-US",
+    "Dictionary name (English)",
     "  Workflow  ",
     { ...editing, translations: { ...editing.translations, "en-US": "Workflow" } },
   );
@@ -96,7 +99,7 @@ it("leaves a masked System Config value untouched when editing its name", async 
   };
   const change = await saveEdit(
     <ConfigFormDialog open editing={editing} onOpenChange={vi.fn()} />,
-    "#cfg-name",
+    "Config name",
     "  New name  ",
     { ...editing, name: "New name" },
   );

@@ -6,6 +6,7 @@ import {
   type AdminBootstrap,
   createAdminAuthBootstrap,
   evaluateProtectedRoute,
+  requireAuthAction,
 } from "@/lib/auth/auth-bootstrap";
 
 const sampleBootstrap: AdminBootstrap = {
@@ -36,6 +37,31 @@ const sampleBootstrap: AdminBootstrap = {
 };
 
 describe("Admin auth bootstrap & protected route guards", () => {
+  it("only admits the required action and preserves the destination across redirects", () => {
+    const search = { redirect: "/system/users?page=2" };
+    const password = { status: "password-change-required", action: "changePassword" } as const;
+    const mfa = { status: "mfa-setup-required", action: "setupMfa" } as const;
+
+    expect(() => requireAuthAction(password, password.status, search)).not.toThrow();
+    expect(() => requireAuthAction(mfa, mfa.status, search)).not.toThrow();
+    expect(() => requireAuthAction(password, mfa.status, search)).toThrow(
+      expect.objectContaining({
+        options: expect.objectContaining({ to: "/change-password", search }),
+      }),
+    );
+    expect(() => requireAuthAction(mfa, password.status, search)).toThrow(
+      expect.objectContaining({ options: expect.objectContaining({ to: "/mfa-setup", search }) }),
+    );
+    expect(() => requireAuthAction({ status: "unauthenticated" }, mfa.status, search)).toThrow(
+      expect.objectContaining({ options: expect.objectContaining({ to: "/login", search }) }),
+    );
+    expect(() =>
+      requireAuthAction({ status: "ok", data: sampleBootstrap }, password.status, search),
+    ).toThrow(
+      expect.objectContaining({ options: expect.objectContaining({ href: search.redirect }) }),
+    );
+  });
+
   it("redirects unauthenticated requests to /login and preserves valid internal paths", () => {
     expect(evaluateProtectedRoute({ status: "unauthenticated" }, "/system/users?page=2")).toEqual({
       allowed: false,

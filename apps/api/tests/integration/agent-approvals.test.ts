@@ -302,30 +302,35 @@ it.each(["expire", "resume"])("keeps a partial batch pending until %s", async (o
       .set({ expiresAt: new Date(Date.now() - 1000) })
       .where(eq(schema.agentInterrupts.runId, runId));
     await expireApprovals(h.db, new AbortController().signal);
-    expect(await run()).toMatchObject({
-      status: "aborted",
-      pendingInterruptCount: 0,
-      interrupts: [
-        { status: "cancelled", decision: "expired" },
-        { status: "cancelled", decision: "expired" },
-      ],
-    });
-    expect(await drafts()).toMatchObject({ total: 0 });
-    return;
+  } else {
+    await decide("second", "reject");
+    await waitForCondition(async () => (await run()).pendingInterruptCount === 0);
   }
-  await decide("second", "reject");
-  await waitForCondition(async () => (await run()).pendingInterruptCount === 0);
-  expect(await run()).toMatchObject({
+  const expired = outcome === "expire";
+  const completedRun = {
     status: "completed",
     finishedAt: expect.any(String),
     durationMs: expect.any(Number),
     approvedInterruptCount: 1,
     rejectedInterruptCount: 1,
-  });
+  };
+  const abortedRun = {
+    status: "aborted",
+    pendingInterruptCount: 0,
+    interrupts: [
+      { status: "cancelled", decision: "expired" },
+      { status: "cancelled", decision: "expired" },
+    ],
+  };
+  expect(await run()).toMatchObject(expired ? abortedRun : completedRun);
   const waiting = await admin.request("/api/agent/runs?status=interrupted&keyword=" + runId);
   expect(await waiting.json()).toMatchObject({ total: 0 });
-  expect(await drafts()).toMatchObject({
-    total: 1,
-    items: [{ title: runId + " first" }],
-  });
+  expect(await drafts()).toMatchObject(
+    expired
+      ? { total: 0 }
+      : {
+          total: 1,
+          items: [{ title: runId + " first" }],
+        },
+  );
 });

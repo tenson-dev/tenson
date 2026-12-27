@@ -1,4 +1,4 @@
-import { type Database, schema } from "@tenson/db";
+import { type DbSelectable, schema } from "@tenson/db";
 import {
   type AuthzSnapshot,
   createInitialPasswordSchema,
@@ -65,7 +65,7 @@ export function createUserImportRowSchema(
   });
 }
 
-async function loadAssignments(db: Database, actor: AuthzSnapshot) {
+async function loadAssignments(db: DbSelectable, actor: AuthzSnapshot) {
   const [departments, roles] = await Promise.all([
     db
       .select({
