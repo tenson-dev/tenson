@@ -31,9 +31,10 @@ export const Route = createFileRoute("/_dashboard/monitor/job-logs")({
   beforeLoad: ({ context, search }) => {
     const decision = evaluatePermissionGuard(context.authz, PERMISSIONS.MONITOR_JOB_LOG_LIST);
     if (!decision.allowed) {
-      throw redirect({ to: decision.redirectTo });
+      redirect({ throw: true, to: decision.redirectTo });
     }
-    throw redirect({
+    redirect({
+      throw: true,
       to: "/monitor/jobs",
       search: {
         ...search,

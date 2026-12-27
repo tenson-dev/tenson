@@ -427,10 +427,13 @@ it.each(["manual", "archived"])(
         signal: new AbortController().signal,
         payload: { dryRun: false, runsRetentionDays: 30, archivedThreadsRetentionDays: 1 },
       });
-    const remove = () => alice.json(threadsPath + "/" + id, "DELETE");
+    const remove = async (expectedStatus: number) => {
+      const response = await alice.json(threadsPath + "/" + id, "DELETE");
+      expect(response.status).toBe(expectedStatus);
+    };
     for (const status of ["running", "interrupted"]) {
       await h.db.update(runs).set({ status }).where(eq(runs.runId, id));
-      expect((await remove()).status).toBe(409);
+      await remove(409);
       await cleanup();
       expect(storage.objects.has(key)).toBe(true);
       expect(await h.db.$count(threads, eq(threads.id, id))).toBe(1);
@@ -473,7 +476,7 @@ it.each(["manual", "archived"])(
       rerankStatus: "disabled",
       excerpt: "excerpt",
     });
-    if (mode === "manual") expect((await remove()).status).toBe(200);
+    if (mode === "manual") await remove(200);
     else await cleanup();
     expect(storage.objects.has(key)).toBe(false);
     expect(await h.db.$count(messages, eq(messages.threadId, id))).toBe(0);

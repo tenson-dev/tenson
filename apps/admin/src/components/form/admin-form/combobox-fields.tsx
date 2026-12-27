@@ -126,7 +126,7 @@ export function ComboboxField<T extends string>({
           onOpenChange={(open) => {
             if (!open) field.handleBlur();
           }}
-          onValueChange={(next) => field.handleChange((next ?? null) as T | null)}
+          onValueChange={(next) => field.handleChange(next ?? null)}
           value={field.state.value ?? null}
         >
           <ComboboxInput

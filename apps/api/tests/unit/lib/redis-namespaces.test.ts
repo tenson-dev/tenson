@@ -14,10 +14,9 @@ describe("redis-namespaces registry", () => {
     for (const namespace of REDIS_NAMESPACES) {
       const tag = namespace.prefix.match(/\{([^{}]+)\}/)?.[1];
       expect(tag, namespace.id).toBeTruthy();
-      if (["authz", "dict", "config"].includes(namespace.id)) {
-        expect(namespace.generationKey).toContain(`{${tag}}`);
-        expect(resolveRedisNamespaceForRawKey(namespace.generationKey!)).toBeNull();
-      }
+      if (!["authz", "dict", "config"].includes(namespace.id)) continue;
+      expect(namespace.generationKey).toContain(`{${tag}}`);
+      expect(resolveRedisNamespaceForRawKey(namespace.generationKey!)).toBeNull();
     }
   });
 
@@ -91,6 +90,10 @@ describe("redis-namespaces registry", () => {
     );
     expect(publicConfig.redacted).toBe(false);
     expect(publicConfig.preview).toContain("Tenson");
+
+    const policy = { configKey: "sys.user.initPasswordMinLength", configValue: "12" };
+    const preview = config.redactPreview(JSON.stringify(policy), config.prefix + policy.configKey);
+    expect(JSON.parse(preview.preview)).toEqual(policy);
   });
 
   it("marks bull namespace as read-only while keeping cache namespaces writable", () => {

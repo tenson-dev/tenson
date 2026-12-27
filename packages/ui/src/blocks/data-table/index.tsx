@@ -516,8 +516,8 @@ const DataTableInternal = <TData extends RowData>(props: DataTableProps<TData>) 
   const table = useTable<DataTableFeatures, TData>({
     ...props.tableOptions,
     columnResizeMode: props.columnResizeMode ?? "onChange",
-    columns: columns as TableOptions<DataTableFeatures, TData>["columns"],
-    data: props.data as TData[],
+    columns,
+    data: props.data,
     defaultColumn,
     enableColumnFilters: props.enableColumnFilters ?? true,
     enableColumnPinning: props.enableColumnPinning ?? true,

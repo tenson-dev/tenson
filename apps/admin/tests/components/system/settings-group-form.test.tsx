@@ -10,11 +10,17 @@ import {
   defineSetting,
   defineSettingGroup,
   exportRetentionDaysSetting,
+  isSensitiveConfigKey,
   logRetentionDaysSettings,
+  limitsSettings,
+  storageMaxBytesSetting,
+  mfaRequiredRolesSetting,
   retentionSettings,
   siteNameSetting,
+  systemSettings,
 } from "@tenson/shared/settings";
-import { cleanup, render, fireEvent, screen } from "@testing-library/react";
+import { cleanup, render, fireEvent, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { type ComponentProps, act } from "react";
 import { IntlProvider } from "use-intl";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -22,6 +28,8 @@ import { z } from "zod";
 
 import { SettingsGroupForm } from "@/components/system/settings-group-form";
 import { loadAdminMessages } from "@/i18n/messages";
+
+const { api, server, calls } = await vi.hoisted(() => import("../../support/api-server"));
 
 const invalidRawValue = "4200 minutes";
 const name = siteNameSetting.key;
@@ -32,8 +40,8 @@ const interval = defineSetting({
   type: "integer",
   schema: z.number().int().min(1),
   defaultValue: 1,
-  labelKey: "settings.fields.siteName.label",
-  descriptionKey: "settings.fields.siteName.description",
+  labelKey: "settings.fields.logoUrl.label",
+  descriptionKey: "settings.fields.logoUrl.description",
 });
 const secret = defineSetting({
   key: "example.credential",
@@ -43,8 +51,8 @@ const secret = defineSetting({
   schema: z.string().min(1),
   defaultValue: "secret-default",
   sensitive: true,
-  labelKey: "settings.fields.siteName.label",
-  descriptionKey: "settings.fields.siteName.description",
+  labelKey: "settings.fields.loginSubtitle.label",
+  descriptionKey: "settings.fields.loginSubtitle.description",
 });
 const group = defineSettingGroup({
   id: "general",
@@ -91,10 +99,11 @@ async function renderGroup(
 ) {
   const router = createRouter({ routeTree: createRootRoute(), history: createMemoryHistory() });
   const invalidate = vi.spyOn(router, "invalidate");
-  const fetch = vi.fn<typeof globalThis.fetch>(async () =>
-    Response.json({ id: definition.id, items: initialItems }),
+  const respond = () => Response.json({ id: definition.id, items: initialItems });
+  server.use(
+    api.patch("/api/settings/{group}", respond),
+    api.post("/api/settings/{group}/reset", respond),
   );
-  vi.stubGlobal("fetch", fetch);
 
   const messages = await loadAdminMessages("en-US");
   const queryClient = new QueryClient();
@@ -117,17 +126,13 @@ async function renderGroup(
 
   return {
     container,
-    fetch,
     renderItems: (currentItems: typeof items) => rerender(form(currentItems)),
     invalidate,
-    input: (key: string) =>
-      container.querySelector<HTMLInputElement>(`#${CSS.escape("setting-" + key)}`)!,
-    save: () => container.querySelector<HTMLButtonElement>('button[type="submit"]')!,
-    resetItem: (key: string) =>
-      container
-        .querySelector(`#${CSS.escape("setting-" + key)}`)
-        ?.closest('[data-slot="field"]')
-        ?.querySelector<HTMLButtonElement>("button[aria-label]"),
+    input: (label: string) =>
+      screen.getByLabelText<HTMLInputElement>(label, { exact: false, selector: "input" }),
+    save: () => screen.getByRole<HTMLButtonElement>("button", { name: "Save" }),
+    resetItem: (label: string) =>
+      screen.queryByRole("button", { name: "Restore the default for " + label }),
     resetGroup: () => screen.queryByRole("button", { name: "Restore group defaults" }),
     close: () => {
       cleanup();
@@ -140,20 +145,139 @@ beforeEach(() => vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true));
 afterEach(() => vi.unstubAllGlobals());
 
 describe("System Settings group form", () => {
+  it("renders password policy defaults as switches and integer steppers", async () => {
+    const security = systemSettings.getGroup("security")!;
+    const policyKeys = security.sections!.find(({ id }) => id === "password")!.keys;
+    const defaults: typeof items = policyKeys.map((key) => {
+      const sensitive = isSensitiveConfigKey(key);
+      const defaultValue = sensitive ? null : systemSettings.get(key)!.defaultValue;
+      return {
+        ...editMetadata,
+        key,
+        source: "default",
+        value: defaultValue,
+        defaultValue,
+        configured: false,
+        sensitive,
+      };
+    });
+    const view = await renderGroup(true, defaults, security);
+    try {
+      expect(view.container.querySelectorAll('input[type="password"]')).toHaveLength(0);
+      for (const name of [
+        "Require an uppercase letter",
+        "Require a lowercase letter",
+        "Require a symbol",
+      ]) {
+        expect(screen.getByRole("switch", { name }).getAttribute("aria-checked")).toBe("false");
+      }
+      expect(view.input("Minimum user password length").value).toBe("8");
+      expect(view.input("Password reuse limit").value).toBe("0");
+      expect(view.input("Password lifetime in days").value).toBe("0");
+      expect(screen.getAllByRole("button", { name: "Increase value" })).toHaveLength(3);
+      expect(screen.getAllByRole("button", { name: "Decrease value" })).toHaveLength(3);
+    } finally {
+      view.close();
+    }
+  });
+
+  it("keeps a typed 512 MB on blur and displays exactly 0.5 GB", async () => {
+    const user = userEvent.setup();
+    const view = await renderGroup(
+      true,
+      [{ ...items[0]!, key: storageMaxBytesSetting.key, value: 0, defaultValue: 0 }],
+      limitsSettings,
+    );
+    try {
+      await user.click(screen.getByText("MB"));
+      const input = view.input("Managed file storage limit");
+      await user.clear(input);
+      await user.type(input, "512");
+      await user.tab();
+      expect(document.activeElement).not.toBe(input);
+      expect(input.value).toBe("512");
+      await user.click(screen.getByText("GB"));
+      expect(input.value).toBe("0.5");
+    } finally {
+      view.close();
+    }
+  });
+
+  it("keeps byte counts exact across unit changes and follows external values", async () => {
+    const storage = (value: number) => [
+      { ...items[0]!, key: storageMaxBytesSetting.key, value, defaultValue: 0 },
+    ];
+    const view = await renderGroup(true, storage(25 * 1024 ** 2), limitsSettings);
+    try {
+      const input = view.input("Managed file storage limit");
+      expect(input.value).toBe("25");
+      fireEvent.click(screen.getByText("GB"));
+      expect(Number(input.value)).toBe(25 / 1024);
+      fireEvent.click(screen.getByText("MB"));
+      expect(input.value).toBe("25");
+      expect(view.save().disabled).toBe(true);
+      view.renderItems(storage(2 * 1024 ** 3));
+      expect(input.value).toBe("2");
+      view.renderItems(storage(50 * 1024 ** 2));
+      expect(input.value).toBe("50");
+      view.renderItems(storage(0));
+      expect(input.value).toBe("0");
+      expect(view.save().disabled).toBe(true);
+    } finally {
+      view.close();
+    }
+  });
+
+  it("shows a Role lookup failure and retries without replacing the selection with a text field", async () => {
+    const definition = defineSettingGroup({
+      id: "security",
+      labelKey: "settings.groups.security",
+      settings: [mfaRequiredRolesSetting],
+    });
+    const messages = await loadAdminMessages("en-US");
+    let failed = true;
+    server.use(
+      api.get("/api/roles/options", ({ response }) =>
+        failed
+          ? new Response(null, { status: 503 })
+          : response(200).json({ items: [{ id: 1, name: "Reviewer", code: "reviewer" }] }),
+      ),
+    );
+    const view = await renderGroup(
+      true,
+      [{ ...items[0]!, key: mfaRequiredRolesSetting.key, value: "reviewer", defaultValue: "" }],
+      definition,
+    );
+    try {
+      expect(screen.getByText(messages.system.roles.loading)).toBeDefined();
+      const error = await screen.findByRole("alert");
+      expect(error.textContent).toContain(messages.system.roles.loadFailed);
+      expect(screen.queryByRole("textbox")).toBeNull();
+      failed = false;
+      fireEvent.click(within(error).getByRole("button", { name: messages.shell.retry }));
+      expect(
+        (await screen.findByRole("checkbox", { name: "Reviewer" })).getAttribute("aria-checked"),
+      ).toBe("true");
+      expect(view.save().disabled).toBe(true);
+    } finally {
+      view.close();
+    }
+  });
+
   it("saves only changed fields while displaying an invalid sibling and keeping sensitive values blank", async () => {
     const view = await renderGroup();
     try {
       expect(view.container.textContent).toContain("Invalid");
       expect(view.container.textContent).toContain(invalidRawValue);
-      expect(view.input(secret.key).value).toBe("");
-      expect(view.input(secret.key).placeholder).toContain("Configured");
+      expect(view.input("Sign-in subtitle").value).toBe("");
+      expect(view.input("Sign-in subtitle").placeholder).toContain("Configured");
       expect(view.save().disabled).toBe(true);
 
-      fireEvent.input(view.input(name), { target: { value: "  North Star  " } });
+      fireEvent.input(view.input("Site name"), { target: { value: "  North Star  " } });
       await act(async () => view.save().click());
 
-      expect(view.fetch).toHaveBeenCalledOnce();
-      const request = new Request(view.fetch.mock.calls[0]?.[0] ?? "");
+      await vi.waitFor(() => expect(calls).toHaveLength(1));
+      const request = calls[0]!;
       expect(request.method).toBe("PATCH");
       expect(new URL(request.url).pathname).toBe("/api/settings/general");
       await expect(request.json()).resolves.toEqual({ [name]: "North Star" });
@@ -166,10 +290,10 @@ describe("System Settings group form", () => {
   it("shows a field validation error before sending an invalid change", async () => {
     const view = await renderGroup();
     try {
-      fireEvent.input(view.input(name), { target: { value: " " } });
+      fireEvent.input(view.input("Site name"), { target: { value: " " } });
       await act(async () => view.save().click());
-      expect(view.input(name).getAttribute("aria-invalid")).toBe("true");
-      expect(view.fetch).not.toHaveBeenCalled();
+      expect(view.input("Site name").getAttribute("aria-invalid")).toBe("true");
+      expect(calls).toHaveLength(0);
     } finally {
       view.close();
     }
@@ -181,26 +305,26 @@ describe("System Settings group form", () => {
     );
     const view = await renderGroup(true, currentItems);
     try {
-      fireEvent.input(view.input(name), { target: { value: "New brand draft" } });
-      fireEvent.input(view.input(secret.key), { target: { value: "New private draft" } });
+      fireEvent.input(view.input("Site name"), { target: { value: "New brand draft" } });
+      fireEvent.input(view.input("Sign-in subtitle"), { target: { value: "New private draft" } });
 
-      const reset = view.resetItem(name);
+      const reset = view.resetItem("Site name");
       expect(reset?.textContent).toBe("Restore default");
       await act(async () => {
         reset!.click();
         await vi.waitFor(() => expect(view.invalidate).toHaveBeenCalledOnce());
       });
 
-      const request = new Request(view.fetch.mock.calls[0]?.[0] ?? "");
+      const request = calls[0]!;
       expect(request.method).toBe("POST");
       expect(new URL(request.url).pathname).toBe("/api/settings/general/reset");
       await expect(request.json()).resolves.toEqual({ keys: [name] });
       expect(view.invalidate).toHaveBeenCalledOnce();
 
       view.renderItems(items);
-      expect(view.input(name).value).toBe(siteNameSetting.defaultValue);
-      expect(view.input(secret.key).value).toBe("New private draft");
-      expect(view.resetItem(name)).toBeNull();
+      expect(view.input("Site name").value).toBe(siteNameSetting.defaultValue);
+      expect(view.input("Sign-in subtitle").value).toBe("New private draft");
+      expect(view.resetItem("Site name")).toBeNull();
       expect(view.save().disabled).toBe(false);
     } finally {
       view.close();
@@ -209,35 +333,30 @@ describe("System Settings group form", () => {
 
   it("asks for confirmation before restoring a group and clears its drafts on success", async () => {
     const view = await renderGroup();
-    const alert = () => document.querySelector('[role="alertdialog"][data-open]');
-    const dialogButton = (label: string) =>
-      [...(alert()?.querySelectorAll("button") ?? [])].find(
-        (button) => button.textContent === label,
-      );
+    const alert = () => screen.getByRole("alertdialog");
+    const dialogButton = (name: string) => within(alert()).getByRole("button", { name });
     try {
-      fireEvent.input(view.input(name), { target: { value: "Pending site change" } });
+      fireEvent.input(view.input("Site name"), { target: { value: "Pending site change" } });
       await act(async () => view.resetGroup()!.click());
-      expect(alert()?.textContent).toContain("Restore this group's defaults?");
-      expect(view.fetch).not.toHaveBeenCalled();
+      expect(alert().textContent).toContain("Restore this group's defaults?");
+      expect(calls).toHaveLength(0);
       const cancel = dialogButton("Cancel");
-      expect(cancel).toBeDefined();
-      await act(async () => cancel!.click());
-      expect(view.fetch).not.toHaveBeenCalled();
+      await act(async () => cancel.click());
+      expect(calls).toHaveLength(0);
 
       await act(async () => view.resetGroup()!.click());
       const confirm = dialogButton("Restore defaults");
-      expect(confirm).toBeDefined();
       await act(async () => {
-        confirm!.click();
+        confirm.click();
         await vi.waitFor(() => expect(view.invalidate).toHaveBeenCalledOnce());
       });
 
-      const request = new Request(view.fetch.mock.calls[0]?.[0] ?? "");
+      const request = calls[0]!;
       expect(request.method).toBe("POST");
       expect(new URL(request.url).pathname).toBe("/api/settings/general/reset");
-      expect(request.body).toBeNull();
+      expect(await request.text()).toBe("");
       expect(view.invalidate).toHaveBeenCalledOnce();
-      expect(view.input(name).value).toBe(siteNameSetting.defaultValue);
+      expect(view.input("Site name").value).toBe(siteNameSetting.defaultValue);
       expect(view.save().disabled).toBe(true);
     } finally {
       view.close();
@@ -264,18 +383,18 @@ describe("System Settings group form", () => {
       expect(view.container.textContent).toContain("Export file retention days");
       expect(view.container.textContent).toContain("Use 0 to keep Audit Logs indefinitely.");
       expect(view.container.textContent).toContain("never");
-      expect(view.input(audit.key).value).toBe("180");
+      expect(view.input("Audit Log retention days").value).toBe("180");
 
-      fireEvent.input(view.input(exportDays.key), { target: { value: "366" } });
+      fireEvent.input(view.input("Export file retention days"), { target: { value: "366" } });
       await act(async () => view.save().click());
-      expect(view.input(exportDays.key).getAttribute("aria-invalid")).toBe("true");
-      expect(view.fetch).not.toHaveBeenCalled();
+      expect(view.input("Export file retention days").getAttribute("aria-invalid")).toBe("true");
+      expect(calls).toHaveLength(0);
 
-      fireEvent.input(view.input(exportDays.key), { target: { value: "14" } });
-      fireEvent.input(view.input(audit.key), { target: { value: "0" } });
+      fireEvent.input(view.input("Export file retention days"), { target: { value: "14" } });
+      fireEvent.input(view.input("Audit Log retention days"), { target: { value: "0" } });
       await act(async () => view.save().click());
-      expect(view.fetch).toHaveBeenCalledOnce();
-      const request = new Request(view.fetch.mock.calls[0]?.[0] ?? "");
+      await vi.waitFor(() => expect(calls).toHaveLength(1));
+      const request = calls[0]!;
       expect(request.method).toBe("PATCH");
       expect(new URL(request.url).pathname).toBe("/api/settings/retention");
       await expect(request.json()).resolves.toEqual({ [exportDays.key]: 14, [audit.key]: 0 });
@@ -287,12 +406,12 @@ describe("System Settings group form", () => {
   it("allows a reader to inspect settings without entering or submitting changes", async () => {
     const view = await renderGroup(false);
     try {
-      expect(view.input(name).disabled).toBe(true);
-      expect(view.input(secret.key).disabled).toBe(true);
-      expect(view.save()).toBeNull();
-      expect(view.resetItem(secret.key)).toBeNull();
+      expect(view.input("Site name").disabled).toBe(true);
+      expect(view.input("Sign-in subtitle").disabled).toBe(true);
+      expect(screen.queryByRole("button", { name: "Save" })).toBeNull();
+      expect(view.resetItem("Sign-in subtitle")).toBeNull();
       expect(view.resetGroup()).toBeNull();
-      expect(view.fetch).not.toHaveBeenCalled();
+      expect(calls).toHaveLength(0);
     } finally {
       view.close();
     }
@@ -398,8 +517,8 @@ describe("System Settings group form", () => {
       defaultValue: "",
       widget: "textarea",
       dependsOn: { key: parentToggle.key, equals: true },
-      labelKey: "settings.fields.siteName.label",
-      descriptionKey: "settings.fields.siteName.description",
+      labelKey: "settings.fields.loginSubtitle.label",
+      descriptionKey: "settings.fields.loginSubtitle.description",
     });
     const declarativeGroup = defineSettingGroup({
       id: "general",
@@ -436,17 +555,13 @@ describe("System Settings group form", () => {
 
     const view = await renderGroup(true, declarativeItems, declarativeGroup);
     try {
-      const textarea = view.container.querySelector<HTMLTextAreaElement>(
-        `#${CSS.escape("setting-" + childNote.key)}`,
-      );
-      expect(textarea?.tagName).toBe("TEXTAREA");
-      const childRow = textarea?.closest(".transition-opacity");
+      const textarea = screen.getByRole("textbox", { name: "Sign-in subtitle" });
+      expect(textarea.tagName).toBe("TEXTAREA");
+      const childRow = textarea.closest(".transition-opacity");
       expect(childRow?.className).toContain("opacity-60");
 
-      const toggle = view.container.querySelector<HTMLButtonElement>(
-        `#${CSS.escape("setting-" + parentToggle.key)}`,
-      );
-      await act(async () => toggle?.click());
+      const toggle = screen.getByRole("switch", { name: "Site name" });
+      await act(async () => toggle.click());
       expect(childRow?.className).not.toContain("opacity-60");
     } finally {
       view.close();

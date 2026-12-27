@@ -282,7 +282,7 @@ describe("DateTimePicker locale, 12/24-hour clock, and timeZone formatting", () 
           value="1999-06-15T14:30"
         />,
       );
-      const input = screen.getByRole("textbox", { name: "Historical time" }) as HTMLInputElement;
+      const input = screen.getByRole<HTMLInputElement>("textbox", { name: "Historical time" });
       expect(input.value).toContain("1999");
 
       const edited = input.value.replace(":30", ":31");

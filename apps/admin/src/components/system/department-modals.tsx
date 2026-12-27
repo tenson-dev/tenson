@@ -69,12 +69,13 @@ function CreateDepartmentDialogBody({
   const tSystem = useTranslations("system");
   const action = useDialogFormAction(() => onOpenChange(false));
 
+  const defaultValues: z.input<typeof createDepartmentSchema> = {
+    parentId: defaultParentId,
+    name: "",
+    sortOrder: 0,
+  };
   const form = useAdminForm({
-    defaultValues: {
-      parentId: defaultParentId,
-      name: "",
-      sortOrder: 0 as number | null,
-    },
+    defaultValues,
     ...formValidation(createDepartmentSchema),
     onSubmit: async ({ value }) => {
       if (value.parentId === null) return;
@@ -166,12 +167,13 @@ function EditDepartmentDialogBody({
   const tSystem = useTranslations("system");
   const action = useDialogFormAction(onClose);
 
+  const defaultValues: z.input<typeof editDepartmentSchema> = {
+    name: target.name,
+    sortOrder: target.sortOrder,
+    status: target.status,
+  };
   const form = useAdminForm({
-    defaultValues: {
-      name: target.name,
-      sortOrder: target.sortOrder as number | null,
-      status: target.status,
-    },
+    defaultValues,
     ...formValidation(editDepartmentSchema),
     onSubmit: async ({ value }) => {
       await action.run(

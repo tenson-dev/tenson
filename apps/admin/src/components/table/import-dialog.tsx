@@ -126,7 +126,7 @@ function ImportDialogBody({
 
   return (
     <FormDialog
-      contentClassName="sm:max-w-2xl"
+      contentClassName="max-h-[85vh] sm:max-w-2xl"
       description={description}
       isDirty={() => !controller.success && (controller.files.length > 0 || policy !== "error")}
       cancelLabel={controller.success ? tSystem("imports.close") : undefined}
@@ -330,10 +330,10 @@ function ImportDialogBody({
                 <Table>
                   <TableHeader>
                     <TableRow>
-                      <TableHead className="h-9 px-2.5 text-xs">
+                      <TableHead className="h-9 px-2.5 text-xs whitespace-nowrap">
                         {tSystem("imports.rowNumber")}
                       </TableHead>
-                      <TableHead className="h-9 px-2.5 text-xs">
+                      <TableHead className="h-9 px-2.5 text-xs whitespace-nowrap">
                         {tSystem("imports.field")}
                       </TableHead>
                       <TableHead className="h-9 px-2.5 text-xs">
@@ -347,10 +347,10 @@ function ImportDialogBody({
                   <TableBody>
                     {failure.errors.map((err, idx) => (
                       <TableRow key={`${err.rowNumber}-${err.field}-${idx}`}>
-                        <TableCell className="px-2.5 py-1.5 font-mono text-xs">
+                        <TableCell className="px-2.5 py-1.5 font-mono text-xs whitespace-nowrap">
                           {tSystem("imports.row", { row: err.rowNumber })}
                         </TableCell>
-                        <TableCell className="px-2.5 py-1.5 text-xs font-medium">
+                        <TableCell className="px-2.5 py-1.5 text-xs font-medium whitespace-nowrap">
                           {err.fieldLabel}
                         </TableCell>
                         <TableCell className="max-w-36 truncate px-2.5 py-1.5 font-mono text-xs text-muted-foreground">

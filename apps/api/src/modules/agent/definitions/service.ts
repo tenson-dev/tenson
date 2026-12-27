@@ -22,7 +22,7 @@ import { readConfig } from "../sandbox/config";
 import { departmentAudit } from "../skills/builtins";
 import { builtinPolicies } from "../tools/builtins";
 import { reviewPolicy } from "../tools/department-audit";
-import { allowsRole, publishedAgents, registeredFor, visibleTo } from "./access";
+import { allowsRole, chatConfig, publishedAgents, registeredFor, visibleTo } from "./access";
 import type { DefinitionFields, Metadata } from "./route";
 
 const {
@@ -37,18 +37,6 @@ type Row = typeof table.$inferSelect;
 type Version = typeof versions.$inferSelect;
 type Config = NonNullable<Row["draft"]>;
 type Resource = typeof skills | typeof servers;
-
-export function chatConfig({
-  modelId,
-  api,
-  reasoningEffort,
-  fallbackModelIds,
-  attemptTimeoutMs,
-}: Config) {
-  return modelId && api
-    ? { modelId, api, reasoningEffort, fallbackModelIds, attemptTimeoutMs }
-    : null;
-}
 
 type Issue = {
   field: string;
@@ -404,6 +392,182 @@ export function createDefinitionService(runtime: ApiRuntime) {
     };
   }
 
+  async function lockDefinition(tx: DatabaseTransaction, slug: string) {
+    // Serialize edits to the delegation graph before reading any published edge.
+    await tx
+      .select({ id: table.id })
+      .from(table)
+      .where(isNull(table.deletedAt))
+      .orderBy(table.slug)
+      .for("update");
+    const [prior] = await tx
+      .select()
+      .from(table)
+      .where(and(eq(table.slug, slug), isNull(table.deletedAt)));
+    return prior;
+  }
+
+  async function readPublication(tx: DatabaseTransaction, prior: Row | undefined) {
+    const published = await tx
+      .select({
+        slug: table.slug,
+        status: table.status,
+        allowedRoleIds: table.allowedRoleIds,
+        tools: versions.tools,
+        codeModeEnabled: versions.codeModeEnabled,
+        departmentAuditSkill: versions.departmentAuditSkill,
+        delegateAgentSlugs: versions.delegateAgentSlugs,
+        skillIds: versions.skillIds,
+        mcpServerIds: versions.mcpServerIds,
+        knowledgeBaseIds: versions.knowledgeBaseIds,
+      })
+      .from(table)
+      .innerJoin(versions, eq(table.publishedVersionId, versions.id))
+      .where(isNull(table.deletedAt));
+    const [live] = prior?.publishedVersionId
+      ? await tx.select().from(versions).where(eq(versions.id, prior.publishedVersionId))
+      : [];
+    return { published, live };
+  }
+
+  // Deleting an Agent Definition revokes its published capabilities and requires the
+  // same authority over them as an edit, including capabilities reached by delegation.
+  async function checkCapabilities(
+    tx: DatabaseTransaction,
+    actor: AuthzSnapshot,
+    slug: string,
+    { published, live }: Awaited<ReturnType<typeof readPublication>>,
+    candidate: Config | null,
+    previousBases: number[],
+    reject: (field: string, error: DomainError, reference?: string) => void,
+  ) {
+    const scope = (field: string, codes: readonly PermissionCode[], reference?: string) => {
+      try {
+        assertPermissionsWithinActorScope(actor, codes);
+      } catch (error) {
+        if (!(error instanceof DomainError)) throw error;
+        reject(field, error, reference);
+      }
+    };
+    function checkTools(target: string, config: Parameters<typeof toolPermissions>[1]) {
+      try {
+        scope("tools", toolPermissions(target, config), target);
+      } catch (error) {
+        if (!(error instanceof DomainError)) throw error;
+        reject("tools", error, target);
+      }
+    }
+    if (live) checkTools(slug, live);
+    if (candidate) {
+      checkTools(slug, candidate);
+      try {
+        assertAcyclic(published, slug, candidate.delegateAgentSlugs);
+      } catch (error) {
+        if (!(error instanceof DomainError)) throw error;
+        reject("delegateAgentSlugs", error);
+      }
+    }
+    const delegates = published.filter(
+      (row) =>
+        row.status === "active" &&
+        (candidate?.delegateAgentSlugs.includes(row.slug) ||
+          live?.delegateAgentSlugs.includes(row.slug)),
+    );
+    for (const target of candidate?.delegateAgentSlugs ?? []) {
+      if (!delegates.some((row) => row.slug === target))
+        reject(
+          "delegateAgentSlugs",
+          DomainError.badRequest("errors.agentDelegationUnavailable"),
+          target,
+        );
+    }
+    for (const target of delegates) {
+      if (!allowsRole(actor, target.allowedRoleIds))
+        reject("delegateAgentSlugs", DomainError.forbidden("errors.forbidden"), target.slug);
+      checkTools(target.slug, target);
+    }
+    const governed = [...delegates, ...(live ? [live] : []), ...(candidate ? [candidate] : [])];
+    async function resources(resource: Resource, field: "skillIds" | "mcpServerIds") {
+      const ids = [...new Set(governed.flatMap((row) => row[field]))];
+      const entries = await tx
+        .select({
+          id: resource.id,
+          name: resource.name,
+          status: resource.status,
+          permissions: resource.requiredPermissions,
+        })
+        .from(resource)
+        .where(inArray(resource.id, ids))
+        .orderBy(resource.id)
+        .for("share");
+      for (const row of entries) scope(field, row.permissions, String(row.id));
+      const selected = candidate?.[field] ?? [];
+      for (const id of selected) {
+        const entry = entries.find((row) => row.id === id);
+        if (!entry) reject(field, DomainError.badRequest("errors.notFound"), String(id));
+        else if (entry.status !== "active")
+          reject(
+            field,
+            DomainError.badRequest("errors.agentDefinitionResourceDisabled"),
+            String(id),
+          );
+      }
+      return Object.fromEntries(
+        entries.filter((row) => selected.includes(row.id)).map((row) => [row.id, row.name]),
+      );
+    }
+    const skillLabels = await resources(skills, "skillIds");
+    const serverLabels = await resources(servers, "mcpServerIds");
+    // A projected draft hides out-of-scope bases. An edit must not silently remove them.
+    const baseIds = [
+      ...new Set([...previousBases, ...governed.flatMap((row) => row.knowledgeBaseIds)]),
+    ];
+    const existing = await tx
+      .select({ id: bases.id, name: bases.name })
+      .from(bases)
+      .where(inArray(bases.id, baseIds))
+      .orderBy(bases.id)
+      .for("share");
+    const permitted = await tx
+      .select({ id: bases.id })
+      .from(bases)
+      .where(and(inArray(bases.id, baseIds), editableBases(actor)));
+    for (const id of baseIds) {
+      if (
+        !permitted.some((row) => row.id === id) &&
+        (existing.some((row) => row.id === id) || candidate?.knowledgeBaseIds.includes(id))
+      )
+        reject(
+          "knowledgeBaseIds",
+          DomainError.forbidden("errors.knowledgeInvalid"),
+          actor.isSuperAdmin ? String(id) : undefined,
+        );
+    }
+    return { skillLabels, serverLabels, existing };
+  }
+
+  async function remove(actor: AuthzSnapshot, slug: string): Promise<void> {
+    const before = await db.transaction(async (tx) => {
+      const prior = await lockDefinition(tx, slug);
+      if (!prior) throw DomainError.notFound("errors.notFound");
+      if (prior.isBuiltin && !actor.isSuperAdmin) throw DomainError.forbidden("errors.forbidden");
+      if (prior.isBuiltin) throw DomainError.conflict("errors.conflict");
+      await checkRoles(tx, actor, prior.allowedRoleIds, prior.allowedRoleIds);
+      const publication = await readPublication(tx, prior);
+      if (await tx.$count(schema.agentAutomations, eq(schema.agentAutomations.agentSlug, slug)))
+        throw DomainError.conflict("errors.agentAutomationInUse");
+      await checkCapabilities(tx, actor, slug, publication, null, [], (_field, error) => {
+        throw error;
+      });
+      await tx
+        .update(table)
+        .set({ deletedAt: new Date(), updatedAt: new Date(), status: "disabled", draft: null })
+        .where(eq(table.slug, slug));
+      return snapshot(prior, publication.live ?? null);
+    });
+    recordAuditDiff({ before, after: null, meta: { operation: "delete" } });
+  }
+
   async function write(
     actor: AuthzSnapshot,
     slug: string,
@@ -413,37 +577,29 @@ export function createDefinitionService(runtime: ApiRuntime) {
       | ["publish", { releaseNote: string }]
       | ["rollback", { versionNumber: number; releaseNote: string }]
       | ["load", { versionNumber: number }]
-      | ["discard" | "delete"]
-  ) {
+      | ["discard"]
+  ): Promise<ReturnType<typeof dto>> {
     const result = await db.transaction(async (tx) => {
-      // Serialize edits to the delegation graph before reading any published edge.
-      await tx
-        .select({ id: table.id })
-        .from(table)
-        .where(isNull(table.deletedAt))
-        .orderBy(table.slug)
-        .for("update");
-      const [prior] = await tx
-        .select()
-        .from(table)
-        .where(and(eq(table.slug, slug), isNull(table.deletedAt)));
+      const prior = await lockDefinition(tx, slug);
       if (operation === "create" && prior) throw DomainError.conflict("errors.conflict");
-      if (operation !== "create" && !prior) throw DomainError.notFound("errors.notFound");
       if (prior?.isBuiltin && !actor.isSuperAdmin) throw DomainError.forbidden("errors.forbidden");
-      const changes =
-        operation === "metadata" || operation === "create" || operation === "update"
-          ? input
-          : undefined;
-      const metadata = {
-        name: changes?.name ?? prior!.name,
-        description: changes?.description ?? prior!.description,
-        status: changes?.status ?? prior!.status,
-        allowedRoleIds: changes?.allowedRoleIds ?? prior!.allowedRoleIds,
-      };
+      let metadata: Metadata;
+      if (!prior) {
+        if (operation !== "create") throw DomainError.notFound("errors.notFound");
+        const { name, description, status, allowedRoleIds } = input;
+        metadata = { name, description, status, allowedRoleIds };
+      } else {
+        const changes = operation === "metadata" || operation === "update" ? input : undefined;
+        metadata = {
+          name: changes?.name ?? prior.name,
+          description: changes?.description ?? prior.description,
+          status: changes?.status ?? prior.status,
+          allowedRoleIds: changes?.allowedRoleIds ?? prior.allowedRoleIds,
+        };
+      }
       if (
         prior?.isBuiltin &&
-        (operation === "delete" ||
-          metadata.name !== prior.name ||
+        (metadata.name !== prior.name ||
           metadata.status !== "active" ||
           metadata.allowedRoleIds.length)
       )
@@ -461,25 +617,8 @@ export function createDefinitionService(runtime: ApiRuntime) {
         if (!(error instanceof DomainError)) throw error;
         reject("allowedRoleIds", error);
       }
-      const published = await tx
-        .select({
-          slug: table.slug,
-          status: table.status,
-          allowedRoleIds: table.allowedRoleIds,
-          tools: versions.tools,
-          codeModeEnabled: versions.codeModeEnabled,
-          departmentAuditSkill: versions.departmentAuditSkill,
-          delegateAgentSlugs: versions.delegateAgentSlugs,
-          skillIds: versions.skillIds,
-          mcpServerIds: versions.mcpServerIds,
-          knowledgeBaseIds: versions.knowledgeBaseIds,
-        })
-        .from(table)
-        .innerJoin(versions, eq(table.publishedVersionId, versions.id))
-        .where(isNull(table.deletedAt));
-      const [live] = prior?.publishedVersionId
-        ? await tx.select().from(versions).where(eq(versions.id, prior.publishedVersionId))
-        : [];
+      const publication = await readPublication(tx, prior);
+      const { live } = publication;
       const before = prior ? snapshot(prior, live ?? null) : null;
       let draft = prior?.draft ?? null;
       let candidate: Config | null = null;
@@ -487,6 +626,9 @@ export function createDefinitionService(runtime: ApiRuntime) {
       let note = "";
       let rolledBackFromVersion: number | null = null;
       switch (operation) {
+        case "metadata":
+          // Metadata is applied below without changing the draft or publishing a version.
+          break;
         case "create":
         case "update":
           candidate = fromInput(input);
@@ -512,116 +654,17 @@ export function createDefinitionService(runtime: ApiRuntime) {
         case "discard":
           draft = null;
           break;
-        case "delete":
-          if (await tx.$count(schema.agentAutomations, eq(schema.agentAutomations.agentSlug, slug)))
-            throw DomainError.conflict("errors.agentAutomationInUse");
-          draft = null;
-          break;
       }
-      const scope = (field: string, codes: readonly PermissionCode[], reference?: string) => {
-        try {
-          assertPermissionsWithinActorScope(actor, codes);
-        } catch (error) {
-          if (!(error instanceof DomainError)) throw error;
-          reject(field, error, reference);
-        }
-      };
-      function checkTools(target: string, config: Parameters<typeof toolPermissions>[1]) {
-        try {
-          scope("tools", toolPermissions(target, config), target);
-        } catch (error) {
-          if (!(error instanceof DomainError)) throw error;
-          reject("tools", error, target);
-        }
-      }
-      if (live) checkTools(slug, live);
-      if (candidate) {
-        checkTools(slug, candidate);
-        try {
-          assertAcyclic(published, slug, candidate.delegateAgentSlugs);
-        } catch (error) {
-          if (!(error instanceof DomainError)) throw error;
-          reject("delegateAgentSlugs", error);
-        }
-      }
-      const delegates = published.filter(
-        (row) =>
-          row.status === "active" &&
-          (candidate?.delegateAgentSlugs.includes(row.slug) ||
-            live?.delegateAgentSlugs.includes(row.slug)),
-      );
-      for (const target of candidate?.delegateAgentSlugs ?? []) {
-        if (!delegates.some((row) => row.slug === target))
-          reject(
-            "delegateAgentSlugs",
-            DomainError.badRequest("errors.agentDelegationUnavailable"),
-            target,
-          );
-      }
-      for (const target of delegates) {
-        if (!allowsRole(actor, target.allowedRoleIds))
-          reject("delegateAgentSlugs", DomainError.forbidden("errors.forbidden"), target.slug);
-        checkTools(target.slug, target);
-      }
-      // Removing a published capability requires the same authority as adding it.
-      const governed = [...delegates, ...(live ? [live] : []), ...(candidate ? [candidate] : [])];
-      async function resources(resource: Resource, field: "skillIds" | "mcpServerIds") {
-        const ids = [...new Set(governed.flatMap((row) => row[field]))];
-        const entries = await tx
-          .select({
-            id: resource.id,
-            name: resource.name,
-            status: resource.status,
-            permissions: resource.requiredPermissions,
-          })
-          .from(resource)
-          .where(inArray(resource.id, ids))
-          .orderBy(resource.id)
-          .for("share");
-        for (const row of entries) scope(field, row.permissions, String(row.id));
-        const selected = candidate?.[field] ?? [];
-        for (const id of selected) {
-          const entry = entries.find((row) => row.id === id);
-          if (!entry) reject(field, DomainError.badRequest("errors.notFound"), String(id));
-          else if (entry.status !== "active")
-            reject(
-              field,
-              DomainError.badRequest("errors.agentDefinitionResourceDisabled"),
-              String(id),
-            );
-        }
-        return Object.fromEntries(
-          entries.filter((row) => selected.includes(row.id)).map((row) => [row.id, row.name]),
-        );
-      }
-      const skillLabels = await resources(skills, "skillIds");
-      const serverLabels = await resources(servers, "mcpServerIds");
-      // A projected draft hides out-of-scope bases. An edit must not silently remove them.
       const previousBases = operation === "update" ? (prior?.draft?.knowledgeBaseIds ?? []) : [];
-      const baseIds = [
-        ...new Set([...previousBases, ...governed.flatMap((row) => row.knowledgeBaseIds)]),
-      ];
-      const existing = await tx
-        .select({ id: bases.id, name: bases.name })
-        .from(bases)
-        .where(inArray(bases.id, baseIds))
-        .orderBy(bases.id)
-        .for("share");
-      const permitted = await tx
-        .select({ id: bases.id })
-        .from(bases)
-        .where(and(inArray(bases.id, baseIds), editableBases(actor)));
-      for (const id of baseIds) {
-        if (
-          !permitted.some((row) => row.id === id) &&
-          (existing.some((row) => row.id === id) || candidate?.knowledgeBaseIds.includes(id))
-        )
-          reject(
-            "knowledgeBaseIds",
-            DomainError.forbidden("errors.knowledgeInvalid"),
-            actor.isSuperAdmin ? String(id) : undefined,
-          );
-      }
+      const { skillLabels, serverLabels, existing } = await checkCapabilities(
+        tx,
+        actor,
+        slug,
+        publication,
+        candidate,
+        previousBases,
+        reject,
+      );
       if (candidate) {
         const config = chatConfig(candidate);
         let catalog: (typeof schema.agentModels.$inferSelect)[] = [];
@@ -657,13 +700,6 @@ export function createDefinitionService(runtime: ApiRuntime) {
         if (!publish) draft = candidate;
       }
       if (issues.length) throw new DriftError(issues);
-      if (operation === "delete") {
-        await tx
-          .update(table)
-          .set({ deletedAt: new Date(), updatedAt: new Date(), status: "disabled", draft: null })
-          .where(eq(table.slug, slug));
-        return { before, after: null, data: null, event: null };
-      }
       const [identity] = prior
         ? [prior]
         : await tx
@@ -711,7 +747,7 @@ export function createDefinitionService(runtime: ApiRuntime) {
         operation === "rollback" ? "agent.definition.rolled_back" : "agent.definition.published",
         result.event,
       );
-    return result.data && dto(result.data.row, result.data.version, await visibleIds(actor));
+    return dto(result.data.row, result.data.version, await visibleIds(actor));
   }
-  return { list, choices, write, history, detail, diff };
+  return { list, choices, write, remove, history, detail, diff };
 }

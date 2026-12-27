@@ -29,8 +29,7 @@ import {
   presignUploadBodySchema,
   presignUploadResponseSchema,
 } from "../../storage/schema";
-import { resolveAgent } from "../definitions/access";
-import { chatConfig } from "../definitions/service";
+import { chatConfig, resolveAgent } from "../definitions/access";
 import { assertModelOverrideAllowed, type AgentModelSource } from "../models/runtime";
 import { attachmentModelQuery } from "../models/schema";
 import { chatPolicy, threadParams } from "../route";

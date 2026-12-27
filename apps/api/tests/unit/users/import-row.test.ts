@@ -15,13 +15,15 @@ describe("User import rows", () => {
       roleCodes: "dept_viewer，operator、dept_viewer",
       statusRaw: "正常",
     });
-    expect(valid.success).toBe(true);
-    if (valid.success) {
-      expect(valid.data.phone).toBe("+8613812345678");
-      expect(valid.data.username).toBe("alice_01");
-      expect(valid.data.email).toBe("alice@example.com");
-      expect(valid.data.roleCodes).toEqual(["dept_viewer", "operator"]);
-    }
+    expect(valid).toMatchObject({
+      success: true,
+      data: {
+        phone: "+8613812345678",
+        username: "alice_01",
+        email: "alice@example.com",
+        roleCodes: ["dept_viewer", "operator"],
+      },
+    });
 
     const invalid = userImportRowSchema.safeParse({
       username: "a!",
@@ -33,15 +35,8 @@ describe("User import rows", () => {
       roleCodes: "",
       statusRaw: "",
     });
-    expect(invalid.success).toBe(false);
-    if (!invalid.success) {
-      const fields = new Set(invalid.error.issues.map((i) => i.path[0]));
-      expect(fields.has("username")).toBe(true);
-      expect(fields.has("name")).toBe(true);
-      expect(fields.has("email")).toBe(true);
-      expect(fields.has("phone")).toBe(true);
-      expect(fields.has("password")).toBe(true);
-      expect(fields.has("dept")).toBe(true);
-    }
+    expect(invalid.error?.issues.map((issue) => issue.path[0])).toEqual(
+      expect.arrayContaining(["username", "name", "email", "phone", "password", "dept"]),
+    );
   });
 });

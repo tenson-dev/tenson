@@ -7,16 +7,13 @@ import { pipeline } from "node:stream/promises";
 
 import { type Database, type FieldCryptoKeyRing, schema } from "@tenson/db";
 import {
-  type AuthzSnapshot,
   FILE_BIZ_TYPES,
   FILE_STATUSES,
   hasPermissions,
   IMPORT_JOB_STATUSES,
-  type ImportConflictPolicy,
   type ImportRowError,
   REALTIME_EVENT_TYPES,
 } from "@tenson/shared";
-import { SUPPORTED_LOCALES } from "@tenson/shared/i18n";
 import { UnrecoverableError, Worker } from "bullmq";
 import { and, eq } from "drizzle-orm";
 import type { Redis } from "ioredis";
@@ -31,37 +28,28 @@ import {
   wrapManagedWorker,
 } from "../../lib/infra/bullmq";
 import { logger } from "../../lib/infra/observability";
-import type { AuthzService, DatabaseTransaction } from "../authz/service";
+import type { AuthzService } from "../authz/service";
 import { createConfigValues } from "../configs/values";
 import type { RealtimeEventHub } from "../events/hub";
 import {
-  buildTimestampedExcelFileName,
-  createImportErrorReportStream,
   ExcelImportError,
   type FailedImportRowRecord,
   iterateExcelRowBatchesFromFile,
   loadExcelDictTranslatorFromDb,
-  normalizeExcelHeader,
-  XLSX_MIME_TYPE,
 } from "../excel";
 import { createSettingsReader, type SettingsReader } from "../settings/reader";
+import type { FileStorageService, ObjectStorageClient } from "../storage";
 import {
-  type FileStorageService,
-  ManagedFileUploadError,
-  type ObjectStorageClient,
-} from "../storage";
-import {
-  createImportMatcher,
-  type ImportTarget,
-  type MatchedImportRow,
-  prepareImportUpdate,
-  verifyImportMatches,
-} from "./matching";
+  availablePolicies,
+  buildHeaderAliases,
+  createImportValidator,
+  MAX_INLINE_ERRORS,
+  requiredImportHeaders,
+  uploadImportErrorReport,
+} from "./engine";
 import type { ImportJobQueuePayload } from "./queue";
-import type { AnyImportDefinition, ImportBatch, ImportColumn, ImportRuntime } from "./service";
+import type { AnyImportDefinition, ImportBatch, ImportRuntime } from "./service";
 
-const ERROR_REPORT_TTL_MS = 24 * 60 * 60 * 1000;
-const MAX_INLINE_ERRORS = 200;
 const DEFAULT_ASYNC_IMPORT_BATCH_SIZE = 200;
 
 interface AsyncBatchChannel<T> {
@@ -132,32 +120,6 @@ function createAsyncBatchChannel<T>(): AsyncBatchChannel<T> {
       },
     },
   };
-}
-
-function buildHeaderAliases(definition: AnyImportDefinition): Map<string, string> {
-  const aliases = new Map<string, string>();
-  for (const locale of SUPPORTED_LOCALES) {
-    for (const { key, header } of definition.columns(locale)) {
-      aliases.set(normalizeExcelHeader(key).toLowerCase(), key);
-      aliases.set(normalizeExcelHeader(header).toLowerCase(), key);
-    }
-  }
-  return aliases;
-}
-
-function availablePoliciesForActor(
-  definition: AnyImportDefinition,
-  actor: AuthzSnapshot,
-): readonly ImportConflictPolicy[] {
-  return definition.policies.filter(
-    (policy) =>
-      policy !== "update" ||
-      hasPermissions(
-        actor.permissions,
-        actor.isSuperAdmin,
-        definition.matching!.update!.permission,
-      ),
-  );
 }
 
 async function cleanupTemporarySourceFile(
@@ -269,6 +231,32 @@ export function createImportJobsWorker(
       let knownTotalRows = job.totalRows;
       const tempFilePath = join(tmpdir(), `tenson-import-${importJobId}-${randomUUID()}.xlsx`);
 
+      const recordWorkerAuditLog = async (
+        finishedAt: Date,
+        statusCode: number,
+        details: Record<string, unknown>,
+      ) => {
+        try {
+          await db.insert(schema.sysAuditLogs).values({
+            userId: job.createdBy,
+            action: definition?.permission ?? `import:${job.module}`,
+            method: "POST",
+            path: definition?.path ?? `/api/${job.module}/import`,
+            durationMs: Math.max(0, finishedAt.getTime() - job.createdAt.getTime()),
+            statusCode,
+            payload: {
+              before: null,
+              after: { module: job.module, policy: job.policy, jobId: importJobId, ...details },
+            },
+          });
+        } catch {
+          logger.warn(
+            { scope: "imports:worker", importJobId, module: job.module, statusCode },
+            "Failed to write import Audit Log",
+          );
+        }
+      };
+
       const failJob = async (errorCode: string, errorMessage: string) => {
         const finishedAt = new Date();
         await db
@@ -286,27 +274,10 @@ export function createImportJobsWorker(
           })
           .where(eq(schema.sysImportJobs.id, importJobId));
 
-        await db
-          .insert(schema.sysAuditLogs)
-          .values({
-            userId: job.createdBy,
-            action: definition?.permission ?? `import:${job.module}`,
-            method: "POST",
-            path: definition?.path ?? `/api/${job.module}/import`,
-            durationMs: Math.max(0, finishedAt.getTime() - job.createdAt.getTime()),
-            statusCode: errorCode === "FORBIDDEN" ? 403 : 400,
-            payload: {
-              before: null,
-              after: {
-                module: job.module,
-                policy: job.policy,
-                jobId: importJobId,
-                status: IMPORT_JOB_STATUSES.FAILED,
-                errorCode,
-              },
-            },
-          })
-          .catch(() => undefined);
+        await recordWorkerAuditLog(finishedAt, errorCode === "FORBIDDEN" ? 403 : 400, {
+          status: IMPORT_JOB_STATUSES.FAILED,
+          errorCode,
+        });
 
         await eventHub.publishToUser(job.createdBy, {
           type: REALTIME_EVENT_TYPES.IMPORT_COMPLETED,
@@ -333,7 +304,6 @@ export function createImportJobsWorker(
 
       try {
         if (!definition) {
-          await failJob("UNKNOWN_IMPORT_MODULE", t("errors.badRequest"));
           throw new UnrecoverableError(`Unknown import module: ${job.module}`);
         }
 
@@ -351,7 +321,7 @@ export function createImportJobsWorker(
           actor.deptId === null ||
           actor.deptId !== job.deptId ||
           !hasPermissions(actor.permissions, actor.isSuperAdmin, definition.permission) ||
-          !availablePoliciesForActor(definition, actor).includes(job.policy)
+          !availablePolicies(definition, actor).includes(job.policy)
         ) {
           await failJob("FORBIDDEN", localizeError(locale, "errors.forbidden"));
           return { importJobId, status: "failed" };
@@ -378,18 +348,14 @@ export function createImportJobsWorker(
         await pipeline(objectStream, createWriteStream(tempFilePath));
 
         const columns = definition.columns(locale);
-        const fields = new Map<string, ImportColumn<string>>(
-          columns.map((column) => [column.key, column]),
-        );
-        const aliases = buildHeaderAliases(definition);
-        const required = new Set<string>(definition.matching?.keys);
-        if (job.policy === "error") {
-          for (const column of columns) {
-            if (column.required) required.add(column.key);
-          }
-        }
-        const requiredHeaders = [...required];
-        const headerLabels = new Map(columns.map(({ key, header }) => [key, header]));
+        const workbook = {
+          filePath: tempFilePath,
+          requiredHeaders: requiredImportHeaders(definition, columns, job.policy),
+          headerAliases: buildHeaderAliases(definition),
+          headerLabels: new Map(columns.map(({ key, header }) => [key, header])),
+          locale,
+          batchSize,
+        };
         const dictionaries = await loadExcelDictTranslatorFromDb(
           db,
           columns.flatMap(({ dictCode }) => (dictCode ? [dictCode] : [])),
@@ -406,9 +372,6 @@ export function createImportJobsWorker(
 
         // Pass 1: Stream row batches, validate against DB per batch, and lazily stream failed rows
         // directly into an Import Error Report workbook in Object Storage.
-        const uniqueColumns = columns.flatMap(({ key, unique }) =>
-          unique ? [{ key, unique, seen: new Map<string, number>() }] : [],
-        );
         const inlineErrors: ImportRowError[] = [];
         let totalRows = 0;
         let failedRowCount = 0;
@@ -416,149 +379,38 @@ export function createImportJobsWorker(
 
         const reportState: {
           channel: AsyncBatchChannel<FailedImportRowRecord> | null;
-          uploadPromise: Promise<{
-            fileId: number | null;
-            fileName: string | null;
-            uploadFailed: boolean;
-          }> | null;
+          uploadPromise: ReturnType<typeof uploadImportErrorReport> | null;
         } = { channel: null, uploadPromise: null };
 
         const ensureReportUpload = () => {
           if (reportState.channel || !fileStorage.isConfigured) return;
           reportState.channel = createAsyncBatchChannel<FailedImportRowRecord>();
-          const { stream, completion } = createImportErrorReportStream({
+          reportState.uploadPromise = uploadImportErrorReport(
+            definition,
+            batchCtx,
             columns,
-            failedRowBatches: reportState.channel.iterable,
-            preferences: job.preferences,
+            job.preferences,
+            reportState.channel.iterable,
+          ).catch(() => {
+            logger.error(
+              { scope: "imports:worker", importJobId },
+              "Failed to persist async import error report",
+            );
+            return { fileId: null, fileName: null, uploadFailed: true };
           });
-          reportState.uploadPromise = Promise.all([
-            fileStorage.createManagedFileFromStream({
-              originalName: buildTimestampedExcelFileName(
-                definition.reportName(locale),
-                job.preferences.timezone,
-              ),
-              mimeType: XLSX_MIME_TYPE,
-              extension: ".xlsx",
-              bizType: FILE_BIZ_TYPES.IMPORT_ERROR_REPORT,
-              importModule: definition.module,
-              deptId: actor.deptId!,
-              createdBy: actor.userId,
-              expiresAt: new Date(Date.now() + ERROR_REPORT_TTL_MS),
-              body: stream,
-            }),
-            completion,
-          ])
-            .then(([managedFile]) => ({
-              fileId: managedFile.id,
-              fileName: managedFile.originalName,
-              uploadFailed: false,
-            }))
-            .catch((error) => {
-              stream.destroy();
-              if (!(error instanceof ManagedFileUploadError)) {
-                logger.error(
-                  { scope: "imports:worker", importJobId, err: error },
-                  "[imports:worker] Failed to persist async import error report",
-                );
-              }
-              return { fileId: null, fileName: null, uploadFailed: true };
-            });
         };
 
         try {
-          for await (const rows of iterateExcelRowBatchesFromFile({
-            filePath: tempFilePath,
-            requiredHeaders,
-            headerAliases: aliases,
-            headerLabels,
-            locale,
-            batchSize,
-          })) {
-            const source = {
-              rows,
-              candidates(key: string) {
-                const unique = fields.get(key)?.unique;
-                if (!unique) return [];
-                return [
-                  ...new Set(
-                    rows.map(({ cells }) => unique.normalize(cells[key] ?? "")).filter(Boolean),
-                  ),
-                ];
-              },
-            };
-
-            const validate = await definition.preload(batchCtx, source);
-            const match = definition.matching
-              ? createImportMatcher(
-                  columns,
-                  definition.matching.keys,
-                  await definition.matching.load(batchCtx, source),
-                )
-              : undefined;
-
-            const failedBatch: FailedImportRowRecord[] = [];
-            for (const row of rows) {
-              totalRows += 1;
-              const { rowNumber, cells } = row;
-              const rowIssues: ImportRowError[] = [];
-              const report = (field: string, message: string) => {
-                const column = fields.get(field);
-                const value = cells[field] ?? "";
-                const entry: ImportRowError = {
-                  rowNumber,
-                  field,
-                  fieldLabel: column?.header ?? field,
-                  message,
-                  value: column?.sanitizeValue ? column.sanitizeValue(value) : value.slice(0, 120),
-                };
-                rowIssues.push(entry);
-                errorCount += 1;
-                if (inlineErrors.length < MAX_INLINE_ERRORS) {
-                  inlineErrors.push(entry);
-                }
-              };
-
-              for (const { key, unique, seen } of uniqueColumns) {
-                const value = unique.normalize(cells[key] ?? "");
-                if (!value) continue;
-                const first = seen.get(value);
-                if (first !== undefined) report(key, unique.repeated(first));
-                else seen.set(value, rowNumber);
-              }
-
-              const hit = match?.(cells);
-              if (!hit || hit.kind === "create") {
-                await validate(row, report);
-              } else if (hit.kind !== "matched") {
-                report(
-                  hit.key,
-                  t(hit.kind === "missing" ? "excel.matchRequired" : "excel.uniqueConflict"),
-                );
-              } else if (job.policy === "error") {
-                report(definition.matching!.keys[0], t("excel.uniqueConflict"));
-              } else if (job.policy === "update") {
-                const update = definition.matching!.update!;
-                prepareImportUpdate(hit.target, update.fields, cells, (values) =>
-                  update.validate(batchCtx, values, report),
-                );
-              }
-
-              if (rowIssues.length > 0) {
-                failedRowCount += 1;
-                const reasons = rowIssues.map(
-                  ({ fieldLabel, message }) => `[${fieldLabel}] ${message}`,
-                );
-                failedBatch.push({
-                  rowNumber,
-                  cells,
-                  errorSummary: reasons.join(locale === "en-US" ? "; " : "；"),
-                });
-              }
-            }
-
-            if (failedBatch.length > 0) {
+          const validate = createImportValidator(definition, columns);
+          for await (const rows of iterateExcelRowBatchesFromFile(workbook)) {
+            const { errors, failedRows } = await validate(batchCtx, rows);
+            totalRows += rows.length;
+            failedRowCount += failedRows.length;
+            errorCount += errors.length;
+            inlineErrors.push(...errors.slice(0, MAX_INLINE_ERRORS - inlineErrors.length));
+            if (failedRows.length > 0) {
               ensureReportUpload();
-              reportState.channel?.push(failedBatch);
+              reportState.channel?.push(failedRows);
             }
 
             await db
@@ -581,9 +433,7 @@ export function createImportJobsWorker(
           }
         } catch (error) {
           reportState.channel?.fail(error);
-          if (reportState.uploadPromise) {
-            await reportState.uploadPromise.catch(() => undefined);
-          }
+          await reportState.uploadPromise;
           throw error;
         }
 
@@ -620,32 +470,15 @@ export function createImportJobsWorker(
             })
             .where(eq(schema.sysImportJobs.id, importJobId));
 
-          await db
-            .insert(schema.sysAuditLogs)
-            .values({
-              userId: job.createdBy,
-              action: definition.permission,
-              method: "POST",
-              path: definition.path,
-              durationMs: Math.max(0, finishedAt.getTime() - job.createdAt.getTime()),
-              statusCode: 422,
-              payload: {
-                before: null,
-                after: {
-                  module: job.module,
-                  policy: job.policy,
-                  jobId: importJobId,
-                  status: "validation_failed",
-                  totalRows,
-                  failedRowCount,
-                  errorCount,
-                  importedCount: 0,
-                  errorReportFileId: reportOutcome.fileId,
-                  errorReportUploadFailed: reportOutcome.uploadFailed,
-                },
-              },
-            })
-            .catch(() => undefined);
+          await recordWorkerAuditLog(finishedAt, 422, {
+            status: "validation_failed",
+            totalRows,
+            failedRowCount,
+            errorCount,
+            importedCount: 0,
+            errorReportFileId: reportOutcome.fileId,
+            errorReportUploadFailed: reportOutcome.uploadFailed,
+          });
 
           await eventHub.publishToUser(job.createdBy, {
             type: REALTIME_EVENT_TYPES.IMPORT_COMPLETED,
@@ -680,194 +513,81 @@ export function createImportJobsWorker(
           .set({ phase: "committing", totalRows, processedRows: 0 })
           .where(eq(schema.sysImportJobs.id, importJobId));
 
-        let committedProcessedRows = 0;
-        let createdCount = 0;
-        let updatedCount = 0;
-        let skippedCount = 0;
-
-        const authorize = async (tx: DatabaseTransaction) => {
-          const current = await authzService.getLockedSnapshot(tx, actor.userId);
-          if (
-            !current ||
-            current.deptId !== actor.deptId ||
-            !hasPermissions(current.permissions, current.isSuperAdmin, definition.permission) ||
-            !availablePoliciesForActor(definition, current).includes(job.policy)
-          ) {
-            throw DomainError.conflict("errors.importConflict");
-          }
-          return current;
-        };
-
-        await authzService.withTransaction(async (outerTx, invalidate) => {
-          const txDb = outerTx as unknown as Database;
-          const txAuthzService: AuthzService = {
-            ...authzService,
-            withTransaction: async (fn) => fn(outerTx, invalidate),
-          };
-          const txSettings = createSettingsReader(createConfigValues(txDb, redis));
-          const txBatchCtx = {
-            ...batchCtx,
-            runtime: {
-              ...batchCtx.runtime,
-              db: txDb,
-              authzService: txAuthzService,
-              settings: txSettings,
+        const publishCommitProgress = (processedRows: number) =>
+          eventHub.publishToUser(job.createdBy, {
+            type: REALTIME_EVENT_TYPES.IMPORT_PROGRESS,
+            payload: {
+              jobId: importJobId,
+              module: job.module,
+              phase: "committing",
+              processedRows,
+              totalRows,
+              errorCount: 0,
+              updatedAt: new Date().toISOString(),
             },
-          };
+          });
+        await publishCommitProgress(0);
 
-          for await (const rows of iterateExcelRowBatchesFromFile({
-            filePath: tempFilePath,
-            requiredHeaders,
-            headerAliases: aliases,
-            headerLabels,
-            locale,
-            batchSize,
-          })) {
-            const source = {
-              rows,
-              candidates(key: string) {
-                const unique = fields.get(key)?.unique;
-                if (!unique) return [];
-                return [
-                  ...new Set(
-                    rows.map(({ cells }) => unique.normalize(cells[key] ?? "")).filter(Boolean),
-                  ),
-                ];
+        const { finishedAt, createdCount, updatedCount, skippedCount } =
+          await authzService.withTransaction(async (outerTx, invalidate) => {
+            const txAuthzService: AuthzService = {
+              ...authzService,
+              withTransaction: async (fn) => fn(outerTx, invalidate),
+            };
+            const txSettings = createSettingsReader(createConfigValues(outerTx, redis));
+            const txBatchCtx = {
+              ...batchCtx,
+              runtime: {
+                ...batchCtx.runtime,
+                db: outerTx,
+                authzService: txAuthzService,
+                settings: txSettings,
               },
             };
 
-            const validate = await definition.preload(txBatchCtx, source);
-            const match = definition.matching
-              ? createImportMatcher(
-                  columns,
-                  definition.matching.keys,
-                  await definition.matching.load(txBatchCtx, source),
-                )
-              : undefined;
-
-            const creates: unknown[] = [];
-            const matches: MatchedImportRow<string, ImportTarget<string>>[] = [];
-            let chunkConflict = false;
-            const reportConflict = () => {
-              chunkConflict = true;
-            };
-
-            for (const row of rows) {
-              const { cells } = row;
-              const hit = match?.(cells);
-              if (!hit || hit.kind === "create") {
-                const input = await validate(row, reportConflict);
-                if (input !== undefined) creates.push(input);
-              } else if (hit.kind !== "matched") {
-                chunkConflict = true;
-              } else if (job.policy === "error") {
-                chunkConflict = true;
-              } else if (job.policy === "skip") {
-                matches.push({ kind: "skip", target: hit.target, unique: hit.unique, values: {} });
-              } else {
-                const update = definition.matching!.update!;
-                const prepared = prepareImportUpdate(hit.target, update.fields, cells, (values) =>
-                  update.validate(txBatchCtx, values, reportConflict),
-                );
-                if (prepared) matches.push({ ...prepared, unique: hit.unique });
+            let createdCount = 0;
+            let updatedCount = 0;
+            let skippedCount = 0;
+            const validate = createImportValidator(definition, columns);
+            for await (const rows of iterateExcelRowBatchesFromFile(workbook)) {
+              const { errors, plan, result } = await validate(txBatchCtx, rows);
+              if (errors.length || plan.creates.length + plan.matches.length !== rows.length) {
+                throw DomainError.conflict("errors.importConflict");
               }
+              await definition.commit(txBatchCtx, plan, result);
+              createdCount += result.createdCount;
+              updatedCount += result.updatedCount;
+              skippedCount += result.skippedCount;
             }
 
-            if (chunkConflict || creates.length + matches.length !== rows.length) {
-              throw DomainError.conflict("errors.importConflict");
-            }
-
-            const batchUpdated = matches.filter(({ kind }) => kind === "update").length;
-            const batchSkipped = matches.length - batchUpdated;
-            const batchResult = {
-              totalRows: rows.length,
-              createdCount: creates.length,
-              updatedCount: batchUpdated,
-              skippedCount: batchSkipped,
-              importedCount: creates.length + batchUpdated,
-            };
-
-            const verifyMatches = (locked: readonly ImportTarget<string>[]) => {
-              if (definition.matching) {
-                verifyImportMatches(columns, definition.matching.keys, matches, locked);
-              }
-            };
-
-            await definition.commit(
-              txBatchCtx,
-              { creates, matches, authorize, verifyMatches },
-              batchResult,
-            );
-
-            committedProcessedRows += rows.length;
-            createdCount += creates.length;
-            updatedCount += batchUpdated;
-            skippedCount += batchSkipped;
-
+            // Polling and SSE must agree even if a later chunk rolls back the entire workbook.
+            const finishedAt = new Date();
             await outerTx
               .update(schema.sysImportJobs)
               .set({
-                processedRows: committedProcessedRows,
-              })
-              .where(eq(schema.sysImportJobs.id, importJobId));
-
-            await eventHub.publishToUser(job.createdBy, {
-              type: REALTIME_EVENT_TYPES.IMPORT_PROGRESS,
-              payload: {
-                jobId: importJobId,
-                module: job.module,
-                phase: "committing",
-                processedRows: committedProcessedRows,
+                status: IMPORT_JOB_STATUSES.COMPLETED,
+                phase: null,
                 totalRows,
-                errorCount: 0,
-                updatedAt: new Date().toISOString(),
-              },
-            });
-          }
-        });
-
-        const finishedAt = new Date();
-        const importedCount = createdCount + updatedCount;
-
-        await db
-          .update(schema.sysImportJobs)
-          .set({
-            status: IMPORT_JOB_STATUSES.COMPLETED,
-            phase: null,
-            totalRows,
-            processedRows: totalRows,
-            createdCount,
-            updatedCount,
-            skippedCount,
-            finishedAt,
-          })
-          .where(eq(schema.sysImportJobs.id, importJobId));
-
-        await db
-          .insert(schema.sysAuditLogs)
-          .values({
-            userId: job.createdBy,
-            action: definition.permission,
-            method: "POST",
-            path: definition.path,
-            durationMs: Math.max(0, finishedAt.getTime() - job.createdAt.getTime()),
-            statusCode: 200,
-            payload: {
-              before: null,
-              after: {
-                module: job.module,
-                policy: job.policy,
-                jobId: importJobId,
-                status: "succeeded",
-                totalRows,
-                importedCount,
+                processedRows: totalRows,
                 createdCount,
                 updatedCount,
                 skippedCount,
-              },
-            },
-          })
-          .catch(() => undefined);
+                finishedAt,
+              })
+              .where(eq(schema.sysImportJobs.id, importJobId));
+            return { finishedAt, createdCount, updatedCount, skippedCount };
+          });
+
+        await publishCommitProgress(totalRows);
+        const importedCount = createdCount + updatedCount;
+        await recordWorkerAuditLog(finishedAt, 200, {
+          status: "succeeded",
+          totalRows,
+          importedCount,
+          createdCount,
+          updatedCount,
+          skippedCount,
+        });
 
         await eventHub.publishToUser(job.createdBy, {
           type: REALTIME_EVENT_TYPES.IMPORT_COMPLETED,
@@ -893,11 +613,11 @@ export function createImportJobsWorker(
 
         return { importJobId, status: "completed", totalRows, importedCount };
       } catch (error) {
-        if (error instanceof ExcelImportError) {
-          await failJob(error.code, localizeError(locale, error.messageKey, error.messageParams));
-          return { importJobId, status: "failed", code: error.code };
+        if (!definition) {
+          await failJob("UNKNOWN_IMPORT_MODULE", t("errors.badRequest"));
+          throw error;
         }
-        if (error instanceof DomainError) {
+        if (error instanceof ExcelImportError || error instanceof DomainError) {
           await failJob(error.code, localizeError(locale, error.messageKey, error.messageParams));
           return { importJobId, status: "failed", code: error.code };
         }

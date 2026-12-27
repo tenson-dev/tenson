@@ -57,6 +57,8 @@ export function UserStatus({ status }: { status: "active" | "disabled" }) {
 
 公开设置会在登录前加载。仅给可公开的字段声明 `visibility: "public"` 和唯一的 `publicName`。敏感设置只供内部读取，界面留空表示保留原值。
 
+如果设置键命中敏感词规则，注册时必须显式声明 `sensitive`，否则注册会失败。凭据设为 `true`，密码最小长度等非敏感策略设为 `false`。未注册的系统参数仍按键名判断。
+
 </Callout>
 
 ## 系统参数的边界

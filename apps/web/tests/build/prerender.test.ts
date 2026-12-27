@@ -30,25 +30,22 @@ function readOutput(file: string) {
 
 function expectOutputRefResolves(sourceFile: string, ref: string) {
   const { pathname, hash } = new URL(ref, siteUrl);
-  if (configuredBasePath) {
-    expect(
-      pathname === configuredBasePath || pathname.startsWith(`${configuredBasePath}/`),
-      `${sourceFile} unprefixed ref: ${ref}`,
-    ).toBe(true);
-  }
+  expect(
+    pathname === configuredBasePath || pathname.startsWith(`${configuredBasePath}/`),
+    `${sourceFile} unprefixed ref: ${ref}`,
+  ).toBe(true);
   const stripped = pathname.slice(configuredBasePath.length).replace(/^\/+/, "");
   const htmlFile = path.join(stripped, "index.html");
   const targetExists =
     existsSync(path.join(PUBLIC_OUTPUT_DIR, htmlFile)) ||
     (stripped !== "" && existsSync(path.join(PUBLIC_OUTPUT_DIR, stripped)));
   expect(targetExists, `${sourceFile} missing target for ${ref}`).toBe(true);
-  if (hash) {
-    const id = decodeURIComponent(hash.slice(1));
-    expect(
-      readOutput(htmlFile).includes(` id="${id}"`),
-      `${sourceFile} missing anchor for ${ref}`,
-    ).toBe(true);
-  }
+  if (!hash) return;
+  const id = decodeURIComponent(hash.slice(1));
+  expect(
+    readOutput(htmlFile).includes(` id="${id}"`),
+    `${sourceFile} missing anchor for ${ref}`,
+  ).toBe(true);
 }
 
 function expectMarkdownLinks(file: string, markdown: string) {
@@ -66,7 +63,8 @@ function expectMachineAlternate(html: string, file: string, type: string) {
   expect(tags, file).toHaveLength(1);
   expect(tags?.[0]).toContain('rel="alternate"');
   expect(tags?.[0]).toContain(`href="${siteUrl}${withBasePath(file, configuredBasePath)}"`);
-  if (type === "text/plain") expect(tags?.[0]).toContain('title="llms.txt"');
+  if (type !== "text/plain") return;
+  expect(tags?.[0]).toContain('title="llms.txt"');
 }
 
 describe("apps/web localized docs, Markdown, search and navigation", () => {
@@ -173,8 +171,8 @@ describe("apps/web localized docs, Markdown, search and navigation", () => {
       expect(home).toContain(labels["Search(search trigger)"]);
       expect(home).toContain(labels["Choose a language(language switcher)"]);
       expect(home).toContain(`href="${repositoryUrl}"`);
-      if (adminUrl) expect(home).toContain(`href="${adminUrl}"`);
-      else expect(home).not.toContain('href="http://localhost:3000');
+      const adminLink = adminUrl ? `href="${adminUrl}"` : 'href="http://localhost:3000';
+      expect(home.includes(adminLink)).toBe(Boolean(adminUrl));
       const apiLink =
         apiReferenceUrl ?? withBasePath(base + "/docs/guides/api-and-sdk", configuredBasePath);
       expect(home).toContain(`href="${apiLink}"`);
@@ -329,17 +327,16 @@ describe("apps/web localized docs, Markdown, search and navigation", () => {
       readdirSync(staticCacheDir).filter((file) => file.endsWith(".json")).length,
     ).toBeGreaterThan(0);
 
-    if (configuredBasePath) {
-      const jsFiles = readdirSync(path.join(PUBLIC_OUTPUT_DIR, "assets")).filter((file) =>
-        file.endsWith(".js"),
-      );
-      const staticFnChunk = jsFiles
-        .map((file) => readOutput(path.join("assets", file)))
-        .find((content) => content.includes("/__tsr/staticServerFnCache/"));
-      expect(staticFnChunk).toBeDefined();
-      const assetsBundle = jsFiles.map((file) => readOutput(path.join("assets", file))).join("\n");
-      expect(assetsBundle).toContain(configuredBasePath);
-    }
+    if (!configuredBasePath) return;
+    const jsFiles = readdirSync(path.join(PUBLIC_OUTPUT_DIR, "assets")).filter((file) =>
+      file.endsWith(".js"),
+    );
+    const staticFnChunk = jsFiles
+      .map((file) => readOutput(path.join("assets", file)))
+      .find((content) => content.includes("/__tsr/staticServerFnCache/"));
+    expect(staticFnChunk).toBeDefined();
+    const assetsBundle = jsFiles.map((file) => readOutput(path.join("assets", file))).join("\n");
+    expect(assetsBundle).toContain(configuredBasePath);
   });
 
   it("prerenders static /404.html, /sitemap.xml, canonical, Open Graph, and absolute hrefLang metadata", () => {

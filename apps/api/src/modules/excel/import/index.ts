@@ -59,13 +59,11 @@ async function streamFirstWorksheet(buffer: Buffer, onRow: ReadRow) {
       }
     }
   } catch (error) {
-    if (abortError) {
-      throw abortError;
+    // Destroying the stream can raise a second error. Preserve the row validation error below.
+    if (!abortError) {
+      if (error instanceof ExcelImportError) throw error;
+      throw new ExcelImportError("MALFORMED_WORKBOOK", "errors.excelMalformed");
     }
-    if (error instanceof ExcelImportError) {
-      throw error;
-    }
-    throw new ExcelImportError("MALFORMED_WORKBOOK", "errors.excelMalformed");
   }
 
   if (abortError) {
@@ -249,9 +247,11 @@ export async function* iterateExcelRowBatchesFromFile(
       if (abortError) break;
     }
   } catch (error) {
-    if (abortError) throw abortError;
-    if (error instanceof ExcelImportError) throw error;
-    throw new ExcelImportError("MALFORMED_WORKBOOK", "errors.excelMalformed");
+    // Destroying the stream can raise a second error. Preserve the row validation error below.
+    if (!abortError) {
+      if (error instanceof ExcelImportError) throw error;
+      throw new ExcelImportError("MALFORMED_WORKBOOK", "errors.excelMalformed");
+    }
   } finally {
     sourceStream.destroy();
     if (reorderedTempPath) {

@@ -185,6 +185,8 @@ export default {
     effective: "有効",
   },
   roles: {
+    noOptions: "選択できるロールはありません",
+    loading: "ロール一覧を読み込んでいます…",
     clone: "ロールを複製",
     templatesLabel: "テンプレートから選択",
     templateMember: "一般メンバー",
@@ -411,6 +413,7 @@ export default {
     asyncProcessing: "バックグラウンドでインポート処理中…",
   },
   dictionaries: {
+    loadMore: "さらに読み込む",
     title: "データ辞書",
     description: "システム各所に表示される辞書とラベルを管理できます。変更はすぐに反映されます。",
     tagDefault: "既定",

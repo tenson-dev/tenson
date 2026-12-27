@@ -166,8 +166,7 @@ describe("apps/admin standalone production SSR server (server.mjs)", () => {
 
       const assetsDir = resolve(adminDir, "dist/client/assets");
       const files = readdirSync(assetsDir);
-      const mapFile = files.find((f) => f.endsWith(".map"));
-      if (mapFile) {
+      for (const mapFile of files.filter((file) => file.endsWith(".map"))) {
         const mapRes = await fetch(`${baseUrl}/assets/${mapFile}`, {
           headers: { connection: "close" },
         });

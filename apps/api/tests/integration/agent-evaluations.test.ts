@@ -286,7 +286,7 @@ it("applies Department and self Data Scope to all groups, triage and pagination 
     );
     expect(low.total).toBe(count);
     expect(low.items).toHaveLength(1);
-    if (count === 1) expect(low.items[0]?.runId).toBe(self.id);
+    expect(count === 1 ? [self.id] : [manager.id, self.id]).toContain(low.items[0]?.runId);
     expect((await user.session.request(datasets)).status).toBe(403);
   }
   const imp = await (

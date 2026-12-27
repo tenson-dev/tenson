@@ -3,7 +3,7 @@ import { modelProtocols } from "@tenson/shared";
 
 import type { AgentModelScenes, ModelEfforts } from "./schema";
 
-type Effort = NonNullable<AgentModelScenes["chat"]["reasoningEffort"]>;
+type Effort = NonNullable<NonNullable<AgentModelScenes["chat"]>["reasoningEffort"]>;
 
 // The single-request test uses Chat Completions except for Anthropic Messages.
 // Streaming tests use the levels keyed by their selected protocol.

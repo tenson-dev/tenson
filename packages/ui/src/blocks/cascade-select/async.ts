@@ -709,7 +709,7 @@ export function useCascadeSelectLoader<T = unknown>({
     if (!enabled || !hasLoader) return;
     for (const key of levels) ensureLevel(key, "level");
     // `levels` enters through `levelsKey`; `store` re-runs after a load lands.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // oxlint-disable-next-line react/exhaustive-deps
   }, [enabled, hasLoader, levelsKey, store, ensureLevel]);
 
   React.useEffect(() => {
@@ -749,14 +749,14 @@ export function useCascadeSelectLoader<T = unknown>({
       runResolve(value);
     }
     // `values` is depended on through `valuesKey`.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // oxlint-disable-next-line react/exhaustive-deps
   }, [enabled, hasResolve, valuesKey, base, runResolve, loadKey]);
 
   const { searchResults, searchState } = React.useMemo(() => {
     if (!hasSearch || !trimmed) return { searchResults: null, searchState: null };
     const current = search?.query === trimmed ? search : null;
     return {
-      searchResults: current?.results ?? (NO_RESULTS as CascadeSelectNode<T>[]),
+      searchResults: current?.results ?? NO_RESULTS,
       searchState: {
         loading: current?.loading ?? true,
         error: current?.error ?? false,

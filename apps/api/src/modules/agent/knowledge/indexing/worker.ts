@@ -11,6 +11,7 @@ import {
   type QueueRegistry,
   wrapManagedWorker,
 } from "../../../../lib/infra/bullmq";
+import { logger } from "../../../../lib/infra/observability";
 import type { SettingsReader } from "../../../settings/reader";
 import type { ObjectStorageClient } from "../../../storage";
 import type { ModelAccess } from "../../models/connection";
@@ -231,6 +232,10 @@ export function createKnowledgeIndex(deps: Dependencies) {
       }
     } catch (cause) {
       if (cause instanceof ParserFailure) error = cause.code;
+      logger.warn(
+        { scope: "agent:knowledge", documentId: id, attempt, category: error },
+        "Knowledge Document indexing failed",
+      );
       // Never persist upstream error bodies, credentials or extracted text.
       await db.transaction(async (tx) => {
         const [failed] = await tx
@@ -267,6 +272,11 @@ export function createKnowledgeIndex(deps: Dependencies) {
           .getQueue()
           .addBulk(tasks.map((data) => ({ name: "index", data, opts: { jobId: data.attempt } })));
       } catch {
+        logger.error(
+          { scope: "agent:knowledge", taskCount: tasks.length, category: "queue" },
+          "Failed to enqueue Knowledge Documents",
+        );
+        // A lost acknowledgement must not overwrite an attempt already claimed by a Worker.
         await db
           .update(documents)
           .set({ status: "failed", error: "queue", updatedAt: new Date() })
@@ -279,6 +289,7 @@ export function createKnowledgeIndex(deps: Dependencies) {
               eq(documents.status, "pending"),
             ),
           );
+        throw new Error("Knowledge indexing queue unavailable");
       }
     },
     startWorker() {

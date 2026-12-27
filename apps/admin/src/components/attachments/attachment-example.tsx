@@ -121,12 +121,13 @@ function RecordDialog({
   const canSelect = useHasPermission(FILE_SELECTION_PERMISSIONS);
   const action = useApiAction();
   const initial = (name: FieldName) => record?.[name].map(({ id }) => id) ?? [];
+  const defaultValues: z.input<typeof editSchema> = {
+    recordNo: record?.recordNo ?? "",
+    body: initial("body"),
+    supplements: initial("supplements"),
+  };
   const form = useAdminForm({
-    defaultValues: {
-      recordNo: record?.recordNo ?? "",
-      body: initial("body") as AttachmentValue,
-      supplements: initial("supplements") as AttachmentValue,
-    },
+    defaultValues,
     ...formValidation(editSchema),
     onSubmit: async ({ value, formApi }): Promise<void> => {
       const [body, supplements] = await Promise.all([

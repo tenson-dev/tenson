@@ -42,11 +42,12 @@ it("defers guard and sampled scores for chat but does not enqueue any work from 
   const adapter = fakeText();
   const events: Evaluation[] = [];
   const run = { threadId: "example", runId: "first", agentId: "assistant" };
-  for (const [skipEval, sampleRate] of [
-    [true, 1],
-    [false, 0],
-    [false, 1],
+  for (const [skipEval, sampleRate, expectedKinds] of [
+    [true, 1, []],
+    [false, 0, ["rule"]],
+    [false, 1, ["judge", "rule"]],
   ] as const) {
+    const offset = events.length;
     adapter.setResponses([{ text: "Done" }]);
     const evaluation = runtimeEvalMiddleware(
       run,
@@ -69,8 +70,12 @@ it("defers guard and sampled scores for chat but does not enqueue any work from 
       stream: false,
       middleware: [evaluation.middleware],
     });
-    if (skipEval) expect(events).toEqual([]);
-    if (sampleRate === 0) expect(events.map((event) => event.kind)).toEqual(["rule"]);
+    expect(
+      events
+        .slice(offset)
+        .map((event) => event.kind)
+        .sort(),
+    ).toEqual(expectedKinds);
   }
   expect(events).toHaveLength(3);
   expect(events).toEqual(
@@ -131,14 +136,21 @@ it.each(["aborted", "failed", "completed"])(
       run,
       rule: { name: "runtime_guard_pass", violations: [] },
     });
-    if (status === "completed") {
-      expect(events).toContainEqual({
-        kind: "rule",
-        run,
-        subjectId: "review",
-        rule: { name: "approval_outcome", decision: "approved" },
-      });
-    }
+    const approvals = events.filter(
+      (event) => event.kind === "rule" && event.rule.name === "approval_outcome",
+    );
+    expect(approvals).toEqual(
+      status === "completed"
+        ? [
+            {
+              kind: "rule",
+              run,
+              subjectId: "review",
+              rule: { name: "approval_outcome", decision: "approved" },
+            },
+          ]
+        : [],
+    );
   },
 );
 

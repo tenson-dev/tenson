@@ -57,6 +57,8 @@ Send `POST /api/settings/general/reset` the body `{"keys":["sys.name"]}` to rese
 
 Public settings load before sign-in. Give only public fields `visibility: "public"` and a unique `publicName`. Sensitive settings stay internal. Leave their inputs blank to preserve existing values.
 
+If a setting key matches a sensitive name pattern, registration fails unless you declare `sensitive` explicitly. Use `true` for credentials and `false` for non-sensitive rules such as minimum password length. Unregistered system configs still use key names to determine sensitivity.
+
 </Callout>
 
 ## System config restrictions

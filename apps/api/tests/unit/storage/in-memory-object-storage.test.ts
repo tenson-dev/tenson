@@ -17,10 +17,7 @@ describe("InMemoryObjectStorageClient", () => {
     });
 
     const head = await storage.headObject("exports/2026/a.xlsx");
-    expect(head.exists).toBe(true);
-    if (head.exists) {
-      expect(head.sizeBytes).toBe(11);
-    }
+    expect(head).toMatchObject({ exists: true, sizeBytes: 11 });
     expect(storage.getStoredObject("exports/2026/a.xlsx")?.body.toString("utf8")).toBe(
       "hello world",
     );

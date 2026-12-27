@@ -10,6 +10,7 @@ type Body = ApiComponents["schemas"]["AgentModelStreamDebugBody"];
 type DebugEvent = ApiComponents["schemas"]["AgentModelStreamDebugEvent"];
 export type Summary = Extract<DebugEvent, { type: "done" }>;
 interface Turn {
+  id: string;
   prompt: string;
   text: string;
   reasoning: string;
@@ -54,7 +55,7 @@ export function useModelDebug() {
         );
     }
     messages.push({ role: "user", content: prompt });
-    let turn: Turn = { prompt, text: "", reasoning: "" };
+    let turn: Turn = { id: crypto.randomUUID(), prompt, text: "", reasoning: "" };
     const update = (patch: Partial<Turn>) => {
       if (signal.aborted) return;
       turn = { ...turn, ...patch };

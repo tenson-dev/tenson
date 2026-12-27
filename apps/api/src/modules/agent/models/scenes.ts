@@ -48,7 +48,6 @@ export function readScenes(rows: Assignment[]): AgentModelScenes | null {
   if (!rows.length) return null;
   const slots = new Map(rows.map((row) => [row.slot, row]));
   const chatRow = slots.get("chat");
-  if (!chatRow) return null;
   function toLanguage(row: Assignment) {
     return {
       modelId: row.modelId,
@@ -63,7 +62,7 @@ export function readScenes(rows: Assignment[]): AgentModelScenes | null {
   const knowledgeEmbedding = slots.get("knowledgeEmbedding");
   const evaluationRow = slots.get("evaluation");
   return {
-    chat: toLanguage(chatRow),
+    chat: chatRow ? toLanguage(chatRow) : null,
     memory:
       memoryRow && embeddingRow
         ? { ...toLanguage(memoryRow), embeddingModelId: embeddingRow.modelId }
@@ -421,10 +420,13 @@ export async function assertModelChangeAllowed(
 }
 
 export async function saveScenes(db: Database, scenes: AgentModelScenes) {
-  const selected: (typeof assignments.$inferInsert)[] = [
-    { slot: "chat", ...scenes.chat, samplePercent: null },
-  ];
+  const selected: (typeof assignments.$inferInsert)[] = [];
   const removedSlots: Assignment["slot"][] = [];
+  if (scenes.chat) {
+    selected.push({ slot: "chat", ...scenes.chat, samplePercent: null });
+  } else {
+    removedSlots.push("chat");
+  }
 
   if (scenes.memory !== null) {
     const { embeddingModelId, ...memory } = scenes.memory;
@@ -474,22 +476,26 @@ export async function saveScenes(db: Database, scenes: AgentModelScenes) {
   }
 
   const before = await db.transaction(async (tx) => {
-    await validateAssignments(tx, selected);
+    if (selected.length) {
+      await validateAssignments(tx, selected);
+    }
     const prior = await tx.select().from(assignments).orderBy(assignments.slot).for("update");
-    await tx
-      .insert(assignments)
-      .values(selected)
-      .onConflictDoUpdate({
-        target: assignments.slot,
-        set: {
-          modelId: sql`excluded.model_id`,
-          api: sql`excluded.api`,
-          fallbackModelIds: sql`excluded.fallback_model_ids`,
-          attemptTimeoutMs: sql`excluded.attempt_timeout_ms`,
-          reasoningEffort: sql`excluded.reasoning_effort`,
-          samplePercent: sql`excluded.sample_percent`,
-        },
-      });
+    if (selected.length) {
+      await tx
+        .insert(assignments)
+        .values(selected)
+        .onConflictDoUpdate({
+          target: assignments.slot,
+          set: {
+            modelId: sql`excluded.model_id`,
+            api: sql`excluded.api`,
+            fallbackModelIds: sql`excluded.fallback_model_ids`,
+            attemptTimeoutMs: sql`excluded.attempt_timeout_ms`,
+            reasoningEffort: sql`excluded.reasoning_effort`,
+            samplePercent: sql`excluded.sample_percent`,
+          },
+        });
+    }
     if (removedSlots.length > 0) {
       await tx.delete(assignments).where(inArray(assignments.slot, removedSlots));
     }

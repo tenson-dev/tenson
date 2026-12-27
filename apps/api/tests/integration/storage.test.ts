@@ -174,8 +174,7 @@ describe("Spec 08-01 — S3 presigned upload, HeadObject confirm, and Data Scope
     password: string;
     existingDeptId?: number;
   }) {
-    let deptId = params.existingDeptId;
-    if (!deptId) {
+    async function createDepartment() {
       const deptRes = await params.superAdminSession.json("/api/departments", "POST", {
         parentId: harness.seeded!.rootDepartment.id,
         name: params.deptName,
@@ -184,8 +183,9 @@ describe("Spec 08-01 — S3 presigned upload, HeadObject confirm, and Data Scope
       });
       expect(deptRes.status).toBe(201);
       const deptBody = (await deptRes.json()) as { id: number };
-      deptId = deptBody.id;
+      return deptBody.id;
     }
+    const deptId = params.existingDeptId ?? (await createDepartment());
 
     const roleRes = await params.superAdminSession.json("/api/roles", "POST", {
       code: params.roleCode,

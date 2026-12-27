@@ -8,6 +8,7 @@ import {
   redactSensitiveText,
 } from "@tenson/shared";
 import { PINO_REDACT_PATHS, SENSITIVE_LOG_FIELDS } from "@tenson/shared/log-redaction";
+import { isSensitiveConfigKey } from "@tenson/shared/settings";
 import { describe, expect, it } from "vitest";
 
 describe("Spec 05-01 — Sensitive data redaction & phone normalization/masking", () => {
@@ -112,6 +113,29 @@ describe("Spec 05-01 — Sensitive data redaction & phone normalization/masking"
     ).toEqual({
       envName: "DATABASE_PASSWORD",
       envValue: REDACTED_VALUE,
+    });
+  });
+
+  it("preserves password policy diffs only with the System Config sensitivity predicate", () => {
+    const minimum = "sys.user.initPasswordMinLength";
+    const history = "sys.user.passwordHistory";
+    const snapshot = { configKey: history, configValue: "5" };
+    const payload = {
+      before: { [minimum]: 8, [history]: 0 },
+      after: { [minimum]: 12, [history]: 5 },
+      configs: [snapshot, { configKey: "custom.api_password", configValue: "private" }],
+      password: "private",
+    };
+
+    expect(redactSensitiveData(payload)).toMatchObject({
+      before: { [minimum]: REDACTED_VALUE, [history]: REDACTED_VALUE },
+      configs: [{ ...snapshot, configValue: REDACTED_VALUE }, { configValue: REDACTED_VALUE }],
+    });
+    expect(redactSensitiveData(payload, { isSensitiveKey: isSensitiveConfigKey })).toEqual({
+      before: payload.before,
+      after: payload.after,
+      configs: [snapshot, { configKey: "custom.api_password", configValue: REDACTED_VALUE }],
+      password: REDACTED_VALUE,
     });
   });
 

@@ -81,9 +81,6 @@ describe("@tenson/shared contracts", () => {
     const failResult = await measureHealthCheck(async () => {
       throw new Error("connection refused");
     });
-    expect(failResult.ok).toBe(false);
-    if (!failResult.ok) {
-      expect(failResult.error).toBe("connection refused");
-    }
+    expect(failResult).toMatchObject({ ok: false, error: "connection refused" });
   });
 });

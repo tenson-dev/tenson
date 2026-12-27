@@ -96,7 +96,7 @@ export function DateRangePickerField({
             if (!open) field.handleBlur();
           }}
           onValueChange={(next) => {
-            field.handleChange(Array.isArray(next) ? (next as [string, string]) : null);
+            field.handleChange(Array.isArray(next) ? next : null);
           }}
           placeholder={placeholder}
           required={presentation.required}

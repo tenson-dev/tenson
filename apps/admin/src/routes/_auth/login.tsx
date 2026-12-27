@@ -54,7 +54,7 @@ export const Route = createFileRoute("/_auth/login")({
   },
   beforeLoad: ({ context, search }) => {
     if (context.bootstrap.status === "ok") {
-      throw redirect({ href: sanitizeRedirectTarget(search.redirect, "/") });
+      redirect({ throw: true, href: sanitizeRedirectTarget(search.redirect, "/") });
     }
   },
   loader: async () => {

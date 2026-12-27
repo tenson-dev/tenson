@@ -1,3 +1,4 @@
+// @vitest-environment happy-dom
 import {
   type ColumnFiltersState,
   DataTable,
@@ -6,13 +7,12 @@ import {
   type DataTableFacetedFilterOption,
   DataTableToolbar,
 } from "@tenson/ui/blocks/data-table";
-// @vitest-environment happy-dom
-import { fireEvent } from "@testing-library/react";
-import { act, useState } from "react";
-import type { Root } from "react-dom/client";
-import { beforeEach, describe, expect, it } from "vitest";
+import { cleanup, render, screen, fireEvent } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { useState } from "react";
+import { afterEach, describe, expect, it } from "vitest";
 
-import { createTestRoot } from "../../support/dom";
+afterEach(cleanup);
 
 interface JobRow {
   jobId: number;
@@ -66,21 +66,12 @@ function FacetedFilterHarness({
 }
 
 describe("<DataTableFacetedFilter/> grouping and search", () => {
-  let container: HTMLDivElement;
-  let root: Root;
-
-  beforeEach(() => {
-    ({ container, root } = createTestRoot());
-  });
-
   function filtersJson() {
-    return JSON.parse(
-      container.querySelector('[data-testid="filters"]')!.textContent ?? "[]",
-    ) as ColumnFiltersState;
+    return JSON.parse(screen.getByTestId("filters").textContent) as ColumnFiltersState;
   }
 
   function triggerButton() {
-    return container.querySelector<HTMLButtonElement>("button[aria-haspopup]")!;
+    return screen.getByRole("button", { name: /Scheduled jobs/u });
   }
 
   it.each([false, true])(
@@ -90,47 +81,40 @@ describe("<DataTableFacetedFilter/> grouping and search", () => {
         label: jobName,
         value: String(jobId),
       }));
-      await act(async () => {
-        root.render(
-          <DataTable
-            columns={[
-              { accessorKey: "jobId", header: "ID", filterFn: "inArray" },
-              { accessorKey: "jobName", header: "Name" },
-            ]}
-            data={SAMPLE_ROWS}
-            locale="en"
-            toolbar={
-              <DataTableFacetedFilter
-                columnId="jobId"
-                options={options}
-                searchable={searchable}
-                selectionMode="single"
-                title="Scheduled jobs"
-              />
-            }
-          />,
-        );
-      });
+      render(
+        <DataTable
+          columns={[
+            { accessorKey: "jobId", header: "ID", filterFn: "inArray" },
+            { accessorKey: "jobName", header: "Name" },
+          ]}
+          data={SAMPLE_ROWS}
+          locale="en"
+          toolbar={
+            <DataTableFacetedFilter
+              columnId="jobId"
+              options={options}
+              searchable={searchable}
+              selectionMode="single"
+              title="Scheduled jobs"
+            />
+          }
+        />,
+      );
       const visibleNames = () =>
-        Array.from(
-          container.querySelectorAll("tbody tr"),
-          (row) => row.lastElementChild?.textContent,
-        );
+        Array.from(screen.getAllByRole("row").slice(1), (row) => row.lastElementChild?.textContent);
       expect(visibleNames()).toEqual(["Health Check", "Session Cleanup", "Invoice Sync"]);
-      await act(async () => triggerButton().click());
+      await userEvent.click(triggerButton());
       const role = searchable ? "option" : "menuitemradio";
-      const item = Array.from(document.querySelectorAll<HTMLElement>(`[role="${role}"]`)).find(
-        (option) => option.textContent?.includes("Session Cleanup"),
-      )!;
+      const item = screen.getByRole(role, { name: /Session Cleanup/u });
       expect.soft(item.textContent).toMatch(/Session Cleanup\s*1$/);
-      await act(async () => item.click());
+      await userEvent.click(item);
       expect(visibleNames()).toEqual(["Session Cleanup"]);
 
-      await act(async () => triggerButton().click());
-      const clear = Array.from(
-        document.querySelectorAll<HTMLElement>('button, [role="menuitem"]'),
-      ).find((option) => option.textContent?.includes("Clear filters"))!;
-      await act(async () => clear.click());
+      await userEvent.click(triggerButton());
+      const clear = screen.getByRole(searchable ? "button" : "menuitem", {
+        name: /Clear filters/u,
+      });
+      await userEvent.click(clear);
       expect(visibleNames()).toEqual(["Health Check", "Session Cleanup", "Invoice Sync"]);
     },
   );
@@ -143,48 +127,33 @@ describe("<DataTableFacetedFilter/> grouping and search", () => {
       { value: "99", label: "Job #99" },
     ];
 
-    await act(async () => {
-      root.render(
-        <FacetedFilterHarness initialFilters={[{ id: "jobId", value: "2" }]} options={options} />,
-      );
-    });
+    render(
+      <FacetedFilterHarness initialFilters={[{ id: "jobId", value: "2" }]} options={options} />,
+    );
 
     expect(triggerButton().getAttribute("aria-haspopup")).toBe("menu");
     expect(triggerButton().textContent).toContain("Scheduled jobs");
     expect(triggerButton().textContent).toContain("Session Cleanup");
     expect(triggerButton().textContent).not.toContain("(system)");
 
-    await act(async () => {
-      triggerButton().click();
-    });
+    await userEvent.click(triggerButton());
 
-    const groups = Array.from(document.querySelectorAll<HTMLElement>('[role="group"]'));
+    const groups = screen.getAllByRole("group");
     expect(groups.length).toBeGreaterThanOrEqual(3);
     expect(document.body.textContent).toContain("system");
     expect(document.body.textContent).toContain("billing");
 
-    const invoiceItem = Array.from(
-      document.querySelectorAll<HTMLElement>('[role="menuitemradio"]'),
-    ).find((item) => item.textContent?.includes("Invoice Sync"))!;
-    expect(invoiceItem).toBeDefined();
+    const invoiceItem = screen.getByRole("menuitemradio", { name: /Invoice Sync/u });
 
-    await act(async () => {
-      invoiceItem.click();
-    });
+    await userEvent.click(invoiceItem);
 
     expect(filtersJson()).toEqual([{ id: "jobId", value: "3" }]);
     expect(triggerButton().textContent).toContain("Invoice Sync");
 
-    await act(async () => {
-      triggerButton().click();
-    });
+    await userEvent.click(triggerButton());
 
-    const clearItem = Array.from(document.querySelectorAll<HTMLElement>('[role="menuitem"]')).find(
-      (item) => item.textContent?.includes("Clear filters"),
-    )!;
-    await act(async () => {
-      clearItem.click();
-    });
+    const clearItem = screen.getByRole("menuitem", { name: /Clear filters/u });
+    await userEvent.click(clearItem);
 
     expect(filtersJson()).toEqual([]);
   });
@@ -196,18 +165,13 @@ describe("<DataTableFacetedFilter/> grouping and search", () => {
       group: index < 5 ? "system" : "billing",
     }));
 
-    await act(async () => {
-      root.render(<FacetedFilterHarness options={options} />);
-    });
+    render(<FacetedFilterHarness options={options} />);
 
     expect(triggerButton().getAttribute("aria-haspopup")).toBe("dialog");
 
-    await act(async () => {
-      triggerButton().click();
-    });
+    await userEvent.click(triggerButton());
 
-    const input = document.querySelector<HTMLInputElement>('input[role="combobox"]')!;
-    expect(input).toBeTruthy();
+    const input = screen.getByRole("combobox");
 
     const emptyNode = document.querySelector<HTMLElement>('[data-slot="command-empty"]')!;
     expect(emptyNode.className).toContain("empty:p-0");
@@ -220,29 +184,19 @@ describe("<DataTableFacetedFilter/> grouping and search", () => {
 
     fireEvent.input(input, { target: { value: "Job 8" } });
 
-    const visibleItems = Array.from(
-      document.querySelectorAll<HTMLElement>('[role="option"]'),
-    ).filter((item) => !item.hidden);
+    const visibleItems = screen.getAllByRole("option");
     expect(visibleItems).toHaveLength(1);
     expect(visibleItems[0]?.textContent).toContain("Job 8");
 
-    await act(async () => {
-      visibleItems[0]!.click();
-    });
+    await userEvent.click(visibleItems[0]!);
 
     expect(filtersJson()).toEqual([{ id: "jobId", value: "8" }]);
     expect(triggerButton().textContent).toContain("Job 8");
 
-    await act(async () => {
-      triggerButton().click();
-    });
+    await userEvent.click(triggerButton());
 
-    const clearButton = Array.from(document.querySelectorAll<HTMLButtonElement>("button")).find(
-      (button) => button.textContent?.includes("Clear filters"),
-    )!;
-    await act(async () => {
-      clearButton.click();
-    });
+    const clearButton = screen.getByRole("button", { name: /Clear filters/u });
+    await userEvent.click(clearButton);
 
     expect(filtersJson()).toEqual([]);
   });
@@ -254,21 +208,13 @@ describe("<DataTableFacetedFilter/> grouping and search", () => {
       { value: "3", label: "Invoice Sync", group: "billing" },
     ];
 
-    await act(async () => {
-      root.render(<FacetedFilterHarness options={options} searchable selectionMode="multiple" />);
-    });
+    render(<FacetedFilterHarness options={options} searchable selectionMode="multiple" />);
 
-    await act(async () => {
-      triggerButton().click();
-    });
+    await userEvent.click(triggerButton());
 
-    const items = Array.from(document.querySelectorAll<HTMLElement>('[role="option"]'));
-    await act(async () => {
-      items[0]!.click();
-    });
-    await act(async () => {
-      items[2]!.click();
-    });
+    const items = screen.getAllByRole("option");
+    await userEvent.click(items[0]!);
+    await userEvent.click(items[2]!);
 
     expect(filtersJson()).toEqual([{ id: "jobId", value: ["1", "3"] }]);
     expect(triggerButton().textContent).toContain("2");

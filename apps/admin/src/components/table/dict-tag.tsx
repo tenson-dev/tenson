@@ -1,4 +1,4 @@
-import { DictBadge, type DictBadgeVariant } from "@tenson/ui/blocks/dict-badge";
+import { DictBadge } from "@tenson/ui/blocks/dict-badge";
 import {
   Select,
   SelectContent,
@@ -57,7 +57,7 @@ export function DictTagView({
       : undefined;
   if (matched) {
     return (
-      <DictBadge className={className} variant={matched.tagVariant as DictBadgeVariant}>
+      <DictBadge className={className} variant={matched.tagVariant}>
         {matched.label}
       </DictBadge>
     );

@@ -98,9 +98,9 @@ describe("AsyncCombobox", () => {
         value="u1"
       />,
     );
-    const singleInput = screen.getByRole("combobox", {
+    const singleInput = screen.getByRole<HTMLInputElement>("combobox", {
       name: "Single assignee",
-    }) as HTMLInputElement;
+    });
     expect(singleInput.value).toBe("Alice Chen");
     unmount();
 
@@ -219,7 +219,7 @@ describe("JsonEditor", () => {
     }
 
     render(<Harness />);
-    const textarea = screen.getByRole("textbox", { name: "Payload" }) as HTMLTextAreaElement;
+    const textarea = screen.getByRole<HTMLTextAreaElement>("textbox", { name: "Payload" });
     expect(screen.getByText("JSON 有效")).toBeTruthy();
 
     // Format pretty-prints with 2 spaces

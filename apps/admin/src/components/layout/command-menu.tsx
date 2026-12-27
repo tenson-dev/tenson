@@ -178,7 +178,6 @@ export function CommandMenu({
     } catch {
       /* Leave Copilot closed when browser storage is unavailable. */
     }
-    // oxlint-disable-next-line react/set-state-in-effect -- Restore browser storage only after the closed menu hydrates.
     setCopilotState(restore);
   }, [permitted, setCopilotState, storageKey]);
   function showCopilot(next: boolean) {

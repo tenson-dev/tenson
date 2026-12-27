@@ -1,4 +1,4 @@
-import { REDACTED_VALUE, redactSensitiveData } from "@tenson/shared";
+import { REDACTED_VALUE, type RedactOptions, redactSensitiveData } from "@tenson/shared";
 import { isSensitiveConfigKey } from "@tenson/shared/settings";
 
 export const CONFIG_PUBLIC_SETTINGS_CACHE_ID = "!public-settings";
@@ -88,9 +88,13 @@ function identityDisplayKey(rawKey: string): string {
 }
 
 function defaultRedactPreview(rawValue: string): RedactPreviewResult {
+  return redactJsonPreview(rawValue);
+}
+
+function redactJsonPreview(rawValue: string, options?: RedactOptions): RedactPreviewResult {
   const parsed = tryParseJson(rawValue);
   if (parsed.ok) {
-    const rendered = JSON.stringify(redactSensitiveData(parsed.value), null, 2);
+    const rendered = JSON.stringify(redactSensitiveData(parsed.value, options), null, 2);
     return { preview: rendered, redacted: rendered.includes(REDACTED_VALUE) };
   }
   return { preview: rawValue, redacted: false };
@@ -128,7 +132,7 @@ function redactConfigPreview(rawValue: string, rawKey: string): RedactPreviewRes
   if (isSensitiveConfigKey(configKeyName)) {
     return { preview: REDACTED_VALUE, redacted: true };
   }
-  return defaultRedactPreview(rawValue);
+  return redactJsonPreview(rawValue, { isSensitiveKey: isSensitiveConfigKey });
 }
 
 export const REDIS_NAMESPACES: readonly RedisNamespaceSpec[] = [

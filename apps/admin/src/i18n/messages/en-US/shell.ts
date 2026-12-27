@@ -383,7 +383,7 @@ export default {
   kwOnline: "session, online, monitor",
   kwCache: "Redis, SCAN, TTL, cache, monitor",
   kwServer: "CPU, memory, disk, ECharts, server, monitor",
-  kwJobs: "schedule, BullMQ, Cron, job, monitor",
+  kwJobs: "scheduled job, schedule, job",
   kwJobLogs: "job log, run log, stack trace, monitor",
   kwDiagnostics: "diagnostics, health checks, storage inspections, orphan objects, snapshot",
   kwQueues: "queues, retry, pause, failed jobs",

@@ -239,7 +239,7 @@ it("creates an Agent with scoped resources, disables it and confirms deletion wh
   fireEvent.click(within(opsCard).getByRole("button", { name: "Edit Operations" }));
   const edit = within(await screen.findByRole("dialog"));
   fireEvent.click(edit.getByRole("tab", { name: en.agent.definitions.tabBasics }));
-  expect((edit.getByLabelText(/Slug/) as HTMLInputElement).disabled).toBe(true);
+  expect(edit.getByLabelText<HTMLInputElement>(/Slug/).disabled).toBe(true);
   fireEvent.click(edit.getByRole("radio", { name: en.agent.skills.statusDisabled }));
   fireEvent.click(edit.getByRole("button", { name: common.save }));
   await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());

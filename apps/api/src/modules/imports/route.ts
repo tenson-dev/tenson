@@ -18,6 +18,7 @@ import type { ApiRuntime } from "../../lib/runtime/api";
 import { requireAuthzContext } from "../../middlewares/auth";
 import { buildAttachmentContentDisposition } from "../storage";
 import { fileDownloadUrlResponseSchema } from "../storage/schema";
+import { assertImportDefinition } from "./engine";
 import type { ImportTarget } from "./matching";
 import { parseStreamingImportMultipart } from "./multipart";
 import { type AnyImportDefinition, createImportService, type ImportDefinition } from "./service";
@@ -149,6 +150,7 @@ export function createImportContracts({
 export function createImportRoutes<Key extends string, Input, Target extends ImportTarget<Key>>(
   definition: ImportDefinition<Key, Input, Target>,
 ) {
+  assertImportDefinition(definition);
   const { permission } = definition;
   const { template, submit, history, status, report, conflictPolicy, contracts } =
     createImportContracts(definition);

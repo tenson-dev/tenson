@@ -259,7 +259,10 @@ describe("Agent voice dictation", () => {
     const audio = capturedForm!.get("audio");
     expect(audio).toBeInstanceOf(File);
     expect((audio as File).type).toBe("audio/webm");
-    expect(capturedForm!.get("durationSeconds")).toBeTruthy();
+    const duration = capturedForm!.get("durationSeconds");
+    expect(duration).toMatch(/\S/u);
+    expect(Number.isFinite(Number(duration))).toBe(true);
+    expect(Number(duration)).toBeGreaterThanOrEqual(0);
   });
 
   it("cancels recording, stops all MediaStream tracks, and does not call transcribe", async () => {

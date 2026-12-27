@@ -117,9 +117,9 @@ describe("Personal MCP connections", () => {
     expect(screen.getByText(/mcp-oauth\/callback/)).toBeDefined();
     expect(await screen.findByText("Authorized")).toBeDefined();
     fireEvent.click(screen.getByRole("radio", { name: en.agent.mcp.authHeadersModeReplace }));
-    const secret = screen.getByLabelText(/Client secret/, {
+    const secret = screen.getByLabelText<HTMLInputElement>(/Client secret/, {
       selector: "input",
-    }) as HTMLInputElement;
+    });
     expect(secret.type).toBe("password");
     expect(secret.value).toBe("");
     fireEvent.click(screen.getByRole("radio", { name: en.agent.mcp.authHeadersModeClear }));

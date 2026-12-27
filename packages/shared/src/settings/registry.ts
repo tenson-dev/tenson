@@ -138,6 +138,10 @@ export function defineSettingsRegistry<const Groups extends readonly SettingGrou
       if (definition.group !== group.id)
         throw new Error("Incorrect group for System Setting " + key);
       if (settingsByKey.has(key)) throw new Error("Duplicate System Setting " + key);
+      // A name can describe a credential or a policy governing it. Require the author to decide.
+      if (definition.sensitive === undefined && isSensitiveKey(key)) {
+        throw new Error(`System Setting ${key} must declare sensitive: true or sensitive: false`);
+      }
       const parsed = definition.parseStored(definition.serialize(defaultValue));
       if (!parsed.success || !Object.is(parsed.data, defaultValue)) {
         throw new Error("Invalid default for System Setting " + key);
@@ -145,7 +149,7 @@ export function defineSettingsRegistry<const Groups extends readonly SettingGrou
       settingsByKey.set(key, definition);
 
       if (definition.visibility !== "public") continue;
-      if (definition.sensitive || isSensitiveKey(key)) {
+      if (definition.sensitive) {
         throw new Error("Sensitive System Setting cannot be public: " + key);
       }
       if (!definition.publicName || publicNames.has(definition.publicName)) {
@@ -168,8 +172,10 @@ export function defineSettingsRegistry<const Groups extends readonly SettingGrou
     groups,
     getGroup: (id: string) => groupsById.get(id),
     get: (key: string) => settingsByKey.get(key),
-    isSensitiveKey: (key: string) =>
-      settingsByKey.get(key)?.sensitive === true || isSensitiveKey(key),
+    isSensitiveKey: (key: string) => {
+      const definition = settingsByKey.get(key);
+      return definition ? definition.sensitive === true : isSensitiveKey(key);
+    },
     publicEntries,
     publicSchema: z.object(publicShape),
     publicDefaults,

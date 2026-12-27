@@ -32,7 +32,7 @@ const metadata = summary
   .strict();
 const behavior = z.strictObject({
   systemPrompt: z.string().trim().max(32768),
-  modelConfig: modelScenes.shape.chat.nullable(),
+  modelConfig: modelScenes.shape.chat,
   tools: z.array(z.string()).refine((names) => new Set(names).size === names.length),
   skillIds: ids,
   knowledgeBaseIds: ids,
@@ -305,7 +305,7 @@ export function createDefinitionRoute(runtime: ApiRuntime) {
     },
     async (c) => {
       const { slug, ...input } = c.req.valid("json");
-      return c.json((await service.write(requireAuthzContext(c), slug, "create", input))!, 201);
+      return c.json(await service.write(requireAuthzContext(c), slug, "create", input), 201);
     },
   );
   const write = runtime.protect({
@@ -329,63 +329,60 @@ export function createDefinitionRoute(runtime: ApiRuntime) {
   });
   router.openapi({ ...update, middleware: write }, async (c) =>
     c.json(
-      (await service.write(
+      await service.write(
         requireAuthzContext(c),
         c.req.valid("param").slug,
         "update",
         c.req.valid("json"),
-      ))!,
+      ),
       200,
     ),
   );
   router.openapi({ ...changeMetadata, middleware: write }, async (c) =>
     c.json(
-      (await service.write(
+      await service.write(
         requireAuthzContext(c),
         c.req.valid("param").slug,
         "metadata",
         c.req.valid("json"),
-      ))!,
+      ),
       200,
     ),
   );
   router.openapi({ ...publish, middleware: write }, async (c) =>
     c.json(
-      (await service.write(
+      await service.write(
         requireAuthzContext(c),
         c.req.valid("param").slug,
         "publish",
         c.req.valid("json"),
-      ))!,
+      ),
       200,
     ),
   );
   router.openapi({ ...discard, middleware: write }, async (c) =>
-    c.json(
-      (await service.write(requireAuthzContext(c), c.req.valid("param").slug, "discard"))!,
-      200,
-    ),
+    c.json(await service.write(requireAuthzContext(c), c.req.valid("param").slug, "discard"), 200),
   );
   router.openapi({ ...load, middleware: write }, async (c) =>
     c.json(
-      (await service.write(
+      await service.write(
         requireAuthzContext(c),
         c.req.valid("param").slug,
         "load",
         c.req.valid("json"),
-      ))!,
+      ),
       200,
     ),
   );
   router.openapi({ ...rollback, middleware: write }, async (c) => {
     try {
       return c.json(
-        (await service.write(
+        await service.write(
           requireAuthzContext(c),
           c.req.valid("param").slug,
           "rollback",
           c.req.valid("json"),
-        ))!,
+        ),
         200,
       );
     } catch (error) {
@@ -414,7 +411,7 @@ export function createDefinitionRoute(runtime: ApiRuntime) {
       }),
     },
     async (c) => {
-      await service.write(requireAuthzContext(c), c.req.valid("param").slug, "delete");
+      await service.remove(requireAuthzContext(c), c.req.valid("param").slug);
       return c.json({ deleted: true as const }, 200);
     },
   );

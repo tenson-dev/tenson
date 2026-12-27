@@ -2,6 +2,7 @@ import { useSelector } from "@tanstack/react-form";
 import { useRouter } from "@tanstack/react-router";
 import type { ApiComponents } from "@tenson/api-client";
 import type { SettingDefinition, SettingGroup, SettingValue } from "@tenson/shared/settings";
+import { Alert, AlertDescription, AlertTitle } from "@tenson/ui/components/alert";
 import { Badge } from "@tenson/ui/components/badge";
 import { Button } from "@tenson/ui/components/button";
 import { Checkbox } from "@tenson/ui/components/checkbox";
@@ -31,6 +32,7 @@ import { $api } from "../../lib/api/client";
 import { INVALIDATE_SCOPES } from "../../lib/api/query-keys";
 import { useConfirmAction } from "../../lib/hooks/confirm-action";
 import { ConfirmActionDialog } from "../feedback/confirm-action-dialog";
+import { QueryErrorAlert } from "../feedback/query-error-alert";
 import { formValidation, useAdminForm } from "../form/admin-form";
 import { TimeZoneCombobox } from "../form/time-zone-combobox";
 
@@ -145,16 +147,14 @@ function BytesSettingInput({
 }) {
   const t = useTranslations();
   const numericBytes = typeof value === "number" ? value : null;
-  const [unit, setUnit] = useState<"mb" | "gb">(() =>
-    numericBytes !== null && numericBytes > 0 && numericBytes < BYTES_PER_GB ? "mb" : "gb",
-  );
+  // 手动单位只跟随本次编辑。恢复默认值或服务端刷新后，按新的字节数重新选取单位。
+  const [choice, setChoice] = useState<{ bytes: number | null; unit: "mb" | "gb" } | null>(null);
+  if (choice && choice.bytes !== numericBytes) setChoice(null);
+  const unit =
+    choice?.unit ??
+    (numericBytes !== null && numericBytes > 0 && numericBytes < BYTES_PER_GB ? "mb" : "gb");
   const multiplier = unit === "gb" ? BYTES_PER_GB : BYTES_PER_MB;
-  const displayValue =
-    numericBytes === null
-      ? null
-      : numericBytes === 0
-        ? 0
-        : Number((numericBytes / multiplier).toFixed(2));
+  const displayValue = numericBytes === null ? null : numericBytes / multiplier;
   const { id, ...inputAttrs } = attrs;
 
   return (
@@ -165,12 +165,16 @@ function BytesSettingInput({
           disabled={disabled}
           inputId={id}
           min={0}
-          onValueChange={(next) => {
-            if (next === null) {
-              onChange(null);
+          format={{ maximumFractionDigits: 10 }}
+          onValueChange={(next, details) => {
+            // 输入时已按字节保存精确值，失焦或回车时不再按按钮步长取整。
+            if (details.reason === "input-commit") {
+              details.cancel();
               return;
             }
-            onChange(Math.max(0, Math.round(next * multiplier)));
+            const bytes = next === null ? null : Math.round(next * multiplier);
+            setChoice({ bytes, unit });
+            onChange(bytes);
           }}
           step={unit === "gb" ? 0.5 : 10}
           value={displayValue}
@@ -180,7 +184,7 @@ function BytesSettingInput({
         aria-label={t("system.settings.storageUnit")}
         disabled={disabled}
         onValueChange={(next) => {
-          if (next === "mb" || next === "gb") setUnit(next);
+          if (next === "mb" || next === "gb") setChoice({ bytes: numericBytes, unit: next });
         }}
         value={unit}
       >
@@ -211,19 +215,14 @@ function RoleCodesSettingInput({
   const selectedSet = new Set(selectedCodes);
 
   const rolesQuery = $api.useQuery("get", "/api/roles/options", {}, { retry: false });
-  const roleItems = rolesQuery.data?.items;
-
-  if (!roleItems || roleItems.length === 0) {
-    return (
-      <Input
-        {...attrs}
-        disabled={disabled}
-        onChange={(event) => onChange(event.target.value)}
-        value={raw}
-      />
-    );
+  const t = useTranslations("system.roles");
+  if (rolesQuery.isPending) {
+    return <output className="text-sm text-muted-foreground">{t("loading")}</output>;
   }
-
+  if (rolesQuery.isError) {
+    return <QueryErrorAlert message={t("loadFailed")} onRetry={() => void rolesQuery.refetch()} />;
+  }
+  const roleItems = rolesQuery.data.items;
   const options = roleItems.map((role) => ({
     code: role.code.toLowerCase(),
     name: role.name,
@@ -243,7 +242,14 @@ function RoleCodesSettingInput({
   };
 
   return (
-    <div className="flex flex-wrap gap-2 rounded-lg border bg-muted/20 p-2.5">
+    <fieldset
+      {...attrs}
+      disabled={disabled}
+      className="flex flex-wrap gap-2 rounded-lg border bg-muted/20 p-2.5"
+    >
+      {options.length === 0 ? (
+        <span className="text-xs text-muted-foreground">{t("noOptions")}</span>
+      ) : null}
       {options.map((role) => {
         const checkboxId = `${attrs.id ?? "role-codes"}-${role.code}`;
         const checked = selectedSet.has(role.code);
@@ -269,7 +275,7 @@ function RoleCodesSettingInput({
           </label>
         );
       })}
-    </div>
+    </fieldset>
   );
 }
 
@@ -579,21 +585,23 @@ export function SettingsGroupForm({
                     item.source === "invalid" || item.updatedByName ? (
                       <div className="space-y-1.5 pt-0.5">
                         {item.source === "invalid" ? (
-                          <div className="space-y-1 rounded-lg border border-destructive/25 bg-destructive/5 px-3 py-2 text-xs text-destructive">
+                          <Alert variant="destructive">
                             {canUpdate ? (
-                              <p className="font-medium">{t("system.settings.invalidHelp")}</p>
+                              <AlertTitle>{t("system.settings.invalidHelp")}</AlertTitle>
                             ) : null}
                             {!item.sensitive && item.invalidRawValue !== undefined ? (
-                              <dl className="flex flex-wrap items-baseline gap-x-1.5 text-destructive/85">
-                                <dt>{t("system.settings.invalidValue")}</dt>
-                                <dd>
-                                  <code className="rounded bg-destructive/10 px-1 py-0.5 font-mono wrap-anywhere">
-                                    {item.invalidRawValue}
-                                  </code>
-                                </dd>
-                              </dl>
+                              <AlertDescription>
+                                <dl className="flex flex-wrap items-baseline gap-x-1.5">
+                                  <dt>{t("system.settings.invalidValue")}</dt>
+                                  <dd>
+                                    <code className="rounded bg-destructive/10 px-1 py-0.5 font-mono wrap-anywhere">
+                                      {item.invalidRawValue}
+                                    </code>
+                                  </dd>
+                                </dl>
+                              </AlertDescription>
                             ) : null}
-                          </div>
+                          </Alert>
                         ) : null}
                         {item.updatedByName ? (
                           <div className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground/80">

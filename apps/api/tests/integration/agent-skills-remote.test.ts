@@ -325,9 +325,11 @@ it("requires create for import and update for overwrite or sync, and blocks Impe
     const session = await h.signIn(username, "Password123!");
     const source = origin + "/demo.md";
     expect((await session.json(install, "POST", { source, overwrite: true })).status).toBe(403);
-    if (username === "creator")
-      expect((await session.json(skills + "/demo/sync", "POST")).status).toBe(403);
-    else expect((await session.json(install, "POST", { source })).status).toBe(403);
+    const missingPermission =
+      username === "creator"
+        ? await session.json(skills + "/demo/sync", "POST")
+        : await session.json(install, "POST", { source });
+    expect(missingPermission.status).toBe(403);
     const result = await owner.json("/api/users/" + user.id + "/impersonate", "POST");
     expect(result.status).toBe(200);
     const headers = {

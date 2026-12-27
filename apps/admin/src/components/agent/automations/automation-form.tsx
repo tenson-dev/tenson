@@ -80,7 +80,7 @@ function draft(rule: Automation | null, options: AutomationOptions, preset?: Aut
           DATE_TIME_INPUT_PATTERN,
         )
       : "",
-    accessLevel: rule?.accessLevel ?? ("confirm" as Automation["accessLevel"]),
+    accessLevel: rule?.accessLevel ?? "confirm",
     carryLastResult: rule?.carryLastResult ?? false,
     approvalHours: (rule?.approvalTimeoutMinutes ?? 1440) / 60,
     timezone: rule?.timezone ?? options.defaultTimezone,

@@ -6,6 +6,7 @@ import {
 } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { PERMISSIONS } from "@tenson/shared";
+import { Alert, AlertDescription } from "@tenson/ui/components/alert";
 import { Badge } from "@tenson/ui/components/badge";
 import { Button } from "@tenson/ui/components/button";
 import { Input } from "@tenson/ui/components/input";
@@ -266,17 +267,10 @@ export function OllamaSheet() {
                   </div>
                 ) : null}
                 {error ? (
-                  <div
-                    role="alert"
-                    className="flex items-start gap-2 rounded-lg border border-destructive/25 bg-destructive/5 px-3 py-2 text-xs leading-relaxed text-destructive"
-                  >
-                    <HugeiconsIcon
-                      aria-hidden
-                      icon={AlertCircleIcon}
-                      className="mt-0.5 size-4 shrink-0"
-                    />
-                    <span>{error}</span>
-                  </div>
+                  <Alert variant="destructive">
+                    <HugeiconsIcon aria-hidden icon={AlertCircleIcon} />
+                    <AlertDescription>{error}</AlertDescription>
+                  </Alert>
                 ) : null}
               </section>
             </Can>

@@ -79,7 +79,7 @@ it("separates resources from archived scripts and rechecks access on every read"
   expect(await source.listResources!(slug)).toEqual(["assets/logo.bin", "references/guide.md"]);
   expect(await source.readResource!(slug, "references/guide.md")).toBe("部门指引");
   expect(await source.readResource!(slug, "assets/logo.bin")).toEqual(new Uint8Array([0, 255]));
-  expect(await source.listScripts!(slug)).toEqual([
+  expect(await source.listScripts(slug)).toEqual([
     { path: "scripts/check.js", executable: false, reason: "no-runtime" },
   ]);
   expect(await source.readScript!(slug, "scripts/check.js")).toEqual(strToU8(script));
@@ -92,7 +92,7 @@ it("separates resources from archived scripts and rechecks access on every read"
     createSkillSource(h.db, "copilot", [PERMISSIONS.AGENT_CHAT]),
   ]) {
     expect(await denied.listResources!(slug)).toEqual([]);
-    expect(await denied.listScripts!(slug)).toEqual([]);
+    expect(await denied.listScripts(slug)).toEqual([]);
     await expect(denied.readResource!(slug, "references/guide.md")).rejects.toThrow("FORBIDDEN");
     await expect(denied.readScript!(slug, "scripts/check.js")).rejects.toThrow("FORBIDDEN");
   }
@@ -197,7 +197,7 @@ it("previews original text, withholds binary bytes and rejects unsafe paths", as
 });
 
 it("exports reproducible ZIPs and preserves all bytes and the bundle digest on re-import", async () => {
-  for (const name of [slug, builtin]) {
+  async function exportSkill(name: string) {
     const download = () => owner.request(url(name, "export"));
     const response = await download();
     expect(response.status).toBe(200);
@@ -205,24 +205,24 @@ it("exports reproducible ZIPs and preserves all bytes and the bundle digest on r
     expect(response.headers.get("content-disposition")).toBe(`attachment; filename="${name}.zip"`);
     const bytes = new Uint8Array(await response.arrayBuffer());
     expect(await (await download()).bytes()).toEqual(bytes);
-    const files = unzipSync(bytes);
-    if (name === builtin) {
-      expect(Object.keys(files)).toEqual(["SKILL.md"]);
-      expect(new TextDecoder().decode(files["SKILL.md"])).toContain("name: dept-audit-export");
-    } else {
-      expect(files).toEqual(unzipSync(archive));
-      const before = (await (await owner.request(base)).json()) as {
-        slug: string;
-        bundleSha256: string;
-      }[];
-      const imported = await upload(bytes, true);
-      expect(imported.status).toBe(200);
-      expect(await imported.json()).toMatchObject({
-        slug,
-        bundleSha256: before.find((item) => item.slug === slug)!.bundleSha256,
-      });
-    }
+    return bytes;
   }
+  const builtInFiles = unzipSync(await exportSkill(builtin));
+  expect(Object.keys(builtInFiles)).toEqual(["SKILL.md"]);
+  expect(new TextDecoder().decode(builtInFiles["SKILL.md"])).toContain("name: dept-audit-export");
+  const bytes = await exportSkill(slug);
+  const files = unzipSync(bytes);
+  expect(files).toEqual(unzipSync(archive));
+  const before = (await (await owner.request(base)).json()) as {
+    slug: string;
+    bundleSha256: string;
+  }[];
+  const imported = await upload(bytes, true);
+  expect(imported.status).toBe(200);
+  expect(await imported.json()).toMatchObject({
+    slug,
+    bundleSha256: before.find((item) => item.slug === slug)!.bundleSha256,
+  });
 });
 
 it("requires list and per-Skill Permissions and blocks Impersonation on all three endpoints", async () => {
@@ -266,7 +266,7 @@ it("revokes runtime reads on disable while retaining management access to the fi
   try {
     await expect(source.load(slug)).rejects.toThrow("FORBIDDEN");
     expect(await source.listResources!(slug)).toEqual([]);
-    expect(await source.listScripts!(slug)).toEqual([]);
+    expect(await source.listScripts(slug)).toEqual([]);
     await expect(source.readResource!(slug, "references/guide.md")).rejects.toThrow("FORBIDDEN");
     await expect(source.readScript!(slug, "scripts/check.js")).rejects.toThrow("FORBIDDEN");
     expect((await owner.request(url(slug, "files"))).status).toBe(200);

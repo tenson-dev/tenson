@@ -1,0 +1,53 @@
+// @vitest-environment happy-dom
+import { DateTimePicker } from "@tenson/ui/blocks/datetime-picker";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { afterEach, expect, it, vi } from "vitest";
+
+afterEach(cleanup);
+
+it("restores the default display, validity and submitted value on form reset", () => {
+  const onChange = vi.fn();
+  render(
+    <form aria-label="Schedule">
+      <DateTimePicker
+        aria-label="Start"
+        name="start"
+        defaultValue="2026-01-15T14:30"
+        onValueChange={onChange}
+      />
+    </form>,
+  );
+  const form = screen.getByRole<HTMLFormElement>("form");
+  const input = screen.getByRole<HTMLInputElement>("textbox");
+  const initial = input.value;
+  fireEvent.input(input, { target: { value: "invalid" } });
+  expect(input.checkValidity()).toBe(false);
+  expect(new FormData(form).get("start")).toBe("");
+  onChange.mockClear();
+  fireEvent.reset(form);
+  expect(input.value).toBe(initial);
+  expect(input.checkValidity()).toBe(true);
+  expect(new FormData(form).get("start")).toBe("2026-01-15T14:30");
+  expect(onChange).not.toHaveBeenCalled();
+});
+
+it("uses the latest controlled value without resubscribing to the external form", () => {
+  const picker = (value: string) => (
+    <>
+      <form aria-label="Schedule" id="schedule" />
+      <DateTimePicker aria-label="Start" form="schedule" value={value} />
+    </>
+  );
+  const { rerender } = render(picker("2026-01-15T14:30"));
+  const form = screen.getByRole<HTMLFormElement>("form");
+  using subscribe = vi.spyOn(form, "addEventListener");
+  rerender(picker("2026-01-16T16:45"));
+  const input = screen.getByRole<HTMLInputElement>("textbox");
+  const formatted = input.value;
+  fireEvent.focus(input);
+  fireEvent.input(input, { target: { value: "2026-01-16 16:45" } });
+  expect(input.value).toBe("2026-01-16 16:45");
+  fireEvent.reset(form);
+  expect(input.value).toBe(formatted);
+  expect(subscribe).not.toHaveBeenCalledWith("reset", expect.any(Function));
+});

@@ -81,9 +81,8 @@ describe("Open-source baseline and repository hygiene", () => {
 
       const repoObj = typeof pkg.repository === "string" ? { url: pkg.repository } : pkg.repository;
       expect(repoObj?.url, `${file} repository.url`).toMatch(/^https:\/\/github\.com\//u);
-      if (file !== "package.json") {
-        expect(repoObj?.directory, `${file} repository.directory`).toBe(dir);
-      }
+      if (file === "package.json") continue;
+      expect(repoObj?.directory, `${file} repository.directory`).toBe(dir);
     }
   });
 
@@ -193,13 +192,11 @@ describe("Open-source baseline and repository hygiene", () => {
       expect(existsSync(resolve(repoRoot, relPath)), `${readme} broken link: ${relPath}`).toBe(
         true,
       );
-      if (relPath.endsWith(".mdx")) {
-        // Strip the current locale first so links to another translation are checked too.
-        const localizedPath = relPath.replace(/(?:\.(?:en-US|ja-JP))?\.mdx$/u, mdxSuffix);
-        if (existsSync(resolve(repoRoot, localizedPath))) {
-          expect(relPath, `${readme} should link to ${localizedPath}`).toBe(localizedPath);
-        }
-      }
+      if (!relPath.endsWith(".mdx")) continue;
+      // Strip the current locale first so links to another translation are checked too.
+      const localizedPath = relPath.replace(/(?:\.(?:en-US|ja-JP))?\.mdx$/u, mdxSuffix);
+      if (!existsSync(resolve(repoRoot, localizedPath))) continue;
+      expect(relPath, `${readme} should link to ${localizedPath}`).toBe(localizedPath);
     }
   });
 

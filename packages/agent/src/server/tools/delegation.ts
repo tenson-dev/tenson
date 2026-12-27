@@ -72,6 +72,7 @@ export async function createDelegation(
   meter: AgentMeter | undefined,
   record: (entries: DelegationTrace[]) => Promise<void>,
   evidence: ReturnType<typeof createEvidenceRecorder>,
+  onError: (cause: unknown) => void,
 ) {
   // Siblings share the budget and evidence sequence. They must never appear on each
   // other's call stack or consume each other's branch-specific depth limit.
@@ -105,7 +106,10 @@ export async function createDelegation(
         const nested: DelegationTrace[] = [];
         const execution: Execution = {};
         const result = await invoke(target, context, task, abortSignal!, nested, execution).catch(
-          () => blocked("DELEGATION_FAILED"),
+          (cause: unknown) => {
+            onError(cause);
+            return blocked("DELEGATION_FAILED");
+          },
         );
         const hidden = !result.ok && result.errorCode === "DELEGATION_FORBIDDEN";
         const entry: DelegationTrace = {

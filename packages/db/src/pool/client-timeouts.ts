@@ -75,7 +75,7 @@ function attachClientTransactionTimeouts(
     const plan = sqlText !== null ? analyzeSqlForTransaction(sqlText, inTransaction) : null;
 
     if (plan === null || plan.kind === "passthrough") {
-      return await (rawQuery(...queryArgs) as Promise<unknown>);
+      return await rawQuery(...queryArgs);
     }
 
     if (plan.kind === "begin-single") {

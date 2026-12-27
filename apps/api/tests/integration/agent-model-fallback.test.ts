@@ -134,7 +134,7 @@ it("switches in order before content, records only routing metadata and never sp
   for (const name of ["denied", "partial"]) {
     const { primary, stream, detail } = await run(name);
     expect(requests).toEqual([name]);
-    if (name === "partial") expect(stream).toContain("partial response");
+    expect(stream.includes("partial response")).toBe(name === "partial");
     expect(stream).toContain("RUN_ERROR");
     expect(detail).toMatchObject({
       status: "failed",

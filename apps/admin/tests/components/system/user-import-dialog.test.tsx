@@ -1,279 +1,100 @@
+// @vitest-environment happy-dom
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { renderToStaticMarkup } from "react-dom/server";
+import { XLSX_MIME_TYPE } from "@tenson/shared";
+import { fireEvent, cleanup, render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { IntlProvider } from "use-intl";
-import { createTranslator } from "use-intl/core";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, it, expect, vi } from "vitest";
 
 import { UserImportDialog } from "@/components/system/user-import-dialog";
 import zh from "@/i18n/messages/zh-CN";
-import {
-  createImportController,
-  isValidImportFile,
-  uploadWorkbook,
-} from "@/lib/excel/import-controller";
 
-import { createExcelTestClient } from "../../support/excel-client";
+import { captureDownloads } from "../../support/downloads";
 import { bindTestRegionalPreferences } from "../../support/regional-preferences";
-
-const translateValidation = createTranslator({ locale: "zh-CN", messages: zh });
-
-function makeXlsxFile(name = "users.xlsx") {
-  return new File(["PK\x03\x04content"], name, {
-    type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-  });
-}
-
-function requestImport(fetch: (request: Request) => Promise<Response>) {
-  const api = createExcelTestClient(fetch);
-  return (file: File) =>
-    uploadWorkbook({ path: "/api/users/import", file, conflictPolicy: "error" }, api);
-}
+const { api, server, calls } = await vi.hoisted(() => import("../../support/api-server"));
 
 beforeEach(() => bindTestRegionalPreferences());
 
-describe("UserImportDialog and ImportController", () => {
-  it("renders cleanly in SSR when closed", () => {
-    const queryClient = new QueryClient();
-    const html = renderToStaticMarkup(
-      <QueryClientProvider client={queryClient}>
-        <IntlProvider locale="zh-CN" messages={zh} timeZone="Asia/Shanghai">
-          <UserImportDialog onOpenChange={() => {}} open={false} />
-        </IntlProvider>
-      </QueryClientProvider>,
-    );
-    expect(html).toBe("");
-  });
+afterEach(cleanup);
 
-  it("validates .xlsx extension, non-empty content, and 10 MB size ceiling", () => {
-    expect(isValidImportFile(makeXlsxFile())).toEqual({ ok: true });
+function openImport() {
+  server.use(api.get("/api/users/import/jobs", () => Response.json({ items: [], total: 0 })));
+  const onOpenChange = vi.fn();
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <IntlProvider locale="zh-CN" messages={zh} timeZone="Asia/Shanghai">
+        <UserImportDialog open onOpenChange={onOpenChange} />
+      </IntlProvider>
+    </QueryClientProvider>,
+  );
+  return onOpenChange;
+}
 
-    const wrongExt = new File(["a,b\n1,2"], "users.csv", { type: "text/csv" });
-    expect(isValidImportFile(wrongExt).ok).toBe(false);
+it("downloads the User template with the localized workbook name", async () => {
+  server.use(
+    api.get(
+      "/api/users/import/template",
+      () => new Response("template", { headers: { "Content-Type": XLSX_MIME_TYPE } }),
+    ),
+  );
+  const downloads = captureDownloads();
+  openImport();
+  await userEvent.click(screen.getByRole("button", { name: zh.system.imports.download }));
+  await waitFor(() =>
+    expect(downloads.map((link) => link.download)).toEqual(["用户导入模板.xlsx"]),
+  );
+});
 
-    const empty = new File([], "empty.xlsx", {
-      type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-    });
-    expect(isValidImportFile(empty).ok).toBe(false);
-
-    const oversized = {
-      name: "huge.xlsx",
-      size: 11 * 1024 * 1024,
-    } as File;
-    expect(isValidImportFile(oversized).ok).toBe(false);
-  });
-
-  it("preserves committed counts when refreshing Users fails and sends one direct multipart request without an idempotency key", async () => {
-    const notifySuccess = vi.fn();
-    const notifyError = vi.fn();
-    const invalidate = vi.fn(async () => {
-      throw new Error("List refresh failed");
-    });
-    const onCompleted = vi.fn();
-
-    const counts = {
-      totalRows: 5,
-      importedCount: 5,
-      createdCount: 5,
-      updatedCount: 0,
-      skippedCount: 0,
-    };
-    const uploads: Request[] = [];
-    const controller = createImportController({
-      requestImport: requestImport(async (request) => {
-        uploads.push(request);
-        return Response.json(counts);
+it("uploads one create-only workbook and tracks the accepted job through completion", async () => {
+  const job = { jobId: 42, module: "users", fileName: "users.xlsx", policy: "error" } as const;
+  const uploads: FormData[] = [];
+  server.use(
+    api.post("/api/users/import", async ({ request, response }) => {
+      uploads.push(await request.formData());
+      return response(202).json({ ...job, status: "pending" });
+    }),
+    api.get("/api/users/import/jobs/{jobId}", ({ response }) =>
+      response(200).json({
+        ...job,
+        status: "completed",
+        phase: null,
+        totalRows: 2,
+        processedRows: 2,
+        importedCount: 2,
+        createdCount: 2,
+        updatedCount: 0,
+        skippedCount: 0,
+        failedRowCount: 0,
+        errorCount: 0,
+        errors: [],
+        errorsTruncated: false,
+        errorReportFileId: null,
+        errorReportFileName: null,
+        errorReportUploadFailed: false,
+        errorCode: null,
+        errorMessage: null,
+        createdAt: "2026-10-01T00:00:00Z",
+        finishedAt: "2026-10-01T00:00:02Z",
       }),
-      notifySuccess,
-      notifyError,
-      invalidate,
-      onCompleted,
-    });
-
-    controller.selectFiles([makeXlsxFile()]);
-    const outcome = await controller.submit(translateValidation);
-
-    expect(outcome).toEqual({ kind: "succeeded", ...counts });
-    expect(uploads).toHaveLength(1);
-    const [upload] = uploads;
-    expect(upload?.url).toBe("https://admin.local/api/users/import");
-    expect(upload?.credentials).toBe("include");
-    expect(upload?.method).toBe("POST");
-    expect(upload?.headers.has("idempotency-key")).toBe(false);
-    const form = await upload!.formData();
-    expect(form.getAll("file")).toHaveLength(1);
-    expect(form.get("conflictPolicy")).toBe("error");
-    expect((form.get("file") as File).name).toBe("users.xlsx");
-    expect(invalidate).toHaveBeenCalledTimes(1);
-    expect(notifySuccess).toHaveBeenCalledWith("新增 5 条，更新 0 条，跳过 0 条。");
-    expect(onCompleted).toHaveBeenCalledTimes(1);
-    expect(controller.getState()).toEqual({
-      files: [],
-      submitting: false,
-      failure: null,
-      success: counts,
-      asyncJob: null,
-    });
-    expect(notifyError).not.toHaveBeenCalled();
-  });
-
-  it("handles 422 validation failures with structured errors and error report fileId without closing", async () => {
-    const notifyError = vi.fn();
-    const invalidate = vi.fn(async () => {});
-    const onCompleted = vi.fn();
-
-    const controller = createImportController({
-      requestImport: requestImport(
-        async () =>
-          new Response(
-            JSON.stringify({
-              code: "IMPORT_VALIDATION_FAILED",
-              message: "共解析 3 行，其中 1 行存在校验错误，未写入任何数据",
-              totalRows: 3,
-              failedRowCount: 1,
-              importedCount: 0,
-              errorCount: 1,
-              errors: [
-                {
-                  rowNumber: 2,
-                  field: "email",
-                  fieldLabel: "邮箱",
-                  value: "bad",
-                  message: "请输入合法的邮箱地址",
-                },
-              ],
-              errorsTruncated: false,
-              errorReportFileId: 99,
-              errorReportFileName: "用户导入错误报告_2026.xlsx",
-              errorReportUploadFailed: false,
-            }),
-            { status: 422, headers: { "content-type": "application/json" } },
-          ),
-      ),
-      notifySuccess: vi.fn(),
-      notifyError,
-      invalidate,
-      onCompleted,
-    });
-
-    controller.selectFiles([makeXlsxFile()]);
-    const outcome = await controller.submit(translateValidation);
-
-    expect(outcome.kind).toBe("validation_failed");
-    expect(controller.getState().failure?.errorReportFileId).toBe(99);
-    expect(controller.getState().failure?.errors).toHaveLength(1);
-    expect(invalidate).not.toHaveBeenCalled();
-    expect(onCompleted).not.toHaveBeenCalled();
-    expect(notifyError).toHaveBeenCalledWith(expect.stringContaining("1 行存在校验错误"));
-  });
-
-  it("guards against synchronous double-submit, locks closing while pending, and handles malformed JSON / network TypeError", async () => {
-    const { promise, resolve: resolveFetch } = Promise.withResolvers<Response>();
-    const fetchSpy = vi.fn(() => promise);
-    const notifyError = vi.fn();
-
-    const controller = createImportController({
-      requestImport: requestImport(fetchSpy),
-      notifySuccess: vi.fn(),
-      notifyError,
-      invalidate: vi.fn(async () => {}),
-    });
-
-    controller.selectFiles([makeXlsxFile()]);
-    const first = controller.submit(translateValidation);
-    const second = await controller.submit(translateValidation);
-
-    expect(second).toEqual({ kind: "busy" });
-    expect(controller.canClose()).toBe(false);
-    expect(controller.reset()).toBe(false);
-    await vi.waitFor(() => expect(fetchSpy).toHaveBeenCalledTimes(1));
-
-    // Resolve with malformed 422 JSON to confirm defensive JSON parsing
-    resolveFetch(new Response("<html>502 Bad Gateway</html>", { status: 422 }));
-    const firstOutcome = await first;
-    expect(firstOutcome.kind).toBe("error");
-    expect(controller.canClose()).toBe(true);
-    expect(notifyError).toHaveBeenCalledWith("无法读取校验结果，请重试。");
-
-    // Verify network TypeError is localized
-    const networkController = createImportController({
-      requestImport: requestImport(async () => {
-        throw new TypeError("Failed to fetch");
-      }),
-      notifySuccess: vi.fn(),
-      notifyError,
-      invalidate: vi.fn(async () => {}),
-    });
-    networkController.selectFiles([makeXlsxFile()]);
-    const netOutcome = await networkController.submit(translateValidation);
-    expect(netOutcome).toEqual({ kind: "error", message: zh.shell.networkError });
-  });
-
-  it("reports multipart HTTP validation details when the import cannot begin", async () => {
-    const notifyError = vi.fn();
-    const controller = createImportController({
-      requestImport: requestImport(async () =>
-        Response.json(
-          {
-            message: "Request validation failed",
-            details: [
-              { path: ["file"], message: "无法读取上传文件" },
-              { path: ["department"], message: "所选部门不可用" },
-            ],
-          },
-          { status: 400 },
-        ),
-      ),
-      notifySuccess: vi.fn(),
-      notifyError,
-      invalidate: vi.fn(async () => {}),
-    });
-    controller.selectFiles([makeXlsxFile()]);
-    await expect(controller.submit(translateValidation)).resolves.toEqual({
-      kind: "error",
-      message: "无法读取上传文件；所选部门不可用",
-    });
-    expect(notifyError).toHaveBeenCalledWith("无法读取上传文件；所选部门不可用");
-  });
-
-  it("suppresses post-resolution UI callbacks when unmounted mid-flight", async () => {
-    let mounted = true;
-    const { promise, resolve } = Promise.withResolvers<Response>();
-    const onCompleted = vi.fn();
-    const onStateChange = vi.fn();
-
-    const controller = createImportController({
-      requestImport: requestImport(() => promise),
-      notifySuccess: vi.fn(),
-      notifyError: vi.fn(),
-      invalidate: vi.fn(async () => {}),
-      onCompleted,
-      onStateChange,
-      isMounted: () => mounted,
-    });
-
-    controller.selectFiles([makeXlsxFile()]);
-    const pending = controller.submit(translateValidation);
-    const stateChangesBeforeUnmount = onStateChange.mock.calls.length;
-
-    mounted = false;
-    resolve(
-      new Response(
-        JSON.stringify({
-          totalRows: 1,
-          importedCount: 1,
-          createdCount: 1,
-          updatedCount: 0,
-          skippedCount: 0,
-        }),
-        {
-          status: 200,
-          headers: { "content-type": "application/json" },
-        },
-      ),
-    );
-    await pending;
-
-    expect(onCompleted).not.toHaveBeenCalled();
-    expect(onStateChange).toHaveBeenCalledTimes(stateChangesBeforeUnmount);
-  });
+    ),
+  );
+  const close = openImport();
+  const user = userEvent.setup();
+  const file = new File(["workbook"], "users.xlsx", { type: XLSX_MIME_TYPE });
+  fireEvent.change(
+    screen.getByRole("dialog").querySelector<HTMLInputElement>("input[type=file]")!,
+    { target: { files: [file] } },
+  );
+  await user.click(screen.getByRole("button", { name: zh.system.imports.start }));
+  await screen.findByText(zh.system.imports.asyncQueued);
+  expect(close).not.toHaveBeenCalled();
+  expect(uploads).toHaveLength(1);
+  expect(uploads[0]!.get("conflictPolicy")).toBe("error");
+  const uploaded = uploads[0]!.get("file") as File;
+  expect(uploaded.name).toBe("users.xlsx");
+  expect(await uploaded.text()).toBe("workbook");
+  await screen.findByText("新增 2 条，更新 0 条，跳过 0 条。", {}, { timeout: 4000 });
+  expect(calls.filter((r) => new URL(r.url).pathname === "/api/users/import/jobs/42")).toHaveLength(
+    1,
+  );
 });

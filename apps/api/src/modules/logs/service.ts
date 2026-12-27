@@ -333,9 +333,9 @@ export function createLogsService(db: Database) {
       ]);
       const summary = counts[0] ?? { total: 0, success: 0, failure: 0 };
       return {
-        items: rows.map((row) => ({
+        items: rows.map<LoginLogItemDto>((row) => ({
           ...row,
-          status: (row.status === "failure" ? "failure" : "success") as "success" | "failure",
+          status: row.status === "failure" ? "failure" : "success",
           createdAt: row.createdAt.toISOString(),
         })),
         total: Number(summary.total),

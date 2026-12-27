@@ -38,8 +38,7 @@ import {
   renderThreadMarkdown,
 } from "./chat/thread-export";
 import { handleVoiceDictation } from "./chat/transcribe";
-import { agentSlug, resolveAgent } from "./definitions/access";
-import { chatConfig } from "./definitions/service";
+import { chatConfig, agentSlug, resolveAgent } from "./definitions/access";
 import { listPendingOAuthSources } from "./mcp/oauth";
 import { loadAgentCapabilities } from "./models/scenes";
 import { agentCapabilities } from "./models/schema";

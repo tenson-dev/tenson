@@ -12,6 +12,7 @@ import {
   QUEUE_NAMES,
   wrapManagedWorker,
 } from "../../../../lib/infra/bullmq";
+import { logger } from "../../../../lib/infra/observability";
 import { assertModelConnection } from "../../models/connection";
 import { transcriptionTokenUsage, transcribeAudio } from "../../models/transcription";
 import { audioRanges, extractAudio, withRecording, type AudioRange } from "../media/audio";
@@ -53,6 +54,10 @@ async function dispatch(
   const target = { ...deps.modelAccess.remote(check.connection), name: task.name };
   const hosts = deps.modelAccess.hostsFor(target);
   await assertModelConnection(target, hosts).catch(() => {
+    logger.warn(
+      { scope: "agent:transcription", taskId: task.id, errorCode: "TARGET_CHANGED" },
+      "Transcription target check failed",
+    );
     throw new TranscriptionFailure("TARGET_CHANGED");
   });
   const { userId, deptId, apiKeyId, agentId } = waiter;
@@ -147,7 +152,13 @@ async function processTask(deps: Dependencies, meter: AgentMeter, id: string) {
     async () => {
       if (!(await deps.db.$count(tasks, active(id)))) controller.abort();
     },
-    () => controller.abort(),
+    () => {
+      logger.warn(
+        { scope: "agent:transcription", taskId: id },
+        "Could not check transcription task status",
+      );
+      controller.abort();
+    },
   );
   try {
     const probe = (await fileProbes(deps.db, [task.fileId])).get(task.fileId);
@@ -167,6 +178,12 @@ async function processTask(deps: Dependencies, meter: AgentMeter, id: string) {
     });
   } catch (error) {
     const errorCode = error instanceof TranscriptionFailure ? error.code : "TRANSCRIPTION_FAILED";
+    if (!(error instanceof TranscriptionFailure) && !signal.aborted) {
+      logger.warn(
+        { scope: "agent:transcription", taskId: id, errorCode },
+        "Unexpected transcription failure",
+      );
+    }
     await deps.db
       .update(tasks)
       .set({ status: "failed", waiters: [], errorCode, updatedAt: sql`now()` })

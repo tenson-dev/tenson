@@ -4,8 +4,7 @@ import { and, eq } from "drizzle-orm";
 
 import { DomainError } from "../../../lib/errors";
 import type { ApiRuntime } from "../../../lib/runtime/api";
-import { publishedAgents, visibleTo } from "../definitions/access";
-import { chatConfig } from "../definitions/service";
+import { chatConfig, publishedAgents, visibleTo } from "../definitions/access";
 import { loadAgentCapabilities } from "../models/scenes";
 
 const { sysUsers: users, agentDefinitions: definitions } = schema;
@@ -27,7 +26,8 @@ export async function agentAutomationOptions(db: DbSelectable, actor: AuthzSnaps
       .orderBy(definitions.name),
     db.select({ email: users.email }).from(users).where(eq(users.id, actor.userId)),
   ]);
-  return { agents, userEmail: user!.email };
+  if (!user) throw DomainError.notFound("errors.userNotFound");
+  return { agents, userEmail: user.email };
 }
 
 export async function requireAutomationModel(

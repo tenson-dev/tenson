@@ -115,5 +115,5 @@ export const computeColumnSizeVars = <TData extends RowData>(
     vars[sizingProperty("header", header.id)] = header.getSize();
   }
 
-  return vars as CSSProperties;
+  return vars;
 };

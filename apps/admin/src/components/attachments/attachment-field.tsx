@@ -274,11 +274,14 @@ function useFileQueue(
     );
   }
 
-  function move(entry: Entry, target: Entry) {
+  function move(entry: Entry, target: Entry | undefined) {
+    const from = live.current.findIndex((item) => item.id === entry.id);
+    const to = live.current.findIndex((item) => item.id === target?.id);
+    if (from === -1 || to === -1 || from === to) return;
+    // 上传进度可能已更新，交换队列里的最新条目，不能写回渲染时的快照。
     const next = live.current.slice();
-    const from = next.findIndex((item) => item.id === entry.id);
-    const to = next.findIndex((item) => item.id === target.id);
-    [next[from], next[to]] = [next[to]!, next[from]!];
+    const moved = next.splice(from, 1, ...next.slice(to, to + 1));
+    next.splice(to, 1, ...moved);
     update(next);
   }
 
@@ -305,7 +308,7 @@ function useFileQueue(
     }).then((result) => {
       if (result.ok) {
         finish({ file, id, status: "uploaded", confirmed: result.confirmed });
-        standalone?.onUploaded();
+        if (mounted.current) standalone?.onUploaded();
       } else {
         finish({
           file,
@@ -617,7 +620,7 @@ export function AttachmentField<TKey extends QueryKey>({
                       size="icon-xs"
                       aria-label={t("moveUp", { fileName })}
                       disabled={disabled || index === 0}
-                      onClick={() => field.move(item, field.sortable[index - 1]!)}
+                      onClick={() => field.move(item, field.sortable[index - 1])}
                     >
                       <HugeiconsIcon icon={ArrowUp02Icon} aria-hidden="true" />
                     </Button>
@@ -627,7 +630,7 @@ export function AttachmentField<TKey extends QueryKey>({
                       size="icon-xs"
                       aria-label={t("moveDown", { fileName })}
                       disabled={disabled || index === field.sortable.length - 1}
-                      onClick={() => field.move(item, field.sortable[index + 1]!)}
+                      onClick={() => field.move(item, field.sortable[index + 1])}
                     >
                       <HugeiconsIcon icon={ArrowDown02Icon} aria-hidden="true" />
                     </Button>

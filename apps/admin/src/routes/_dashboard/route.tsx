@@ -57,21 +57,22 @@ import {
   resolveAdminBreadcrumbs,
 } from "../../lib/layout/menu";
 
+type ProtectedDecision = ReturnType<typeof evaluateProtectedRoute>;
+
+// Router redirects throw at runtime. Narrow the decision before exposing the route context.
+function requireSession(
+  decision: ProtectedDecision,
+): asserts decision is Extract<ProtectedDecision, { allowed: true }> {
+  if (!decision.allowed)
+    redirect({ throw: true, to: decision.redirectTo, search: decision.search });
+}
+
 export const Route = createFileRoute("/_dashboard")({
   beforeLoad: ({ context, location }) => {
     rejectFailedBootstrap(context.bootstrap);
     const decision = evaluateProtectedRoute(context.bootstrap, location.href);
-    if (!decision.allowed) {
-      throw redirect({
-        to: decision.redirectTo,
-        search: decision.search,
-      });
-    }
-
-    return {
-      session: decision.session,
-      authz: decision.authz,
-    };
+    requireSession(decision);
+    return { session: decision.session, authz: decision.authz };
   },
   component: DashboardLayoutWrapper,
 });

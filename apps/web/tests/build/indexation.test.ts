@@ -69,7 +69,7 @@ it("publishes only available document modification dates in the sitemap", () => 
     ).toBe(true);
     dateCount++;
   }
-  if (fullHistory) expect(dateCount).toBeGreaterThan(0);
+  expect(dateCount).toBeGreaterThanOrEqual(fullHistory ? 1 : 0);
   expect(sitemap.match(/<lastmod>/g) ?? []).toHaveLength(dateCount);
 });
 

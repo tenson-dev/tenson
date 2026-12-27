@@ -87,7 +87,7 @@ export function useShallowStable<V>(value: V, equal: (a: V & object, b: V & obje
   if (Object.is(value, stable)) return stable;
   const comparable =
     typeof value === "object" && value !== null && typeof stable === "object" && stable !== null;
-  if (comparable && equal(value as V & object, stable as V & object)) {
+  if (comparable && equal(value, stable)) {
     return stable;
   }
   setStable(value);

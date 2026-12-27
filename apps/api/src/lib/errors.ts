@@ -156,7 +156,7 @@ export function resolveHttpError(err: unknown, locale: Locale): ResolvedHttpErro
   }
 
   if (err instanceof HTTPException) {
-    const status = err.status >= 400 ? (err.status as ContentfulStatusCode) : 500;
+    const status = err.status >= 400 ? err.status : 500;
     return resolve(status, mapStatusToErrorCode(status));
   }
 

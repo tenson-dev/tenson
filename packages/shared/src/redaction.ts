@@ -41,8 +41,6 @@ function normalizeKeyForRedaction(key: string): string {
 }
 
 export function isSensitiveKey(key: string): boolean {
-  // The exact built-in policy key stores the public password length threshold.
-  if (key === "sys.user.initPasswordMinLength") return false;
   const normalized = normalizeKeyForRedaction(key);
   if (SAFE_EXPLICIT_KEYS.has(normalized)) {
     return false;
@@ -64,6 +62,8 @@ export const DEFAULT_SENSITIVE_KEY_VALUE_PAIRS: readonly SensitiveKeyValuePairRu
 
 export interface RedactOptions {
   maxDepth?: number;
+  /** Replaces the default check for both property names and keys in key-value pairs. */
+  isSensitiveKey?: (key: string) => boolean;
   /**
    * Key-value field pairs where a sensitive `keyField` value causes `valueField` on the same
    * object to be redacted (e.g. `{ configKey: "smtp.password", configValue: "..." }`).
@@ -78,6 +78,7 @@ export interface RedactOptions {
  */
 export function redactSensitiveData(value: unknown, options: RedactOptions = {}): unknown {
   const maxDepth = options.maxDepth ?? 12;
+  const isSensitive = options.isSensitiveKey ?? isSensitiveKey;
   const sensitivePairs = options.sensitivePairs ?? DEFAULT_SENSITIVE_KEY_VALUE_PAIRS;
   const seen = new WeakSet<object>();
 
@@ -107,7 +108,7 @@ export function redactSensitiveData(value: unknown, options: RedactOptions = {})
     let redactedPairValues: Set<string> | null = null;
     for (const rule of sensitivePairs) {
       const keyVal = record[rule.keyField];
-      if (typeof keyVal === "string" && isSensitiveKey(keyVal)) {
+      if (typeof keyVal === "string" && isSensitive(keyVal)) {
         redactedPairValues ??= new Set();
         redactedPairValues.add(rule.valueField);
       }
@@ -116,7 +117,7 @@ export function redactSensitiveData(value: unknown, options: RedactOptions = {})
     const result: Record<string, unknown> = {};
     for (const [key, entry] of Object.entries(record)) {
       if (entry === undefined) continue;
-      if (isSensitiveKey(key) || redactedPairValues?.has(key)) {
+      if (isSensitive(key) || redactedPairValues?.has(key)) {
         result[key] = REDACTED_VALUE;
       } else {
         result[key] = walk(entry, depth + 1);

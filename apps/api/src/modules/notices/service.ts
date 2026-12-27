@@ -297,10 +297,10 @@ export function createNoticeService(db: Database, eventHub?: RealtimeEventHub) {
           eventHub.publishToUser(userId, {
             type: REALTIME_EVENT_TYPES.NOTICE_PUBLISHED,
             payload: {
-              noticeId: notice!.id,
+              noticeId: notice.id,
               publicationNumber: 1,
               title,
-              noticeType: notice!.noticeType,
+              noticeType: notice.noticeType,
               publishedAt: publishedAt.toISOString(),
             },
           }),

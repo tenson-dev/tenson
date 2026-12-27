@@ -24,7 +24,7 @@ export function requirePermission(
   return ({ context }: { context: { authz: AuthzMe | null } }) => {
     const decision = evaluatePermissionGuard(context.authz, required, mode);
     if (!decision.allowed) {
-      throw redirect({ to: decision.redirectTo });
+      redirect({ throw: true, to: decision.redirectTo });
     }
   };
 }
