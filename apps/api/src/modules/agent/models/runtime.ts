@@ -216,7 +216,7 @@ export function createAgentModelSource(
                   ...row,
                   assignment:
                     assignment.api !== null
-                      ? { ...assignment, api: row.api ?? assignment.api }
+                      ? { ...assignment, api: assignment.api ?? row.api }
                       : assignment,
                 },
               ] as const,
@@ -238,7 +238,7 @@ export function createAgentModelSource(
         ...target,
         assignment: {
           ...config,
-          api: target.api ?? config.api,
+          api: config.api ?? target.api,
           fallbackModelIds: config.fallbackModelIds ?? [],
           attemptTimeoutMs: config.attemptTimeoutMs ?? null,
           slot: "chat",

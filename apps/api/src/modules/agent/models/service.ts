@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 
 import { type DatabaseTransaction, schema } from "@tenson/db";
-import { defaultModelProtocol, modelProtocols, resolveModelProtocol } from "@tenson/shared";
+import { modelProtocols, resolveModelProtocol } from "@tenson/shared";
 import { and, eq, inArray, isNotNull, ne, notExists, sql } from "drizzle-orm";
 
 import { DomainError, extractPgConstraintName } from "../../../lib/errors";
@@ -176,10 +176,13 @@ export function createAgentModelService({
           : locked.find((row) => row.id === connectionId)!.provider;
       const resolvedApi =
         type === "llm"
-          ? resolveModelProtocol(
-              provider,
-              body.api ?? before?.api ?? defaultModelProtocol(provider),
-            )
+          ? body.api !== undefined
+            ? body.api === null
+              ? null
+              : resolveModelProtocol(provider, body.api)
+            : before?.api
+              ? resolveModelProtocol(provider, before.api)
+              : null
           : null;
       if (before) {
         const { name } = items[0]!;

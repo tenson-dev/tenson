@@ -2,35 +2,37 @@ import { expect, test } from "@playwright/test";
 
 import { signIn } from "../helpers/fixtures";
 
-test("刷新检测后服务状态随缓存故障和恢复同步变化", async ({ page }) => {
+test("就绪探针返回依赖状态，工作台概览支持故障后重试恢复", async ({ page }) => {
   await signIn(page.request);
-  let ok = true;
-  await page.route("**/readyz", (route) =>
-    route.fulfill({
-      status: ok ? 200 : 503,
-      json: {
-        status: ok ? "ok" : "degraded",
-        timestamp: new Date().toISOString(),
-        checks: {
-          database: { ok: true, latencyMs: 3 },
-          redis: { ok, latencyMs: ok ? 8 : 987 },
-          objectStorage: { ok: true, latencyMs: 5 },
-        },
-      },
-    }),
-  );
+
+  const readyz = await page.request.get("/readyz");
+  expect(readyz.status()).toBe(200);
+  await expect(readyz.json()).resolves.toMatchObject({
+    status: "ok",
+    checks: {
+      database: { ok: true },
+      redis: { ok: true },
+      objectStorage: { ok: true },
+    },
+  });
+
+  let ok = false;
+  await page.route("**/api/dashboard/overview*", (route) => {
+    if (!ok) {
+      return route.fulfill({
+        status: 503,
+        json: { code: "SERVICE_UNAVAILABLE", message: "Overview unavailable" },
+      });
+    }
+    return route.continue();
+  });
+
   await page.goto("/");
-  const health = page
-    .locator("section")
-    .filter({ has: page.getByText("服务健康状态", { exact: true }) });
-  const refresh = health.getByRole("button", { name: "刷新检测" });
-  await expect(health.getByText("正常", { exact: true })).toHaveCount(4);
-  ok = false;
-  await refresh.click();
-  await expect(health.getByText("异常", { exact: true })).toHaveCount(2);
-  await expect(health).toContainText("987 ms");
+  const retry = page.getByRole("button", { name: "重试", exact: true });
+  await expect(retry).toBeVisible();
+
   ok = true;
-  await refresh.click();
-  await expect(health.getByText("正常", { exact: true })).toHaveCount(4);
-  await expect(health).not.toContainText("987 ms");
+  await retry.click();
+  await expect(retry).toBeHidden();
+  await expect(page.getByRole("region", { name: "关键指标概览" })).toBeVisible();
 });

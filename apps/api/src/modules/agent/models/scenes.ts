@@ -256,7 +256,7 @@ export async function loadAgentCapabilities(
       {
         slot: row.slot,
         modelId: row.modelId,
-        api: row.modelApi ?? row.api,
+        api: row.api ?? row.modelApi,
         reasoningEffort: row.reasoningEffort,
         name: row.name,
         type: row.type,
@@ -268,7 +268,7 @@ export async function loadAgentCapabilities(
   if (config) {
     const model = modelRows.find((item) => item.id === config.modelId);
     if (model) {
-      bySlot.set("chat", { ...model, ...config, api: model.api ?? config.api, slot: "chat" });
+      bySlot.set("chat", { ...model, ...config, api: config.api ?? model.api, slot: "chat" });
     } else bySlot.delete("chat");
   }
   const isValidLanguageSlot = (slot: "chat" | "memory") => {
@@ -404,7 +404,7 @@ export async function assertModelChangeAllowed(
     if (assignment.modelId !== id) continue;
     // Rebinding keeps the model's database ID and every existing assignment.
     const nextAssignment =
-      replacement.api !== undefined && assignment.api !== null
+      replacement.api != null && assignment.api !== null
         ? { ...assignment, api: replacement.api }
         : assignment;
     if (

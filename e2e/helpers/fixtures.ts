@@ -343,7 +343,10 @@ export async function loginViaUI(
   await page.locator("#login-password").fill(credentials.password);
   await page.getByRole("button", { name: "登录", exact: true }).click();
   await expect(page).toHaveURL((url) => url.pathname === "/");
-  await expect(page.getByRole("heading", { name: "当前会话与权限快照" })).toBeVisible();
+  await expect(page.getByRole("navigation", { name: "后台导航" })).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: /你好，|Welcome back,|こんにちは、/ }),
+  ).toBeVisible();
 }
 
 export async function signIn(
