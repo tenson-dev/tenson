@@ -480,7 +480,7 @@ it("gates the dashed create card on create permission and unfiltered state", asy
   expect(screen.queryByRole("button", { name: t.addCard })).toBeNull();
 });
 
-it("shows loading skeletons while fetching, an empty state for read-only users, and blocks impersonation", async () => {
+it("marks the catalog busy while fetching, shows an empty state for read-only users, and blocks impersonation", async () => {
   const { promise, resolve } = Promise.withResolvers<void>();
   server.use(
     api.get(path, async ({ response }) => {
@@ -488,17 +488,18 @@ it("shows loading skeletons while fetching, an empty state for read-only users, 
       return response(200).json([]);
     }),
   );
-  const { container } = renderConsole({
+  renderConsole({
     authz: makeAuthz({ permissions: [PERMISSIONS.AGENT_KNOWLEDGE_LIST] }),
   });
   await screen.findByRole("heading", { name: t.title });
-  expect(container.querySelectorAll('[data-slot="skeleton"]')).toHaveLength(3);
+  const grid = screen.getByRole("tabpanel").querySelector("[aria-busy]");
+  expect(grid?.getAttribute("aria-busy")).toBe("true");
   expect(screen.queryByText(t.empty)).toBeNull();
   expect(screen.queryByRole("button", { name: t.addCard })).toBeNull();
 
   resolve();
   expect(await screen.findByText(t.empty)).toBeDefined();
-  expect(container.querySelectorAll('[data-slot="skeleton"]')).toHaveLength(0);
+  expect(grid?.getAttribute("aria-busy")).toBe("false");
   expect(screen.queryByRole("button", { name: t.create })).toBeNull();
   expect(screen.queryByRole("button", { name: t.addCard })).toBeNull();
 

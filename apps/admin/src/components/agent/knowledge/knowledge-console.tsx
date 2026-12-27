@@ -132,7 +132,7 @@ export function KnowledgeConsole({
 
   const items = list.data ?? empty;
   const departments = new Map(options.data?.departments.map((d) => [d.id, d.name]));
-  const counts = Map.groupBy(items, (item) => item.status);
+  const byStatus = Map.groupBy(items, (item) => item.status);
   const keyword = search.trim().toLowerCase();
   const filtered = Boolean(keyword) || statusFilter !== "all";
   const visible = items.filter((item) => {
@@ -160,7 +160,7 @@ export function KnowledgeConsole({
       <article
         key={item.id}
         aria-label={item.name}
-        className="group relative flex min-w-0 flex-col rounded-xl border bg-card text-card-foreground shadow-xs transition-[border-color,box-shadow,background-color] has-[>button]:hover:border-foreground/25 has-[>button]:hover:shadow-sm"
+        className="group relative flex min-w-0 flex-col rounded-xl border bg-card text-card-foreground shadow-xs transition-[border-color,box-shadow,background-color] hover:border-foreground/25 hover:shadow-sm motion-reduce:transition-none"
       >
         <Button
           variant="link"
@@ -301,7 +301,7 @@ export function KnowledgeConsole({
           <div className="max-w-full min-w-0 overflow-x-auto">
             <TabsList variant="line" aria-label={common("status")} className="px-0">
               {statuses.map((key) => {
-                const count = key === "all" ? items.length : (counts.get(key)?.length ?? 0);
+                const count = key === "all" ? items.length : (byStatus.get(key)?.length ?? 0);
                 const label = key === "all" ? labels("filterAll") : t(key);
                 return (
                   <TabsTrigger key={key} value={key} className="gap-1.5 px-2">
@@ -317,7 +317,7 @@ export function KnowledgeConsole({
                     )}
                     {label}
                     <span className="min-w-5 rounded-md bg-muted px-1.5 py-0.5 text-xs tabular-nums">
-                      {count}
+                      {formatNumber(count)}
                     </span>
                   </TabsTrigger>
                 );
@@ -349,7 +349,10 @@ export function KnowledgeConsole({
           </InputGroup>
         </div>
         <TabsContent key={statusFilter} value={statusFilter}>
-          <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,21rem),1fr))] gap-3.5">
+          <div
+            aria-busy={list.isPending}
+            className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,21rem),1fr))] gap-3.5"
+          >
             {list.isPending
               ? [0, 1, 2].map((i) => <Skeleton key={i} className="h-[172px] rounded-xl" />)
               : null}
