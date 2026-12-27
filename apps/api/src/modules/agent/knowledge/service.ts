@@ -1,15 +1,18 @@
 import {
+  FILE_DATA_SCOPE_COLS,
   filterDeptIdsInDataScope,
   schema,
+  withDataScope,
   type Database,
   type DatabaseTransaction,
 } from "@tenson/db";
 import type { AuthzSnapshot } from "@tenson/shared";
-import { and, desc, eq, inArray, or } from "drizzle-orm";
+import { and, desc, eq, inArray, or, sql } from "drizzle-orm";
 
 import { DomainError } from "../../../lib/errors";
 import { recordAuditDiff } from "../../../middlewares/audit";
 import type { SettingsReader } from "../../settings/reader";
+import { loadBindings } from "../definitions/access";
 import { knowledgeScope, knowledgeReference } from "./access";
 import { embeddingModel, embeddingSlot, rerankAssignment } from "./assignments";
 import type { KnowledgeFields } from "./route";
@@ -19,6 +22,7 @@ const {
   agentKnowledgeBases: bases,
   agentKnowledgeDocuments: documents,
   sysDepartments: departments,
+  sysFiles: files,
   sysRoles: roles,
   agentModels: models,
   agentModelAssignments: assignments,
@@ -49,19 +53,43 @@ export async function releaseDocuments(tx: DatabaseTransaction, ids: number[]) {
 
 export function knowledgeService(db: Database, settings: SettingsReader) {
   return {
-    list(actor: AuthzSnapshot) {
-      return db
-        .select({
-          id: bases.id,
-          name: bases.name,
-          description: bases.description,
-          deptId: bases.deptId,
-          allowedRoleIds: bases.allowedRoleIds,
-          status: bases.status,
-        })
-        .from(bases)
-        .where(knowledgeScope(actor))
-        .orderBy(desc(bases.id));
+    async list(actor: AuthzSnapshot) {
+      const [rows, stats, bindings] = await Promise.all([
+        db
+          .select({
+            id: bases.id,
+            name: bases.name,
+            description: bases.description,
+            deptId: bases.deptId,
+            allowedRoleIds: bases.allowedRoleIds,
+            status: bases.status,
+          })
+          .from(bases)
+          .where(knowledgeScope(actor))
+          .orderBy(desc(bases.id)),
+        db
+          .select({
+            knowledgeBaseId: documents.knowledgeBaseId,
+            documentCount: sql<number>`count(*)::int`,
+            chunkCount: sql<number>`coalesce(sum(${documents.chunkCount}), 0)::int`,
+          })
+          .from(documents)
+          .innerJoin(bases, eq(bases.id, documents.knowledgeBaseId))
+          .innerJoin(files, eq(files.id, documents.fileId))
+          .where(and(knowledgeScope(actor), withDataScope(FILE_DATA_SCOPE_COLS, actor)))
+          .groupBy(documents.knowledgeBaseId),
+        loadBindings(db, actor),
+      ]);
+      const counts = new Map(stats.map((row) => [row.knowledgeBaseId, row]));
+      return rows.map((row) => {
+        const stat = counts.get(row.id);
+        return {
+          ...row,
+          documentCount: stat?.documentCount ?? 0,
+          chunkCount: stat?.chunkCount ?? 0,
+          boundAgents: bindings((config) => config.knowledgeBaseIds.includes(row.id)),
+        };
+      });
     },
     async options(actor: AuthzSnapshot) {
       const [all, roleChoices, assigned, defaults] = await Promise.all([

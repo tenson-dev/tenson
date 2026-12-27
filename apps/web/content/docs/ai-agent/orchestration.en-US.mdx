@@ -25,6 +25,18 @@ Adding a tool makes it a candidate. Each call still checks the user's permission
 
 ## How knowledge bases supply citations
 
+Manage knowledge bases through the card catalog at `/agent/knowledge` (listing requires `agent:knowledge:list`, and changes require `agent:knowledge:create`, `agent:knowledge:update` or `agent:knowledge:delete`). Status tabs filter `ready` and `needs_reindex` entries, alongside keyword search across names, descriptions and owning departments.
+
+Each card surfaces its owning department, visible roles, data-scope-bounded document and chunk counts, and bound agent definitions (distinguishing published and draft bindings, filtered by role visibility) before you open the document list or retrieval test view.
+
+<ImageZoom
+  src="/docs/showcase-agent-knowledge.png"
+  width={3200}
+  height={1920}
+  alt="Knowledge base card catalog showing Ready and Rebuild required tabs, document and chunk counts, visible roles, and bound agent definitions"
+  caption="Review index status, data-scope-bounded document and chunk totals, and agent bindings on each card before opening documents or testing retrieval."
+/>
+
 <Steps>
 <Step>
 
