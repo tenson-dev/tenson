@@ -25556,6 +25556,12 @@ export interface components {
             status: "ready" | "needs_reindex";
             documentCount: number;
             chunkCount: number;
+            boundAgents: {
+                slug: string;
+                name: string;
+                published: boolean;
+                draft: boolean;
+            }[];
         };
         KnowledgeOptions: {
             departments: {

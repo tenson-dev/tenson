@@ -96,6 +96,7 @@ const base: ApiComponents["schemas"]["KnowledgeBase"] = {
   status: "ready",
   documentCount: 0,
   chunkCount: 0,
+  boundAgents: [],
 };
 const t = en.agent.knowledge;
 const openCardLabel = (name: string) => t.openDocuments.replace("{name}", name);
@@ -138,6 +139,7 @@ it("creates a Knowledge Base with only name, description, Department and Roles",
   expect(within(card).queryByRole("switch")).toBeNull();
   expect(within(card).getByText(en.agent.definitions.noDescription)).toBeDefined();
   expect(within(card).getByText(en.agent.definitions.all)).toBeDefined();
+  expect(within(card).getByText(en.agent.skills.noAgents)).toBeDefined();
   expect(
     screen.queryByRole("columnheader", { name: en.agent.settings.scenes.embedding }),
   ).toBeNull();
@@ -206,6 +208,7 @@ it("deletes a Knowledge Base from card actions without opening its documents vie
       status: "needs_reindex" as const,
       documentCount: 2,
       chunkCount: 14,
+      boundAgents: [],
     },
   ];
   let deletedId: number | null = null;
@@ -232,6 +235,57 @@ it("deletes a Knowledge Base from card actions without opening its documents vie
   expect(screen.queryByRole("button", { name: t.back })).toBeNull();
 });
 
+it("renders bound Agent Definitions with published, draft, and empty states on Knowledge Base cards", async () => {
+  server.use(
+    api.get(path, ({ response }) =>
+      response(200).json([
+        {
+          ...base,
+          id: 11,
+          name: "Support Playbook",
+          allowedRoleIds: [2],
+          boundAgents: [
+            { slug: "support-bot", name: "Support Bot", published: true, draft: false },
+            { slug: "draft-helper", name: "Draft Helper", published: false, draft: true },
+            { slug: "ops-copilot", name: "Ops Copilot", published: true, draft: true },
+          ],
+        },
+        {
+          ...base,
+          id: 12,
+          name: "Archive Notes",
+          allowedRoleIds: [],
+          boundAgents: [],
+        },
+      ]),
+    ),
+    api.get(docs, ({ response }) => response(200).json([])),
+  );
+  renderConsole();
+  const boundCard = await screen.findByRole("article", { name: "Support Playbook" });
+  expect(within(boundCard).getAllByText("Ops")).toHaveLength(1);
+  expect(within(boundCard).getByText("Support Bot")).toBeDefined();
+  expect(within(boundCard).getByText(en.agent.definitions.published)).toBeDefined();
+  expect(within(boundCard).getByText("Draft Helper")).toBeDefined();
+  expect(within(boundCard).getByText(en.agent.definitions.draft)).toBeDefined();
+  expect(within(boundCard).getByText("Ops Copilot")).toBeDefined();
+  expect(
+    within(boundCard).getByText(
+      `${en.agent.definitions.published} · ${en.agent.definitions.draft}`,
+    ),
+  ).toBeDefined();
+  expect(within(boundCard).queryByText(en.agent.skills.noAgents)).toBeNull();
+
+  const emptyCard = screen.getByRole("article", { name: "Archive Notes" });
+  expect(within(emptyCard).getAllByText(en.agent.definitions.all)).toHaveLength(1);
+  expect(within(emptyCard).getByText(en.agent.skills.noAgents)).toBeDefined();
+
+  fireEvent.click(
+    within(boundCard).getByRole("button", { name: openCardLabel("Support Playbook") }),
+  );
+  expect(await screen.findByText(t.emptyDocumentsTitle)).toBeDefined();
+});
+
 it("filters Knowledge Base cards by status tabs and searches across name, description, and department", async () => {
   server.use(
     api.get(path, ({ response }) =>
@@ -245,6 +299,7 @@ it("filters Knowledge Base cards by status tabs and searches across name, descri
           status: "ready",
           documentCount: 4,
           chunkCount: 32,
+          boundAgents: [],
         },
         {
           id: 2,
@@ -255,6 +310,7 @@ it("filters Knowledge Base cards by status tabs and searches across name, descri
           status: "needs_reindex",
           documentCount: 1,
           chunkCount: 0,
+          boundAgents: [],
         },
         {
           id: 3,
@@ -265,6 +321,7 @@ it("filters Knowledge Base cards by status tabs and searches across name, descri
           status: "ready",
           documentCount: 0,
           chunkCount: 0,
+          boundAgents: [],
         },
       ]),
     ),
@@ -352,6 +409,7 @@ it("displays formatted document and chunk scale badges for empty, unchunked, and
           status: "ready",
           documentCount: 0,
           chunkCount: 0,
+          boundAgents: [],
         },
         {
           id: 11,
@@ -362,6 +420,7 @@ it("displays formatted document and chunk scale badges for empty, unchunked, and
           status: "ready",
           documentCount: 3,
           chunkCount: 0,
+          boundAgents: [],
         },
         {
           id: 12,
@@ -372,6 +431,7 @@ it("displays formatted document and chunk scale badges for empty, unchunked, and
           status: "ready",
           documentCount: 1200,
           chunkCount: 24500,
+          boundAgents: [],
         },
       ]),
     ),

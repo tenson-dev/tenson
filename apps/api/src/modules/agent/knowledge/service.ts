@@ -12,6 +12,7 @@ import { and, desc, eq, inArray, or, sql } from "drizzle-orm";
 import { DomainError } from "../../../lib/errors";
 import { recordAuditDiff } from "../../../middlewares/audit";
 import type { SettingsReader } from "../../settings/reader";
+import { loadBindings } from "../definitions/access";
 import { knowledgeScope, knowledgeReference } from "./access";
 import { embeddingModel, embeddingSlot, rerankAssignment } from "./assignments";
 import type { KnowledgeFields } from "./route";
@@ -53,7 +54,7 @@ export async function releaseDocuments(tx: DatabaseTransaction, ids: number[]) {
 export function knowledgeService(db: Database, settings: SettingsReader) {
   return {
     async list(actor: AuthzSnapshot) {
-      const [rows, stats] = await Promise.all([
+      const [rows, stats, bindings] = await Promise.all([
         db
           .select({
             id: bases.id,
@@ -77,6 +78,7 @@ export function knowledgeService(db: Database, settings: SettingsReader) {
           .innerJoin(files, eq(files.id, documents.fileId))
           .where(and(knowledgeScope(actor), withDataScope(FILE_DATA_SCOPE_COLS, actor)))
           .groupBy(documents.knowledgeBaseId),
+        loadBindings(db, actor),
       ]);
       const counts = new Map(stats.map((row) => [row.knowledgeBaseId, row]));
       return rows.map((row) => {
@@ -85,6 +87,7 @@ export function knowledgeService(db: Database, settings: SettingsReader) {
           ...row,
           documentCount: stat?.documentCount ?? 0,
           chunkCount: stat?.chunkCount ?? 0,
+          boundAgents: bindings((config) => config.knowledgeBaseIds.includes(row.id)),
         };
       });
     },
