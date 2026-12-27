@@ -37,7 +37,7 @@ import { BrandMark } from "./brand-mark";
 
 const SIDEBAR_COLLAPSED_STORAGE_KEY = "admin.sidebar.collapsed";
 const SIDEBAR_COLLAPSED_GROUPS_STORAGE_KEY = "admin.sidebar.collapsedGroups";
-const EMPTY_COLLAPSED_GROUPS_RAW = "[]";
+const DEFAULT_COLLAPSED_GROUPS_RAW = JSON.stringify(["logs", "monitor"]);
 const sidebarListeners = new Set<() => void>();
 const sidebarGroupListeners = new Set<() => void>();
 
@@ -78,10 +78,10 @@ function readCollapsedGroupsRaw(): string {
   try {
     return (
       window.localStorage.getItem(SIDEBAR_COLLAPSED_GROUPS_STORAGE_KEY) ??
-      EMPTY_COLLAPSED_GROUPS_RAW
+      DEFAULT_COLLAPSED_GROUPS_RAW
     );
   } catch {
-    return EMPTY_COLLAPSED_GROUPS_RAW;
+    return DEFAULT_COLLAPSED_GROUPS_RAW;
   }
 }
 
@@ -158,7 +158,7 @@ export function useSidebarCollapsedGroups() {
   const raw = useSyncExternalStore(
     subscribeCollapsedGroups,
     readCollapsedGroupsRaw,
-    () => EMPTY_COLLAPSED_GROUPS_RAW,
+    () => DEFAULT_COLLAPSED_GROUPS_RAW,
   );
   const collapsedGroups = useMemo(() => parseCollapsedGroups(raw), [raw]);
   return {
@@ -240,13 +240,14 @@ export function AdminSidebar({
     }
   }, [collapsedGroups, items, onExpandGroup, pathname]);
 
-  // Keep the active navigation item visible inside the scrollable sidebar when routes change.
+  // Keep the active navigation item visible inside the scrollable sidebar when routes change
+  // or when a collapsed parent group expands to reveal the active link.
   useEffect(() => {
     const activeLink = navRef.current?.querySelector<HTMLElement>('[aria-current="page"]');
     if (activeLink && typeof activeLink.scrollIntoView === "function") {
       activeLink.scrollIntoView({ block: "nearest", inline: "nearest" });
     }
-  }, [pathname, state]);
+  }, [collapsedGroups, pathname, state]);
 
   return (
     <Sidebar className="border-sidebar-border" collapsible="icon">

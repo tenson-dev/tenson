@@ -8,7 +8,16 @@ import {
 } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { useSelector } from "@tanstack/react-form";
-import { PERMISSIONS, validationMessage } from "@tenson/shared";
+import { useQueryClient } from "@tanstack/react-query";
+import {
+  agentModelApis,
+  defaultModelProtocol,
+  modelProtocols,
+  PERMISSIONS,
+  resolveModelProtocol,
+  validationMessage,
+  type AgentModelApi,
+} from "@tenson/shared";
 import { Button } from "@tenson/ui/components/button";
 import {
   Combobox,
@@ -24,13 +33,15 @@ import {
   SegmentedControlIndicator,
   SegmentedControlItem,
 } from "@tenson/ui/components/segmented-control";
+import { Switch } from "@tenson/ui/components/switch";
 import { useState, useRef, useEffect } from "react";
 import { useTranslations } from "use-intl";
 import { z } from "zod";
 
 import { useApiAction } from "../../../lib/api/api-action";
-import { $api } from "../../../lib/api/client";
-import { INVALIDATE_SCOPES } from "../../../lib/api/query-keys";
+import { $api, apiFetchClient } from "../../../lib/api/client";
+import { INVALIDATE_SCOPES, invalidateQueryScope } from "../../../lib/api/query-keys";
+import { useHasPermission } from "../../../lib/auth/authz";
 import { INTEGER_NUMBER_FORMAT } from "../../../lib/table/sort-order";
 import { Can } from "../../auth/can";
 import { formValidation, useAdminForm, useDialogFormAction } from "../../form/admin-form";
@@ -50,6 +61,7 @@ import {
   newConnection,
 } from "./model-connection-fields";
 import { ModelDiscoveryList, type ModelDiscovery } from "./model-discovery-list";
+import { protocolLabels } from "./model-protocols";
 import { ModelProviderPicker, ProviderMark } from "./model-provider-picker";
 
 function accessOptions(catalog: ModelCatalog, type: AgentModel["type"], ollama: boolean) {
@@ -71,6 +83,7 @@ const modelSchema = z
     selected: z.array(z.string()),
     displayName: z.string().trim().max(128),
     type: z.enum(modelTypes),
+    api: z.enum(agentModelApis),
     contextWindow: z.int32().positive().nullable(),
     inputPricePerMillion: z.int32().nonnegative().nullable(),
     outputPricePerMillion: z.int32().nonnegative().nullable(),
@@ -97,10 +110,43 @@ export function ModelFormSheet({
   onClose: () => void;
 }) {
   const t = useTranslations("agent.models");
+  const sceneLabels = useTranslations("agent.settings.scenes");
   const debugLabels = useTranslations("agent.models.debug");
   const common = useTranslations("system.common");
   const providerName = useProviderName();
+  const queryClient = useQueryClient();
+  const canUpdateSettings = useHasPermission(PERMISSIONS.AGENT_SETTING_UPDATE);
+  const hasEnabledLlm = catalog.items.some((item) => item.type === "llm" && item.enabled);
+  const offerDefaultChat = !editing && !hasEnabledLlm && canUpdateSettings;
+  const [setAsDefaultChat, setSetAsDefaultChat] = useState(offerDefaultChat);
   const save = useDialogFormAction(onClose);
+
+  async function maybeAssignDefaultChat(
+    modelId: string | undefined,
+    providerId: string,
+    selectedApi?: AgentModelApi,
+  ) {
+    if (!offerDefaultChat || !setAsDefaultChat || !modelId) return;
+    try {
+      const current = await apiFetchClient.GET("/api/agents/settings/scenes");
+      if (current.error || current.data.scenes !== null) return;
+      const api = resolveModelProtocol(providerId, selectedApi);
+      const updated = await apiFetchClient.PUT("/api/agents/settings/scenes", {
+        body: {
+          chat: { modelId, api, reasoningEffort: null },
+          memory: null,
+          knowledge: null,
+          evaluation: null,
+          attachmentTranscriptionModelId: null,
+        },
+      });
+      if (!updated.error) {
+        await invalidateQueryScope(queryClient, INVALIDATE_SCOPES.agentModels);
+      }
+    } catch {
+      // Optional onboarding helper: model creation has already succeeded.
+    }
+  }
   const test = useApiAction();
   const discovery = useApiAction();
   const [directory, setDirectory] = useState<ModelDiscovery | null>(null);
@@ -116,11 +162,13 @@ export function ModelFormSheet({
     ? catalog.connections.find((item) => item.id === editing.connectionId)
     : initial.connections[0];
   const firstProvider = initial.providers[0]!;
+  const initialProviderId = firstConnection?.provider ?? firstProvider.id;
   const form = useAdminForm({
     defaultValues: {
       connectionId: firstConnection?.id ?? "",
       connection: firstConnection ? null : newConnection(firstProvider),
       type: defaultType,
+      api: resolveModelProtocol(initialProviderId, editing?.api),
       name: editing?.name ?? "",
       selected: [] as string[],
       displayName: editing?.displayName ?? "",
@@ -143,6 +191,18 @@ export function ModelFormSheet({
           field !== "connection.name" &&
           draft &&
           getProvider(draft.provider).directorySource !== "public";
+        if (field === "connectionId" || field === "connection" || field === "connection.provider") {
+          const nextProviderId = draft
+            ? draft.provider
+            : (catalog.connections.find((c) => c.id === formApi.state.values.connectionId)
+                ?.provider ?? "");
+          if (nextProviderId) {
+            const currentApi = formApi.state.values.api;
+            if (!modelProtocols(nextProviderId).includes(currentApi)) {
+              formApi.setFieldValue("api", defaultModelProtocol(nextProviderId));
+            }
+          }
+        }
         if (
           field === "type" ||
           field === "connectionId" ||
@@ -164,6 +224,7 @@ export function ModelFormSheet({
         connectionId,
         selected,
         type,
+        api: selectedApi,
         supportsVision,
         contextWindow,
         inputPricePerMillion,
@@ -179,20 +240,46 @@ export function ModelFormSheet({
       const items = directory?.items.filter((item) => picked.has(item.name));
       if (items && !items.length) return;
       if (items && !meta.test) {
-        await save.run(
-          (api) =>
-            api.POST("/api/agents/models/batch", { body: { ...target, type, enabled, items } }),
+        const targetProvider = connection
+          ? connection.provider
+          : (catalog.connections.find((c) => c.id === connectionId)?.provider ?? "");
+        const effectiveApi =
+          type === "llm" ? resolveModelProtocol(targetProvider, selectedApi) : undefined;
+        let createdModelId: string | undefined;
+        const ok = await save.run(
+          async (api) => {
+            const res = await api.POST("/api/agents/models/batch", {
+              body: {
+                ...target,
+                type,
+                ...(effectiveApi ? { api: effectiveApi } : {}),
+                enabled,
+                items,
+              },
+            });
+            createdModelId = res.data?.items[0]?.id;
+            return res;
+          },
           {
             fallbackError: t("saveFailed"),
             successMessage: t("batchSaved", { count: items.length }),
             invalidateKeys: INVALIDATE_SCOPES.agentModels,
           },
         );
+        if (ok && type === "llm" && enabled) {
+          await maybeAssignDefaultChat(createdModelId, targetProvider, effectiveApi);
+        }
         return;
       }
+      const targetProvider = connection
+        ? connection.provider
+        : (catalog.connections.find((c) => c.id === connectionId)?.provider ?? "");
+      const effectiveApi =
+        type === "llm" ? resolveModelProtocol(targetProvider, selectedApi) : undefined;
       const body = {
         ...target,
         ...(type === "llm" && {
+          api: effectiveApi,
           contextWindow: contextWindow ?? (editing ? null : undefined),
           outputPricePerMillion: outputPricePerMillion ?? (editing ? null : undefined),
           ...(reasoningEfforts.length
@@ -219,17 +306,28 @@ export function ModelFormSheet({
         if (formApi.state.values === value) setResult(ok ? "success" : "error");
         return;
       }
-      await save.run(
-        (api) =>
-          editing
-            ? api.PUT("/api/agents/models/{id}", { params: { path: { id: editing.id } }, body })
-            : api.POST("/api/agents/models", { body }),
+      let createdModelId: string | undefined;
+      const ok = await save.run(
+        async (api) => {
+          if (editing) {
+            return api.PUT("/api/agents/models/{id}", {
+              params: { path: { id: editing.id } },
+              body,
+            });
+          }
+          const res = await api.POST("/api/agents/models", { body });
+          createdModelId = res.data?.id;
+          return res;
+        },
         {
           fallbackError: t("saveFailed"),
           successMessage: t(editing ? "updated" : "created"),
           invalidateKeys: INVALIDATE_SCOPES.agentModels,
         },
       );
+      if (ok && !editing && type === "llm" && enabled) {
+        await maybeAssignDefaultChat(createdModelId, targetProvider, effectiveApi);
+      }
     },
   });
   const selected = useSelector(form.store, (state) => state.values.selected);
@@ -828,6 +926,23 @@ export function ModelFormSheet({
               </form.AppField>
             </div>
           )}
+          {type === "llm" ? (
+            <form.AppField name="api">
+              {(field) => {
+                const protocols = modelProtocols(provider.id).map((value) => ({
+                  value,
+                  label: protocolLabels[value],
+                }));
+                return (
+                  <field.Select
+                    disabled={protocols.length === 1}
+                    label={sceneLabels("api")}
+                    items={protocols}
+                  />
+                );
+              }}
+            </form.AppField>
+          ) : null}
           {!directory && (type === "llm" || type === "embedding") ? (
             <div className="space-y-3">
               {type === "llm" && (
@@ -929,10 +1044,34 @@ export function ModelFormSheet({
               </form.AppField>
             </div>
           ) : null}
-          <div className="border-t border-border/60 pt-3">
+          <div className="space-y-3 border-t border-border/60 pt-3">
             <form.AppField name="enabled">
               {(field) => <field.Switch fieldClassName="w-full" label={t("enabled")} />}
             </form.AppField>
+            {offerDefaultChat && type === "llm" ? (
+              <form.Subscribe selector={(state) => state.values.enabled}>
+                {(isEnabled) =>
+                  isEnabled ? (
+                    <div className="flex items-start justify-between gap-3 rounded-lg border border-border/70 bg-background px-3.5 py-2.5">
+                      <label
+                        className="min-w-0 cursor-pointer space-y-0.5"
+                        htmlFor="model-set-default-chat"
+                      >
+                        <div className="text-sm font-medium text-foreground">
+                          {t("setAsDefaultChat")}
+                        </div>
+                        <p className="text-xs text-muted-foreground">{t("setAsDefaultChatHint")}</p>
+                      </label>
+                      <Switch
+                        checked={setAsDefaultChat}
+                        id="model-set-default-chat"
+                        onCheckedChange={setSetAsDefaultChat}
+                      />
+                    </div>
+                  ) : null
+                }
+              </form.Subscribe>
+            ) : null}
           </div>
         </section>
       </form.Sheet>

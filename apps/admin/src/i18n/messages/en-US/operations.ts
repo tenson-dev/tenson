@@ -293,6 +293,7 @@ export default {
   scheduledJobQueued: "Queued “{name}” to run now. Check the job logs for the result.",
   scheduledJobResumed: "Resumed scheduled job “{name}” and updated the scheduler.",
   scheduledJobRunFailed: "Could not run the scheduled job.",
+  jobsTabList: "Scheduled jobs",
   scheduledJobs: "Scheduled jobs",
   scheduledJobsDescription:
     "Cron schedules run in UTC. Jobs run once per scheduled time across replicas and use registered handlers.",
@@ -402,7 +403,7 @@ export default {
   webhooksEventsCount: "{count, plural, one {# event} other {# events}}",
   webhooksSecretPrefix: "Secret prefix",
   webhooksConsecutiveFailures: "Consecutive failures",
-  webhooksTimeoutMs: "Timeout (ms)",
+  webhooksTimeoutMs: "Timeout (s)",
   webhooksMaxAttempts: "Max attempts",
   webhooksEnabled: "Enabled",
   webhooksDisabled: "Disabled",

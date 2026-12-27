@@ -1,5 +1,10 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
-import { PERMISSIONS, SCHEDULED_JOB_STATUSES } from "@tenson/shared";
+import {
+  JOB_LOG_STATUS_VALUES,
+  JOB_TRIGGER_TYPE_VALUES,
+  PERMISSIONS,
+  SCHEDULED_JOB_STATUSES,
+} from "@tenson/shared";
 import {
   createActionsColumn,
   DataTableColumnHeader,
@@ -8,17 +13,20 @@ import {
 } from "@tenson/ui/blocks/data-table";
 import { DictBadge } from "@tenson/ui/blocks/dict-badge";
 import { Button } from "@tenson/ui/components/button";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@tenson/ui/components/tabs";
 import { useMemo, useState } from "react";
 import { useTranslations } from "use-intl";
 
 import { useRegisterAgentPageContext } from "../../../components/agent/chat/page-context";
 import { Can } from "../../../components/auth/can";
 import { ConfirmActionDialog } from "../../../components/feedback/confirm-action-dialog";
+import { RefreshButton } from "../../../components/feedback/refresh-button";
 import {
   type JobHandlerDescriptor,
   JobFormDialog,
   type ScheduledJobItem,
 } from "../../../components/monitor/job-form-dialog";
+import { JobLogsPanel } from "../../../components/monitor/job-logs-panel";
 import { rowActionIcons } from "../../../components/table/row-action-icons";
 import { AdminPage, ServerDataTable } from "../../../components/table/server-data-table";
 import { getAdminDocumentTitle } from "../../../i18n/document-title";
@@ -29,19 +37,35 @@ import { requirePermission, useHasPermission } from "../../../lib/auth/authz";
 import { useConfirmAction } from "../../../lib/hooks/confirm-action";
 import { useAdminDateTime } from "../../../lib/i18n/date";
 import { useAdminFormat } from "../../../lib/i18n/format";
-import { defineTableSearch, enumFilter, stringFilter } from "../../../lib/table/table-search";
+import {
+  defineTableSearch,
+  enumFilter,
+  isoDateFilter,
+  positiveIntFilter,
+  stringFilter,
+} from "../../../lib/table/table-search";
 
 const EMPTY_JOBS: ScheduledJobItem[] = [];
 const EMPTY_HANDLERS: JobHandlerDescriptor[] = [];
 
+const JOB_TABS = ["jobs", "logs"] as const;
+const JOB_STATUS_VALUES = [SCHEDULED_JOB_STATUSES.ENABLED, SCHEDULED_JOB_STATUSES.PAUSED] as const;
+
 const jobsTableSearch = defineTableSearch({
   sortBy: ["updatedAt", "name", "createdAt", "id"] as const,
-  columnFilters: ["status", "handlerKey", "jobGroup"],
+  columnFilters: ["status", "handlerKey", "jobGroup", "jobId", "triggerType"],
   filters: {
+    tab: enumFilter(JOB_TABS),
     keyword: stringFilter,
     jobGroup: stringFilter,
-    status: enumFilter([SCHEDULED_JOB_STATUSES.ENABLED, SCHEDULED_JOB_STATUSES.PAUSED] as const),
+    status: enumFilter([...JOB_STATUS_VALUES, ...JOB_LOG_STATUS_VALUES] as const),
     handlerKey: stringFilter,
+    logId: positiveIntFilter,
+    jobId: positiveIntFilter,
+    triggerType: enumFilter(JOB_TRIGGER_TYPE_VALUES),
+    startedFrom: isoDateFilter,
+    startedTo: isoDateFilter,
+    startedBefore: isoDateFilter,
   },
 });
 
@@ -51,7 +75,10 @@ type JobConfirmAction =
 
 export const Route = createFileRoute("/_dashboard/monitor/jobs")({
   validateSearch: jobsTableSearch.validateSearch,
-  beforeLoad: requirePermission(PERMISSIONS.MONITOR_JOB_LIST),
+  beforeLoad: requirePermission(
+    [PERMISSIONS.MONITOR_JOB_LIST, PERMISSIONS.MONITOR_JOB_LOG_LIST],
+    "ANY",
+  ),
   component: ScheduledJobsPage,
   head: ({ match }) => ({
     meta: [{ title: getAdminDocumentTitle(match.context, "operations.scheduledJobs") }],
@@ -66,30 +93,70 @@ function ScheduledJobsPage() {
   const { formatNumber } = useAdminFormat();
   const rawSearch = Route.useSearch();
   const navigate = useNavigate({ from: Route.fullPath });
+  const canListJobs = useHasPermission(PERMISSIONS.MONITOR_JOB_LIST);
   const canUpdateJob = useHasPermission(PERMISSIONS.MONITOR_JOB_UPDATE) && !impersonated;
   const canDeleteJob = useHasPermission(PERMISSIONS.MONITOR_JOB_DELETE) && !impersonated;
   const canRunJob = useHasPermission(PERMISSIONS.MONITOR_JOB_RUN) && !impersonated;
   const canViewJobLogs = useHasPermission(PERMISSIONS.MONITOR_JOB_LOG_LIST);
 
-  const { query, tableState } = jobsTableSearch.createControls(rawSearch, (update, replace) => {
-    void navigate({ search: update, replace });
-  });
+  const activeTab: "jobs" | "logs" =
+    rawSearch.tab === "logs" && canViewJobLogs ? "logs" : canListJobs ? "jobs" : "logs";
+
+  const { search, tableState, updateSearch } = jobsTableSearch.createControls(
+    rawSearch,
+    (update, replace) => {
+      void navigate({ search: update, replace });
+    },
+  );
+
+  const jobStatus =
+    search.status === SCHEDULED_JOB_STATUSES.ENABLED ||
+    search.status === SCHEDULED_JOB_STATUSES.PAUSED
+      ? search.status
+      : undefined;
+  const logStatus =
+    search.status && (JOB_LOG_STATUS_VALUES as readonly string[]).includes(search.status)
+      ? (search.status as (typeof JOB_LOG_STATUS_VALUES)[number])
+      : undefined;
+
   useRegisterAgentPageContext({
-    pageKey: "monitor.jobs",
-    title: t("scheduledJobs"),
+    pageKey: activeTab === "logs" ? "monitor.job-logs" : "monitor.jobs",
+    title: activeTab === "logs" ? t("jobLogs") : t("scheduledJobs"),
     filters: {
+      tab: activeTab,
       keyword: rawSearch.keyword,
       jobGroup: rawSearch.jobGroup,
       status: rawSearch.status,
       handlerKey: rawSearch.handlerKey,
+      jobId: rawSearch.jobId,
     },
   });
 
-  const optionsQuery = $api.useQuery("get", "/api/monitor/jobs/options");
-  const handlersQuery = $api.useQuery("get", "/api/monitor/jobs/handlers");
-  const jobsQuery = $api.useQuery("get", "/api/monitor/jobs", {
-    params: { query },
+  const optionsQuery = $api.useQuery("get", "/api/monitor/jobs/options", undefined, {
+    enabled: canListJobs && activeTab === "jobs",
   });
+  const handlersQuery = $api.useQuery("get", "/api/monitor/jobs/handlers", undefined, {
+    enabled: canListJobs && activeTab === "jobs",
+  });
+  const jobsQuery = $api.useQuery(
+    "get",
+    "/api/monitor/jobs",
+    {
+      params: {
+        query: {
+          page: search.page,
+          pageSize: search.pageSize,
+          sortBy: search.sortBy,
+          sortOrder: search.sortOrder,
+          keyword: search.keyword,
+          jobGroup: search.jobGroup,
+          status: jobStatus,
+          handlerKey: search.handlerKey,
+        },
+      },
+    },
+    { enabled: canListJobs && activeTab === "jobs" },
+  );
 
   const jobs = jobsQuery.data?.items ?? EMPTY_JOBS;
   const handlers = handlersQuery.data?.items ?? EMPTY_HANDLERS;
@@ -301,9 +368,14 @@ function ScheduledJobsPage() {
           menuIcon: rowActionIcons.viewLogs,
           hidden: !canViewJobLogs,
           onSelect: (targetRow) => {
-            void navigate({
-              to: "/monitor/job-logs",
-              search: { jobId: targetRow.original.id, page: 1 },
+            updateSearch({
+              tab: "logs",
+              jobId: targetRow.original.id,
+              page: 1,
+              keyword: undefined,
+              status: undefined,
+              jobGroup: undefined,
+              handlerKey: undefined,
             });
           },
         },
@@ -330,119 +402,200 @@ function ScheduledJobsPage() {
     }),
   ];
 
+  const jobsTable = (
+    <ServerDataTable
+      columns={columns}
+      data={jobs}
+      errorMessage={t("scheduledJobsLoadFailed")}
+      filters={
+        <>
+          <DataTableFacetedFilter
+            columnId="status"
+            options={[
+              { label: t("enabled"), value: SCHEDULED_JOB_STATUSES.ENABLED },
+              { label: t("paused"), value: SCHEDULED_JOB_STATUSES.PAUSED },
+            ]}
+            selectionMode="single"
+            showCounts={false}
+            title={t("scheduleStatus")}
+          />
+          {handlerFilterOptions.length > 0 ? (
+            <DataTableFacetedFilter
+              columnId="handlerKey"
+              options={handlerFilterOptions}
+              selectionMode="single"
+              showCounts={false}
+              title={t("handler")}
+            />
+          ) : null}
+          <DataTableFacetedFilter
+            columnId="jobGroup"
+            disabled={optionsQuery.isPending}
+            options={groupFilterOptions}
+            selectionMode="single"
+            showCounts={false}
+            title={t("group")}
+          />
+        </>
+      }
+      getRowId={(row) => String(row.id)}
+      isError={jobsQuery.isError}
+      loading={jobsQuery.isPending}
+      onRetry={() => void jobsQuery.refetch()}
+      preferenceKey="/monitor/jobs#jobs"
+      searchAriaLabel={t("searchScheduledJobs")}
+      searchPlaceholder={t("scheduledJobsSearchPlaceholder")}
+      tableState={tableState}
+      total={jobsQuery.data?.total}
+    />
+  );
+
+  const logsPanel = (
+    <JobLogsPanel
+      onUpdateSearch={(patch) => updateSearch(patch)}
+      search={{
+        page: search.page,
+        pageSize: search.pageSize,
+        keyword: search.keyword,
+        logId: search.logId,
+        jobId: search.jobId,
+        handlerKey: search.handlerKey,
+        status: logStatus,
+        triggerType: search.triggerType,
+        startedFrom: search.startedFrom,
+        startedTo: search.startedTo,
+        startedBefore: search.startedBefore,
+      }}
+      tableState={tableState}
+    />
+  );
+
+  const handleTabChange = (next: string | null) => {
+    if (next !== "jobs" && next !== "logs") return;
+    updateSearch({
+      tab: next === "jobs" ? undefined : "logs",
+      page: 1,
+      keyword: undefined,
+      status: undefined,
+      jobGroup: undefined,
+      handlerKey: undefined,
+      jobId: undefined,
+      logId: undefined,
+      triggerType: undefined,
+      startedFrom: undefined,
+      startedTo: undefined,
+      startedBefore: undefined,
+    });
+  };
+
   return (
     <AdminPage
       actions={
-        !impersonated && (
-          <Can permission={PERMISSIONS.MONITOR_JOB_CREATE}>
+        <>
+          {activeTab === "logs" && search.jobId !== undefined ? (
             <Button
-              onClick={() => {
-                setEditingJob(null);
-                setDialogOpen(true);
-              }}
+              onClick={() => updateSearch({ jobId: undefined, page: 1 })}
               size="sm"
               type="button"
+              variant="outline"
             >
-              {t("addScheduledJob")}
+              {t("clearJobFilter", { id: search.jobId })}
             </Button>
-          </Can>
-        )
+          ) : null}
+          {activeTab === "jobs" ? (
+            <RefreshButton
+              onRefresh={() => jobsQuery.refetch()}
+              refreshing={jobsQuery.isFetching}
+            />
+          ) : null}
+          {!impersonated && activeTab === "jobs" ? (
+            <Can permission={PERMISSIONS.MONITOR_JOB_CREATE}>
+              <Button
+                onClick={() => {
+                  setEditingJob(null);
+                  setDialogOpen(true);
+                }}
+                size="sm"
+                type="button"
+              >
+                {t("addScheduledJob")}
+              </Button>
+            </Can>
+          ) : null}
+        </>
       }
-      description={t("scheduledJobsDescription")}
+      description={activeTab === "logs" ? t("jobLogsDescription") : t("scheduledJobsDescription")}
       title={t("scheduledJobs")}
     >
-      <ServerDataTable
-        columns={columns}
-        data={jobs}
-        errorMessage={t("scheduledJobsLoadFailed")}
-        filters={
-          <>
-            <DataTableFacetedFilter
-              columnId="status"
-              options={[
-                { label: t("enabled"), value: SCHEDULED_JOB_STATUSES.ENABLED },
-                { label: t("paused"), value: SCHEDULED_JOB_STATUSES.PAUSED },
-              ]}
-              selectionMode="single"
-              showCounts={false}
-              title={t("scheduleStatus")}
-            />
-            {handlerFilterOptions.length > 0 ? (
-              <DataTableFacetedFilter
-                columnId="handlerKey"
-                options={handlerFilterOptions}
-                selectionMode="single"
-                showCounts={false}
-                title={t("handler")}
-              />
-            ) : null}
-            <DataTableFacetedFilter
-              columnId="jobGroup"
-              disabled={optionsQuery.isPending}
-              options={groupFilterOptions}
-              selectionMode="single"
-              showCounts={false}
-              title={t("group")}
-            />
-          </>
-        }
-        getRowId={(row) => String(row.id)}
-        isError={jobsQuery.isError}
-        loading={jobsQuery.isPending}
-        onRetry={() => void jobsQuery.refetch()}
-        searchAriaLabel={t("searchScheduledJobs")}
-        searchPlaceholder={t("scheduledJobsSearchPlaceholder")}
-        tableState={tableState}
-        total={jobsQuery.data?.total}
-      />
+      {canListJobs && canViewJobLogs ? (
+        <Tabs className="gap-4" onValueChange={handleTabChange} value={activeTab}>
+          <TabsList className="border-b" variant="line">
+            <TabsTrigger value="jobs">{t("jobsTabList")}</TabsTrigger>
+            <TabsTrigger value="logs">{t("jobLogs")}</TabsTrigger>
+          </TabsList>
+          <TabsContent value="jobs">{jobsTable}</TabsContent>
+          <TabsContent value="logs">{logsPanel}</TabsContent>
+        </Tabs>
+      ) : activeTab === "jobs" ? (
+        jobsTable
+      ) : (
+        logsPanel
+      )}
 
-      <JobFormDialog
-        editing={editingJob}
-        handlers={handlers}
-        onOpenChange={setDialogOpen}
-        open={dialogOpen}
-      />
+      {canListJobs ? (
+        <>
+          <JobFormDialog
+            editing={editingJob}
+            handlers={handlers}
+            onOpenChange={setDialogOpen}
+            open={dialogOpen}
+          />
 
-      <ConfirmActionDialog
-        confirmText={(action) => (action.kind === "run" ? t("runNow") : t("confirmDeletion"))}
-        controller={jobConfirm}
-        description={(action) =>
-          action.kind === "run"
-            ? t("confirmRunScheduledJob", { name: action.job.name, handler: action.job.handlerKey })
-            : t("confirmDeleteScheduledJob", { name: action.job.name })
-        }
-        onConfirm={(action, run) => {
-          if (action.kind === "run") {
-            return run(
-              (api) =>
-                api.POST("/api/monitor/jobs/{id}/run", {
-                  params: { path: { id: action.job.id } },
-                }),
-              {
-                fallbackError: t("scheduledJobRunFailed"),
-                successMessage: t("scheduledJobQueued", { name: action.job.name }),
-                invalidateKeys: INVALIDATE_SCOPES.jobLogs,
-              },
-            );
-          }
+          <ConfirmActionDialog
+            confirmText={(action) => (action.kind === "run" ? t("runNow") : t("confirmDeletion"))}
+            controller={jobConfirm}
+            description={(action) =>
+              action.kind === "run"
+                ? t("confirmRunScheduledJob", {
+                    name: action.job.name,
+                    handler: action.job.handlerKey,
+                  })
+                : t("confirmDeleteScheduledJob", { name: action.job.name })
+            }
+            onConfirm={(action, run) => {
+              if (action.kind === "run") {
+                return run(
+                  (api) =>
+                    api.POST("/api/monitor/jobs/{id}/run", {
+                      params: { path: { id: action.job.id } },
+                    }),
+                  {
+                    fallbackError: t("scheduledJobRunFailed"),
+                    successMessage: t("scheduledJobQueued", { name: action.job.name }),
+                    invalidateKeys: INVALIDATE_SCOPES.jobLogs,
+                  },
+                );
+              }
 
-          return run(
-            (api) =>
-              api.DELETE("/api/monitor/jobs/{id}", {
-                params: { path: { id: action.job.id } },
-              }),
-            {
-              fallbackError: t("scheduledJobDeleteFailed"),
-              successMessage: t("scheduledJobDeleted", { name: action.job.name }),
-              invalidateKeys: INVALIDATE_SCOPES.jobs,
-            },
-          );
-        }}
-        title={(action) =>
-          action.kind === "run" ? t("runScheduledJobNow") : t("deleteScheduledJob")
-        }
-        variant={(action) => (action.kind === "delete" ? "destructive" : "default")}
-      />
+              return run(
+                (api) =>
+                  api.DELETE("/api/monitor/jobs/{id}", {
+                    params: { path: { id: action.job.id } },
+                  }),
+                {
+                  fallbackError: t("scheduledJobDeleteFailed"),
+                  successMessage: t("scheduledJobDeleted", { name: action.job.name }),
+                  invalidateKeys: INVALIDATE_SCOPES.jobs,
+                },
+              );
+            }}
+            title={(action) =>
+              action.kind === "run" ? t("runScheduledJobNow") : t("deleteScheduledJob")
+            }
+            variant={(action) => (action.kind === "delete" ? "destructive" : "default")}
+          />
+        </>
+      ) : null}
     </AdminPage>
   );
 }

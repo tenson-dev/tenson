@@ -69,7 +69,9 @@ export function WebhookSubscriptionModal({
     return first ? [first.type] : [];
   });
   const [enabled, setEnabled] = useState(target?.enabled ?? true);
-  const [timeoutMs, setTimeoutMs] = useState(String(target?.timeoutMs ?? 10000));
+  const [timeoutSec, setTimeoutSec] = useState(
+    String(Math.max(1, Math.round((target?.timeoutMs ?? 10000) / 1000))),
+  );
   const [maxAttempts, setMaxAttempts] = useState(String(target?.maxAttempts ?? 5));
 
   const unregistered = target?.events.filter((type) => !registeredTypes.has(type)) ?? [];
@@ -96,13 +98,15 @@ export function WebhookSubscriptionModal({
       toast.error(t("webhooksEventsRequired"));
       return;
     }
-    const parsedTimeout = Number.parseInt(timeoutMs, 10);
+    const parsedTimeoutSec = Number.parseFloat(timeoutSec);
     const parsedMaxAttempts = Number.parseInt(maxAttempts, 10);
     const body = {
       name: name.trim(),
       url: url.trim(),
       enabled,
-      timeoutMs: Number.isFinite(parsedTimeout) ? parsedTimeout : 10000,
+      timeoutMs: Number.isFinite(parsedTimeoutSec)
+        ? Math.min(30000, Math.max(1000, Math.round(parsedTimeoutSec * 1000)))
+        : 10000,
       maxAttempts: Number.isFinite(parsedMaxAttempts) ? parsedMaxAttempts : 5,
     };
 
@@ -222,11 +226,12 @@ export function WebhookSubscriptionModal({
             <Label htmlFor="webhook-timeout">{t("webhooksTimeoutMs")}</Label>
             <Input
               id="webhook-timeout"
-              max={30000}
-              min={1000}
-              onChange={(e) => setTimeoutMs(e.target.value)}
+              max={30}
+              min={1}
+              onChange={(e) => setTimeoutSec(e.target.value)}
+              step={1}
               type="number"
-              value={timeoutMs}
+              value={timeoutSec}
             />
           </div>
           <div className="space-y-1.5">

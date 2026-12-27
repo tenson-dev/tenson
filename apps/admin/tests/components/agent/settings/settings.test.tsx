@@ -10,11 +10,7 @@ import {
 } from "@tanstack/react-router";
 import type { ApiComponents } from "@tenson/api-client";
 import { PERMISSIONS } from "@tenson/shared";
-import {
-  agentKnowledgeSettings,
-  allowSessionModelOverrideSetting,
-  agentSettingsRegistry,
-} from "@tenson/shared/settings";
+import { allowSessionModelOverrideSetting, agentSettingsRegistry } from "@tenson/shared/settings";
 import { Toaster } from "@tenson/ui/components/toast";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -48,6 +44,7 @@ const catalog: ApiComponents["schemas"]["AgentSceneSettings"] = {
       name: "team-chat",
       displayName: "Support",
       type: "llm",
+      api: "responses",
       connectionName: "Operations",
       provider: "custom",
     },
@@ -56,6 +53,7 @@ const catalog: ApiComponents["schemas"]["AgentSceneSettings"] = {
       name: "team-index",
       displayName: "Knowledge",
       type: "embedding",
+      api: null,
       connectionName: "Operations",
       provider: "custom",
     },
@@ -64,6 +62,7 @@ const catalog: ApiComponents["schemas"]["AgentSceneSettings"] = {
       name: "gpt-6-luna",
       displayName: "Assistant",
       type: "llm",
+      api: "responses",
       connectionName: "Sales",
       provider: "openai",
     },
@@ -169,95 +168,7 @@ function group(configured: boolean): ApiComponents["schemas"]["SystemSettingGrou
   };
 }
 
-const knowledgeGroup: ApiComponents["schemas"]["SystemSettingGroup"] = {
-  id: agentKnowledgeSettings.id,
-  items: agentKnowledgeSettings.settings.map(({ key, defaultValue }) => ({
-    key,
-    configured: false,
-    defaultValue,
-    value: defaultValue,
-    sensitive: false,
-    source: "default",
-    updatedByName: null,
-    updatedAt: null,
-    updatedByArchived: false,
-  })),
-};
-
 describe("Agent Settings (/agent/settings)", () => {
-  it.each([
-    { ftsEngine: "regconfig", ftsConfig: "english", parserConfigured: true, parserMode: "always" },
-    { ftsEngine: "builtin", ftsConfig: null, parserConfigured: false, parserMode: "fallback" },
-  ] as const)(
-    "shows the read-only $ftsEngine and Document Parser status on ?group=knowledge",
-    async (runtime) => {
-      server.use(
-        api.get("/api/agents/settings", ({ response }) =>
-          response(200).json({ groups: [knowledgeGroup] }),
-        ),
-        api.get("/api/agents/settings/knowledge-runtime", ({ response }) =>
-          response(200).json(runtime),
-        ),
-      );
-      renderSettings([PERMISSIONS.AGENT_SETTING_READ], "?group=knowledge");
-      const t = en.agent.settings.knowledgeRuntime;
-      const strip = await screen.findByLabelText(t.title);
-      expect(
-        screen.getByRole("tab", { name: en.settings.groups.agentKnowledge, selected: true }),
-      ).toBeDefined();
-      expect(strip.textContent).toContain(runtime.ftsConfig ? "regconfig (english)" : "builtin");
-      expect(strip.textContent).toContain(runtime.parserConfigured ? t.configured : t.unconfigured);
-      expect(strip.textContent).toContain(t[runtime.parserMode]);
-      expect(strip.querySelector("input,button,select,textarea")).toBeNull();
-      await screen.findByText(en.system.settings.sections.agentKnowledgeRetrieval);
-      expect(screen.getAllByRole("textbox")).toHaveLength(7);
-      expect(screen.queryByRole("button", { name: common.save })).toBeNull();
-    },
-  );
-
-  it("excludes the Knowledge Section limit from fixed chunking and refreshes Recall Test defaults", async () => {
-    const patches: unknown[] = [];
-    server.use(
-      api.get("/api/agents/settings", ({ response }) =>
-        response(200).json({ groups: [knowledgeGroup] }),
-      ),
-      api.get("/api/agents/settings/knowledge-runtime", ({ response }) =>
-        response(200).json({
-          ftsEngine: "builtin",
-          ftsConfig: null,
-          parserConfigured: false,
-          parserMode: "fallback",
-        }),
-      ),
-      api.patch("/api/agents/settings/{group}", async ({ request, response }) => {
-        patches.push(await request.json());
-        return response(200).json(knowledgeGroup);
-      }),
-    );
-    const client = renderSettings(writer, "?group=knowledge");
-    const optionsKey = ["get", "/api/agents/knowledge/options"];
-    client.setQueryData(optionsKey, {});
-    const fields = en.settings.fields;
-    const parent = { name: fields.agentKnowledgeParentMaxChars.label };
-    const input = await screen.findByRole("textbox", parent);
-    fireEvent.input(input, { target: { value: "4000" } });
-    fireEvent.click(
-      screen.getByRole("radio", { name: fields.agentKnowledgeChunkStrategy.options.fixed }),
-    );
-    expect(screen.queryByRole("textbox", parent)).toBeNull();
-    fireEvent.input(
-      screen.getByRole("textbox", { name: fields.agentKnowledgeRetrievalTopK.label }),
-      { target: { value: "9" } },
-    );
-    fireEvent.click(screen.getByRole("button", { name: common.save }));
-    await waitFor(() =>
-      expect(patches).toEqual([
-        { "agent.knowledge.chunkStrategy": "fixed", "agent.knowledge.retrievalTopK": 9 },
-      ]),
-    );
-    await waitFor(() => expect(client.getQueryState(optionsKey)?.isInvalidated).toBe(true));
-  });
-
   it("opens ?group=agent directly, saves a changed policy and confirms reset, refreshing Copilot each time", async () => {
     let current = group(false);
     const patches: unknown[] = [];
@@ -318,7 +229,7 @@ describe("Agent Settings (/agent/settings)", () => {
     expect(screen.queryByRole("button", { name: /Restore/ })).toBeNull();
   });
 
-  it.each(["", "?group=agent", "?group=knowledge"])(
+  it.each(["", "?group=agent", "?group=integrations"])(
     "blocks Impersonation without fetching settings %s",
     async (search) => {
       renderSettings(writer, search, true);
@@ -391,7 +302,7 @@ describe("Agent Settings (/agent/settings)", () => {
     expect(calls.map(({ url }) => new URL(url).pathname)).toEqual([scenesPath]);
   });
 
-  it("limits protocols by provider and saves an ordered fallback list without the primary", async () => {
+  it("derives protocols from each model and saves an ordered fallback list without the primary", async () => {
     const saved: unknown[] = [];
     server.use(
       api.get(scenesPath, ({ response }) =>
@@ -399,8 +310,20 @@ describe("Agent Settings (/agent/settings)", () => {
           ...catalog,
           models: [
             ...catalog.models,
-            { ...catalog.models[0]!, id: "d", provider: "anthropic", displayName: "Claude" },
-            { ...catalog.models[0]!, id: "e", provider: "gemini", displayName: "Gemini" },
+            {
+              ...catalog.models[0]!,
+              id: "d",
+              provider: "anthropic",
+              api: "anthropic",
+              displayName: "Claude",
+            },
+            {
+              ...catalog.models[0]!,
+              id: "e",
+              provider: "gemini",
+              api: "gemini",
+              displayName: "Gemini",
+            },
           ],
         }),
       ),
@@ -412,16 +335,13 @@ describe("Agent Settings (/agent/settings)", () => {
     );
     const { user, panel } = await renderScenes();
     const chat = within(panel.getByRole("region", { name: labels.chat }));
+    expect(chat.queryByRole("combobox", { name: labels.api })).toBeNull();
     const select = async (name: string, option: RegExp) => {
       await user.click(chat.getByRole("combobox", { name }));
       await user.click(await screen.findByRole("option", { name: option }));
     };
     await select(labels.language, /Claude/);
-    expect(chat.getByText("Anthropic Messages")).toBeDefined();
     await select(labels.language, /Gemini/);
-    await user.click(chat.getByRole("combobox", { name: labels.api }));
-    expect(screen.queryByRole("option", { name: "Responses" })).toBeNull();
-    await user.click(await screen.findByRole("option", { name: "Gemini" }));
     await select(labels.fallbacks, /Support/);
     await select(labels.fallbacks, /Claude/);
     await user.click(chat.getByRole("button", { name: /Move up.*Claude/ }));
@@ -667,7 +587,11 @@ describe("Agent Settings (/agent/settings)", () => {
         response(200).json({
           ...catalog,
           models: [
-            ...catalog.models.filter((model) => model.type !== "embedding"),
+            ...catalog.models
+              .filter((model) => model.type !== "embedding")
+              .map((model) =>
+                model.id === "c" ? { ...model, api: "chat-completions" as const } : model,
+              ),
             {
               ...catalog.models[1]!,
               id: "d",
@@ -697,7 +621,6 @@ describe("Agent Settings (/agent/settings)", () => {
       await user.click(await screen.findByRole("option", { name: option }));
     };
     await select(labels.language, /Assistant/);
-    await select(labels.api, /Chat Completions/);
     await select(en.agent.models.debug.effort, /High/);
     await user.click(memory.getByRole("combobox", { name: labels.embedding }));
     expect(screen.queryByRole("option", { name: /Knowledge|Assistant|Support/ })).toBeNull();
@@ -788,11 +711,37 @@ describe("Agent Settings (/agent/settings)", () => {
           ...catalog,
           models: [
             ...catalog.models,
-            { ...catalog.models[2]!, id: "d", name: "gpt-6.3-astra", displayName: "Astra" },
+            {
+              ...catalog.models[2]!,
+              id: "c-cc",
+              name: "gpt-6-luna",
+              displayName: "Assistant CC",
+              api: "chat-completions",
+            },
+            {
+              ...catalog.models[2]!,
+              id: "d",
+              name: "gpt-6.3-astra",
+              displayName: "Astra",
+              api: "chat-completions",
+            },
+            {
+              ...catalog.models[2]!,
+              id: "d-resp",
+              name: "gpt-6.3-astra",
+              displayName: "Astra Responses",
+              api: "responses",
+            },
           ],
           reasoningEfforts: {
             ...catalog.reasoningEfforts,
+            "c-cc": catalog.reasoningEfforts.c!,
             d: {
+              responses: ["low", "medium", "high", "xhigh", "max"],
+              "chat-completions": ["low", "medium", "high", "xhigh", "max"],
+              chatCompletionsWithTools: [],
+            },
+            "d-resp": {
               responses: ["low", "medium", "high", "xhigh", "max"],
               "chat-completions": ["low", "medium", "high", "xhigh", "max"],
               chatCompletionsWithTools: [],
@@ -811,8 +760,8 @@ describe("Agent Settings (/agent/settings)", () => {
     const { user, panel } = await renderScenes();
     const chat = within(panel.getByRole("region", { name: labels.chat }));
     const save = panel.getByRole("button", { name: common.save });
-    await user.click(chat.getByRole("combobox", { name: labels.api }));
-    await user.click(await screen.findByRole("option", { name: "Chat Completions" }));
+    await user.click(chat.getByRole("combobox", { name: labels.language }));
+    await user.click(await screen.findByRole("option", { name: /Assistant CC/ }));
     expect(save).toHaveProperty("disabled", true);
     expect(chat.getByText(labels.toolsEffort)).toBeDefined();
     await user.click(chat.getByRole("combobox", { name: en.agent.models.debug.effort }));
@@ -821,17 +770,17 @@ describe("Agent Settings (/agent/settings)", () => {
     expect(save).toHaveProperty("disabled", false);
     expect(panel.getAllByText("High")).toHaveLength(2);
     await user.click(chat.getByRole("combobox", { name: labels.language }));
-    await user.click(await screen.findByRole("option", { name: /Astra/ }));
+    await user.click(await screen.findByRole("option", { name: /Astra · Sales/ }));
     expect(chat.queryByText(en.agent.models.debug.effort)).toBeNull();
     expect(chat.getByText(labels.toolsRequireResponses)).toBeDefined();
     expect(save).toHaveProperty("disabled", true);
-    await user.click(chat.getByRole("combobox", { name: labels.api }));
-    await user.click(await screen.findByRole("option", { name: "Responses" }));
+    await user.click(chat.getByRole("combobox", { name: labels.language }));
+    await user.click(await screen.findByRole("option", { name: /Astra Responses/ }));
     expect(save).toHaveProperty("disabled", false);
     expect(chat.getByText("Default")).toBeDefined();
   });
 
-  it("filters reasoning per scene and clears stale choices when changing protocol or model", async () => {
+  it("filters reasoning per scene and clears stale choices when changing model", async () => {
     const scenes = {
       chat: { modelId: "c", api: "responses", reasoningEffort: "none" },
       memory: { modelId: "c", api: "responses", reasoningEffort: "max", embeddingModelId: "b" },
@@ -850,9 +799,23 @@ describe("Agent Settings (/agent/settings)", () => {
       api.get(scenesPath, ({ response }) =>
         response(200).json({
           ...catalog,
+          models: [
+            ...catalog.models,
+            {
+              ...catalog.models[2]!,
+              id: "c-cc",
+              displayName: "Assistant CC",
+              api: "chat-completions",
+            },
+          ],
           scenes,
           reasoningEfforts: {
             c: {
+              responses: ["none", "low", "high", "max"],
+              "chat-completions": ["low", "high", "max"],
+              debug: ["low", "high", "max"],
+            },
+            "c-cc": {
               responses: ["none", "low", "high", "max"],
               "chat-completions": ["low", "high", "max"],
               debug: ["low", "high", "max"],
@@ -871,8 +834,8 @@ describe("Agent Settings (/agent/settings)", () => {
     const effort = () => chat.queryByRole("combobox", { name: en.agent.models.debug.effort });
     expect(panel.getAllByText(en.agent.models.debug.effort)).toHaveLength(2);
     expect(effort()?.textContent).toBe("None");
-    await user.click(chat.getByRole("combobox", { name: labels.api }));
-    await user.click(await screen.findByRole("option", { name: "Chat Completions" }));
+    await user.click(chat.getByRole("combobox", { name: labels.language }));
+    await user.click(await screen.findByRole("option", { name: /Assistant CC/ }));
     expect(effort()?.textContent).toBe("Default");
     await user.click(effort()!);
     expect((await screen.findAllByRole("option")).map((option) => option.textContent)).toEqual([
@@ -889,7 +852,7 @@ describe("Agent Settings (/agent/settings)", () => {
     await waitFor(() =>
       expect(saved).toEqual({
         ...scenes,
-        chat: { modelId: "a", api: "chat-completions", reasoningEffort: null },
+        chat: { modelId: "a", api: "responses", reasoningEffort: null },
         evaluation: { ...scenes.evaluation, reasoningEffort: null },
       }),
     );
@@ -910,6 +873,18 @@ it("replaces and clears the saved sandbox credential and tests the saved gateway
   const updates: unknown[] = [];
   server.use(
     api.get(path, ({ response }) => response(200).json(settings)),
+    api.get("/api/agents/settings/observability", ({ response }) =>
+      response(200).json({
+        phoenixEnabled: false,
+        phoenixEndpoint: "",
+        hasPhoenixApiKey: false,
+        langfuseEnabled: false,
+        langfuseBaseUrl: "",
+        langfusePublicKey: "",
+        hasLangfuseSecretKey: false,
+        envFallback: { phoenix: false, langfuse: false },
+      }),
+    ),
     api.put(path, async ({ request, response }) => {
       const update = await request.json();
       updates.push(update);
@@ -923,15 +898,16 @@ it("replaces and clears the saved sandbox credential and tests the saved gateway
   renderSettings(writer, "?group=sandbox");
   const password = (await screen.findByLabelText("Access token")) as HTMLInputElement;
   expect(password.value).toBe("");
+  const sandboxForm = password.closest("form")!;
   await userEvent.setup().type(password, "replacement");
-  fireEvent.click(screen.getByRole("button", { name: common.save }));
+  fireEvent.click(within(sandboxForm).getByRole("button", { name: common.save }));
   await waitFor(() =>
     expect(updates).toMatchObject([{ credential: "replacement", mode: "remote" }]),
   );
   await waitFor(() => expect(password.value).toBe(""));
-  fireEvent.click(screen.getByRole("button", { name: "Test connection" }));
-  expect(await screen.findByText(/Connected in 27 ms/)).toBeTruthy();
-  fireEvent.click(screen.getByRole("switch", { name: "Clear saved token" }));
-  fireEvent.click(screen.getByRole("button", { name: common.save }));
+  fireEvent.click(within(sandboxForm).getByRole("button", { name: "Test connection" }));
+  expect(await within(sandboxForm).findByText(/Connected in 27 ms/)).toBeTruthy();
+  fireEvent.click(within(sandboxForm).getByRole("switch", { name: "Clear saved token" }));
+  fireEvent.click(within(sandboxForm).getByRole("button", { name: common.save }));
   await waitFor(() => expect(updates.at(-1)).toMatchObject({ credential: null }));
 });

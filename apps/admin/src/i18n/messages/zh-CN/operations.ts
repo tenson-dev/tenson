@@ -283,6 +283,7 @@ export default {
   scheduledJobQueued: "已提交「{name}」立即执行，可稍后在任务日志中查看结果",
   scheduledJobResumed: "已恢复定时任务「{name}」并同步至任务调度器",
   scheduledJobRunFailed: "立即执行定时任务失败",
+  jobsTabList: "任务列表",
   scheduledJobs: "定时任务",
   scheduledJobsDescription:
     "Cron 表达式按 UTC 调度。支持多副本防重调度，仅允许执行已注册的处理器。",
@@ -388,7 +389,7 @@ export default {
   webhooksEventsCount: "{count, number} 个事件",
   webhooksSecretPrefix: "密钥前缀",
   webhooksConsecutiveFailures: "连续失败",
-  webhooksTimeoutMs: "单次超时（毫秒）",
+  webhooksTimeoutMs: "单次超时（秒）",
   webhooksMaxAttempts: "最大尝试次数",
   webhooksEnabled: "启用订阅",
   webhooksDisabled: "已停用",

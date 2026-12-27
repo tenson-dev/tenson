@@ -90,8 +90,9 @@ export const mfaPolicySetting = defineSetting({
 export const mfaRequiredRolesSetting = defineSetting({
   key: "sys.security.mfaRequiredRoles",
   group: "security",
-  name: "强制启用 MFA 的角色编码",
+  name: "强制启用 MFA 的角色",
   type: "string",
+  widget: "role-codes",
   schema: z
     .string()
     .trim()

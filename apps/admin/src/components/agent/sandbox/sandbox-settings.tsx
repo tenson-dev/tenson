@@ -16,26 +16,20 @@ import { SettingsPanelSkeleton } from "../../system/settings-panel-skeleton";
 
 const path = "/api/agents/settings/sandbox";
 type Settings = ApiComponents["schemas"]["SandboxSettings"];
-const limits = [
-  ["timeoutMs", 100, 120000, 100],
-  ["cpuLimit", 0.1, 8, 0.1],
-  ["memoryMb", 32, 4096, 1],
-  ["diskMb", 1, 1024, 1],
-  ["maxOutputBytes", 1, 262144, 1],
-] as const;
 
 export function SandboxSettingsForm({ canUpdate }: { canUpdate: boolean }) {
   const query = $api.useQuery("get", path);
   const t = useTranslations("agent.settings");
   if (query.isError)
     return <QueryErrorAlert message={t("loadFailed")} onRetry={() => void query.refetch()} />;
-  if (!query.data) return <SettingsPanelSkeleton label={t("loading")} rows={4} />;
+  if (!query.data) return <SettingsPanelSkeleton label={t("loading")} rows={3} />;
   return <SettingsEditor settings={query.data} canUpdate={canUpdate} />;
 }
 
-function fields({ hasCredential: _hasCredential, ...settings }: Settings) {
-  return { ...settings, credential: "", clear: false };
+function fields({ mode, endpoint }: Settings) {
+  return { mode, endpoint, credential: "", clear: false };
 }
+
 function SettingsEditor({ settings, canUpdate }: { settings: Settings; canUpdate: boolean }) {
   const t = useTranslations("agent.sandbox");
   const common = useTranslations("system.common");
@@ -45,12 +39,12 @@ function SettingsEditor({ settings, canUpdate }: { settings: Settings; canUpdate
   const form = useAdminForm({
     defaultValues: fields(settings),
     onSubmit: async ({ value, formApi }) => {
-      const { clear, credential, ...values } = value;
+      const { clear, credential, mode, endpoint } = value;
       setResult(undefined);
       await action.run(
         (api) =>
           api.PUT(path, {
-            body: { ...values, credential: clear ? null : credential.trim() || undefined },
+            body: { mode, endpoint, credential: clear ? null : credential.trim() || undefined },
           }),
         {
           fallbackError: t("saveFailed"),
@@ -72,11 +66,7 @@ function SettingsEditor({ settings, canUpdate }: { settings: Settings; canUpdate
     !values.clear &&
     !values.credential;
   const blocked =
-    !canUpdate ||
-    action.pending ||
-    mustReplace ||
-    (active && !values.endpoint.trim()) ||
-    limits.some(([key]) => values[key] === null);
+    !canUpdate || action.pending || mustReplace || (active && !values.endpoint.trim());
   return (
     <form.AppForm>
       <form.Form className="max-w-3xl" blocked={blocked} protectUnsaved={canUpdate}>
@@ -142,26 +132,6 @@ function SettingsEditor({ settings, canUpdate }: { settings: Settings; canUpdate
                   )}
                 </>
               )}
-            </div>
-            <div
-              className={cn(
-                "space-y-4 px-5 py-5 transition-opacity sm:px-6",
-                !active && "opacity-60",
-              )}
-            >
-              <div className="space-y-1">
-                <h3 className="text-sm font-medium text-foreground">{t("limitsTitle")}</h3>
-                <p className="text-xs text-muted-foreground">{t("limitsDescription")}</p>
-              </div>
-              <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-                {limits.map(([name, min, max, step]) => (
-                  <form.AppField key={name} name={name}>
-                    {(field) => (
-                      <field.Number label={t(name)} min={min} max={max} step={step} required />
-                    )}
-                  </form.AppField>
-                ))}
-              </div>
             </div>
           </fieldset>
           {canUpdate && (

@@ -147,6 +147,7 @@ describe("Agent memories in Account Center", () => {
         }),
       ),
       api.get("/api/agents/memories", ({ response }) => response(200).json([])),
+      api.get("/api/me/mcp-authorizations", ({ response }) => response(200).json([])),
     );
 
     function Harness({ session = baseSession }: { session?: DashboardSession }) {

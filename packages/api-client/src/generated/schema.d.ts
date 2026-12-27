@@ -3445,6 +3445,53 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/dashboard/overview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read permission- and Data Scope-aware operational overview metrics for the Dashboard */
+        get: {
+            parameters: {
+                query?: {
+                    days?: "7" | "30";
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Dashboard overview metrics */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["DashboardOverviewResponse"];
+                    };
+                };
+                /** @description Unauthenticated */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/authz/me": {
         parameters: {
             query?: never;
@@ -4784,6 +4831,7 @@ export interface paths {
                     pageSize?: number;
                     keyword?: string;
                     isBuiltin?: "true" | "false";
+                    includeManaged?: "true" | "false";
                     sortBy?: "id" | "configKey" | "name" | "updatedAt";
                     sortOrder?: "asc" | "desc";
                 };
@@ -22270,6 +22318,178 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/metering/enforcement-mode": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read current AI Metering enforcement mode */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Enforcement mode */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["MeteringEnforcementModeResponse"];
+                    };
+                };
+                /** @description Validation or domain rule error */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Unauthenticated */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Quota exhausted */
+                402: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Forbidden */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Rate limit exceeded */
+                429: {
+                    headers: {
+                        /** @description Seconds until the next permitted request */
+                        "Retry-After"?: number;
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Service unavailable */
+                503: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Update AI Metering enforcement mode */
+        patch: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["MeteringEnforcementModeResponse"];
+                };
+            };
+            responses: {
+                /** @description Updated enforcement mode */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["MeteringEnforcementModeResponse"];
+                    };
+                };
+                /** @description Validation or domain rule error */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Unauthenticated */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Quota exhausted */
+                402: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Forbidden */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Rate limit exceeded */
+                429: {
+                    headers: {
+                        /** @description Seconds until the next permitted request */
+                        "Retry-After"?: number;
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Service unavailable */
+                503: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        trace?: never;
+    };
     "/api/attachment-examples/{field}/candidates": {
         parameters: {
             query?: never;
@@ -23628,6 +23848,48 @@ export interface components {
         };
         MfaRecoveryCodesResponse: {
             recoveryCodes: string[];
+        };
+        DashboardOverviewResponse: {
+            days: number;
+            users: {
+                total: number;
+                disabled: number;
+                onlineSessions: number | null;
+            } | null;
+            agent: {
+                runs7d: number | null;
+                failedRuns7d: number | null;
+                tokens7d: number | null;
+                pendingApprovals: number | null;
+            } | null;
+            alerts24h: {
+                failedJobs: number | null;
+                deadLetterWebhooks: number | null;
+                failedLogins: number | null;
+            } | null;
+            automations: {
+                enabledCount: number;
+            } | null;
+            trend: {
+                date: string;
+                logins: number | null;
+                audits: number | null;
+                agentRuns: number | null;
+            }[];
+            recentAudits: {
+                id: number;
+                action: string;
+                actorName: string | null;
+                username: string | null;
+                statusCode: number;
+                createdAt: string;
+            }[] | null;
+            recentThreads: {
+                id: string;
+                agentId: string;
+                title: string;
+                updatedAt: string;
+            }[] | null;
         };
         DiagnosisUsers: {
             items: {
@@ -25446,6 +25708,8 @@ export interface components {
                 name: string;
                 displayName: string;
                 provider: string;
+                /** @enum {string|null} */
+                api?: "responses" | "chat-completions" | "anthropic" | "gemini" | null;
             }[];
             reasoningEfforts: {
                 [key: string]: {
@@ -25845,6 +26109,8 @@ export interface components {
             };
         };
         AgentModel: {
+            /** @enum {string|null} */
+            api: "responses" | "chat-completions" | "anthropic" | "gemini" | null;
             contextWindow: number | null;
             /** @description Micro-USD per million tokens */
             inputPricePerMillion: number | null;
@@ -25887,6 +26153,8 @@ export interface components {
             }[];
         };
         AgentModelBody: {
+            /** @enum {string|null} */
+            api?: "responses" | "chat-completions" | "anthropic" | "gemini" | null;
             contextWindow?: number | null;
             /** @description Micro-USD per million tokens */
             inputPricePerMillion?: number | null;
@@ -25903,6 +26171,8 @@ export interface components {
             /** Format: uuid */
             connectionId: string;
         } | {
+            /** @enum {string|null} */
+            api?: "responses" | "chat-completions" | "anthropic" | "gemini" | null;
             contextWindow?: number | null;
             /** @description Micro-USD per million tokens */
             inputPricePerMillion?: number | null;
@@ -25955,6 +26225,8 @@ export interface components {
         AgentModelBatchBody: {
             /** @enum {string} */
             type: "llm" | "embedding" | "rerank" | "asr";
+            /** @enum {string|null} */
+            api?: "responses" | "chat-completions" | "anthropic" | "gemini" | null;
             enabled: boolean;
             items: {
                 name: string;
@@ -25967,6 +26239,8 @@ export interface components {
         } | {
             /** @enum {string} */
             type: "llm" | "embedding" | "rerank" | "asr";
+            /** @enum {string|null} */
+            api?: "responses" | "chat-completions" | "anthropic" | "gemini" | null;
             enabled: boolean;
             items: {
                 name: string;
@@ -26111,11 +26385,11 @@ export interface components {
             /** @enum {string} */
             mode: "disabled" | "remote" | "container_gateway";
             endpoint: string;
-            cpuLimit: number;
-            memoryMb: number;
-            diskMb: number;
-            timeoutMs: number;
-            maxOutputBytes: number;
+            cpuLimit?: number;
+            memoryMb?: number;
+            diskMb?: number;
+            timeoutMs?: number;
+            maxOutputBytes?: number;
             credential?: string | null;
         };
         ObservabilitySettings: {
@@ -26206,6 +26480,8 @@ export interface components {
             displayName: string;
             /** @enum {string} */
             type: "llm" | "embedding" | "rerank" | "asr";
+            /** @enum {string|null} */
+            api: "responses" | "chat-completions" | "anthropic" | "gemini" | null;
             connectionName: string;
             provider: string;
         };
@@ -26920,6 +27196,10 @@ export interface components {
             };
             quantity: string;
             costMicroUsd: string;
+        };
+        MeteringEnforcementModeResponse: {
+            /** @enum {string} */
+            mode: "off" | "observe" | "enforce";
         };
         AttachmentExample: {
             id: number;

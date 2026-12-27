@@ -42,6 +42,7 @@ import {
 } from "./modules/auth-config/route";
 import { createAuthzRoute, authzRouteContracts } from "./modules/authz/route";
 import { createConfigsRoute, configsRouteContracts } from "./modules/configs/route";
+import { createDashboardRoute, dashboardRouteContracts } from "./modules/dashboard/route";
 import { createDepartmentsRoute, departmentsRouteContracts } from "./modules/departments/route";
 import { createDictionariesRoute, dictionariesRouteContracts } from "./modules/dictionaries/route";
 import { createEventsRoute, eventsRouteContracts } from "./modules/events/route";
@@ -120,6 +121,7 @@ const routeGroups = [
   { contracts: ssoRouteContracts, bind: createSsoRoute },
   { contracts: apiKeyRouteContracts, bind: createApiKeyRoute },
   { contracts: meRouteContracts, bind: createMeRoute },
+  { contracts: dashboardRouteContracts, bind: createDashboardRoute },
   { contracts: authzRouteContracts, bind: createAuthzRoute },
   { contracts: departmentsRouteContracts, bind: createDepartmentsRoute },
   { contracts: dictionariesRouteContracts, bind: createDictionariesRoute },

@@ -61,7 +61,7 @@ export function UserStatus({ status }: { status: "active" | "disabled" }) {
 
 ## 系统参数的边界
 
-`GET /api/configs/by-key/{key}` 按键读取系统参数。受系统设置管理的键不能在参数管理中重新创建或删除。遇到非法覆盖值时，修复对应设置或恢复默认值。
+系统参数已收口至 `/system/settings` 的「扩展参数」页签（旧地址 `/system/configs` 自动跳转），默认隐藏受系统设置托管的键，避免重复入口。`GET /api/configs/by-key/{key}` 按键读取系统参数；受系统设置管理的键不能在参数管理中重新创建或删除。遇到非法覆盖值时，修复对应设置或恢复默认值。
 
 ## 相关主题
 

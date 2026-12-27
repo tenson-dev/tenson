@@ -25,6 +25,7 @@ export default {
     modifiedCount: "{count} 件変更済み",
     invalidCount: "{count} 件設定エラー",
     unsavedChanges: "未保存の変更があります",
+    storageUnit: "容量単位",
     groupDescriptions: {
       general: "サイト名と既定の言語・タイムゾーンを設定します。",
       branding: "ログイン画面とダッシュボードのロゴ、テーマカラー、角丸スタイルを設定します。",
@@ -32,7 +33,7 @@ export default {
       retention:
         "ログ・エクスポートファイル・エージェント履歴の保持日数およびコールドアーカイブを設定します。",
       limits: "1 回のエクスポート行数と管理対象ファイルの保存容量上限を設定します。",
-      agent: "対話の有効化、承認タイムアウト、ツールキャッシュ、コンテキスト圧縮を管理します。",
+      agent: "グローバル対話の有効化とセッション単位のモデル切り替えポリシーを管理します。",
       memory:
         "パーソナルメモリのリコール件数、関連度しきい値、鮮度減衰、ユーザーごとの保持上限を制御します。",
       knowledge:
@@ -185,6 +186,10 @@ export default {
   },
   roles: {
     clone: "ロールを複製",
+    templatesLabel: "テンプレートから選択",
+    templateMember: "一般メンバー",
+    templateDeptAdmin: "部門管理者",
+    templateAuditor: "閲覧専用監査者",
     copyName: "{name}（コピー）",
     catalogFailed: "権限または部門を読み込めないため、ロールを設定できません。",
     modules: "権限モジュール",
@@ -482,6 +487,8 @@ export default {
     itemListTitle: "辞書項目",
   },
   configs: {
+    extendedTab: "拡張パラメーター",
+    showManaged: "システム設定管理項目を表示",
     managedByAgent: "エージェント設定で管理",
     managed: "システム設定で管理",
     openSettings: "設定を開く",

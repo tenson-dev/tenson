@@ -29,6 +29,8 @@ export default {
   saved: "配额已保存",
   deleted: "配额已删除",
   saveFailed: "保存配额失败",
+  enforcementSaved: "配额执行模式已更新",
+  enforcementSaveFailed: "更新配额执行模式失败",
   deleteFailed: "删除配额失败",
   loadFailed: "加载配额失败",
   estimatedCost: "估算费用",

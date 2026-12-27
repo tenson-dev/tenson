@@ -27,9 +27,7 @@ import { samplePdf } from "../support/pdf";
 const adapter = fakeText();
 const path = "/api/agents/knowledge";
 const models = "/api/agents/models";
-const settingsPath = "/api/agents/settings/knowledge";
 const runtimePath = "/api/agents/settings/knowledge-runtime";
-const windowSettings = { "agent.knowledge.chunkSize": 64, "agent.knowledge.chunkOverlap": 8 };
 let chatModelId: string;
 let assigned: NonNullable<AgentModelScenes["knowledge"]>;
 let h: ApiTestHarness, admin: TestSession;
@@ -158,10 +156,6 @@ async function assign(knowledge: AgentModelScenes["knowledge"]) {
   expect(response.status).toBe(200);
 }
 
-async function configure(patch: Record<string, string | number>) {
-  expect((await admin.json(settingsPath, "PATCH", patch)).status).toBe(200);
-}
-
 const knowledge: KnowledgeRuntimeConfig = {
   documentParserMode: "fallback",
   documentParser: {
@@ -195,7 +189,6 @@ beforeAll(async () => {
     rerankModelId: await model("rank", "rerank"),
   };
   await assign(assigned);
-  await configure(windowSettings);
   await h.startWorkers(parseWorkerEnv({ DATABASE_URL: h.databaseUrl, REDIS_URL: h.redisUri }));
 });
 afterAll(async () => {
@@ -303,26 +296,14 @@ async function indexed(base: string, status = "ready") {
     .toBe(status);
 }
 
-it("validates global overlap against the effective window and counts whitespace windows", async ({
-  onTestFinished,
-}) => {
-  onTestFinished(() => configure(windowSettings));
-  const size = "agent.knowledge.chunkSize";
-  const overlap = "agent.knowledge.chunkOverlap";
-  const patch = (values: Record<string, number>) => admin.json(settingsPath, "PATCH", values);
-  expect((await patch({ [size]: 33, [overlap]: 17 })).status).toBe(400);
-  await configure({ [size]: 33, [overlap]: 16 });
-  expect((await patch({ [overlap]: 17 })).status).toBe(400);
-  await configure({ [size]: 64, [overlap]: 24 });
-  expect((await patch({ [size]: 33 })).status).toBe(400);
-  await configure({ [size]: 33, [overlap]: 16 });
+it("splits text using built-in chunk defaults and rejects oversized whitespace floods", async () => {
   const base = await create();
-  const short = await upload("x".repeat(50));
+  const short = await upload("x".repeat(600));
   expect((await admin.json(base + "/documents", "POST", { fileIds: [short] })).status).toBe(202);
   await indexed(base);
   expect((await documents(base))[0]?.chunkCount).toBe(2);
   // A nonblank suffix would be indexed if only published chunks consumed the limit.
-  const flood = await upload(" ".repeat(180_000) + "end");
+  const flood = await upload(" ".repeat(4_100_000) + "end");
   expect((await admin.json(base + "/documents", "POST", { fileIds: [flood] })).status).toBe(202);
   await indexed(base, "failed");
   expect((await documents(base))[0]).toMatchObject({ error: "parse", chunkCount: 0 });
@@ -331,7 +312,8 @@ it("validates global overlap against the effective window and counts whitespace 
 
 it("indexes a batch of managed Files, meters the upstream and revokes chunks with the original", async () => {
   const base = await create();
-  const first = await upload("A".repeat(56) + "boundary" + "B".repeat(10));
+  const boundaryChunk = "boundary" + "B".repeat(64);
+  const first = await upload("A".repeat(448) + boundaryChunk);
   const second = await upload("# Guide", "guide.md");
   const target = base + "/documents";
   expect((await admin.json(target, "POST", { fileIds: [first, second] })).status).toBe(202);
@@ -340,17 +322,17 @@ it("indexes a batch of managed Files, meters the upstream and revokes chunks wit
     .toEqual(["ready", "ready"]);
   const doc = (await documents(base)).find((d) => d.chunkCount === 2)!;
   expect(doc.embeddingFingerprint).toBeTruthy();
-  expect(calls).toContain("boundaryBBBBBBBBBB");
+  expect(calls).toContain(boundaryChunk);
   const matching = await h.pool.query(
     "SELECT vector_dims(embedding) AS dims FROM agent_knowledge_chunks WHERE document_id=$1 AND search @@ plainto_tsquery('simple', $2)",
-    [doc.id, "boundaryBBBBBBBBBB"],
+    [doc.id, boundaryChunk],
   );
   expect(matching.rows).toEqual([{ dims: 3 }]);
   expect((await admin.request("/api/files/" + first, { method: "DELETE" })).status).toBe(409);
   const preview = target + "/" + doc.id + "/chunks?page=2&pageSize=1";
   expect(await (await admin.request(preview)).json()).toMatchObject({
     total: 2,
-    items: [{ ordinal: 2, content: "boundaryBBBBBBBBBB", location: { unit: "line", start: 1 } }],
+    items: [{ ordinal: 2, content: boundaryChunk, location: { unit: "line", start: 1 } }],
   });
   await expect
     .poll(() => h.db.select().from(schema.usageEvents), { timeout: 10000 })
@@ -705,25 +687,15 @@ it("reports local PDF failures as parse before delegating in always mode", async
     ]);
 });
 
-it("ranks CJK Knowledge Chunks and preserves sections across global chunking edits until rebuild", async ({
+it("ranks CJK Knowledge Chunks with structure sections and preserves sections on rebuild", async ({
   onTestFinished,
 }) => {
   onTestFinished(async () => {
     await assign(assigned);
-    await configure({
-      ...windowSettings,
-      "agent.knowledge.chunkStrategy": "structure",
-      "agent.knowledge.parentMaxChars": 2000,
-    });
   });
   const base = await create();
   await assign({ ...assigned, rerankModelId: null });
-  await configure({
-    "agent.knowledge.chunkSize": 32,
-    "agent.knowledge.parentMaxChars": 400,
-    "agent.knowledge.chunkStrategy": "structure",
-  });
-  const paragraph = "年度休假规则及申请流程。".repeat(7);
+  const paragraph = "年度休假规则及申请流程。".repeat(50);
   const target = "# 手册\n## 休假\n" + paragraph;
   const fileId = await upload(target + "\n## 预算\n支出管理", "handbook.md", "text/markdown");
   expect((await admin.json(base + "/documents", "POST", { fileIds: [fileId] })).status).toBe(202);
@@ -738,7 +710,7 @@ it("ranks CJK Knowledge Chunks and preserves sections across global chunking edi
     headingPath: ["手册", "休假"],
     section: { content: "## 休假\n" + paragraph },
   });
-  expect(part.content.length).toBeLessThanOrEqual(32);
+  expect(part.content.length).toBeLessThanOrEqual(512);
   expect(preview.items[2]?.sectionId).toBe(part.sectionId);
   const search = async () =>
     (await (
@@ -759,22 +731,18 @@ it("ranks CJK Knowledge Chunks and preserves sections across global chunking edi
     content: "## 休假\n" + paragraph,
   });
   expect(new Set(result.hits.map((hit) => hit.sectionId)).size).toBe(3);
-  await configure({
-    "agent.knowledge.chunkStrategy": "fixed",
-    "agent.knowledge.chunkSize": 64,
-    "agent.knowledge.chunkOverlap": 12,
-    "agent.knowledge.parentMaxChars": 800,
-  });
   expect(await baseStates(base)).toEqual(["ready"]);
-  expect(await search()).toEqual(result);
   expect((await admin.json(base + "/rebuild", "POST")).status).toBe(202);
   await indexed(base);
-  expect(
-    (await h.pool.query("SELECT id FROM agent_knowledge_sections WHERE document_id=$1", [doc!.id]))
-      .rows,
-  ).toEqual([]);
-  expect(await (await admin.request(chunks)).json()).toMatchObject({
-    items: expect.arrayContaining([expect.objectContaining({ sectionId: null, section: null })]),
+  expect(await search()).toMatchObject({
+    hits: [
+      expect.objectContaining({
+        headingPath: part.headingPath,
+        content: "## 休假\n" + paragraph,
+      }),
+      expect.any(Object),
+      expect.any(Object),
+    ],
   });
 });
 
@@ -1051,15 +1019,9 @@ it("omits the search tool without an embedding assignment even with a ready, aut
   expect(names).not.toContain("searchKnowledgeBase");
 });
 
-it("caps merged citations at the global Top-K and rechecks access for history", async ({
-  onTestFinished,
-}) => {
-  await configure({ "agent.knowledge.retrievalTopK": 1, "agent.knowledge.minScorePercent": 35 });
-  onTestFinished(() =>
-    configure({ "agent.knowledge.retrievalTopK": 5, "agent.knowledge.minScorePercent": 0 }),
-  );
+it("caps merged citations at the built-in Top-K and rechecks access for history", async () => {
   expect(await (await admin.request(path + "/options")).json()).toMatchObject({
-    defaults: { retrievalTopK: 1, minScore: 0.35 },
+    defaults: { retrievalTopK: 5, minScore: null },
   });
   const participant = createAttachmentParticipantFactory(h, admin);
   const reader = await participant(
@@ -1081,7 +1043,13 @@ it("caps merged citations at the global Top-K and rechecks access for history", 
     return baseId(base);
   };
   const visible = await bind("Leave entitlement", reader.roleId);
-  const secondary = await bind("Other benefits", reader.roleId);
+  const secondaries = [
+    await bind("Other benefits 1", reader.roleId),
+    await bind("Other benefits 2", reader.roleId),
+    await bind("Other benefits 3", reader.roleId),
+    await bind("Other benefits 4", reader.roleId),
+    await bind("Other benefits 5", reader.roleId),
+  ];
   const restricted = await bind("Confidential", blocked.roleId);
   await bind("Not selected", reader.roleId);
   const slug = "kb-chat";
@@ -1090,7 +1058,7 @@ it("caps merged citations at the global Top-K and rechecks access for history", 
       await admin.json(definitions, "POST", {
         ...definition,
         slug,
-        knowledgeBaseIds: [visible, secondary, restricted],
+        knowledgeBaseIds: [visible, ...secondaries, restricted],
       })
     ).status,
   ).toBe(201);
@@ -1124,16 +1092,27 @@ it("caps merged citations at the global Top-K and rechecks access for history", 
     agentSlug: slug,
     definitionVersionNumber: 1,
   };
-  expect(await evidence(reader.session)).toMatchObject({
-    retrievals: [{ ...citation, excerpt: "Leave entitlement", excerptRedacted: false }],
-    toolCalls: [{ outputSummary: { sourceCount: 1 } }],
+  const readerEvidence = (await evidence(reader.session)) as {
+    retrievals: unknown[];
+    toolCalls: { outputSummary: { sourceCount: number } }[];
+  };
+  expect(readerEvidence.retrievals).toHaveLength(5);
+  expect(readerEvidence).toMatchObject({
+    retrievals: expect.arrayContaining([
+      expect.objectContaining({
+        ...citation,
+        excerpt: "Leave entitlement",
+        excerptRedacted: false,
+      }),
+    ]),
+    toolCalls: [{ outputSummary: { sourceCount: 5 } }],
   });
   expect(names).toContain("searchKnowledgeBase");
   expect(stream).toContain("RUN_FINISHED");
   expect(stream).toContain("sources");
   expect(stream).toContain("Leave entitlement.txt");
   expect(modelInput).toContain("Leave entitlement");
-  expect(modelInput).not.toMatch(/Confidential|Not selected|Other benefits/);
+  expect(modelInput).not.toMatch(/Confidential|Not selected/);
   const history = async () =>
     await (await reader.session.request(url + "?threadId=knowledge-thread")).text();
   const previous = await history();
@@ -1141,7 +1120,7 @@ it("caps merged citations at the global Top-K and rechecks access for history", 
   expect(previous).toContain("hybridScore");
   expect(previous).toContain("rerankScore");
   expect(previous).toContain("location");
-  expect(previous).not.toMatch(/Confidential|Not selected|Other benefits/);
+  expect(previous).not.toMatch(/Confidential|Not selected/);
   await expect
     .poll(() => h.db.select().from(schema.usageEvents), { timeout: 10000 })
     .toEqual(
@@ -1195,9 +1174,11 @@ it("caps merged citations at the global Top-K and rechecks access for history", 
       { kind: "delegation", sequence: 1 },
       { toolCallId: "kb-lookup", sequence: 2, delegationPath: [slug], agentSlug: slug },
     ],
-    retrievals: [{ ...citation, delegationPath: [slug], excerptRedacted: false }],
+    retrievals: expect.arrayContaining([
+      expect.objectContaining({ ...citation, delegationPath: [slug], excerptRedacted: false }),
+    ]),
   });
-  for (const id of [visible, secondary]) {
+  for (const id of [visible, ...secondaries]) {
     expect(
       (await admin.json(path + "/" + id, "PUT", { ...fields, allowedRoleIds: [blocked.roleId] }))
         .status,
@@ -1214,15 +1195,31 @@ it("caps merged citations at the global Top-K and rechecks access for history", 
   expect(names).not.toContain("searchKnowledgeBase");
   expect(modelInput).not.toContain("Leave entitlement");
   expect(await history()).not.toContain("Leave entitlement");
-  const masked = { retrievals: [{ ...citation, excerpt: null, excerptRedacted: true }] };
+  const masked = {
+    retrievals: expect.arrayContaining([
+      expect.objectContaining({ ...citation, excerpt: null, excerptRedacted: true }),
+    ]),
+  };
   expect(await evidence(reader.session)).toMatchObject(masked);
   expect(await evidence(blocked.session)).toMatchObject({
-    retrievals: [{ ...citation, excerpt: "Leave entitlement", excerptRedacted: false }],
+    retrievals: expect.arrayContaining([
+      expect.objectContaining({
+        ...citation,
+        excerpt: "Leave entitlement",
+        excerptRedacted: false,
+      }),
+    ]),
   });
   expect((await admin.json(path + "/" + visible, "DELETE")).status).toBe(200);
   expect(await evidence(blocked.session)).toMatchObject(masked);
   expect(await evidence(admin)).toMatchObject({
-    retrievals: [{ ...citation, excerpt: "Leave entitlement", excerptRedacted: false }],
+    retrievals: expect.arrayContaining([
+      expect.objectContaining({
+        ...citation,
+        excerpt: "Leave entitlement",
+        excerptRedacted: false,
+      }),
+    ]),
   });
 });
 

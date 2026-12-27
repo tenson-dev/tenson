@@ -22,8 +22,9 @@ export const exportMaxRowsSetting = defineSetting({
 export const storageMaxBytesSetting = defineSetting({
   key: "sys.storage.maxBytes",
   group: "limits",
-  name: "受控文件存储容量上限（字节）",
+  name: "受控文件存储容量上限",
   type: "integer",
+  widget: "bytes",
   schema: z.int(storageMaxBytesRange).min(0, storageMaxBytesRange),
   defaultValue: 0,
   labelKey: "settings.fields.storageMaxBytes.label",

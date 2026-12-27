@@ -1,14 +1,10 @@
 import { useSelector } from "@tanstack/react-form";
 import { useRouter } from "@tanstack/react-router";
 import type { ApiComponents } from "@tenson/api-client";
-import {
-  agentKnowledgeSettings,
-  type SettingDefinition,
-  type SettingGroup,
-  type SettingValue,
-} from "@tenson/shared/settings";
+import type { SettingDefinition, SettingGroup, SettingValue } from "@tenson/shared/settings";
 import { Badge } from "@tenson/ui/components/badge";
 import { Button } from "@tenson/ui/components/button";
+import { Checkbox } from "@tenson/ui/components/checkbox";
 import { Input } from "@tenson/ui/components/input";
 import { NumberInput } from "@tenson/ui/components/number-input";
 import {
@@ -26,10 +22,12 @@ import {
 import { Switch } from "@tenson/ui/components/switch";
 import { Textarea } from "@tenson/ui/components/textarea";
 import { cn } from "@tenson/ui/lib/utils";
+import { useState } from "react";
 import { useTranslations } from "use-intl";
 import type { $ZodIssue } from "zod/v4/core";
 
 import { useApiAction } from "../../lib/api/api-action";
+import { $api } from "../../lib/api/client";
 import { INVALIDATE_SCOPES } from "../../lib/api/query-keys";
 import { useConfirmAction } from "../../lib/hooks/confirm-action";
 import { ConfirmActionDialog } from "../feedback/confirm-action-dialog";
@@ -109,8 +107,7 @@ function dependencyState(
   const index = fields.findIndex(({ item }) => item.key === dependency.key);
   const current = values[index] === undefined ? fields[index]?.item.value : values[index];
   if (current === dependency.equals) return;
-  // 固定切片没有知识章节。保留草稿以便切回结构模式，但隐藏期间不校验或提交。
-  return definition.group === agentKnowledgeSettings.id ? "hidden" : "dimmed";
+  return "dimmed";
 }
 
 function parseDraft(fields: readonly SettingField[], { values }: SettingsDraft) {
@@ -118,8 +115,7 @@ function parseDraft(fields: readonly SettingField[], { values }: SettingsDraft) 
   const errors: Partial<Record<`values[${number}]`, $ZodIssue[]>> = {};
   for (const [index, { definition, item }] of fields.entries()) {
     const value = values[index];
-    if (!hasSettingDraft(item, value) || dependencyState(definition, fields, values) === "hidden")
-      continue;
+    if (!hasSettingDraft(item, value)) continue;
     const result =
       item.sensitive && typeof value === "string"
         ? definition.parseStored(value)
@@ -131,6 +127,150 @@ function parseDraft(fields: readonly SettingField[], { values }: SettingsDraft) 
     }
   }
   return { patch, errors };
+}
+
+const BYTES_PER_MB = 1024 * 1024;
+const BYTES_PER_GB = 1024 * 1024 * 1024;
+
+function BytesSettingInput({
+  attrs,
+  disabled,
+  onChange,
+  value,
+}: {
+  attrs: InputAttributes;
+  disabled: boolean;
+  onChange: (value: DraftValue) => void;
+  value: SettingValue | null;
+}) {
+  const t = useTranslations();
+  const numericBytes = typeof value === "number" ? value : null;
+  const [unit, setUnit] = useState<"mb" | "gb">(() =>
+    numericBytes !== null && numericBytes > 0 && numericBytes < BYTES_PER_GB ? "mb" : "gb",
+  );
+  const multiplier = unit === "gb" ? BYTES_PER_GB : BYTES_PER_MB;
+  const displayValue =
+    numericBytes === null
+      ? null
+      : numericBytes === 0
+        ? 0
+        : Number((numericBytes / multiplier).toFixed(2));
+  const { id, ...inputAttrs } = attrs;
+
+  return (
+    <div className="flex flex-wrap items-center gap-2">
+      <div className="min-w-28 flex-1">
+        <NumberInput
+          {...inputAttrs}
+          disabled={disabled}
+          inputId={id}
+          min={0}
+          onValueChange={(next) => {
+            if (next === null) {
+              onChange(null);
+              return;
+            }
+            onChange(Math.max(0, Math.round(next * multiplier)));
+          }}
+          step={unit === "gb" ? 0.5 : 10}
+          value={displayValue}
+        />
+      </div>
+      <SegmentedControl
+        aria-label={t("system.settings.storageUnit")}
+        disabled={disabled}
+        onValueChange={(next) => {
+          if (next === "mb" || next === "gb") setUnit(next);
+        }}
+        value={unit}
+      >
+        <SegmentedControlIndicator />
+        <SegmentedControlItem value="mb">MB</SegmentedControlItem>
+        <SegmentedControlItem value="gb">GB</SegmentedControlItem>
+      </SegmentedControl>
+    </div>
+  );
+}
+
+function RoleCodesSettingInput({
+  attrs,
+  disabled,
+  onChange,
+  value,
+}: {
+  attrs: InputAttributes;
+  disabled: boolean;
+  onChange: (value: DraftValue) => void;
+  value: SettingValue | null;
+}) {
+  const raw = typeof value === "string" ? value : "";
+  const selectedCodes = raw
+    .split(",")
+    .map((code) => code.trim().toLowerCase())
+    .filter((code) => code.length > 0);
+  const selectedSet = new Set(selectedCodes);
+
+  const rolesQuery = $api.useQuery("get", "/api/roles/options", {}, { retry: false });
+  const roleItems = rolesQuery.data?.items;
+
+  if (!roleItems || roleItems.length === 0) {
+    return (
+      <Input
+        {...attrs}
+        disabled={disabled}
+        onChange={(event) => onChange(event.target.value)}
+        value={raw}
+      />
+    );
+  }
+
+  const options = roleItems.map((role) => ({
+    code: role.code.toLowerCase(),
+    name: role.name,
+  }));
+  const knownCodes = new Set(options.map((role) => role.code));
+  for (const extra of selectedCodes) {
+    if (!knownCodes.has(extra)) {
+      options.push({ code: extra, name: extra });
+    }
+  }
+
+  const toggleCode = (code: string, checked: boolean) => {
+    const next = new Set(selectedSet);
+    if (checked) next.add(code);
+    else next.delete(code);
+    onChange(Array.from(next).join(","));
+  };
+
+  return (
+    <div className="flex flex-wrap gap-2 rounded-lg border bg-muted/20 p-2.5">
+      {options.map((role) => {
+        const checkboxId = `${attrs.id ?? "role-codes"}-${role.code}`;
+        const checked = selectedSet.has(role.code);
+        return (
+          <label
+            className={cn(
+              "inline-flex cursor-pointer items-center gap-1.5 rounded-md border px-2.5 py-1 text-xs transition-colors",
+              checked
+                ? "border-primary/40 bg-primary/5 text-foreground"
+                : "border-border bg-background text-muted-foreground hover:text-foreground",
+              disabled && "cursor-not-allowed opacity-60",
+            )}
+            htmlFor={checkboxId}
+            key={role.code}
+          >
+            <Checkbox
+              checked={checked}
+              disabled={disabled}
+              id={checkboxId}
+              onCheckedChange={(next) => toggleCode(role.code, next === true)}
+            />
+            <span className="font-medium">{role.name}</span>
+          </label>
+        );
+      })}
+    </div>
+  );
 }
 
 function SettingControl({
@@ -171,6 +311,16 @@ function SettingControl({
   const current = value === undefined ? item.value : value;
   switch (definition.type) {
     case "integer": {
+      if (definition.widget === "bytes") {
+        return (
+          <BytesSettingInput
+            attrs={attrs}
+            disabled={disabled}
+            onChange={onChange}
+            value={current}
+          />
+        );
+      }
       const { id, ...inputAttrs } = attrs;
       return (
         <NumberInput
@@ -252,6 +402,16 @@ function SettingControl({
       );
     }
     case "string":
+      if (definition.widget === "role-codes") {
+        return (
+          <RoleCodesSettingInput
+            attrs={attrs}
+            disabled={disabled}
+            onChange={onChange}
+            value={current}
+          />
+        );
+      }
       if (definition.widget === "timezone") {
         return (
           <TimeZoneCombobox
@@ -408,10 +568,13 @@ export function SettingsGroupForm({
                 {section.entries.map(({ definition, item, index }) => {
                   const isBoolean = !item.sensitive && definition.type === "boolean";
                   const isSegmented = isSegmentedEnum(definition, item);
+                  const isRoleCodes =
+                    !item.sensitive &&
+                    definition.type === "string" &&
+                    definition.widget === "role-codes";
                   const showStatusBadge = item.source !== "default";
                   const showResetItem = canUpdate && fields.length > 1 && item.source !== "default";
                   const state = dependencyState(definition, fields, draftValues);
-                  if (state === "hidden") return null;
                   const meta =
                     item.source === "invalid" || item.updatedByName ? (
                       <div className="space-y-1.5 pt-0.5">
@@ -458,7 +621,7 @@ export function SettingsGroupForm({
                           <field.Control
                             description={t(definition.descriptionKey as Parameters<typeof t>[0])}
                             descriptionClassName="text-xs leading-relaxed"
-                            group={isSegmented}
+                            group={isSegmented || isRoleCodes}
                             horizontal={isBoolean}
                             id={`setting-${item.key}`}
                             label={t(definition.labelKey as Parameters<typeof t>[0])}
@@ -551,10 +714,8 @@ export function SettingsGroupForm({
               </Button>
               <form.Subscribe
                 selector={({ values, isSubmitting }) => ({
-                  edited: fields.some(
-                    ({ item, definition }, index) =>
-                      hasSettingDraft(item, values.values[index]) &&
-                      dependencyState(definition, fields, values.values) !== "hidden",
+                  edited: fields.some(({ item }, index) =>
+                    hasSettingDraft(item, values.values[index]),
                   ),
                   isSubmitting,
                 })}

@@ -1,7 +1,7 @@
 import { type Database, schema, matchesKeyword } from "@tenson/db";
 import { REDACTED_VALUE } from "@tenson/shared";
 import { isSensitiveConfigKey, managedSettings } from "@tenson/shared/settings";
-import { and, asc, desc, eq, getTableColumns, sql } from "drizzle-orm";
+import { and, asc, desc, eq, getTableColumns, notInArray, sql } from "drizzle-orm";
 import type { z } from "zod";
 
 import { DomainError } from "../../lib/errors";
@@ -87,8 +87,12 @@ function recordConfigRequestFields(sensitive: boolean) {
   recordAuditDiff({ redaction: { allowRequestFields: fields } });
 }
 
-export type ListConfigsInput = Omit<z.infer<typeof listConfigsQuerySchema>, "isBuiltin"> & {
+export type ListConfigsInput = Omit<
+  z.infer<typeof listConfigsQuerySchema>,
+  "isBuiltin" | "includeManaged"
+> & {
   isBuiltin?: boolean;
+  includeManaged?: boolean;
 };
 export type CreateConfigInput = z.infer<typeof createConfigBodySchema>;
 export type UpdateConfigInput = z.infer<typeof updateConfigBodySchema>;
@@ -123,11 +127,16 @@ export function createConfigService(db: Database, values: ConfigValues) {
     },
 
     async list(input: ListConfigsInput) {
+      const managedKeys =
+        input.includeManaged === false
+          ? managedSettings.groups.flatMap((group) => group.settings.map((setting) => setting.key))
+          : [];
       const whereClause = and(
         matchesKeyword(input.keyword, schema.sysConfigs.name, schema.sysConfigs.configKey),
         input.isBuiltin !== undefined
           ? eq(schema.sysConfigs.isBuiltin, input.isBuiltin)
           : undefined,
+        managedKeys.length > 0 ? notInArray(schema.sysConfigs.configKey, managedKeys) : undefined,
       );
       const order = input.sortOrder === "asc" ? asc : desc;
 

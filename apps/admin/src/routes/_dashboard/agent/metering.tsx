@@ -1,5 +1,6 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { PERMISSIONS } from "@tenson/shared";
+import { METERING_ENFORCEMENT_MODES, type MeteringEnforcementMode } from "@tenson/shared/settings";
 import {
   createActionsColumn,
   type DataTableColumnDefList,
@@ -7,7 +8,14 @@ import {
   DataTableFacetedFilter,
 } from "@tenson/ui/blocks/data-table";
 import { Button } from "@tenson/ui/components/button";
-import { useState } from "react";
+import { FieldTitle } from "@tenson/ui/components/field";
+import {
+  SegmentedControl,
+  SegmentedControlIndicator,
+  SegmentedControlItem,
+} from "@tenson/ui/components/segmented-control";
+import { Skeleton } from "@tenson/ui/components/skeleton";
+import { useId, useState } from "react";
 import { useTranslations } from "use-intl";
 
 import { Can } from "../../../components/auth/can";
@@ -23,6 +31,7 @@ import { QuotaDialog } from "../../../components/metering/quota-dialog";
 import { rowActionIcons } from "../../../components/table/row-action-icons";
 import { AdminPage, ServerDataTable } from "../../../components/table/server-data-table";
 import { getAdminDocumentTitle } from "../../../i18n/document-title";
+import { useApiAction } from "../../../lib/api/api-action";
 import { $api } from "../../../lib/api/client";
 import { INVALIDATE_SCOPES } from "../../../lib/api/query-keys";
 import { requirePermission, useHasPermission } from "../../../lib/auth/authz";
@@ -45,7 +54,61 @@ export const Route = createFileRoute("/_dashboard/agent/metering")({
   component: AgentMeteringPage,
 });
 
+function EnforcementModeBar({ canEdit }: { canEdit: boolean }) {
+  const t = useTranslations("metering");
+  const tMode = useTranslations("settings.fields.agentMeteringEnforcementMode");
+  const modeLabelId = useId();
+  const modeQuery = $api.useQuery("get", "/api/metering/enforcement-mode");
+  const action = useApiAction();
+
+  const handleModeChange = (next: MeteringEnforcementMode | null) => {
+    if (!next || !canEdit || next === modeQuery.data?.mode) return;
+    void action.run(
+      (api) => api.PATCH("/api/metering/enforcement-mode", { body: { mode: next } }),
+      {
+        fallbackError: t("enforcementSaveFailed"),
+        successMessage: t("enforcementSaved"),
+        invalidateKeys: INVALIDATE_SCOPES.metering,
+      },
+    );
+  };
+
+  return (
+    <section
+      aria-labelledby={modeLabelId}
+      className="flex flex-wrap items-center justify-between gap-3 rounded-xl border bg-card px-5 py-3.5 shadow-xs"
+    >
+      <div className="min-w-0 space-y-0.5">
+        <FieldTitle id={modeLabelId} className="text-sm font-medium text-foreground">
+          {tMode("label")}
+        </FieldTitle>
+        <p className="text-xs text-muted-foreground">{tMode("description")}</p>
+      </div>
+      {modeQuery.isPending ? (
+        <Skeleton className="h-8 w-56 rounded-lg" />
+      ) : (
+        <SegmentedControl<MeteringEnforcementMode>
+          aria-labelledby={modeLabelId}
+          disabled={!canEdit || action.pending || modeQuery.isError}
+          onValueChange={handleModeChange}
+          size="sm"
+          value={modeQuery.data?.mode ?? "enforce"}
+        >
+          <SegmentedControlIndicator />
+          {METERING_ENFORCEMENT_MODES.map((mode) => (
+            <SegmentedControlItem key={mode} value={mode}>
+              {tMode(`options.${mode}`)}
+            </SegmentedControlItem>
+          ))}
+        </SegmentedControl>
+      )}
+    </section>
+  );
+}
+
 function AgentMeteringPage() {
+  const { session } = Route.useRouteContext();
+  const impersonated = session.impersonatedBy !== null;
   const t = useTranslations("metering");
   const common = useTranslations("system.common");
   const { formatNumber } = useAdminFormat();
@@ -121,6 +184,7 @@ function AgentMeteringPage() {
       description={t("description")}
       title={t("title")}
     >
+      <EnforcementModeBar canEdit={canEdit && !impersonated} />
       <DepartmentUsage />
       <ServerDataTable
         columns={columns}

@@ -7,10 +7,9 @@ test("缓存监控可切换权限快照与数据字典命名空间", async ({ pa
     username: E2E_CONFIG.adminUsername,
     password: E2E_CONFIG.adminPassword,
   });
-  await page
-    .getByRole("navigation", { name: "后台导航" })
-    .getByRole("link", { name: "缓存监控", exact: true })
-    .click();
+  const sidebar = page.getByRole("navigation", { name: "后台导航" });
+  await sidebar.getByRole("button", { name: "系统监控", exact: true }).click();
+  await sidebar.getByRole("link", { name: "缓存监控", exact: true }).click();
 
   await expect(page.getByRole("heading", { name: "缓存监控", exact: true })).toBeVisible();
   const namespaces = page.getByRole("complementary").filter({

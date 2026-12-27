@@ -124,6 +124,7 @@ const options = createRoute({
               name: z.string(),
               displayName: z.string(),
               provider: z.string(),
+              api: z.enum(schema.agentModelApis).nullable().optional(),
             }),
           ),
           reasoningEfforts: sceneSettings.shape.reasoningEfforts,
