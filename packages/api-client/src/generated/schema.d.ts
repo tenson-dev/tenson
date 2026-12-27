@@ -25554,6 +25554,8 @@ export interface components {
             id: number;
             /** @enum {string} */
             status: "ready" | "needs_reindex";
+            documentCount: number;
+            chunkCount: number;
         };
         KnowledgeOptions: {
             departments: {

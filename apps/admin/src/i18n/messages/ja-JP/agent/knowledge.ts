@@ -67,6 +67,10 @@ export default {
   settings: "設定",
   sectionContext: "親ナレッジセクションの内容",
   statsSummary: "{chunks} チャンク",
+  statDocuments: "ドキュメント {count}",
+  statChunks: "チャンク {count}",
+  statEmptyDocuments: "ドキュメントなし",
+  statNoChunks: "チャンク未生成",
   rebuildBanner:
     "埋め込みモデルの設定が変更されました。取り込み・プレビュー・検索を再開するには索引を再構築してください。",
   emptyDocumentsTitle: "ドキュメントはまだありません",

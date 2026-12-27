@@ -94,6 +94,8 @@ const base: ApiComponents["schemas"]["KnowledgeBase"] = {
   deptId: 1,
   allowedRoleIds: [],
   status: "ready",
+  documentCount: 0,
+  chunkCount: 0,
 };
 const t = en.agent.knowledge;
 const openCardLabel = (name: string) => t.openDocuments.replace("{name}", name);
@@ -202,6 +204,8 @@ it("deletes a Knowledge Base from card actions without opening its documents vie
       deptId: 1,
       allowedRoleIds: [2],
       status: "needs_reindex" as const,
+      documentCount: 2,
+      chunkCount: 14,
     },
   ];
   let deletedId: number | null = null;
@@ -239,6 +243,8 @@ it("filters Knowledge Base cards by status tabs and searches across name, descri
           deptId: 1,
           allowedRoleIds: [],
           status: "ready",
+          documentCount: 4,
+          chunkCount: 32,
         },
         {
           id: 2,
@@ -247,6 +253,8 @@ it("filters Knowledge Base cards by status tabs and searches across name, descri
           deptId: 2,
           allowedRoleIds: [2, 3],
           status: "needs_reindex",
+          documentCount: 1,
+          chunkCount: 0,
         },
         {
           id: 3,
@@ -255,6 +263,8 @@ it("filters Knowledge Base cards by status tabs and searches across name, descri
           deptId: 1,
           allowedRoleIds: [2],
           status: "ready",
+          documentCount: 0,
+          chunkCount: 0,
         },
       ]),
     ),
@@ -327,6 +337,63 @@ it("filters Knowledge Base cards by status tabs and searches across name, descri
   fireEvent.click(screen.getByRole("button", { name: en.agent.definitions.resetFilters }));
   expect(screen.getAllByRole("article")).toHaveLength(3);
   expect(allTab.getAttribute("aria-selected")).toBe("true");
+});
+
+it("displays formatted document and chunk scale badges for empty, unchunked, and populated Knowledge Bases", async () => {
+  server.use(
+    api.get(path, ({ response }) =>
+      response(200).json([
+        {
+          id: 10,
+          name: "Empty Base",
+          description: "No files uploaded yet",
+          deptId: 1,
+          allowedRoleIds: [],
+          status: "ready",
+          documentCount: 0,
+          chunkCount: 0,
+        },
+        {
+          id: 11,
+          name: "Queued Base",
+          description: "Awaiting indexing",
+          deptId: 1,
+          allowedRoleIds: [2],
+          status: "ready",
+          documentCount: 3,
+          chunkCount: 0,
+        },
+        {
+          id: 12,
+          name: "Enterprise Archive",
+          description: "Large indexed corpus",
+          deptId: 1,
+          allowedRoleIds: [],
+          status: "ready",
+          documentCount: 1200,
+          chunkCount: 24500,
+        },
+      ]),
+    ),
+  );
+  renderConsole();
+
+  const emptyCard = await screen.findByRole("article", { name: "Empty Base" });
+  expect(within(emptyCard).getByText(t.statEmptyDocuments)).toBeDefined();
+  expect(within(emptyCard).queryByText(t.statNoChunks)).toBeNull();
+  expect(within(emptyCard).queryByText(/Documents /)).toBeNull();
+  expect(within(emptyCard).queryByText(/Chunks /)).toBeNull();
+
+  const queuedCard = screen.getByRole("article", { name: "Queued Base" });
+  expect(within(queuedCard).getByText("Documents 3")).toBeDefined();
+  expect(within(queuedCard).getByText(t.statNoChunks)).toBeDefined();
+  expect(within(queuedCard).queryByText(t.statEmptyDocuments)).toBeNull();
+
+  const archiveCard = screen.getByRole("article", { name: "Enterprise Archive" });
+  expect(within(archiveCard).getAllByText("Documents 1,200")).toHaveLength(1);
+  expect(within(archiveCard).getAllByText("Chunks 24,500")).toHaveLength(1);
+  expect(within(archiveCard).queryByText(t.statEmptyDocuments)).toBeNull();
+  expect(within(archiveCard).queryByText(t.statNoChunks)).toBeNull();
 });
 
 it("gates the dashed create card on create permission and unfiltered state", async () => {

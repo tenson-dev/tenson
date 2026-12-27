@@ -229,7 +229,7 @@ it("exposes only runtime metadata to Agent Settings readers", async () => {
 it("audits ownership changes and protects assigned models independently of Knowledge Bases", async () => {
   const base = await create();
   expect(await (await admin.request(path)).json()).toEqual([
-    { id: baseId(base), ...fields, status: "ready" },
+    { id: baseId(base), ...fields, status: "ready", documentCount: 0, chunkCount: 0 },
   ]);
   expect((await admin.json(path, "POST", { ...fields, chunkSize: 64 })).status).toBe(400);
   expect((await admin.json(base, "PUT", { ...fields, ...assigned })).status).toBe(400);
@@ -263,9 +263,14 @@ it("audits ownership changes and protects assigned models independently of Knowl
   );
 });
 
-async function upload(contents: string | Buffer, name = "guide.txt", mimeType = "text/plain") {
+async function upload(
+  contents: string | Buffer,
+  name = "guide.txt",
+  mimeType = "text/plain",
+  session: TestSession = admin,
+) {
   const body = Buffer.from(contents);
-  const signed = await admin.json("/api/files/presign-upload", "POST", {
+  const signed = await session.json("/api/files/presign-upload", "POST", {
     fileName: name,
     mimeType,
     bizType: "standalone",
@@ -275,7 +280,7 @@ async function upload(contents: string | Buffer, name = "guide.txt", mimeType = 
   const { fileId, uploadUrl } = (await signed.json()) as { fileId: number; uploadUrl: string };
   const key = decodeURIComponent(new URL(uploadUrl).pathname.split("/").slice(2).join("/"));
   await h.objectStorage.putObject({ key, body, contentType: mimeType });
-  expect((await admin.json(`/api/files/${fileId}/confirm`, "POST")).status).toBe(200);
+  expect((await session.json(`/api/files/${fileId}/confirm`, "POST")).status).toBe(200);
   return fileId;
 }
 
@@ -801,6 +806,104 @@ it("hides indexing status when the Knowledge Base is visible but its original Fi
     expect(await rebuild.json()).toMatchObject({ messageKey: "errors.knowledgeFile" });
   }
   expect((await admin.json(base, "DELETE")).status).toBe(200);
+});
+
+it("aggregates document and chunk counts per Knowledge Base within the caller's File Data Scope", async ({
+  onTestFinished,
+}) => {
+  const editor = await createAttachmentParticipantFactory(h, admin)("kb_counter", [
+    PERMISSIONS.AGENT_KNOWLEDGE_CREATE,
+    PERMISSIONS.AGENT_KNOWLEDGE_LIST,
+    PERMISSIONS.AGENT_KNOWLEDGE_UPDATE,
+    PERMISSIONS.SYSTEM_FILE_LIST,
+    PERMISSIONS.SYSTEM_FILE_DOWNLOAD,
+    PERMISSIONS.SYSTEM_FILE_UPLOAD,
+  ]);
+  const createdPopulated = await editor.session.json(path, "POST", {
+    ...fields,
+    name: "Populated Base",
+  });
+  expect(createdPopulated.status).toBe(201);
+  const populatedId = ((await createdPopulated.json()) as { id: number }).id;
+  const populatedBase = `${path}/${populatedId}`;
+
+  const createdEmpty = await editor.session.json(path, "POST", {
+    ...fields,
+    name: "Empty Base",
+  });
+  expect(createdEmpty.status).toBe(201);
+  const emptyId = ((await createdEmpty.json()) as { id: number }).id;
+  const emptyBase = `${path}/${emptyId}`;
+
+  onTestFinished(async () => {
+    await admin.json(populatedBase, "DELETE");
+    await admin.json(emptyBase, "DELETE");
+  });
+
+  type ListedBase = { id: number; documentCount: number; chunkCount: number };
+  const listFor = async (session: TestSession) => {
+    const response = await session.request(path);
+    expect(response.status).toBe(200);
+    return (await response.json()) as ListedBase[];
+  };
+  const docsFor = async (session: TestSession, baseUrl: string) => {
+    const response = await session.request(baseUrl + "/documents");
+    expect(response.status).toBe(200);
+    return (await response.json()) as { id: number; status: string; chunkCount: number }[];
+  };
+
+  // Admin imports a 2-chunk File outside editor's SELF File Data Scope.
+  const adminFile = await upload("x".repeat(600), "admin-only.txt", "text/plain", admin);
+  expect(
+    (await admin.json(populatedBase + "/documents", "POST", { fileIds: [adminFile] })).status,
+  ).toBe(202);
+  await indexed(populatedBase);
+
+  const editorListBefore = await listFor(editor.session);
+  expect(editorListBefore.find((row) => row.id === populatedId)).toMatchObject({
+    documentCount: 0,
+    chunkCount: 0,
+  });
+  expect(editorListBefore.find((row) => row.id === emptyId)).toMatchObject({
+    documentCount: 0,
+    chunkCount: 0,
+  });
+  expect(await docsFor(editor.session, populatedBase)).toEqual([]);
+
+  // Editor imports a 1-chunk File inside editor's SELF File Data Scope.
+  const editorFile = await upload("editor guide", "editor-guide.txt", "text/plain", editor.session);
+  expect(
+    (await editor.session.json(populatedBase + "/documents", "POST", { fileIds: [editorFile] }))
+      .status,
+  ).toBe(202);
+  await expect
+    .poll(async () => (await documents(populatedBase)).map((doc) => doc.status), {
+      timeout: 12000,
+    })
+    .toEqual(["ready", "ready"]);
+
+  const adminDocs = await docsFor(admin, populatedBase);
+  const editorDocs = await docsFor(editor.session, populatedBase);
+  expect(adminDocs).toHaveLength(2);
+  expect(editorDocs).toHaveLength(1);
+
+  const adminPopulated = (await listFor(admin)).find((row) => row.id === populatedId);
+  const adminEmpty = (await listFor(admin)).find((row) => row.id === emptyId);
+  expect(adminPopulated).toMatchObject({
+    documentCount: adminDocs.length,
+    chunkCount: adminDocs.reduce((sum, doc) => sum + doc.chunkCount, 0),
+  });
+  expect(adminPopulated).toMatchObject({ documentCount: 2, chunkCount: 3 });
+  expect(adminEmpty).toMatchObject({ documentCount: 0, chunkCount: 0 });
+
+  const editorPopulated = (await listFor(editor.session)).find((row) => row.id === populatedId);
+  const editorEmpty = (await listFor(editor.session)).find((row) => row.id === emptyId);
+  expect(editorPopulated).toMatchObject({
+    documentCount: editorDocs.length,
+    chunkCount: editorDocs.reduce((sum, doc) => sum + doc.chunkCount, 0),
+  });
+  expect(editorPopulated).toMatchObject({ documentCount: 1, chunkCount: 1 });
+  expect(editorEmpty).toMatchObject({ documentCount: 0, chunkCount: 0 });
 });
 
 it("enforces Department boundaries and blocks every knowledge mutation during Impersonation", async () => {

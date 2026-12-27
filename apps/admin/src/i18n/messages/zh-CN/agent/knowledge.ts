@@ -63,6 +63,10 @@ export default {
   close: "关闭预览",
   settings: "设置",
   statsSummary: "{chunks} 个切片",
+  statDocuments: "文档 {count}",
+  statChunks: "切片 {count}",
+  statEmptyDocuments: "暂无文档",
+  statNoChunks: "未产出切片",
   rebuildBanner: "向量模型配置已变更，重建索引后方可继续导入、预览和检索文档。",
   emptyDocumentsTitle: "暂无文档",
   emptyDocumentsDescription:

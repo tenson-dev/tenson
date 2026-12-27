@@ -67,6 +67,10 @@ export default {
   close: "Close preview",
   settings: "Settings",
   statsSummary: "{chunks} chunks",
+  statDocuments: "Documents {count}",
+  statChunks: "Chunks {count}",
+  statEmptyDocuments: "No documents",
+  statNoChunks: "No chunks yet",
   rebuildBanner:
     "Embedding settings changed. Rebuild the index to resume importing, previewing, and retrieval.",
   emptyDocumentsTitle: "No documents yet",

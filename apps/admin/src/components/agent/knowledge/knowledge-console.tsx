@@ -12,6 +12,7 @@ import { PERMISSIONS, validationMessage } from "@tenson/shared";
 import { DataTableRowActions } from "@tenson/ui/blocks/data-table";
 import { DictBadge } from "@tenson/ui/blocks/dict-badge";
 import { Alert, AlertDescription } from "@tenson/ui/components/alert";
+import { Badge } from "@tenson/ui/components/badge";
 import { Button } from "@tenson/ui/components/button";
 import {
   InputGroup,
@@ -29,6 +30,7 @@ import { $api } from "../../../lib/api/client";
 import { INVALIDATE_SCOPES } from "../../../lib/api/query-keys";
 import { useHasPermission } from "../../../lib/auth/authz";
 import { useConfirmAction } from "../../../lib/hooks/confirm-action";
+import { useAdminFormat } from "../../../lib/i18n/format";
 import { Can } from "../../auth/can";
 import { ConfirmActionDialog } from "../../feedback/confirm-action-dialog";
 import { QueryErrorAlert } from "../../feedback/query-error-alert";
@@ -54,6 +56,7 @@ export function KnowledgeConsole({
   const t = useTranslations("agent.knowledge");
   const labels = useTranslations("agent.definitions");
   const common = useTranslations("system.common");
+  const { formatNumber } = useAdminFormat();
   const canCreate = useHasPermission(PERMISSIONS.AGENT_KNOWLEDGE_CREATE);
   const update = useHasPermission(PERMISSIONS.AGENT_KNOWLEDGE_UPDATE);
   const remove = useHasPermission(PERMISSIONS.AGENT_KNOWLEDGE_DELETE);
@@ -201,6 +204,33 @@ export function KnowledgeConsole({
               </p>
             ) : (
               <p className="text-xs text-muted-foreground/60">{labels("noDescription")}</p>
+            )}
+          </div>
+
+          <div className="mt-auto flex flex-wrap items-center gap-1.5">
+            {item.documentCount === 0 ? (
+              <span className="text-xs text-muted-foreground/70">{t("statEmptyDocuments")}</span>
+            ) : (
+              <>
+                <Badge
+                  variant="secondary"
+                  className="h-5 rounded-md px-1.5 text-[11px] font-normal tabular-nums"
+                >
+                  {t("statDocuments", { count: formatNumber(item.documentCount) })}
+                </Badge>
+                <Badge
+                  variant="secondary"
+                  className={
+                    item.chunkCount > 0
+                      ? "h-5 rounded-md px-1.5 text-[11px] font-normal tabular-nums"
+                      : "h-5 rounded-md px-1.5 text-[11px] font-normal text-muted-foreground"
+                  }
+                >
+                  {item.chunkCount > 0
+                    ? t("statChunks", { count: formatNumber(item.chunkCount) })
+                    : t("statNoChunks")}
+                </Badge>
+              </>
             )}
           </div>
         </div>

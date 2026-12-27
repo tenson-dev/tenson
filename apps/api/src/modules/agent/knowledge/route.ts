@@ -41,7 +41,12 @@ const fields = z.strictObject({
 const body = requiredJsonBody(fields);
 export type KnowledgeFields = z.output<typeof fields>;
 const base = fields
-  .extend({ id: z.int(), status: z.enum(["ready", "needs_reindex"]) })
+  .extend({
+    id: z.int(),
+    status: z.enum(["ready", "needs_reindex"]),
+    documentCount: z.int().nonnegative(),
+    chunkCount: z.int().nonnegative(),
+  })
   .openapi("KnowledgeBase");
 const choice = z.object({ id: z.int(), name: z.string() });
 const saved = jsonResponse("Saved", z.object({ id: z.int() }));
