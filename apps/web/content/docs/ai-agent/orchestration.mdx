@@ -25,6 +25,18 @@ icon: Bot
 
 ## 知识库如何提供出处
 
+在 `/agent/knowledge` 通过卡片目录管理知识库（查看需要 `agent:knowledge:list`，维护需要 `agent:knowledge:create`、`agent:knowledge:update` 或 `agent:knowledge:delete`）。顶部标签按索引状态筛选 `ready`（就绪）与 `needs_reindex`（待重建），并支持按名称、简介或归属部门搜索。
+
+每张卡片直接呈现归属部门、可见角色、当前数据范围内可见的文档与切片数量，以及已绑定的智能体定义（区分已发布与草稿，并按角色可见性过滤），进入文档列表与召回测试前即可掌握覆盖规模与引用关系。
+
+<ImageZoom
+  src="/docs/showcase-agent-knowledge.png"
+  width={3200}
+  height={1920}
+  alt="知识库卡片目录展示就绪与待重建状态筛选、文档与切片数量、可见角色及已绑定的智能体定义"
+  caption="在进入文档列表与召回测试前，通过卡片目录核对索引状态、数据范围汇总规模及智能体绑定关系。"
+/>
+
 <Steps>
 <Step>
 
