@@ -1,6 +1,5 @@
-import { randomUUID } from "node:crypto";
 import { createWriteStream } from "node:fs";
-import { rm } from "node:fs/promises";
+import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pipeline } from "node:stream/promises";
@@ -229,7 +228,7 @@ export function createImportJobsWorker(
 
       let sourceObjectKey: string | null = null;
       let knownTotalRows = job.totalRows;
-      const tempFilePath = join(tmpdir(), `tenson-import-${importJobId}-${randomUUID()}.xlsx`);
+      let tempDir: string | undefined;
 
       const recordWorkerAuditLog = async (
         finishedAt: Date,
@@ -344,6 +343,8 @@ export function createImportJobsWorker(
         sourceObjectKey = sourceFile.objectKey;
 
         // Stream workbook from Object Storage straight to a temporary disk file (O(chunk) RAM).
+        tempDir = await mkdtemp(join(tmpdir(), "tenson-import-"));
+        const tempFilePath = join(tempDir, "source.xlsx");
         const objectStream = await objectStorage.readObject(sourceFile.objectKey);
         await pipeline(objectStream, createWriteStream(tempFilePath));
 
@@ -628,7 +629,9 @@ export function createImportJobsWorker(
         await failJob("INTERNAL_ERROR", localizeError(locale, "errors.internal"));
         throw error;
       } finally {
-        await rm(tempFilePath, { force: true }).catch(() => undefined);
+        if (tempDir) {
+          await rm(tempDir, { recursive: true, force: true }).catch(() => undefined);
+        }
         await cleanupTemporarySourceFile(db, objectStorage, job.sourceFileId, sourceObjectKey);
       }
     },

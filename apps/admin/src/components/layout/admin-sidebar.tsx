@@ -319,7 +319,10 @@ export function AdminSidebar({
                               render={<button aria-label={item.label} type="button" />}
                             />
                           }
-                          tooltip={isRailMenuOpen ? undefined : item.label}
+                          // Removing the tooltip wrapper remounts the trigger and breaks Escape focus restoration.
+                          tooltip={
+                            isRailMenuOpen ? { children: item.label, hidden: true } : item.label
+                          }
                         >
                           {item.icon ? (
                             <HugeiconsIcon aria-hidden icon={item.icon} strokeWidth={1.85} />

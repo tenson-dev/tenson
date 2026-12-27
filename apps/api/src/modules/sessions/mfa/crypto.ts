@@ -1,4 +1,4 @@
-import { randomBytes } from "node:crypto";
+import { randomInt } from "node:crypto";
 
 import {
   generateAuthenticationOptions,
@@ -100,10 +100,9 @@ export function verifyTotpCode(
 export function generateRecoveryCodes(count = RECOVERY_CODE_COUNT): string[] {
   const codes = new Set<string>();
   while (codes.size < count) {
-    const bytes = randomBytes(8);
     let raw = "";
-    for (const byte of bytes) {
-      raw += RECOVERY_CODE_ALPHABET[byte % RECOVERY_CODE_ALPHABET.length];
+    for (let i = 0; i < 8; i++) {
+      raw += RECOVERY_CODE_ALPHABET[randomInt(0, RECOVERY_CODE_ALPHABET.length)];
     }
     codes.add(`${raw.slice(0, 4)}-${raw.slice(4, 8)}`);
   }
