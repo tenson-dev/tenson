@@ -24,6 +24,7 @@ import type { ApiRuntime } from "../../../lib/runtime/api";
 import { requireAuthzContext } from "../../../middlewares/auth";
 import { listFileCandidates } from "../../attachments/candidates";
 import { candidateQuerySchema, fileCandidatesSchema } from "../../attachments/schema";
+import { boundAgents } from "../definitions/access";
 import { knowledgeScope } from "./access";
 import { documentService } from "./documents";
 import { searchKnowledge } from "./search";
@@ -41,7 +42,13 @@ const fields = z.strictObject({
 const body = requiredJsonBody(fields);
 export type KnowledgeFields = z.output<typeof fields>;
 const base = fields
-  .extend({ id: z.int(), status: z.enum(["ready", "needs_reindex"]) })
+  .extend({
+    id: z.int(),
+    status: z.enum(["ready", "needs_reindex"]),
+    documentCount: z.int().nonnegative(),
+    chunkCount: z.int().nonnegative(),
+    boundAgents,
+  })
   .openapi("KnowledgeBase");
 const choice = z.object({ id: z.int(), name: z.string() });
 const saved = jsonResponse("Saved", z.object({ id: z.int() }));
