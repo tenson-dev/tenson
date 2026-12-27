@@ -16,8 +16,12 @@ export default {
     skipped: "再順位付けなし",
   },
   title: "ナレッジベース",
+  subtitle:
+    "ナレッジベース、所属部署、公開ロールを管理し、ドキュメント管理と検索テストを行います。",
   create: "ナレッジベースを作成",
+  addCard: "新規作成",
   edit: "ナレッジベースを編集",
+  openDocuments: "{name} のドキュメントを開く",
   saved: "ナレッジベースを保存しました",
   notReady:
     "索引の作成と検索テストには、用途別設定でナレッジベースに埋め込みモデルを割り当ててください。",
@@ -28,7 +32,9 @@ export default {
   dept: "所属部署",
   deptPlaceholder: "所属部署を選択",
   roleHint: "空欄の場合、データ範囲内で権限を持つすべてのロールが対象です。",
-  search: "名前または説明で検索",
+  search: "名前・説明・部署で検索",
+  empty: "ナレッジベースがありません。",
+  noResults: "一致するナレッジベースがありません。",
   loadFailed: "読み込めませんでした。",
   failedAction: "操作に失敗しました。",
   deleteTitle: "ナレッジベースを削除",

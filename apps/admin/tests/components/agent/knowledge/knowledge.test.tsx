@@ -96,6 +96,8 @@ const base: ApiComponents["schemas"]["KnowledgeBase"] = {
   status: "ready",
 };
 const t = en.agent.knowledge;
+const openCardLabel = (name: string) => t.openDocuments.replace("{name}", name);
+const cardActionsLabel = (name: string) => en.agent.definitions.actions.replace("{name}", name);
 const options = {
   departments: [{ id: 1, name: "HQ" }],
   roles: [{ id: 2, name: "Ops" }],
@@ -127,7 +129,13 @@ it("creates a Knowledge Base with only name, description, Department and Roles",
     }),
   );
   renderConsole();
-  await screen.findByText("HQ");
+  const card = await screen.findByRole("article", { name: base.name });
+  expect(screen.queryByRole("table")).toBeNull();
+  expect(within(card).getByText("HQ")).toBeDefined();
+  expect(within(card).getByText(t.ready)).toBeDefined();
+  expect(within(card).queryByRole("switch")).toBeNull();
+  expect(within(card).getByText(en.agent.definitions.noDescription)).toBeDefined();
+  expect(within(card).getByText(en.agent.definitions.all)).toBeDefined();
   expect(
     screen.queryByRole("columnheader", { name: en.agent.settings.scenes.embedding }),
   ).toBeNull();
@@ -167,8 +175,10 @@ it("allows editing Knowledge Base metadata without a knowledge Model Assignment"
   renderConsole();
   await screen.findByText(t.notReady);
   expect(screen.queryByRole("link", { name: t.openScenes })).toBeNull();
-  fireEvent.click(await screen.findByRole("button", { name: en.system.common.edit }));
+  const card = await screen.findByRole("article", { name: base.name });
+  fireEvent.click(within(card).getByRole("button", { name: en.system.common.edit }));
   const form = within(await screen.findByRole("dialog"));
+  expect(screen.queryByRole("button", { name: t.back })).toBeNull();
   fireEvent.change(form.getByLabelText(/Knowledge base name/i), { target: { value: "Updated" } });
   fireEvent.click(form.getByRole("button", { name: en.system.common.save }));
   await waitFor(() =>
@@ -179,6 +189,203 @@ it("allows editing Knowledge Base metadata without a knowledge Model Assignment"
       allowedRoleIds: [],
     }),
   );
+  expect(screen.queryByRole("button", { name: t.back })).toBeNull();
+});
+
+it("deletes a Knowledge Base from card actions without opening its documents view", async () => {
+  let bases = [
+    base,
+    {
+      id: 6,
+      name: "HR Policies",
+      description: "Leave and onboarding rules",
+      deptId: 1,
+      allowedRoleIds: [2],
+      status: "needs_reindex" as const,
+    },
+  ];
+  let deletedId: number | null = null;
+  server.use(
+    api.get(path, ({ response }) => response(200).json(bases)),
+    api.delete("/api/agents/knowledge/{id}", ({ params, response }) => {
+      deletedId = Number(params.id);
+      bases = bases.filter((item) => item.id !== deletedId);
+      return response(200).json({ deleted: true });
+    }),
+  );
+  renderConsole();
+  const hrCard = await screen.findByRole("article", { name: "HR Policies" });
+  expect(within(hrCard).getByText("Leave and onboarding rules")).toBeDefined();
+  expect(within(hrCard).getByText("Ops")).toBeDefined();
+  expect(within(hrCard).getByText(t.needs_reindex)).toBeDefined();
+  fireEvent.click(within(hrCard).getByRole("button", { name: cardActionsLabel("HR Policies") }));
+  fireEvent.click(await screen.findByRole("menuitem", { name: en.system.common.delete }));
+  expect(screen.queryByRole("button", { name: t.back })).toBeNull();
+  const dialog = within(await screen.findByRole("alertdialog"));
+  fireEvent.click(dialog.getByRole("button", { name: en.system.common.deleteConfirm }));
+  await waitFor(() => expect(deletedId).toBe(6));
+  await waitFor(() => expect(screen.queryByRole("article", { name: "HR Policies" })).toBeNull());
+  expect(screen.queryByRole("button", { name: t.back })).toBeNull();
+});
+
+it("filters Knowledge Base cards by status tabs and searches across name, description, and department", async () => {
+  server.use(
+    api.get(path, ({ response }) =>
+      response(200).json([
+        {
+          id: 1,
+          name: "Product Manual",
+          description: "Onboarding guide",
+          deptId: 1,
+          allowedRoleIds: [],
+          status: "ready",
+        },
+        {
+          id: 2,
+          name: "Compliance Handbook",
+          description: "Quarterly audit checklist",
+          deptId: 2,
+          allowedRoleIds: [2, 3],
+          status: "needs_reindex",
+        },
+        {
+          id: 3,
+          name: "Ops Runbook",
+          description: "Incident playbooks",
+          deptId: 1,
+          allowedRoleIds: [2],
+          status: "ready",
+        },
+      ]),
+    ),
+    api.get("/api/agents/knowledge/options", ({ response }) =>
+      response(200).json({
+        ...options,
+        departments: [
+          { id: 1, name: "HQ" },
+          { id: 2, name: "Legal" },
+        ],
+        roles: [
+          { id: 2, name: "Ops" },
+          { id: 3, name: "Audit" },
+        ],
+      }),
+    ),
+  );
+  renderConsole();
+  await screen.findByRole("article", { name: "Product Manual" });
+
+  const statusTabs = within(screen.getByRole("tablist", { name: en.system.common.status }));
+  const allTab = statusTabs.getByRole("tab", {
+    name: new RegExp(`${en.agent.definitions.filterAll}.*3`),
+  });
+  const readyTab = statusTabs.getByRole("tab", { name: new RegExp(`${t.ready}.*2`) });
+  const staleTab = statusTabs.getByRole("tab", { name: new RegExp(`${t.needs_reindex}.*1`) });
+
+  fireEvent.click(readyTab);
+  expect(screen.getByRole("article", { name: "Product Manual" })).toBeDefined();
+  expect(screen.getByRole("article", { name: "Ops Runbook" })).toBeDefined();
+  expect(screen.queryByRole("article", { name: "Compliance Handbook" })).toBeNull();
+
+  fireEvent.click(staleTab);
+  const complianceCard = screen.getByRole("article", { name: "Compliance Handbook" });
+  expect(within(complianceCard).getByText("Legal")).toBeDefined();
+  expect(
+    within(complianceCard).getByText(en.agent.definitions.roleCount.replace("{count}", "2")),
+  ).toBeDefined();
+  expect(screen.queryByRole("article", { name: "Product Manual" })).toBeNull();
+
+  fireEvent.click(allTab);
+  expect(screen.getAllByRole("article")).toHaveLength(3);
+
+  const searchInput = screen.getByRole("searchbox", { name: t.search });
+  fireEvent.change(searchInput, { target: { value: "runbook" } });
+  expect(screen.getAllByRole("article")).toHaveLength(1);
+  expect(screen.getByRole("article", { name: "Ops Runbook" })).toBeDefined();
+  fireEvent.click(screen.getByRole("button", { name: en.agent.definitions.clearSearch }));
+  expect(screen.getAllByRole("article")).toHaveLength(3);
+
+  fireEvent.change(searchInput, { target: { value: "audit checklist" } });
+  expect(screen.getAllByRole("article")).toHaveLength(1);
+  expect(screen.getByRole("article", { name: "Compliance Handbook" })).toBeDefined();
+
+  fireEvent.change(searchInput, { target: { value: "legal" } });
+  expect(screen.getAllByRole("article")).toHaveLength(1);
+  expect(screen.getByRole("article", { name: "Compliance Handbook" })).toBeDefined();
+
+  fireEvent.change(searchInput, { target: { value: "nonexistent" } });
+  expect(screen.queryAllByRole("article")).toHaveLength(0);
+  expect(screen.getByText(t.noResults)).toBeDefined();
+  const clearButtons = screen.getAllByRole("button", { name: en.agent.definitions.clearSearch });
+  fireEvent.click(clearButtons.at(-1)!);
+  expect(screen.getAllByRole("article")).toHaveLength(3);
+
+  fireEvent.click(staleTab);
+  fireEvent.change(searchInput, { target: { value: "runbook" } });
+  expect(screen.queryAllByRole("article")).toHaveLength(0);
+  expect(screen.getByText(t.noResults)).toBeDefined();
+  fireEvent.click(screen.getByRole("button", { name: en.agent.definitions.resetFilters }));
+  expect(screen.getAllByRole("article")).toHaveLength(3);
+  expect(allTab.getAttribute("aria-selected")).toBe("true");
+});
+
+it("gates the dashed create card on create permission and unfiltered state", async () => {
+  renderConsole();
+  const addCard = await screen.findByRole("button", { name: t.addCard });
+  expect(screen.getByRole("button", { name: t.create })).toBeDefined();
+  fireEvent.click(addCard);
+  expect(await screen.findByRole("dialog")).toBeDefined();
+  fireEvent.keyDown(document, { key: "Escape" });
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+
+  const statusTabs = within(screen.getByRole("tablist", { name: en.system.common.status }));
+  fireEvent.click(statusTabs.getByRole("tab", { name: new RegExp(t.ready) }));
+  expect(screen.queryByRole("button", { name: t.addCard })).toBeNull();
+
+  fireEvent.click(
+    statusTabs.getByRole("tab", { name: new RegExp(en.agent.definitions.filterAll) }),
+  );
+  expect(screen.getByRole("button", { name: t.addCard })).toBeDefined();
+
+  fireEvent.change(screen.getByRole("searchbox", { name: t.search }), {
+    target: { value: "manual" },
+  });
+  expect(screen.queryByRole("button", { name: t.addCard })).toBeNull();
+});
+
+it("shows loading skeletons while fetching, an empty state for read-only users, and blocks impersonation", async () => {
+  const { promise, resolve } = Promise.withResolvers<void>();
+  server.use(
+    api.get(path, async ({ response }) => {
+      await promise;
+      return response(200).json([]);
+    }),
+  );
+  const { container } = renderConsole({
+    authz: makeAuthz({ permissions: [PERMISSIONS.AGENT_KNOWLEDGE_LIST] }),
+  });
+  await screen.findByRole("heading", { name: t.title });
+  expect(container.querySelectorAll('[data-slot="skeleton"]')).toHaveLength(3);
+  expect(screen.queryByText(t.empty)).toBeNull();
+  expect(screen.queryByRole("button", { name: t.addCard })).toBeNull();
+
+  resolve();
+  expect(await screen.findByText(t.empty)).toBeDefined();
+  expect(container.querySelectorAll('[data-slot="skeleton"]')).toHaveLength(0);
+  expect(screen.queryByRole("button", { name: t.create })).toBeNull();
+  expect(screen.queryByRole("button", { name: t.addCard })).toBeNull();
+
+  cleanup();
+  let listRequested = false;
+  server.use(
+    api.get(path, ({ response }) => {
+      listRequested = true;
+      return response(200).json([base]);
+    }),
+  );
+  renderConsole({ impersonated: true });
+  expect(await screen.findByText(en.agent.definitions.blocked)).toBeDefined();
+  expect(listRequested).toBe(false);
 });
 
 it("links to model assignments with read permission and disables indexing and retrieval until ready", async () => {
@@ -204,8 +411,9 @@ it("links to model assignments with read permission and disables indexing and re
   });
   const link = await screen.findByRole("link", { name: t.openScenes });
   expect(link.getAttribute("href")).toBe("/agent/settings?group=scenes");
-  fireEvent.click(await screen.findByRole("button", { name: t.documents }));
+  fireEvent.click(await screen.findByRole("button", { name: openCardLabel(base.name) }));
   await screen.findByText(t.errors.embedding);
+  expect(screen.getByRole("table")).toBeDefined();
   expect(screen.getByText(t.notReady)).toBeDefined();
   expect(screen.getByRole("link", { name: t.openScenes })).toBeDefined();
   for (const name of [t.importFiles, t.rebuild, t.retry]) {
@@ -228,7 +436,7 @@ it("disables first import and the stale index rebuild when knowledge is unavaila
   );
   renderConsole();
   await screen.findByText(t.notReady);
-  fireEvent.click(await screen.findByRole("button", { name: t.documents }));
+  fireEvent.click(await screen.findByRole("button", { name: openCardLabel(base.name) }));
   await screen.findByText(t.emptyDocumentsTitle);
   for (const name of [t.importFirst, t.rebuild]) {
     expect(screen.getByRole("button", { name })).toHaveProperty("disabled", true);
@@ -253,7 +461,7 @@ it("explains OCR and Document Parser failures on the affected Knowledge Document
     ),
   );
   renderConsole();
-  fireEvent.click(await screen.findByRole("button", { name: t.documents }));
+  fireEvent.click(await screen.findByRole("button", { name: openCardLabel(base.name) }));
   for (const [index, error] of errors.entries()) {
     const row = await screen.findByRole("row", { name: new RegExp(`scan-${index}`) });
     expect(within(row).getByText(t.errors[error])).toBeDefined();
@@ -307,7 +515,7 @@ it("shows a failed document, retries it, pages through the chunks and confirms d
     }),
   );
   renderConsole();
-  fireEvent.click(await screen.findByRole("button", { name: t.documents }));
+  fireEvent.click(await screen.findByRole("button", { name: openCardLabel(base.name) }));
   await screen.findByText(t.errors.embedding);
   fireEvent.click(screen.getByRole("button", { name: t.retry }));
   fireEvent.click(await screen.findByRole("button", { name: t.preview }));
@@ -345,7 +553,7 @@ it("keeps a single page when a Knowledge Document has no published chunks", asyn
     ),
   );
   renderConsole();
-  fireEvent.click(await screen.findByRole("button", { name: t.documents }));
+  fireEvent.click(await screen.findByRole("button", { name: openCardLabel(base.name) }));
   fireEvent.click(await screen.findByRole("button", { name: t.preview }));
   const preview = within(await screen.findByRole("dialog"));
   expect(await preview.findByText("1 / 1")).toBeDefined();
@@ -359,9 +567,10 @@ it("hides mutations from read-only users and flags stale indexes", async () => {
     api.get(docs, ({ response }) => response(200).json([])),
   );
   renderConsole({ authz: makeAuthz({ permissions: [PERMISSIONS.AGENT_KNOWLEDGE_LIST] }) });
-  await screen.findByText(t.needs_reindex);
+  const card = await screen.findByRole("article", { name: base.name });
+  expect(within(card).getByText(t.needs_reindex)).toBeDefined();
   expect(screen.queryByRole("button", { name: t.create })).toBeNull();
-  fireEvent.click(screen.getByRole("button", { name: t.documents }));
+  fireEvent.click(within(card).getByRole("button", { name: openCardLabel(base.name) }));
   await screen.findByText(t.emptyDocumentsTitle);
   expect(screen.getByText(t.rebuildBanner)).toBeDefined();
   expect(screen.queryByRole("button", { name: t.rebuild })).toBeNull();
@@ -407,7 +616,7 @@ it("imports confirmed Standalone Files and requests a rebuild only after confirm
     }),
   );
   renderConsole();
-  fireEvent.click(await screen.findByRole("button", { name: t.documents }));
+  fireEvent.click(await screen.findByRole("button", { name: openCardLabel(base.name) }));
   fireEvent.click(screen.getByRole("button", { name: t.importFiles }));
   const dialog = await screen.findByRole("dialog");
   fireEvent.change(dialog.querySelector("input[type=file]")!, {
@@ -485,7 +694,7 @@ it("tests recall in the retrieval tab with scores, degraded state, and chunk jum
     }),
   );
   renderConsole({ authz: makeAuthz({ permissions: [PERMISSIONS.AGENT_KNOWLEDGE_LIST] }) });
-  fireEvent.click(await screen.findByRole("button", { name: t.documents }));
+  fireEvent.click(await screen.findByRole("button", { name: openCardLabel(base.name) }));
   await screen.findByText("Text V1");
   fireEvent.click(await screen.findByRole("tab", { name: t.recall }));
   const panel = within(await screen.findByRole("tabpanel"));
