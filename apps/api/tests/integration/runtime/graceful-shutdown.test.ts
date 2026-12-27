@@ -289,10 +289,10 @@ describe("Spec 09-03 — Real-process SIGTERM graceful shutdown & draining probe
           REALTIME_EVENT_TYPES.SERVER_SHUTDOWN,
           5_000,
         );
-        expect(shutdownEvent.type).toBe(REALTIME_EVENT_TYPES.SERVER_SHUTDOWN);
-        if (shutdownEvent.type === REALTIME_EVENT_TYPES.SERVER_SHUTDOWN) {
-          expect(shutdownEvent.payload.reason).toBe("draining");
-        }
+        expect(shutdownEvent).toMatchObject({
+          type: REALTIME_EVENT_TYPES.SERVER_SHUTDOWN,
+          payload: { reason: "draining" },
+        });
 
         // Keep the audit worker draining until the evaluation worker picks up the aborted run.
         await waitForCondition(

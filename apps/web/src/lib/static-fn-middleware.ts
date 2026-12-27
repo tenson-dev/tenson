@@ -13,7 +13,7 @@ function stableJson(value: unknown): string {
   const replacer = (_key: string, current: unknown) => {
     if (!current || typeof current !== "object" || Array.isArray(current)) return current;
     const sorted: Record<string, unknown> = {};
-    for (const key of Object.keys(current as Record<string, unknown>).toSorted()) {
+    for (const key of Object.keys(current).toSorted()) {
       sorted[key] = (current as Record<string, unknown>)[key];
     }
     return sorted;

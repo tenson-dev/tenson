@@ -181,7 +181,7 @@ const languageModel = z.strictObject({
 });
 export const modelScenes = z
   .strictObject({
-    chat: languageModel,
+    chat: languageModel.nullable(),
     memory: languageModel.extend({ embeddingModelId: id }).nullable(),
     knowledge: z
       .strictObject({ embeddingModelId: id, rerankModelId: id.nullable() })

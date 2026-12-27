@@ -1,5 +1,5 @@
 import { createDb, createDbPool, migrateDatabase, schema, seedRbacCore } from "@tenson/db";
-import { EXPORT_CLEANUP_BUILTIN_KEY, type PERMISSION_CATALOG } from "@tenson/shared";
+import { EXPORT_CLEANUP_BUILTIN_KEY } from "@tenson/shared";
 import { PostgreSqlContainer } from "@testcontainers/postgresql";
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -80,9 +80,9 @@ describe("@tenson/db seed idempotency and Permission sync", () => {
       },
     ];
 
-    await expect(
-      seedRbacCore(db, { permissionCatalog: unorderedCatalog as typeof PERMISSION_CATALOG }),
-    ).rejects.toThrow(/declares parentCode "system:user" before its parent/i);
+    await expect(seedRbacCore(db, { permissionCatalog: unorderedCatalog })).rejects.toThrow(
+      /declares parentCode "system:user" before its parent/i,
+    );
   });
 
   it("removes deprecated Permissions and their Role bindings cleanly on re-seed", async () => {

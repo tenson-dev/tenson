@@ -9,7 +9,6 @@ import {
   VOICE_DICTATION_MAX_DURATION_SECONDS,
   VOICE_DICTATION_MAX_REQUEST_BYTES,
 } from "@tenson/shared";
-import { eq } from "drizzle-orm";
 import { Hono } from "hono";
 import { expect, it } from "vitest";
 
@@ -332,18 +331,17 @@ it("transcribes audio via configured ASR, meters usage, normalizes codecs MIME, 
   // Verify no long-term file attachment persisted.
   expect(await h.db.$count(schema.sysFiles)).toBe(filesBefore);
 
-  // Verify AI Metering recorded ai.requests and ai.tokens.
-  await waitForCondition(
-    async () =>
-      (await h.db.$count(schema.usageEvents, eq(schema.usageEvents.metricCode, "ai.requests"))) >=
-      2,
-    10_000,
-  );
-  const events = (await h.db.select().from(schema.usageEvents)).filter(
-    (e) => e.metadata?.activity === "voice.dictation",
-  );
-  expect(events.filter((e) => e.metricCode === "ai.requests")).toHaveLength(2);
-  expect(events.filter((e) => e.metricCode === "ai.tokens" && e.quantity === 25n)).toHaveLength(2);
+  // The worker persists request and token events independently.
+  const counts = { requests: 0, tokens: 0 };
+  await waitForCondition(async () => {
+    const events = (await h.db.select().from(schema.usageEvents)).filter(
+      (e) => e.metadata?.activity === "voice.dictation",
+    );
+    counts.requests = events.filter((e) => e.metricCode === "ai.requests").length;
+    counts.tokens = events.filter((e) => e.metricCode === "ai.tokens" && e.quantity === 25n).length;
+    return counts.requests >= 2 && counts.tokens >= 2;
+  }, 10_000);
+  expect(counts).toEqual({ requests: 2, tokens: 2 });
 });
 
 it("enforces AI Metering minute rate limit (429 + Retry-After) and monthly quota (402) before calling upstream ASR", async ({

@@ -9,42 +9,29 @@ import {
   type CascadeSelectNode,
   type CascadeSelectSingleProps,
 } from "@tenson/ui/blocks/cascade-select";
+import { cleanup, render, within, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { act } from "react";
-import type { Root } from "react-dom/client";
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
-
-import { createTestRoot } from "../../support/dom";
-
-let container: HTMLDivElement;
-let root: Root;
-
-beforeEach(() => {
-  ({ container, root } = createTestRoot());
-});
+import { afterEach, expect, it, vi } from "vitest";
 
 afterEach(() => {
+  cleanup();
   vi.useRealTimers();
 });
 
-async function renderLocation(props: CascadeSelectSingleProps) {
-  await act(async () => {
-    root.render(
-      <CascadeSelect inline name="location" {...props}>
-        <CascadeSelectPanel>
-          <CascadeSelectNav>
-            <CascadeSelectInput aria-label="Location" />
-          </CascadeSelectNav>
-          <CascadeSelectList>
-            <CascadeSelectItems />
-          </CascadeSelectList>
-        </CascadeSelectPanel>
-      </CascadeSelect>,
-    );
-  });
-}
-
-function option() {
-  return container.querySelector<HTMLElement>('[role="option"]');
+function locationView(props: CascadeSelectSingleProps) {
+  return (
+    <CascadeSelect inline name="location" {...props}>
+      <CascadeSelectPanel>
+        <CascadeSelectNav>
+          <CascadeSelectInput aria-label="Location" />
+        </CascadeSelectNav>
+        <CascadeSelectList>
+          <CascadeSelectItems />
+        </CascadeSelectList>
+      </CascadeSelectPanel>
+    </CascadeSelect>
+  );
 }
 
 it("reports the current path and form value after changing the selection handler", async () => {
@@ -53,12 +40,10 @@ it("reports the current path and form value after changing the selection handler
   const items = [japan];
   const previous = vi.fn();
   const current = vi.fn();
-  await renderLocation({ items, onValueChange: previous });
-  expect(option()?.textContent).toContain("Japan");
-  await act(async () => option()!.click());
-  await renderLocation({ items, onValueChange: current });
-  expect(option()?.textContent).toContain("Tokyo");
-  await act(async () => option()!.click());
+  const { rerender, container } = render(locationView({ items, onValueChange: previous }));
+  await userEvent.click(within(container).getByRole("option", { name: /Japan/u }));
+  rerender(locationView({ items, onValueChange: current }));
+  await userEvent.click(within(container).getByRole("option", { name: /Tokyo/u }));
 
   expect(previous).not.toHaveBeenCalled();
   expect(current).toHaveBeenCalledExactlyOnceWith(
@@ -74,19 +59,23 @@ it("reports the current path and form value after changing the selection handler
 it("keeps the new level when a previous data source responds late", async () => {
   const old = Promise.withResolvers<CascadeSelectNode[]>();
   const loadPrevious = vi.fn(() => old.promise);
-  await renderLocation({ items: [], loadKey: "old", getChildren: loadPrevious });
-  expect(loadPrevious).toHaveBeenCalledOnce();
+  const { rerender, container } = render(
+    locationView({ items: [], loadKey: "old", getChildren: loadPrevious }),
+  );
+  await waitFor(() => expect(loadPrevious).toHaveBeenCalledOnce());
 
-  await renderLocation({
-    items: [],
-    loadKey: "new",
-    getChildren: () => [{ value: "osaka", label: "Osaka" }],
-  });
-  expect(option()?.textContent).toContain("Osaka");
+  rerender(
+    locationView({
+      items: [],
+      loadKey: "new",
+      getChildren: () => [{ value: "osaka", label: "Osaka" }],
+    }),
+  );
+  expect((await within(container).findByRole("option")).textContent).toContain("Osaka");
 
   await act(async () => old.resolve([{ value: "tokyo", label: "Tokyo" }]));
-  expect(option()?.textContent).toContain("Osaka");
-  expect(container.textContent).not.toContain("Tokyo");
+  expect((await within(container).findByRole("option")).textContent).toContain("Osaka");
+  expect(within(container).queryByText("Tokyo")).toBeNull();
 });
 
 it("reports only failures for the active search", async () => {
@@ -95,8 +84,9 @@ it("reports only failures for the active search", async () => {
   const second = Promise.withResolvers<CascadeSelectNode[]>();
   const onLoadError = vi.fn();
   const onSearch = vi.fn((query: string) => (query === "To" ? first.promise : second.promise));
+  const { rerender } = render(locationView({ items: [] }));
   async function search(inputValue: string) {
-    await renderLocation({ items: [], inputValue, onSearch, searchDebounce: 50, onLoadError });
+    rerender(locationView({ items: [], inputValue, onSearch, searchDebounce: 50, onLoadError }));
     await act(async () => {
       await vi.advanceTimersByTimeAsync(50);
     });
@@ -110,4 +100,16 @@ it("reports only failures for the active search", async () => {
   const error = new Error("search failed");
   await act(async () => second.reject(error));
   expect(onLoadError).toHaveBeenCalledExactlyOnceWith(error, { parent: null, reason: "search" });
+});
+
+it("warns only once when virtualization is requested without a renderer", async () => {
+  vi.useFakeTimers();
+  using warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+  const items: CascadeSelectNode[] = [];
+  const { rerender } = render(locationView({ items, virtualize: true }));
+  await vi.advanceTimersByTimeAsync(0);
+  rerender(locationView({ items, virtualize: false }));
+  rerender(locationView({ items, virtualize: true }));
+  await vi.advanceTimersByTimeAsync(0);
+  expect(warn).toHaveBeenCalledExactlyOnceWith(expect.stringContaining("no windowing renderer"));
 });

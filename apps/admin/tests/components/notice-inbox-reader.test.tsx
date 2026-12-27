@@ -2,7 +2,7 @@
 import { QueryClient, QueryClientProvider, QueryObserver } from "@tanstack/react-query";
 import type * as ReactRouter from "@tanstack/react-router";
 import { toast } from "@tenson/ui/components/toast";
-import { cleanup, render as renderView } from "@testing-library/react";
+import { cleanup, screen, render as renderView } from "@testing-library/react";
 import { act, type ReactNode } from "react";
 import { IntlProvider } from "use-intl";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -13,6 +13,8 @@ import messages from "@/i18n/messages/zh-CN";
 import { createRealtimeSubscription } from "@/lib/api/realtime";
 
 import { bindTestRegionalPreferences } from "../support/regional-preferences";
+
+const { api, server } = await vi.hoisted(() => import("../support/api-server"));
 
 vi.mock("@tenson/ui/components/toast", () => ({
   toast: { info: vi.fn(), success: vi.fn(), error: vi.fn() },
@@ -59,19 +61,21 @@ describe("Notice inbox updates", () => {
       const pending = Promise.withResolvers<typeof before>();
       const refreshing = Promise.withResolvers<void>();
       const completed = Promise.withResolvers<void>();
-      let posted = false;
-      vi.stubGlobal("fetch", async (request: Request) => {
-        posted = request.method === "POST";
-        return Response.json(status === 200 ? { read: true } : { message: "已撤回或重新发布" }, {
-          status,
-        });
-      });
+      const reads: unknown[] = [];
+      server.use(
+        api.post("/api/notices/inbox/{id}/read", async ({ params, request }) => {
+          reads.push([String(params.id), await request.json()]);
+          return Response.json(status === 200 ? { read: true } : { message: "已撤回或重新发布" }, {
+            status,
+          });
+        }),
+      );
 
       const observe = (pageSize: number) =>
         new QueryObserver(client, {
           queryKey: ["get", "/api/notices/inbox", { params: { query: { page: 1, pageSize } } }],
           queryFn: async () => {
-            if (!posted) return pageSize === 10 ? pending.promise : before;
+            if (!reads.length) return pageSize === 10 ? pending.promise : before;
             refreshing.resolve();
             return after;
           },
@@ -88,7 +92,7 @@ describe("Notice inbox updates", () => {
         );
       }
 
-      const { container, unmount } = render(client, <Workbench />);
+      const { unmount } = render(client, <Workbench />);
       const workbench = observe(6);
       const bell = observe(10);
       const stopWorkbench = workbench.subscribe(() => {});
@@ -97,11 +101,12 @@ describe("Notice inbox updates", () => {
         expect((await workbench.refetch()).data).toEqual(before);
         expect(bell.getCurrentResult().isPending).toBe(true);
         await act(async () => {
-          container.querySelector("button")!.click();
+          screen.getByRole("button", { name: "标记为已读" }).click();
           await Promise.race([refreshing.promise, completed.promise]);
           pending.resolve(before);
           await completed.promise;
         });
+        expect(reads).toEqual([["7", { publicationNumber: 1 }]]);
         expect(workbench.getCurrentResult().data).toEqual(after);
         expect(bell.getCurrentResult().data).toEqual(after);
       } finally {

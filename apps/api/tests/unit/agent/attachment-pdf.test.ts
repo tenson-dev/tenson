@@ -63,7 +63,7 @@ it("paints the scan's shape on white, renders only cache misses and stops on can
   );
   expect(reads).toBe(1);
   expect(pages[0]).toBe(cached);
-  const image = sharp(pages[1]!);
+  const image = sharp(pages[1]);
   expect(await image.metadata()).toMatchObject({
     format: "webp",
     width: PDF_IMAGE_EDGE,

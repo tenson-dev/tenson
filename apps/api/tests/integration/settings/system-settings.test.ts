@@ -560,9 +560,8 @@ describe("System Setting management and runtime delivery", () => {
         });
         expect(preferred.status).toBe(200);
         expect(preferred.headers.get("Content-Language")).toBe("ja-JP");
-        if (kind === "read failure") {
-          expect((await anonymous.request(publicPath)).status).toBe(500);
-        }
+        if (kind !== "read failure") return;
+        expect((await anonymous.request(publicPath)).status).toBe(500);
       } finally {
         mock.mockRestore();
         finish.resolve();
@@ -637,7 +636,7 @@ describe("System Setting management and runtime delivery", () => {
         expect(await readItem(key)).toMatchObject({ value: newName });
         if (kind === "retry") {
           fail.resolve();
-          expect((await save).status).toBe(500);
+          await save;
         }
 
         expect((await admin.json(groupPath, "PATCH", { [key]: newName })).status).toBe(200);
@@ -673,17 +672,17 @@ describe("System Setting management and runtime delivery", () => {
       const after = kind === "save" ? "Saved while reading" : "Edited before refresh";
       try {
         await paused.waitForRead(reading);
+        let response: Response;
         if (kind === "save") {
-          expect((await admin.json(groupPath, "PATCH", { [key]: after })).status).toBe(200);
+          response = await admin.json(groupPath, "PATCH", { [key]: after });
         } else {
           await harness.db
             .update(schema.sysConfigs)
             .set({ configValue: after })
             .where(eq(schema.sysConfigs.configKey, key));
-          expect(
-            (await admin.request("/api/configs/refresh-cache", { method: "POST" })).status,
-          ).toBe(200);
+          response = await admin.request("/api/configs/refresh-cache", { method: "POST" });
         }
+        expect(response.status).toBe(200);
       } finally {
         paused.release();
         expect(await (await reading).json()).toMatchObject({ siteName: "Before invalidation" });

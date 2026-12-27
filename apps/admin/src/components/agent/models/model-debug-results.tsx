@@ -2,6 +2,7 @@ import { AlertCircleIcon, Copy01Icon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 import type { ApiComponents } from "@tenson/api-client";
 import { DictBadge } from "@tenson/ui/blocks/dict-badge";
+import { Alert, AlertDescription } from "@tenson/ui/components/alert";
 import { Badge } from "@tenson/ui/components/badge";
 import { Button } from "@tenson/ui/components/button";
 import { ScrollArea } from "@tenson/ui/components/scroll-area";
@@ -55,15 +56,12 @@ function Failure({ result }: { result: Extract<Result, { ok: false }> }) {
           ? "rejected"
           : null;
   return (
-    <div
-      role="alert"
-      className="flex items-start gap-2 rounded-lg border border-destructive/25 bg-destructive/5 px-3 py-2 text-xs leading-relaxed text-destructive"
-    >
-      <HugeiconsIcon aria-hidden icon={AlertCircleIcon} className="mt-0.5 size-4 shrink-0" />
-      <span>
+    <Alert variant="destructive">
+      <HugeiconsIcon aria-hidden icon={AlertCircleIcon} />
+      <AlertDescription>
         {error === "upstream" ? t(error, { status: status! }) : t(error)} {hint ? t(hint) : null}
-      </span>
-    </div>
+      </AlertDescription>
+    </Alert>
   );
 }
 

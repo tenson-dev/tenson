@@ -1,4 +1,4 @@
-import { createFileRoute, Link, notFound } from "@tanstack/react-router";
+import { createFileRoute, Link } from "@tanstack/react-router";
 import { createServerFn } from "@tanstack/react-start";
 import { useFumadocsLoader } from "fumadocs-core/source/client";
 import { DocsLayout } from "fumadocs-ui/layouts/docs";
@@ -19,7 +19,7 @@ import { useMDXComponents } from "@/components/mdx";
 import { ApiLink, ProjectLink } from "@/components/site-header";
 import { alternates, canonicalLink, type Locale, openGraphMeta, prefix } from "@/i18n/config";
 import { messages } from "@/i18n/messages";
-import { routeLocale, useSite } from "@/i18n/site";
+import { assertFound, routeLocale, useSite } from "@/i18n/site";
 import { withBasePath } from "@/lib/base-path";
 import { docGroups } from "@/lib/doc-groups";
 import { docs, type DocStatus } from "@/lib/docs";
@@ -78,7 +78,7 @@ const loader = createServerFn({
     // Keep Lucide's full sidebar icon registry in the server bundle.
     const { source, getDocNavigation } = await import("@/lib/source");
     const page = source.getPage(slugs, locale);
-    if (!page) throw notFound();
+    assertFound(page);
 
     return {
       locale,

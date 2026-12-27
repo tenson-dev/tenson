@@ -96,7 +96,7 @@ export function enumFilter<const T extends readonly string[]>(
     parse(raw) {
       if (typeof raw !== "string") return undefined;
       const trimmed = raw.trim();
-      return allowedSet.has(trimmed) ? (trimmed as T[number]) : undefined;
+      return allowedSet.has(trimmed) ? trimmed : undefined;
     },
   };
 }
@@ -201,7 +201,7 @@ export function defineTableSearch<
   function parseSortBy(raw: unknown): SortKey | undefined {
     if (typeof raw !== "string") return undefined;
     const trimmed = raw.trim();
-    return allowedSortBy.has(trimmed) ? (trimmed as SortKey) : undefined;
+    return allowedSortBy.has(trimmed) ? trimmed : undefined;
   }
 
   function parse(raw: Record<string, unknown>): State {

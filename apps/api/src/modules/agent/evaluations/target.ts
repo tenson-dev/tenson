@@ -4,8 +4,7 @@ import type { AuthzSnapshot } from "@tenson/shared";
 import { and, eq } from "drizzle-orm";
 
 import { DomainError } from "../../../lib/errors";
-import { registeredFor, visibleTo } from "../definitions/access";
-import { chatConfig } from "../definitions/service";
+import { chatConfig, registeredFor, visibleTo } from "../definitions/access";
 import { automaticCandidate } from "../models/reasoning";
 import { modelScenes } from "../models/schema";
 import type { RunBody } from "./schema";
@@ -73,7 +72,7 @@ export async function freezeTarget(db: DatabaseTransaction, actor: AuthzSnapshot
   };
 }
 
-const snapshot = z.object({ modelConfig: modelScenes.shape.chat });
+const snapshot = z.object({ modelConfig: modelScenes.shape.chat.unwrap() });
 export function regressionTarget(
   run: Pick<typeof schema.agentEvalRuns.$inferSelect, "promptSnapshot" | "configSnapshot">,
 ) {

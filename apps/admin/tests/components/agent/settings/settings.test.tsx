@@ -335,6 +335,7 @@ describe("Agent Settings (/agent/settings)", () => {
     );
     const { user, panel } = await renderScenes();
     const chat = within(panel.getByRole("region", { name: labels.chat }));
+    await user.click(chat.getByRole("switch", { name: labels.enableChat }));
     expect(chat.queryByRole("combobox", { name: labels.api })).toBeNull();
     const select = async (name: string, option: RegExp) => {
       await user.click(chat.getByRole("combobox", { name }));
@@ -363,16 +364,46 @@ describe("Agent Settings (/agent/settings)", () => {
     );
   });
 
-  it("blocks saving when no language model is eligible", async () => {
-    server.use(
-      api.get(scenesPath, ({ response }) =>
-        response(200).json({ scenes: null, models: [], reasoningEfforts: {} }),
-      ),
-    );
-    const { panel } = await renderScenes();
-    expect(panel.getByText(labels.missing)).toBeDefined();
-    expect(panel.getByRole("button", { name: common.save })).toHaveProperty("disabled", true);
-  });
+  it.each([true, false])(
+    "clears the chat assignment with an eligible LLM: %s",
+    async (eligible) => {
+      const scenes = {
+        chat: { modelId: "a", api: "responses", reasoningEffort: null },
+        memory: null,
+        evaluation: null,
+        knowledge: null,
+        attachmentTranscriptionModelId: null,
+      } as const;
+      const saved: unknown[] = [];
+      server.use(
+        api.get(scenesPath, ({ response }) =>
+          response(200).json({
+            scenes: saved.length ? null : scenes,
+            models: eligible ? [catalog.models[0]!] : [],
+            reasoningEfforts: {},
+          }),
+        ),
+        api.put(scenesPath, async ({ request, response }) => {
+          const body = await request.json();
+          saved.push(body);
+          return response(200).json(body);
+        }),
+      );
+      const { user, panel } = await renderScenes();
+      const toggle = panel.getByRole("switch", { name: labels.enableChat });
+      const save = panel.getByRole("button", { name: common.save });
+      expect(toggle.getAttribute("aria-checked")).toBe("true");
+      expect(save).toHaveProperty("disabled", !eligible);
+      await user.click(toggle);
+      expect(panel.getByText(labels.chatDisabledHint)).toBeDefined();
+      expect(panel.queryByText(labels.missing)).toBeNull();
+      expect(save).toHaveProperty("disabled", false);
+      await user.click(save);
+      await waitFor(() => expect(saved).toEqual([{ ...scenes, chat: null }]));
+      await waitFor(() => expect(save).toHaveProperty("disabled", false));
+      expect(toggle.getAttribute("aria-checked")).toBe("false");
+    },
+  );
 
   it("requires explicit choices on first setup and keeps memory and evaluation optional by default", async () => {
     const saved: ApiComponents["schemas"]["AgentModelScenes"][] = [];
@@ -392,6 +423,9 @@ describe("Agent Settings (/agent/settings)", () => {
     const { user, panel, client } = await renderScenes();
     expect(screen.getByRole("tab", { name: labels.title, selected: true })).toBeDefined();
     expect(calls.map(({ url }) => new URL(url).pathname)).toEqual([scenesPath]);
+    const chatToggle = panel.getByRole("switch", { name: labels.enableChat });
+    expect(chatToggle.getAttribute("aria-checked")).toBe("false");
+    await user.click(chatToggle);
     const memoryToggle = panel.getByRole("switch", { name: labels.enableMemory });
     const evalToggle = panel.getByRole("switch", { name: labels.enableEvaluation });
     expect(memoryToggle.getAttribute("aria-checked")).toBe("false");
@@ -520,6 +554,7 @@ describe("Agent Settings (/agent/settings)", () => {
         ),
       );
       const { user, panel } = await renderScenes();
+      await user.click(panel.getByRole("switch", { name: labels.enableChat }));
       expect(panel.queryByText(labels.missing)).toBeNull();
       expect(panel.getByRole("button", { name: common.save })).toHaveProperty("disabled", false);
       await user.click(panel.getByRole("switch", { name }));
@@ -896,7 +931,7 @@ it("replaces and clears the saved sandbox credential and tests the saved gateway
     ),
   );
   renderSettings(writer, "?group=sandbox");
-  const password = (await screen.findByLabelText("Access token")) as HTMLInputElement;
+  const password = await screen.findByLabelText<HTMLInputElement>("Access token");
   expect(password.value).toBe("");
   const sandboxForm = password.closest("form")!;
   await userEvent.setup().type(password, "replacement");

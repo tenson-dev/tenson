@@ -10,7 +10,7 @@ import { useTranslations } from "use-intl";
 
 import { useAdminFormat } from "../../../lib/i18n/format";
 import { useAdminForm } from "../../form/admin-form";
-import { type ModelCatalog, useEffortOptions } from "./model-catalog";
+import { type ConnectedModel, type ModelCatalog, useEffortOptions } from "./model-catalog";
 import { initialInput } from "./model-debug-input";
 import { protocolLabels } from "./model-protocols";
 import { type Summary, useModelDebug } from "./use-model-debug";
@@ -88,7 +88,7 @@ function Conversation({
     <div className="min-w-0 space-y-4" role="log" aria-label={label}>
       {turns.map((turn, index) => {
         const generating = pending && index === turns.length - 1;
-        return <Reply key={index} turn={turn} generating={generating} />;
+        return <Reply key={turn.id} turn={turn} generating={generating} />;
       })}
       <div ref={end} />
     </div>
@@ -96,44 +96,39 @@ function Conversation({
 }
 
 export function ModelPlayground({
-  catalog,
-  modelId,
+  models: available,
+  selected,
+  reasoningEfforts,
   onSelect,
-  otherId,
+  onClose,
+  other,
 }: {
-  catalog: ModelCatalog;
-  otherId?: string;
-  modelId: string;
+  models: ConnectedModel[];
+  selected: ConnectedModel;
+  other?: ConnectedModel;
+  reasoningEfforts: ModelCatalog["reasoningEfforts"];
+  onClose: () => void;
   onSelect: (id: string) => void;
 }) {
   const t = useTranslations("agent.models.debug");
   const scenes = useTranslations("agent.settings.scenes");
   const options = useEffortOptions();
-  const models = catalog.items.filter((item) => item.type === "llm");
-  const connections = new Map(catalog.connections.map((item) => [item.id, item]));
-  function providerFor(id: string) {
-    return connections.get(models.find((item) => item.id === id)!.connectionId)!.provider;
-  }
-  function selection(id: string): {
-    id: string;
-    api: keyof typeof protocolLabels;
-    effort: typeof initialInput.effort;
-  } {
-    const found = models.find((item) => item.id === id);
-    const provider = providerFor(id);
-    const api = resolveModelProtocol(provider, found?.api);
-    return { id, api, effort: initialInput.effort };
+  const models = available.filter(({ model }) => model.type === "llm");
+  const byId = new Map(models.map((item) => [item.model.id, item]));
+  function selection({ model, connection }: ConnectedModel) {
+    const api = resolveModelProtocol(connection.provider, model.api);
+    return { id: model.id, api, effort: initialInput.effort };
   }
   const a = useModelDebug();
   const b = useModelDebug();
-  const comparing = !!otherId;
+  const comparing = !!other;
   const sides = comparing ? (["A", "B"] as const) : (["A"] as const);
   const conversations = { A: a, B: b };
   const pending = a.pending || b.pending;
   const form = useAdminForm({
     defaultValues: {
-      A: selection(modelId),
-      B: selection(otherId ?? modelId),
+      A: selection(selected),
+      B: selection(other ?? selected),
       systemPrompt: "",
       prompt: "",
       temperature: null as number | null,
@@ -157,6 +152,12 @@ export function ModelPlayground({
     },
   });
   const values = useSelector(form.store, (state) => state.values);
+  // B 侧可独立改选，刷新后不能把已有对话发给另一个模型。
+  const missing = sides.some((side) => !byId.has(values[side].id));
+  useEffect(() => {
+    if (missing) onClose();
+  }, [missing, onClose]);
+  if (missing) return null;
   const blocked = pending || !values.prompt.trim();
   const grid = comparing ? "grid grid-cols-2 gap-3" : "grid grid-cols-1";
   return (
@@ -167,8 +168,10 @@ export function ModelPlayground({
             <div className={grid}>
               {sides.map((side) => {
                 const model = values[side];
-                const protocols = modelProtocols(providerFor(model.id));
-                const efforts = options(catalog.reasoningEfforts[model.id]?.[model.api]);
+                const current = byId.get(model.id);
+                if (!current) return null;
+                const protocols = modelProtocols(current.connection.provider);
+                const efforts = options(reasoningEfforts[model.id]?.[model.api]);
                 const suffix = comparing ? " " + side : "";
                 const opposite = side === "A" ? "B" : "A";
                 return (
@@ -181,23 +184,21 @@ export function ModelPlayground({
                           <field.Select
                             label={t("model") + suffix}
                             disabled={pending}
-                            items={models.map((item) => ({
+                            items={models.map(({ model: item, connection }) => ({
                               value: item.id,
-                              label:
-                                (item.displayName || item.name) +
-                                " · " +
-                                connections.get(item.connectionId)!.name,
+                              label: (item.displayName || item.name) + " · " + connection.name,
                             }))}
                             onValueChange={(id) => {
-                              if (id === model.id) return;
+                              const next = byId.get(id);
+                              if (!next || id === model.id) return;
                               // Selecting the other side swaps models, keeping a distinct pair even in a two-model catalog.
                               if (comparing && values[opposite].id === id) {
-                                form.setFieldValue(opposite, selection(model.id));
+                                form.setFieldValue(opposite, selection(current));
                                 conversations[opposite].clear();
                                 if (opposite === "A") onSelect(model.id);
                               }
                               conversations[side].clear();
-                              form.setFieldValue(side, selection(id));
+                              form.setFieldValue(side, selection(next));
                               if (side === "A") onSelect(id);
                             }}
                           />

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { parseChatInbound } from "../../src/server/execution/protocol";
+import { mapKnownRuntimeError, parseChatInbound } from "../../src/server/execution/protocol";
 
 const modelId = "11111111-1111-4111-8111-111111111111";
 
@@ -45,8 +45,8 @@ describe("parseChatInbound model override validation", () => {
       } catch (err) {
         caught = err;
       }
-      expect(caught).toBeInstanceOf(Response);
-      expect((caught as Response).status).toBe(400);
+      expect(caught).toBeInstanceOf(Error);
+      expect(mapKnownRuntimeError(caught)?.status).toBe(400);
     }
   });
 
@@ -58,8 +58,8 @@ describe("parseChatInbound model override validation", () => {
       } catch (err) {
         caught = err;
       }
-      expect(caught).toBeInstanceOf(Response);
-      expect((caught as Response).status).toBe(400);
+      expect(caught).toBeInstanceOf(Error);
+      expect(mapKnownRuntimeError(caught)?.status).toBe(400);
     }
   });
 });

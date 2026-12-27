@@ -22,14 +22,11 @@ describe("Backend process host & static OpenAPI assembly", () => {
     (NODE_ENV, APP_URL, expected) => {
       using warn = vi.spyOn(logger, "warn").mockImplementation(() => {});
       warnOnProductionHttp({ NODE_ENV, APP_URL });
-      if (expected) {
-        expect(warn).toHaveBeenCalledExactlyOnceWith(
-          expect.objectContaining({ event: "insecure_session_cookie", secure: false }),
-          expect.stringMatching(/APP_URL.*HTTP.*__Host-.*Secure.*disabled/u),
-        );
-      } else {
-        expect(warn).not.toHaveBeenCalled();
-      }
+      const warning = [
+        expect.objectContaining({ event: "insecure_session_cookie", secure: false }),
+        expect.stringMatching(/APP_URL.*HTTP.*__Host-.*Secure.*disabled/u),
+      ];
+      expect(warn.mock.calls).toEqual(expected ? [warning] : []);
     },
   );
 

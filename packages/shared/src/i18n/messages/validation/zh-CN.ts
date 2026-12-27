@@ -1,4 +1,8 @@
 export default {
+  apiKeyNameRequired: "请输入令牌名称",
+  apiKeyNameMax: "密钥名称不能超过 80 个字符",
+  apiKeyExpirationInvalid: "请选择有效的到期时间",
+  apiKeyPermissionsRequired: "请至少选择一项权限",
   knowledgeWindow: "每片 32 至 4096 个字符，重叠字符数不能超过切片字符数的一半。",
   agentModelConnectionRequired: "请输入服务配置名称",
   agentModelApiKeyRequired: "请输入 API 密钥",

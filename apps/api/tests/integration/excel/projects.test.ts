@@ -146,12 +146,10 @@ describe.each(["import", "export", "both"] as const)("Project Excel routes (%s)"
         duplex: "half" as const,
       };
       const response = await request(reader, path, init);
-      if (path === upload && method === "POST" && mode !== "export") {
-        expect(response.status).toBe(403);
-      } else {
-        expect(response.status).toBe(413);
-        expect(await response.json()).toMatchObject({ messageKey: "errors.bodyTooLarge" });
-      }
+      const forbidden = path === upload && method === "POST" && mode !== "export";
+      expect(response.status).toBe(forbidden ? 403 : 413);
+      if (forbidden) continue;
+      expect(await response.json()).toMatchObject({ messageKey: "errors.bodyTooLarge" });
     }
   });
 

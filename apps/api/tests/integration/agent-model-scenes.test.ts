@@ -157,7 +157,7 @@ it("uses the saved chat, memory, embedding and evaluation connections on the nex
     expect(created.status).toBe(201);
     return ((await created.json()) as { id: string }).id;
   }
-  const language = async (name: string): Promise<AgentModelScenes["chat"]> => ({
+  const language = async (name: string): Promise<NonNullable<AgentModelScenes["chat"]>> => ({
     modelId: await register(name),
     api: "chat-completions",
     reasoningEffort: null,
@@ -901,6 +901,13 @@ it("allows chat-only Model Assignments, rejects partial memory configs, and stre
   for (const clearedId of [embedId, evalId, speechId]) {
     expect((await admin.json(path + "/" + clearedId, "DELETE")).status).toBe(200);
   }
+
+  expect((await admin.json(path + "/" + chatId, "DELETE")).status).toBe(409);
+  expect((await save({ ...chatOnly, chat: null })).status).toBe(200);
+  expect(await assignmentSlots()).toEqual([]);
+  expect(await list()).toMatchObject({ scenes: null });
+  expect(await (await caps()).json()).toMatchObject({ chatReady: false, defaultChat: null });
+  expect((await admin.json(path + "/" + chatId, "DELETE")).status).toBe(200);
 });
 
 it("protects agent capabilities with agent:chat Permission and blocks Impersonation", async ({

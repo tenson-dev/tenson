@@ -57,7 +57,7 @@ function BoundFormInner({ onSubmit }: { onSubmit: (values: unknown) => void }) {
       framework: null as string | null,
       assignee: null as string | null,
       region: null as string | null,
-      priority: "low" as "low" | "high",
+      priority: "low",
       payload: '{"ok":true}',
       attachments: [] as (number | File)[] | null,
     },

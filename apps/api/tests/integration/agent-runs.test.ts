@@ -677,7 +677,7 @@ it("projects a scoped HITL chain, rechecks Knowledge Base access per export and 
   });
   expect((await read(admin)).retrievals[0]?.excerpt).toBe("sensitive-middle");
 
-  for (const format of ["json", "markdown"]) {
+  async function exportEvidence(format: "json" | "markdown") {
     const res = await deptAManager.request(path + "/export?format=" + format);
     expect(res.status).toBe(200);
     expect(res.headers.get("cache-control")).toBe("no-store");
@@ -697,38 +697,6 @@ it("projects a scoped HITL chain, rechecks Knowledge Base access per export and 
       SECRET_CANARY_ASSISTANT_MSG,
     ])
       expect(body).not.toContain(secret);
-    if (format === "json") {
-      const bundle = JSON.parse(body) as RunBundle;
-      expect(bundle.meta).toMatchObject({
-        schemaVersion: 1,
-        primaryRunId: "middle",
-        chainedRunCount: 3,
-        sha256: hash("sha256", JSON.stringify(bundle.runs)),
-      });
-      expect(bundle.runs.map((run) => run.runId)).toEqual(ids);
-      for (const run of bundle.runs) {
-        expect(run.authzSnapshot?.scopeNarrowed).toBe(true);
-        expect(run.retrievals[0]).toMatchObject({
-          documentName: "Policy",
-          excerpt: null,
-          excerptRedacted: true,
-        });
-      }
-    } else {
-      expect(res.headers.get("content-type")).toContain("text/markdown");
-      for (const text of [
-        ...ids,
-        "v7",
-        "research",
-        "approved",
-        "before",
-        "after",
-        "[REDACTED]",
-        "Policy",
-        "outputTruncated",
-      ])
-        expect(body).toContain(text);
-    }
     const audits = await h.db
       .select()
       .from(schema.sysAuditLogs)
@@ -739,5 +707,37 @@ it("projects a scoped HITL chain, rechecks Knowledge Base access per export and 
       userId: deptAUserId,
       payload: { meta: { primaryRunId: "middle", format, chainedRunCount: 3 } },
     });
+    return { body, headers: res.headers };
   }
+  const json = await exportEvidence("json");
+  const bundle = JSON.parse(json.body) as RunBundle;
+  expect(bundle.meta).toMatchObject({
+    schemaVersion: 1,
+    primaryRunId: "middle",
+    chainedRunCount: 3,
+    sha256: hash("sha256", JSON.stringify(bundle.runs)),
+  });
+  expect(bundle.runs.map((run) => run.runId)).toEqual(ids);
+  for (const run of bundle.runs) {
+    expect(run.authzSnapshot?.scopeNarrowed).toBe(true);
+    expect(run.retrievals[0]).toMatchObject({
+      documentName: "Policy",
+      excerpt: null,
+      excerptRedacted: true,
+    });
+  }
+  const { body, headers } = await exportEvidence("markdown");
+  expect(headers.get("content-type")).toContain("text/markdown");
+  for (const text of [
+    ...ids,
+    "v7",
+    "research",
+    "approved",
+    "before",
+    "after",
+    "[REDACTED]",
+    "Policy",
+    "outputTruncated",
+  ])
+    expect(body).toContain(text);
 });

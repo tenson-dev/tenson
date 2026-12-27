@@ -143,6 +143,15 @@ async function inspect(deps: Dependencies, job: ProbeJob) {
         .where(active);
     });
   } catch {
+    logger.warn(
+      {
+        scope: "agent:probe",
+        fileId: job.fileId,
+        attempt: claimed.attempt,
+        reasonCode: failed.reasonCode,
+      },
+      "Attachment inspection failed",
+    );
     // An I/O outage is retryable by the requester. Do not persist provider
     // or decoder diagnostics in the job, which is visible to operators.
     await db.update(probes).set(failed).where(active);

@@ -58,7 +58,7 @@ plt.savefig('outputs/chart.png')
     assert.ok(chart.ok, JSON.stringify(chart).slice(0, 500));
     assert.equal(chart.outputFiles[0]?.mimeType, "image/png");
     assert.equal(
-      Buffer.from(chart.outputFiles[0]!.content).toString("hex", 0, 8),
+      Buffer.from(chart.outputFiles[0].content).toString("hex", 0, 8),
       "89504e470d0a1a0a",
     );
     const result = await client.run({

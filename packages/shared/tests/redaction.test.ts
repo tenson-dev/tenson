@@ -8,6 +8,7 @@ import {
   redactSensitiveText,
 } from "@tenson/shared";
 import { PINO_REDACT_PATHS, SENSITIVE_LOG_FIELDS } from "@tenson/shared/log-redaction";
+import { isSensitiveConfigKey } from "@tenson/shared/settings";
 import { describe, expect, it } from "vitest";
 
 describe("Spec 05-01 — Sensitive data redaction & phone normalization/masking", () => {
@@ -112,6 +113,43 @@ describe("Spec 05-01 — Sensitive data redaction & phone normalization/masking"
     ).toEqual({
       envName: "DATABASE_PASSWORD",
       envValue: REDACTED_VALUE,
+    });
+  });
+
+  it("preserves null for a removed override while redacting every supplied sensitive value", () => {
+    const key = "billing.connection";
+    const payload = { before: { [key]: "private" }, after: { [key]: null } };
+    expect(redactSensitiveData(payload, { isSensitiveKey: (name) => name === key })).toEqual({
+      before: { [key]: REDACTED_VALUE },
+      after: { [key]: null },
+    });
+    expect(redactSensitiveData({ password: "", token: false, secret: 0 })).toEqual({
+      password: REDACTED_VALUE,
+      token: REDACTED_VALUE,
+      secret: REDACTED_VALUE,
+    });
+  });
+
+  it("preserves password policy diffs only with the System Config sensitivity predicate", () => {
+    const minimum = "sys.user.initPasswordMinLength";
+    const history = "sys.user.passwordHistory";
+    const snapshot = { configKey: history, configValue: "5" };
+    const payload = {
+      before: { [minimum]: 8, [history]: 0 },
+      after: { [minimum]: 12, [history]: 5 },
+      configs: [snapshot, { configKey: "custom.api_password", configValue: "private" }],
+      password: "private",
+    };
+
+    expect(redactSensitiveData(payload)).toMatchObject({
+      before: { [minimum]: REDACTED_VALUE, [history]: REDACTED_VALUE },
+      configs: [{ ...snapshot, configValue: REDACTED_VALUE }, { configValue: REDACTED_VALUE }],
+    });
+    expect(redactSensitiveData(payload, { isSensitiveKey: isSensitiveConfigKey })).toEqual({
+      before: payload.before,
+      after: payload.after,
+      configs: [snapshot, { configKey: "custom.api_password", configValue: REDACTED_VALUE }],
+      password: REDACTED_VALUE,
     });
   });
 

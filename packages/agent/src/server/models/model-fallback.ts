@@ -174,7 +174,6 @@ export function createFallbackAdapter(
         const attempt = attemptFor(candidate, timeoutMs, signal);
         const { adapter } = attempt;
         const pending: AdapterYieldChunk[] = [];
-        let error: unknown;
         try {
           for await (const chunk of adapter.chatStream({
             ...options,
@@ -209,13 +208,12 @@ export function createFallbackAdapter(
             yield chunk;
           }
         } catch (cause) {
-          error = cause;
+          if (pinned || !attempt.reason() || index + 1 === candidates.length) throw cause;
         } finally {
           attempt.clearTimer();
         }
         const reason = attempt.reason();
         if (pinned || !reason || index + 1 === candidates.length) {
-          if (error) throw error;
           yield* pending;
           return;
         }

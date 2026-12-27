@@ -77,6 +77,7 @@ describe("Standard library and test utilities", () => {
       'vi.stubGlobal("fetch", mock)',
       "MSW",
     ],
+    ["apps/admin/tests/components/import-dialog.test.tsx", 'vi.stubGlobal("fetch", mock)', "MSW"],
     ["apps/admin/tests/components/system/files.test.tsx", 'vi.stubGlobal("fetch", mock)', "MSW"],
     [
       "apps/admin/tests/components/unsaved-changes.test.tsx",
@@ -102,10 +103,7 @@ describe("Standard library and test utilities", () => {
       ),
     ).toEqual([]);
     expect(
-      checkSource(
-        "apps/admin/tests/components/import-dialog.test.tsx",
-        'vi.stubGlobal("fetch", mock)',
-      ),
+      checkSource("apps/admin/tests/lib/client.test.ts", 'vi.stubGlobal("fetch", mock)'),
     ).toEqual([]);
     expect(
       checkSource(

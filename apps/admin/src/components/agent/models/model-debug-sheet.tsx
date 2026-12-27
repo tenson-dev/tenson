@@ -1,6 +1,7 @@
 import { AlertCircleIcon, PlayCircleIcon, RefreshIcon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { useSelector } from "@tanstack/react-form";
+import { Alert, AlertDescription } from "@tenson/ui/components/alert";
 import { Button } from "@tenson/ui/components/button";
 import { FieldTitle } from "@tenson/ui/components/field";
 import {
@@ -31,14 +32,20 @@ import { useTranslations } from "use-intl";
 import { useApiAction } from "../../../lib/api/api-action";
 import { apiFetchClient } from "../../../lib/api/client";
 import { useAdminForm } from "../../form/admin-form";
-import { type AgentModel, type ModelCatalog, modelTypes, useEffortOptions } from "./model-catalog";
+import {
+  type ConnectedModel,
+  type ModelCatalog,
+  modelTypes,
+  useEffortOptions,
+} from "./model-catalog";
 import { initialInput, testInput } from "./model-debug-input";
 import { ModelDebugResults, type ModelTestRun } from "./model-debug-results";
 import { ModelPlayground } from "./model-playground";
 
 interface Props {
-  catalog: ModelCatalog;
-  modelId: string;
+  models: ConnectedModel[];
+  selected: ConnectedModel;
+  reasoningEfforts: ModelCatalog["reasoningEfforts"];
   onSelect: (id: string) => void;
   onClose: () => void;
 }
@@ -46,12 +53,21 @@ interface Props {
 type Mode = "chat" | "single" | "compare";
 
 export function ModelDebugSheet(props: Props) {
-  const { catalog, modelId, onClose } = props;
+  const { models, selected, onClose } = props;
   const t = useTranslations("agent.models.debug");
   const modeId = useId();
-  const language = catalog.items.find((item) => item.id === modelId)?.type === "llm";
-  const alternative = catalog.items.find((item) => item.type === "llm" && item.id !== modelId);
-  const [mode, setMode] = useState<Mode>(language ? "chat" : "single");
+  const language = selected.model.type === "llm";
+  const alternative = models.find(
+    ({ model }) => model.type === "llm" && model.id !== selected.model.id,
+  );
+  // 同类模型切换时保留对比模式。非语言模型只支持单次测试，返回语言模型时重新从对话开始。
+  const [requestedMode, setMode] = useState<Mode>("chat");
+  if (!language && requestedMode !== "chat") setMode("chat");
+  const mode = !language
+    ? "single"
+    : requestedMode === "compare" && !alternative
+      ? "chat"
+      : requestedMode;
   return (
     <Sheet
       open
@@ -102,28 +118,26 @@ export function ModelDebugSheet(props: Props) {
         ) : null}
         {language && mode === "chat" ? <ModelPlayground {...props} /> : null}
         {language && mode === "compare" && alternative ? (
-          <ModelPlayground {...props} otherId={alternative.id} />
+          <ModelPlayground {...props} other={alternative} />
         ) : null}
-        {!language || mode === "single" ? <SingleTest {...props} /> : null}
+        {mode === "single" ? <SingleTest {...props} /> : null}
       </SheetContent>
     </Sheet>
   );
 }
 
-function SingleTest({ catalog, modelId, onSelect }: Props) {
+function SingleTest({ models, selected, reasoningEfforts, onSelect }: Props) {
   const t = useTranslations("agent.models.debug");
   const transfer = useTranslations("transfer");
   const chooseId = useId();
   const labels = useTranslations("agent.models");
-  const model = catalog.items.find((item) => item.id === modelId)!;
-  const { type } = model;
+  const { model, connection } = selected;
+  const { type, id: modelId } = model;
   const effortOptions = useEffortOptions();
-  const efforts = effortOptions(catalog.reasoningEfforts[modelId]?.debug);
-  const groups = Map.groupBy(catalog.items, (item) => item.type);
-  const connections = new Map(catalog.connections.map((item) => [item.id, item]));
-  const ark = connections.get(model.connectionId)!.provider === "ark";
-  function defaults(item: AgentModel) {
-    const provider = connections.get(item.connectionId)!.provider;
+  const efforts = effortOptions(reasoningEfforts[modelId]?.debug);
+  const groups = Map.groupBy(models, ({ model }) => model.type);
+  const ark = connection.provider === "ark";
+  function defaults({ model: item, connection: { provider } }: ConnectedModel) {
     // These APIs restrict sampling parameters on some reasoning models. Only send explicit overrides.
     const useModelSampling = provider === "openai" || provider === "anthropic";
     return {
@@ -141,7 +155,7 @@ function SingleTest({ catalog, modelId, onSelect }: Props) {
   // A test is a one-off inference, not a catalog mutation. Its media and response must not enter the idempotency cache.
   const action = useApiAction(apiFetchClient);
   const form = useAdminForm({
-    defaultValues: defaults(model),
+    defaultValues: defaults(selected),
     listeners: {
       onChange: ({ fieldApi, formApi }) => {
         if (fieldApi.name === "mode") {
@@ -207,12 +221,12 @@ function SingleTest({ catalog, modelId, onSelect }: Props) {
     fileError,
     blocked,
   } = testInput(type, values, ark, model.supportsVision);
-  function select(id: string) {
-    if (modelId === id) return;
-    form.reset(defaults(catalog.items.find((item) => item.id === id)!));
+  function select(next: ConnectedModel | undefined) {
+    if (!next || modelId === next.model.id) return;
+    form.reset(defaults(next));
     setError("");
     setHistory([]);
-    onSelect(id);
+    onSelect(next.model.id);
   }
   return (
     <form.AppForm>
@@ -230,7 +244,7 @@ function SingleTest({ catalog, modelId, onSelect }: Props) {
                     items={modelTypes
                       .filter((key) => groups.has(key))
                       .map((value) => ({ value, label: labels(value) }))}
-                    onValueChange={(next) => select(groups.get(next)![0]!.id)}
+                    onValueChange={(next) => select(groups.get(next)?.[0])}
                   />
                 )}
               </form.AppField>
@@ -240,14 +254,11 @@ function SingleTest({ catalog, modelId, onSelect }: Props) {
                     label={t("model")}
                     value={modelId}
                     disabled={pending}
-                    items={groups.get(type)!.map((item) => ({
+                    items={(groups.get(type) ?? []).map(({ model: item, connection }) => ({
                       value: item.id,
-                      label: [
-                        item.displayName || item.name,
-                        connections.get(item.connectionId)!.name,
-                      ].join(" · "),
+                      label: [item.displayName || item.name, connection.name].join(" · "),
                     }))}
-                    onValueChange={select}
+                    onValueChange={(id) => select(models.find(({ model }) => model.id === id))}
                   />
                 )}
               </form.AppField>
@@ -302,7 +313,9 @@ function SingleTest({ catalog, modelId, onSelect }: Props) {
                           <span className="text-muted-foreground">{transfer("dropFiles")}</span>
                           <FileInputTrigger
                             {...attrs}
-                            aria-labelledby={attrs["aria-labelledby"] + " " + chooseId}
+                            aria-labelledby={[attrs["aria-labelledby"], chooseId]
+                              .filter(Boolean)
+                              .join(" ")}
                             aria-invalid={fileError}
                           >
                             <span id={chooseId}>{transfer("chooseFiles")}</span>
@@ -330,17 +343,10 @@ function SingleTest({ catalog, modelId, onSelect }: Props) {
               </form.AppField>
             ) : null}
             {fileError ? (
-              <div
-                role="alert"
-                className="flex items-start gap-2 rounded-lg border border-destructive/25 bg-destructive/5 px-3 py-2 text-xs leading-relaxed text-destructive"
-              >
-                <HugeiconsIcon
-                  aria-hidden
-                  icon={AlertCircleIcon}
-                  className="mt-0.5 size-4 shrink-0"
-                />
-                <span>{t("fileError")}</span>
-              </div>
+              <Alert variant="destructive">
+                <HugeiconsIcon aria-hidden icon={AlertCircleIcon} />
+                <AlertDescription>{t("fileError")}</AlertDescription>
+              </Alert>
             ) : null}
             {type !== "asr" && !imageOnly ? (
               <form.AppField name="input">
@@ -385,17 +391,10 @@ function SingleTest({ catalog, modelId, onSelect }: Props) {
               </form.AppField>
             ) : null}
             {tooMany ? (
-              <div
-                role="alert"
-                className="flex items-start gap-2 rounded-lg border border-destructive/25 bg-destructive/5 px-3 py-2 text-xs leading-relaxed text-destructive"
-              >
-                <HugeiconsIcon
-                  aria-hidden
-                  icon={AlertCircleIcon}
-                  className="mt-0.5 size-4 shrink-0"
-                />
-                <span>{t("tooMany")}</span>
-              </div>
+              <Alert variant="destructive">
+                <HugeiconsIcon aria-hidden icon={AlertCircleIcon} />
+                <AlertDescription>{t("tooMany")}</AlertDescription>
+              </Alert>
             ) : null}
           </fieldset>
           {type === "llm" ? (
@@ -453,17 +452,10 @@ function SingleTest({ catalog, modelId, onSelect }: Props) {
             </fieldset>
           ) : null}
           {error ? (
-            <div
-              role="alert"
-              className="flex items-start gap-2 rounded-lg border border-destructive/25 bg-destructive/5 px-3 py-2 text-xs leading-relaxed text-destructive"
-            >
-              <HugeiconsIcon
-                aria-hidden
-                icon={AlertCircleIcon}
-                className="mt-0.5 size-4 shrink-0"
-              />
-              <span>{error}</span>
-            </div>
+            <Alert variant="destructive">
+              <HugeiconsIcon aria-hidden icon={AlertCircleIcon} />
+              <AlertDescription>{error}</AlertDescription>
+            </Alert>
           ) : null}
           {history.length ? <ModelDebugResults key={history[0]!.id} history={history} /> : null}
         </SheetBody>

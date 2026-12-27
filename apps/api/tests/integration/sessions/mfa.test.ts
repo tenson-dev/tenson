@@ -924,27 +924,25 @@ describe("Multi-factor authentication (TOTP, WebAuthn/Passkey, Recovery Codes, P
           .set({ username, email: `${username}@example.com` })
           .where(eq(schema.sysUsers.id, legacyId));
 
-        if (hasPhone) {
-          const patchPhone = await admin.json(`/api/users/${legacyId}`, "PATCH", {
-            phone: `+861380000000${idx}`,
-          });
-          expect(patchPhone.status).toBe(200);
-        }
-
-        if (hasTotp) {
-          const session = await rotHarness.signIn(username, PASSWORD);
-          const { secret } = (await (
-            await session.json("/api/me/mfa/totp/setup", "POST", { currentPassword: PASSWORD })
-          ).json()) as { secret: string };
-          expect(
-            (
-              await session.json("/api/me/mfa/totp/verify", "POST", {
-                code: generateTotpToken(secret),
-              })
-            ).status,
-          ).toBe(200);
-          totpUsers.push({ id: legacyId, username, secret });
-        }
+        const phone = hasPhone
+          ? await admin.json(`/api/users/${legacyId}`, "PATCH", {
+              phone: `+861380000000${idx}`,
+            })
+          : undefined;
+        expect(phone?.status).toBe(hasPhone ? 200 : undefined);
+        if (!hasTotp) continue;
+        const session = await rotHarness.signIn(username, PASSWORD);
+        const { secret } = (await (
+          await session.json("/api/me/mfa/totp/setup", "POST", { currentPassword: PASSWORD })
+        ).json()) as { secret: string };
+        expect(
+          (
+            await session.json("/api/me/mfa/totp/verify", "POST", {
+              code: generateTotpToken(secret),
+            })
+          ).status,
+        ).toBe(200);
+        totpUsers.push({ id: legacyId, username, secret });
       }
 
       const runReencrypt = async (...args: string[]) => {

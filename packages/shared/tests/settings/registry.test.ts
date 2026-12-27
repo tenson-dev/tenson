@@ -8,6 +8,7 @@ import {
   allowSessionModelOverrideSetting,
   agentSettings,
   agentSettingsRegistry,
+  isSensitiveConfigKey,
   managedSettings,
   systemSettings,
   exportMaxRowsSetting,
@@ -81,9 +82,41 @@ describe("System Setting registry", () => {
 
   it("exposes the Zod upper limit for localized validation", () => {
     const invalid = siteNameSetting.schema.safeParse("x".repeat(61));
-    expect(invalid.success).toBe(false);
-    if (!invalid.success) {
-      expect(getValidationIssueParams(invalid.error.issues[0]!)).toEqual({ max: 60 });
+    if (invalid.success) throw new Error("Expected the site name to exceed the limit");
+    expect(getValidationIssueParams(invalid.error.issues[0]!)).toEqual({ max: 60 });
+  });
+
+  it("keeps password policy values readable and custom password configs sensitive", () => {
+    for (const key of [
+      "sys.user.initPasswordMinLength",
+      "sys.user.passwordRequireUppercase",
+      "sys.user.passwordRequireLowercase",
+      "sys.user.passwordRequireSymbol",
+      "sys.user.passwordHistory",
+      "sys.user.passwordExpiryDays",
+    ]) {
+      expect(isSensitiveConfigKey(key), key).toBe(false);
+    }
+    expect(isSensitiveConfigKey("custom.api_password")).toBe(true);
+  });
+
+  it("requires explicit sensitivity for matching keys regardless of visibility", () => {
+    const setting = defineSetting({
+      ...metadata,
+      key: "example.passwordLimit",
+      type: "integer",
+      schema: z.int(),
+      defaultValue: 8,
+    });
+    for (const definition of [
+      setting,
+      { ...setting, visibility: "public" as const, publicName: "passwordLimit" },
+    ]) {
+      expect(() =>
+        defineSettingsRegistry([
+          { id: "general", labelKey: "settings.groups.general", settings: [definition] },
+        ]),
+      ).toThrow("example.passwordLimit must declare sensitive: true or sensitive: false");
     }
   });
 
@@ -227,9 +260,8 @@ describe("System Setting registry", () => {
         }
       }
       for (const setting of group.settings) {
-        if (setting.dependsOn) {
-          expect(keys.has(setting.dependsOn.key)).toBe(true);
-        }
+        if (!setting.dependsOn) continue;
+        expect(keys.has(setting.dependsOn.key)).toBe(true);
       }
     }
 

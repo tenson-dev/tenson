@@ -1,5 +1,5 @@
 import { schema, matchesKeyword, type DatabaseTransaction } from "@tenson/db";
-import { type AuthzSnapshot, type AgentAutomationInput } from "@tenson/shared";
+import { ERROR_CODES, type AuthzSnapshot, type AgentAutomationInput } from "@tenson/shared";
 import { defaultTimezoneSetting } from "@tenson/shared/settings";
 import { and, eq, desc, sql } from "drizzle-orm";
 
@@ -69,6 +69,12 @@ export function createAutomationService({
   mailConfigured,
   modelAccess,
 }: Pick<ApiRuntime, "db" | "settings" | "agentAutomations" | "mailConfigured" | "modelAccess">) {
+  function requireQueue() {
+    if (!agentAutomations)
+      throw new DomainError(503, ERROR_CODES.SERVICE_UNAVAILABLE, "errors.unavailable");
+    return agentAutomations;
+  }
+
   async function checkDependencies(
     tx: DatabaseTransaction,
     definition: Awaited<ReturnType<typeof authorizeAutomation>>,
@@ -109,7 +115,7 @@ export function createAutomationService({
       nextRunAt:
         rule.status === "enabled"
           ? rule.triggerType === "once"
-            ? rule.runAt!.toISOString()
+            ? (rule.runAt?.toISOString() ?? null)
             : computeNextRunAt(rule.cronExpression, new Date(), rule.timezone).toISOString()
           : null,
       lastRun: lastRun && {
@@ -135,6 +141,7 @@ export function createAutomationService({
       | { input: AgentAutomationInput }
       | { id: number; expectedName?: string; input: AutomationPatch },
   ) {
+    const queue = requireQueue();
     const automationPolicy = await loadAgentAutomationPolicy(settings);
     const { before, after } = await db
       .transaction(async (tx) => {
@@ -201,7 +208,7 @@ export function createAutomationService({
       { before: before && audit(before), after: audit(after) },
       before ? 200 : 201,
     );
-    await agentAutomations!.sync(after.id);
+    await queue.sync(after.id);
     return detail(actor, after.id);
   }
   return {
@@ -301,20 +308,22 @@ export function createAutomationService({
       return { items: rows.map(dto), total, page, pageSize };
     },
     async remove(actor: AuthzSnapshot, id: number) {
+      const queue = requireQueue();
       const [deleted] = await db.delete(rules).where(owned(actor, id)).returning();
       if (!deleted) throw DomainError.notFound("errors.notFound");
       await recordCommittedAuditDiff({ before: audit(deleted) });
-      await agentAutomations!.sync(id);
+      await queue.sync(id);
       return { deleted: true as const };
     },
     async run(actor: AuthzSnapshot, id: number, skipDelivery: boolean) {
+      const queue = requireQueue();
       const rule = await db.transaction(async (tx) => {
         const current = await locked(tx, actor, id);
         const definition = await authorizeAutomation(tx, actor, current.agentSlug);
         await checkDependencies(tx, definition, !skipDelivery && !!current.delivery.email?.enabled);
         return current;
       });
-      await agentAutomations!.trigger(rule, skipDelivery);
+      await queue.trigger(rule, skipDelivery);
       recordAuditDiff({ meta: { automationId: id, skipDelivery } });
       return { accepted: true as const };
     },

@@ -3,7 +3,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { ApiPaths } from "@tenson/api-client";
 import { XLSX_MIME_TYPE } from "@tenson/shared";
 import { Toaster } from "@tenson/ui/components/toast";
-import { act, cleanup, render as renderView, fireEvent, screen } from "@testing-library/react";
+import { waitFor, cleanup, render as renderView, fireEvent, screen } from "@testing-library/react";
 import { IntlProvider } from "use-intl";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
@@ -12,13 +12,7 @@ import zh from "@/i18n/messages/zh-CN";
 
 import { bindTestRegionalPreferences } from "../../support/regional-preferences";
 
-vi.mock("@/lib/api/client", async () => {
-  const { createExcelTestClient } = await import("../../support/excel-client");
-  return {
-    $api: { useQuery: () => ({ data: { items: [], total: 0 } }) },
-    apiFetchClient: createExcelTestClient((request) => globalThis.fetch(request)),
-  };
-});
+const { api, server } = await vi.hoisted(() => import("../../support/api-server"));
 
 type Failure =
   ApiPaths["/api/users/import"]["post"]["responses"][422]["content"]["application/json"];
@@ -58,7 +52,10 @@ it.each([
       errorReportFileName: id ? "用户导入错误报告.xlsx" : null,
       errorReportUploadFailed: failed,
     };
-    vi.stubGlobal("fetch", async () => Response.json(result, { status: 422 }));
+    server.use(
+      api.get("/api/users/import/jobs", () => Response.json({ items: [], total: 0 })),
+      api.post("/api/users/import", ({ response }) => response(422).json(result)),
+    );
     try {
       renderView(
         <QueryClientProvider client={new QueryClient()}>
@@ -73,10 +70,9 @@ it.each([
       fireEvent.change(file, {
         target: { files: [new File(["workbook"], "users.xlsx", { type: XLSX_MIME_TYPE })] },
       });
-      await act(async () =>
-        dialog.querySelector<HTMLButtonElement>('button[type="submit"]')!.click(),
-      );
-      const text = dialog.textContent!;
+      fireEvent.click(screen.getByRole("button", { name: zh.system.imports.start }));
+      await waitFor(() => expect(dialog.textContent).toContain("201 行出错"));
+      const text = dialog.textContent;
       expect(text).toContain("201 行出错（201 处错误）");
       expect(text).toContain("第 3 行手机号******手机号格式错误");
       expect(text).toContain("仅展示前 200 条错误");

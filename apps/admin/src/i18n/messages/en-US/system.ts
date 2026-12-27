@@ -188,6 +188,8 @@ export default {
     effective: "Effective",
   },
   roles: {
+    noOptions: "No roles available",
+    loading: "Loading roles…",
     clone: "Clone Role",
     templatesLabel: "Starter templates",
     templateMember: "Standard member",
@@ -417,6 +419,7 @@ export default {
     asyncProcessing: "Processing import in the background…",
   },
   dictionaries: {
+    loadMore: "Load more",
     title: "Dictionaries",
     description:
       "Manage dictionaries and the labels shown throughout the system. Changes take effect immediately.",

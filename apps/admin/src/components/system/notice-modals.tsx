@@ -84,12 +84,13 @@ function NoticeFormDialogBody({
   const writeOptions = useNoticeWriteOptions();
   const action = useDialogFormAction(() => onOpenChange(false));
 
+  const defaultValues: z.input<typeof noticeFormSchema> = {
+    title: editing?.title ?? "",
+    noticeType: initialType,
+    content: editing?.content ?? EMPTY_RICH_TEXT_DOC,
+  };
   const form = useAdminForm({
-    defaultValues: {
-      title: editing?.title ?? "",
-      noticeType: initialType,
-      content: (editing?.content ?? EMPTY_RICH_TEXT_DOC) as JSONContent,
-    },
+    defaultValues,
     ...formValidation(noticeFormSchema),
     onSubmit: async ({ value }) => {
       const document = validateAndSanitizeRichTextDoc(value.content);

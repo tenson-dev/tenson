@@ -4,7 +4,7 @@ import { useSelector } from "@tanstack/react-form";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@tenson/ui/components/dialog";
 import { ScrollArea } from "@tenson/ui/components/scroll-area";
 import { $api, apiFetchClient } from "../../lib/api/client";
-import { AttachmentField, type AttachmentValue, useAttachmentField } from "../attachments/attachment-field";
+import { AttachmentField, useAttachmentField } from "../attachments/attachment-field";
 import { AttachmentList } from "../attachments/attachment-list";
 import type { FileAccess } from "../attachments/file-preview";
 {{/if}}
@@ -162,46 +162,44 @@ function {{pascalSingular}}FormDialogBody({
   const formatDateTime = useAdminDateTime();
   {{/if}}
 
-  const form = useAdminForm({
-    defaultValues: {
-      {{#each attachmentFields}}
-      {{this}}: (editing?.{{this}}.map(({ id }) => id) ?? []) as AttachmentValue,
-      {{/each}}
-      {{#if enableDataScope}}
-      deptId: editing?.deptId ?? defaultDeptId,
-      {{/if}}
-      {{#if hasTranslations}}
-      translations: {
-        {{#each translatableFields}}
-        {{name}}: { "en-US": editing?.translations?.["en-US"]?.{{name}} ?? "", "ja-JP": editing?.translations?.["ja-JP"]?.{{name}} ?? "" },
-        {{/each}}
-      },
-      {{/if}}
-      {{#each fields}}
-      {{#if (eq kind "boolean")}}
-      {{#if required}}
-      {{name}}: editing?.{{name}} ?? false,
-      {{else}}
-      {{name}}: (editing?.{{name}} === true ? "true" : editing?.{{name}} === false ? "false" : "") as
-        | ""
-        | "true"
-        | "false",
-      {{/if}}
-      {{else if (eq kind "dept")}}
-      {{name}}: editing?.{{name}} ?? null as number | null,
-      {{else if (eq kind "number")}}
-      {{name}}: (editing?.{{name}} ?? {{#if required}}0{{else}}null{{/if}}) as number | null,
-      {{else if (eq kind "enum")}}
-      {{#if required}}
-      {{name}}: (editing?.{{name}} ?? "{{firstEnumValue}}") as NonNullable<{{../pascalSingular}}Item["{{name}}"]>,
-      {{else}}
-      {{name}}: (editing?.{{name}} ?? "") as NonNullable<{{../pascalSingular}}Item["{{name}}"]> | "",
-      {{/if}}
-      {{else}}
-      {{name}}: editing?.{{name}} ?? "",
-      {{/if}}
+  const defaultValues: z.input<typeof {{camelSingular}}FormSchema> = {
+    {{#each attachmentFields}}
+    {{this}}: editing?.{{this}}.map(({ id }) => id) ?? [],
+    {{/each}}
+    {{#if enableDataScope}}
+    deptId: editing?.deptId ?? defaultDeptId,
+    {{/if}}
+    {{#if hasTranslations}}
+    translations: {
+      {{#each translatableFields}}
+      {{name}}: { "en-US": editing?.translations?.["en-US"]?.{{name}} ?? "", "ja-JP": editing?.translations?.["ja-JP"]?.{{name}} ?? "" },
       {{/each}}
     },
+    {{/if}}
+    {{#each fields}}
+    {{#if (eq kind "boolean")}}
+    {{#if required}}
+    {{name}}: editing?.{{name}} ?? false,
+    {{else}}
+    {{name}}: editing?.{{name}} === true ? "true" : editing?.{{name}} === false ? "false" : "",
+    {{/if}}
+    {{else if (eq kind "dept")}}
+    {{name}}: editing?.{{name}} ?? null,
+    {{else if (eq kind "number")}}
+    {{name}}: editing?.{{name}} ?? {{#if required}}0{{else}}null{{/if}},
+    {{else if (eq kind "enum")}}
+    {{#if required}}
+    {{name}}: editing?.{{name}} ?? "{{firstEnumValue}}",
+    {{else}}
+    {{name}}: editing?.{{name}} ?? "",
+    {{/if}}
+    {{else}}
+    {{name}}: editing?.{{name}} ?? "",
+    {{/if}}
+    {{/each}}
+  };
+  const form = useAdminForm({
+    defaultValues,
     ...formValidation({{camelSingular}}FormSchema),
     onSubmit: async ({ value }) => {
       {{#if hasTranslations}}

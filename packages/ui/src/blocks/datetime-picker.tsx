@@ -5,7 +5,7 @@ import { HugeiconsIcon } from "@hugeicons/react";
 import { clampDate, isISODate, todayDate } from "@ui-sdk/react/date";
 import { Listbox, ListboxItem } from "@ui-sdk/react/listbox";
 import { cn } from "cn";
-import { type ComponentProps, useEffect, useMemo, useRef, useState } from "react";
+import { type ComponentProps, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 
 import { Button } from "../components/button";
 import { Calendar } from "../components/calendar";
@@ -125,7 +125,16 @@ function formatLocalizedDateTime(
 ): string {
   const [year, month, day] = dateTime.date.split("-").map(Number);
   const [hour, minute, second = 0] = dateTime.time.split(":").map(Number);
-  const utcWallClock = new Date(Date.UTC(year!, month! - 1, day!, hour!, minute!, second));
+  if (
+    year === undefined ||
+    month === undefined ||
+    day === undefined ||
+    hour === undefined ||
+    minute === undefined
+  ) {
+    throw new RangeError("Incomplete date and time");
+  }
+  const utcWallClock = new Date(Date.UTC(year, month - 1, day, hour, minute, second));
   return new Intl.DateTimeFormat(locale, {
     year: "numeric",
     month: "2-digit",
@@ -201,13 +210,15 @@ function parseDateTime(raw: string, showSeconds: boolean): DateTime | undefined 
   const slashMatch = slashDateTimePattern.exec(trimmed);
   if (slashMatch) {
     const [, y, m, d, preMeridiem, h, min, sec, postMeridiem] = slashMatch;
-    return parseLocalizedMatch(y!, m!, d!, preMeridiem, h!, min!, sec, postMeridiem, showSeconds);
+    if (!y || !m || !d || !h || !min) return undefined;
+    return parseLocalizedMatch(y, m, d, preMeridiem, h, min, sec, postMeridiem, showSeconds);
   }
 
   const usMatch = usDateTimePattern.exec(trimmed);
   if (usMatch) {
     const [, m, d, y, preMeridiem, h, min, sec, postMeridiem] = usMatch;
-    return parseLocalizedMatch(y!, m!, d!, preMeridiem, h!, min!, sec, postMeridiem, showSeconds);
+    if (!y || !m || !d || !h || !min) return undefined;
+    return parseLocalizedMatch(y, m, d, preMeridiem, h, min, sec, postMeridiem, showSeconds);
   }
 
   return undefined;
@@ -325,9 +336,8 @@ export function DateTimePicker({
     () => resolveHourCycle(currentLocale, hourCycle),
     [currentLocale, hourCycle],
   );
-  const initialValue = value ?? defaultValue;
   const [entry, setEntry] = useState(() =>
-    getInitialEntry(initialValue, showSeconds, currentLocale, resolvedHourCycle),
+    getInitialEntry(value ?? defaultValue, showSeconds, currentLocale, resolvedHourCycle),
   );
   const [editing, setEditing] = useState(false);
   const [open, setOpen] = useState(false);
@@ -373,15 +383,18 @@ export function DateTimePicker({
     inputRef.current?.setCustomValidity(error);
   }, [error]);
 
+  // Reset discards draft text. A controlled picker still reflects its owner's latest value.
+  const resetEntry = useEffectEvent(() => {
+    setEntry(getInitialEntry(value ?? defaultValue, showSeconds, currentLocale, resolvedHourCycle));
+    setOpen(false);
+  });
+
   useEffect(() => {
     const owner = inputRef.current?.form;
-    const reset = () => {
-      setEntry(getInitialEntry(initialValue, showSeconds, currentLocale, resolvedHourCycle));
-      setOpen(false);
-    };
+    const reset = () => resetEntry();
     owner?.addEventListener("reset", reset);
     return () => owner?.removeEventListener("reset", reset);
-  }, [form, initialValue, showSeconds, currentLocale, resolvedHourCycle]);
+  }, [form]);
 
   function update(next: Entry) {
     setEntry(next);

@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
 import { once } from "node:events";
+import { IncomingMessage, ServerResponse } from "node:http";
+import { Socket } from "node:net";
 import { test, type TestContext } from "node:test";
 
 import { createGateway } from "./gateway.ts";
@@ -205,4 +207,31 @@ void test("closing HTTP connections cancels running jobs", async (t) => {
   await started.promise;
   server.closeAllConnections();
   await Promise.all([pending, stopped.promise]);
+});
+
+void test("logs a bounded 503 diagnostic without executor or request contents", async (t) => {
+  const write = t.mock.method(process.stderr, "write", () => true);
+  const server = createGateway(token, {
+    probe: async () => "v1",
+    async run() {
+      throw new Error(`${token}: ${job.code}`);
+    },
+  });
+  const request = new IncomingMessage(new Socket());
+  request.method = "POST";
+  request.url = "/run";
+  request.headers.authorization = "Bearer " + token;
+  request.complete = true;
+  request.push(Buffer.from(JSON.stringify(job)));
+  request.push(null);
+  const response = new ServerResponse(request);
+  const body = Promise.withResolvers<string>();
+  t.mock.method(response, "end", body.resolve);
+  server.emit("request", request, response);
+  assert.deepEqual(JSON.parse(await body.promise), { ok: false });
+  assert.equal(response.statusCode, 503);
+  assert.deepEqual(
+    write.mock.calls.map(({ arguments: args }) => args[0]),
+    ["[sandbox-gateway] /run request failed (503)\n"],
+  );
 });

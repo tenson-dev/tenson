@@ -125,7 +125,7 @@ export function CascadeSelect<T>({
     () => buildCascadeSelectIndex(items, getParent),
     // `getParent` is stable by design: an inline accessor must not rebuild a
     // 50k-node index.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // oxlint-disable-next-line react/exhaustive-deps
     [items],
   );
 
@@ -713,9 +713,7 @@ export function CascadeSelect<T>({
     <CascadeSelectActionsContext.Provider
       value={actionsValue as unknown as CascadeSelectActionsContextValue}
     >
-      <CascadeSelectStateContext.Provider
-        value={stateValue as unknown as CascadeSelectStateContextValue}
-      >
+      <CascadeSelectStateContext.Provider value={stateValue}>
         <CascadeSelectHighlightContext.Provider value={highlightStore}>
           <CascadeSelectRenderContext.Provider
             value={renderContext as unknown as CascadeSelectRenderContextValue}

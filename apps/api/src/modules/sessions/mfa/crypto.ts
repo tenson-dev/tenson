@@ -1,8 +1,9 @@
-import { randomBytes } from "node:crypto";
+import { randomInt } from "node:crypto";
 
 import {
   generateAuthenticationOptions,
   generateRegistrationOptions,
+  SimpleWebAuthnError,
   verifyAuthenticationResponse,
   verifyRegistrationResponse,
   type AuthenticationResponseJSON,
@@ -17,6 +18,7 @@ import {
 } from "@tenson/db";
 import { Secret, TOTP } from "otpauth";
 
+import { logger } from "../../../lib/infra/observability";
 import { hashToken } from "../store";
 
 const TOTP_PERIOD_SECONDS = 30;
@@ -98,10 +100,9 @@ export function verifyTotpCode(
 export function generateRecoveryCodes(count = RECOVERY_CODE_COUNT): string[] {
   const codes = new Set<string>();
   while (codes.size < count) {
-    const bytes = randomBytes(8);
     let raw = "";
-    for (const byte of bytes) {
-      raw += RECOVERY_CODE_ALPHABET[byte % RECOVERY_CODE_ALPHABET.length];
+    for (let i = 0; i < 8; i++) {
+      raw += RECOVERY_CODE_ALPHABET[randomInt(0, RECOVERY_CODE_ALPHABET.length)];
     }
     codes.add(`${raw.slice(0, 4)}-${raw.slice(4, 8)}`);
   }
@@ -174,6 +175,17 @@ export function createPasskeyRegistrationOptions(
   });
 }
 
+// Verifier errors can include credential data and the expected challenge.
+function verificationFailure(operation: "registration" | "authentication", error: unknown) {
+  if (!(error instanceof SimpleWebAuthnError)) {
+    logger.warn(
+      { scope: "mfa:webauthn", operation },
+      "WebAuthn verifier threw an unexpected error",
+    );
+  }
+  return null;
+}
+
 export async function verifyPasskeyRegistration(
   rp: WebAuthnRpConfig,
   expectedChallenge: string,
@@ -185,8 +197,8 @@ export async function verifyPasskeyRegistration(
     expectedOrigin: rp.expectedOrigin,
     expectedRPID: rp.rpID,
     requireUserVerification: false,
-  });
-  if (!result.verified || !result.registrationInfo) return null;
+  }).catch((error: unknown) => verificationFailure("registration", error));
+  if (!result?.verified || !result.registrationInfo) return null;
   const { credential, credentialDeviceType, credentialBackedUp } = result.registrationInfo;
   return {
     credentialId: credential.id,
@@ -230,8 +242,8 @@ export async function verifyPasskeyAuthentication(
       transports: toTransports(credential.transports),
     },
     requireUserVerification: false,
-  });
-  if (!result.verified) return null;
+  }).catch((error: unknown) => verificationFailure("authentication", error));
+  if (!result?.verified) return null;
   const { newCounter, credentialDeviceType, credentialBackedUp } = result.authenticationInfo;
   // WebAuthn Level 2 §7.2: if the authenticator uses a non-zero counter, reject non-increasing values.
   if ((credential.counter > 0 || newCounter > 0) && newCounter <= credential.counter) {

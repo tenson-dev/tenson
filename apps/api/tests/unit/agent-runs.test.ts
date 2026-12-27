@@ -1,5 +1,6 @@
 import { hash } from "node:crypto";
 
+import { PgDialect } from "drizzle-orm/pg-core";
 import { describe, expect, it } from "vitest";
 
 import { maskRetrieval } from "../../src/modules/agent/runs/evidence";
@@ -21,16 +22,26 @@ describe("agent runs service helpers", () => {
     expect(buildPhoenixTraceUrl("https://phoenix.example.com", null)).toBeNull();
   });
 
-  it("handles date-only and ISO timestamp inputs without throwing", () => {
+  it("uses half-open Shanghai day bounds and preserves explicit UTC instants", () => {
     expect(
-      buildEpochMsDateRange({ startAt: "2026-06-16", endAt: "2026-06-16" }, "Asia/Shanghai"),
-    ).toBeDefined();
-    expect(
-      buildEpochMsDateRange(
-        { startAt: "2026-06-16T00:00:00Z", endBefore: "2026-06-17T00:00:00Z" },
-        "UTC",
+      new PgDialect().sqlToQuery(
+        buildEpochMsDateRange({ startAt: "2026-06-16", endAt: "2026-06-16" }, "Asia/Shanghai")!,
       ),
-    ).toBeDefined();
+    ).toMatchObject({
+      sql: expect.stringMatching(/>= \$1.*< \$2/u),
+      params: [Date.parse("2026-06-15T16:00:00Z"), Date.parse("2026-06-16T16:00:00Z")],
+    });
+    expect(
+      new PgDialect().sqlToQuery(
+        buildEpochMsDateRange(
+          { startAt: "2026-06-16T00:00:00Z", endBefore: "2026-06-17T00:00:00Z" },
+          "UTC",
+        )!,
+      ),
+    ).toMatchObject({
+      sql: expect.stringMatching(/>= \$1.*< \$2/u),
+      params: [Date.parse("2026-06-16T00:00:00Z"), Date.parse("2026-06-17T00:00:00Z")],
+    });
     expect(buildEpochMsDateRange({}, "UTC")).toBeUndefined();
   });
 });
@@ -74,7 +85,7 @@ it.each([
       excerptRedacted,
       excerpt: excerptRedacted ? null : row.excerpt,
     });
-    if (excerptRedacted) expect(JSON.stringify(result)).not.toContain("restricted");
+    expect(JSON.stringify(result).includes(row.excerpt)).toBe(!excerptRedacted);
   },
 );
 

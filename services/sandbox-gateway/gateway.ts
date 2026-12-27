@@ -55,6 +55,8 @@ export function createGateway(
       }
       return send(200, await executor.run(job, controller.signal));
     } catch {
+      // Executor exceptions can contain the script, input files or credentials.
+      process.stderr.write(`[sandbox-gateway] ${req.url} request failed (503)\n`);
       send(503);
     } finally {
       active--;

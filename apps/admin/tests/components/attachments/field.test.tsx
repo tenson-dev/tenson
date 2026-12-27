@@ -9,7 +9,11 @@ import { act, type ReactNode } from "react";
 import { IntlProvider } from "use-intl";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
-import { AttachmentField, useAttachmentField } from "@/components/attachments/attachment-field";
+import {
+  AttachmentField,
+  useAttachmentField,
+  useStandaloneUploadQueue,
+} from "@/components/attachments/attachment-field";
 import { FileUploadAction } from "@/components/system/file-upload-action";
 import messages from "@/i18n/messages/zh-CN";
 import { AuthzProvider, type AuthzMe } from "@/lib/auth/authz";
@@ -606,6 +610,26 @@ it("offers no file selection for a local-only field even with file management Pe
   expect(host.textContent).not.toContain("选择文件");
 });
 
+it("does not notify an unmounted Standalone File queue after confirmation", async () => {
+  const onUploaded = vi.fn();
+  function Queue() {
+    field = useStandaloneUploadQueue(onUploaded);
+    return null;
+  }
+  const confirmation = Promise.withResolvers<Response>();
+  const confirm = vi.fn(() => confirmation.promise);
+  mockStorage(confirm);
+  render(<Queue />, [PERMISSIONS.SYSTEM_FILE_UPLOAD]);
+  act(() => field.select([textFile("closing.txt")]));
+  act(() => field.start());
+  const submission = field.prepare();
+  await waitFor(() => expect(confirm).toHaveBeenCalledOnce());
+  cleanup();
+  confirmation.resolve(confirmed(1, "closing.txt"));
+  await submission;
+  expect(onUploaded).not.toHaveBeenCalled();
+});
+
 it("stops an outstanding save if the form has been closed during upload", async () => {
   const confirmation = Promise.withResolvers<Response>();
   const requests = mockStorage(() => confirmation.promise);
@@ -650,6 +674,24 @@ it("keeps saved files downloadable until save and undoes a removal in its origin
   await click("撤销移除 first.txt");
   expect(host.textContent).not.toContain("待移除");
   expect(await prepare()).toEqual([31, 42]);
+});
+
+it("ignores moves involving a removed entry or the same entry without publishing a change", () => {
+  const onValueChange = vi.fn();
+  renderField({ maxFiles: 2, onValueChange });
+  const file = textFile("first.txt");
+  select(file, textFile("removed.txt"));
+  const kept = field.sortable[0]!;
+  const removed = field.sortable[1]!;
+  act(() => field.toggleRemoval(removed));
+  onValueChange.mockClear();
+  act(() => {
+    field.move(kept, kept);
+    field.move(removed, kept);
+    field.move(kept, removed);
+  });
+  expect(field.value).toEqual([file]);
+  expect(onValueChange).not.toHaveBeenCalled();
 });
 
 it("reorders saved and new files together, including a move while a confirmation is pending", async () => {

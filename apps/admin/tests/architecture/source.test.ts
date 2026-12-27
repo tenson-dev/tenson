@@ -269,12 +269,11 @@ describe("ADR-0001 & ADR-0011 architecture boundary for apps/admin", () => {
     for (const filePath of listFiles(srcDir, /\.(ts|tsx)$/)) {
       const source = readFileSync(filePath, "utf8");
       expect(source, `Use canonical "用户" instead of "账号" in ${filePath}`).not.toContain("账号");
-      if (filePath !== menuSearchFile) {
-        expect(
-          source,
-          `Use canonical "操作审计日志" instead of "操作日志" in ${filePath}`,
-        ).not.toContain("操作日志");
-      }
+      if (filePath === menuSearchFile) continue;
+      expect(
+        source,
+        `Use canonical "操作审计日志" instead of "操作日志" in ${filePath}`,
+      ).not.toContain("操作日志");
     }
   });
 });

@@ -138,11 +138,9 @@ describe("ExportDefinitionRegistry", () => {
       fakeActor,
       DEFAULT_REGIONAL_PREFERENCES,
     );
-    expect(syncResult.mode).toBe("sync");
-    if (syncResult.mode === "sync") {
-      expect(syncResult.totalRows).toBe(2);
-      expect((await buffer(syncResult.stream)).byteLength).toBeGreaterThan(100);
-    }
+    if (syncResult.mode !== "sync") throw new Error("Expected synchronous export");
+    expect(syncResult.totalRows).toBe(2);
+    expect((await buffer(syncResult.stream)).byteLength).toBeGreaterThan(100);
 
     const visible = await service.executeExport(
       EXPORT_BIZ_TYPES.USERS,

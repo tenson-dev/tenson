@@ -196,6 +196,49 @@ async function settingsSheet(title: string) {
 }
 
 describe("Agent Models (/agent/models)", () => {
+  it("closes the debugger when its connection disappears and disables creation without providers", async () => {
+    const client = new QueryClient();
+    const user = renderConsole(
+      [PERMISSIONS.AGENT_MODEL_TEST, PERMISSIONS.AGENT_MODEL_CREATE],
+      false,
+      client,
+    );
+    await screen.findByText("Support");
+    await user.click(screen.getByRole("button", { name: labels.debug.title }));
+    await screen.findByRole("dialog");
+    server.use(
+      api.get("/api/agents/models", ({ response }) =>
+        response(200).json({ ...catalog, connections: [], providers: [] }),
+      ),
+    );
+    await client.refetchQueries({ queryKey: ["get", "/api/agents/models"] });
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(screen.getByRole<HTMLButtonElement>("button", { name: labels.create }).disabled).toBe(
+      true,
+    );
+    expect(
+      screen.getByRole<HTMLButtonElement>("button", { name: labels.debug.title }).disabled,
+    ).toBe(true);
+  });
+
+  it("ends editing if the selected provider disappears during a refresh", async () => {
+    const client = new QueryClient();
+    const user = renderConsole([PERMISSIONS.AGENT_MODEL_UPDATE], false, client);
+    await user.click(await screen.findByRole("button", { name: "Edit Support" }));
+    await settingsSheet(labels.edit);
+    server.use(
+      api.get("/api/agents/models", ({ response }) =>
+        response(200).json({
+          ...catalog,
+          providers: catalog.providers.filter((item) => item.id !== "custom"),
+        }),
+      ),
+    );
+    await client.refetchQueries({ queryKey: ["get", "/api/agents/models"] });
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(screen.getByText("Assistant")).toBeDefined();
+  });
+
   it("links to Agent Settings for readers without opening an assignment sheet", async () => {
     renderConsole([PERMISSIONS.AGENT_SETTING_READ]);
     await screen.findByText("Support");
@@ -764,6 +807,22 @@ describe("Agent Models (/agent/models)", () => {
     });
   });
 
+  it("returns to chat after switching from a single language request to an embedding and back", async () => {
+    const user = renderConsole([PERMISSIONS.AGENT_MODEL_TEST]);
+    await screen.findByText("Support");
+    await user.click(screen.getByRole("button", { name: labels.debug.title }));
+    const sheet = await settingsSheet(labels.debug.title);
+    await user.click(sheet.getByText(labels.debug.single));
+    await user.click(sheet.getByRole("combobox", { name: labels.type }));
+    await user.click(await screen.findByRole("option", { name: labels.embedding }));
+    expect(sheet.getByRole("textbox", { name: /Text to embed/ })).toBeDefined();
+    expect(sheet.queryByText(labels.debug.chat)).toBeNull();
+    await user.click(sheet.getByRole("combobox", { name: labels.type }));
+    await user.click(await screen.findByRole("option", { name: labels.llm }));
+    expect(await sheet.findByRole("log")).toBeDefined();
+    expect(sheet.queryByRole("button", { name: "Run test" })).toBeNull();
+  });
+
   it("opens a saved model without sending a probe and runs only on explicit input", async () => {
     const requests: unknown[] = [];
     server.use(
@@ -1038,6 +1097,49 @@ describe("Agent Models (/agent/models)", () => {
     expect(await sheet.findByText(labels.testPassed)).toBeDefined();
     await user.click(sheet.getByRole("radio", { name: labels.apiSource }));
     expect(sheet.queryByText(labels.testPassed)).toBeNull();
+  });
+
+  it("assigns the first LLM to vacant chat without clearing knowledge", async () => {
+    const scenes = {
+      chat: null,
+      memory: null,
+      evaluation: null,
+      knowledge: { embeddingModelId: "b", rerankModelId: null },
+      attachmentTranscriptionModelId: null,
+    };
+    const saved: unknown[] = [];
+    server.use(
+      api.get("/api/agents/models", ({ response }) =>
+        response(200).json({ ...catalog, items: [{ ...catalog.items[1]!, enabled: true }] }),
+      ),
+      api.post("/api/agents/models", ({ response }) =>
+        response(201).json({ ...catalog.items[0]!, api: "responses" }),
+      ),
+      api.get("/api/agents/settings/scenes", ({ response }) =>
+        response(200).json({ scenes, models: [], reasoningEfforts: {} }),
+      ),
+      api.put("/api/agents/settings/scenes", async ({ request, response }) => {
+        const body = await request.json();
+        saved.push(body);
+        return response(200).json(body);
+      }),
+    );
+    const user = renderConsole([
+      PERMISSIONS.AGENT_MODEL_CREATE,
+      PERMISSIONS.AGENT_SETTING_READ,
+      PERMISSIONS.AGENT_SETTING_UPDATE,
+    ]);
+    await user.click(await screen.findByRole("button", { name: labels.create }));
+    const sheet = await settingsSheet(labels.create);
+    fireEvent.input(sheet.getByLabelText(labels.name, { exact: false }), {
+      target: { value: "team-chat" },
+    });
+    await user.click(sheet.getByRole("button", { name: common.save }));
+    await waitFor(() =>
+      expect(saved).toEqual([
+        { ...scenes, chat: { modelId: "a", api: "responses", reasoningEffort: null } },
+      ]),
+    );
   });
 
   it("tests a draft against an existing connection before saving, without resubmitting credentials", async () => {

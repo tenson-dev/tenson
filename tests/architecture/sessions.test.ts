@@ -52,14 +52,13 @@ describe("ADR-0011 authentication boundaries", () => {
       expect(source, `Credential primitive outside the Sessions module in ${location}`).not.toMatch(
         credentialPrimitiveImport,
       );
-      if (authenticationTables.test(source)) {
-        expect(source, `Credential hash outside the Sessions module in ${location}`).not.toMatch(
-          tokenHashColumns,
-        );
-        expect(source, `Unprojected authentication table read in ${location}`).not.toMatch(
-          unprojectedCredentialRead,
-        );
-      }
+      if (!authenticationTables.test(source)) continue;
+      expect(source, `Credential hash outside the Sessions module in ${location}`).not.toMatch(
+        tokenHashColumns,
+      );
+      expect(source, `Unprojected authentication table read in ${location}`).not.toMatch(
+        unprojectedCredentialRead,
+      );
     }
   });
 

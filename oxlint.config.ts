@@ -11,11 +11,25 @@ const adminRestrictedImports = [
   },
 ];
 
+const uiRestrictedPatterns = [
+  {
+    regex: "^@tenson/(shared|api-client|db)(/|$)",
+    message: "UI 组件只接收通用数据，业务校验和数据转换由消费端负责。",
+  },
+];
+const testRootRestriction = {
+  name: "react-dom/client",
+  importNames: ["createRoot"],
+  message: "组件测试请使用 @testing-library/react 的 render。",
+};
+
 export default defineConfig({
-  plugins: ["typescript", "react", "react-perf", "jsx-a11y", "import", "unicorn"],
+  plugins: ["typescript", "react", "vitest", "jsx-a11y", "import", "unicorn"],
   options: {
     denyWarnings: true,
-    typeAware: true,
+    // Only the full lint can tell whether suppressions for type-aware rules are used.
+    typeAware: false,
+    reportUnusedDisableDirectives: "error",
     typeCheck: false,
   },
   ignorePatterns: [
@@ -49,9 +63,33 @@ export default defineConfig({
       "error",
       { prefer: "type-imports", fixStyle: "inline-type-imports" },
     ],
-    "typescript/no-explicit-any": "warn",
+    "typescript/no-explicit-any": "error",
+    "typescript/switch-exhaustiveness-check": [
+      "error",
+      { considerDefaultExhaustiveForUnions: true },
+    ],
+    "typescript/no-unnecessary-type-assertion": "error",
+    "typescript/only-throw-error": "error",
+    "import/no-cycle": "error",
+    "no-console": ["error", { allow: ["warn", "error"] }],
+    // Keep Vitest conventions outside the four gates below opt-in. For example,
+    // standalone-expect cannot identify tests registered through extended fixtures.
+    "vitest/no-standalone-expect": "off",
+    "vitest/require-mock-type-parameters": "off",
+    "vitest/require-to-throw-message": "off",
+    "vitest/expect-expect": "off",
+    "vitest/no-conditional-tests": "off",
+    "vitest/no-focused-tests": "error",
+    "vitest/no-disabled-tests": "error",
+    "vitest/no-conditional-expect": "error",
+    // Vitest accepts an optional failure message as the second argument.
+    "vitest/valid-expect": ["error", { maxArgs: 2 }],
   },
   overrides: [
+    {
+      files: ["apps/api/src/scripts/**", "tooling/**"],
+      rules: { "no-console": "off" },
+    },
     {
       files: ["packages/ui/{src,tests}/**/*.{ts,tsx}"],
       rules: {
@@ -59,12 +97,7 @@ export default defineConfig({
         "no-restricted-imports": [
           "error",
           {
-            patterns: [
-              {
-                regex: "^@tenson/(shared|api-client|db)(/|$)",
-                message: "UI 组件只接收通用数据，业务校验和数据转换由消费端负责。",
-              },
-            ],
+            patterns: uiRestrictedPatterns,
           },
         ],
       },
@@ -155,16 +188,16 @@ export default defineConfig({
       rules: {
         "no-restricted-imports": [
           "error",
-          {
-            paths: [
-              ...adminRestrictedImports,
-              {
-                name: "react-dom/client",
-                importNames: ["createRoot"],
-                message: "Admin 组件测试请使用 @testing-library/react 的 render。",
-              },
-            ],
-          },
+          { paths: [...adminRestrictedImports, testRootRestriction] },
+        ],
+      },
+    },
+    {
+      files: ["packages/ui/tests/**/*.{ts,tsx}"],
+      rules: {
+        "no-restricted-imports": [
+          "error",
+          { paths: [testRootRestriction], patterns: uiRestrictedPatterns },
         ],
       },
     },

@@ -1,4 +1,8 @@
 export default {
+  apiKeyNameRequired: "キー名を入力してください。",
+  apiKeyNameMax: "キー名は80文字以内で入力してください。",
+  apiKeyExpirationInvalid: "有効期限に正しい日時を指定してください。",
+  apiKeyPermissionsRequired: "権限を1つ以上選択してください。",
   knowledgeWindow:
     "チャンクは 32～4,096 文字、重複文字数はチャンク文字数の半分以下にしてください。",
   agentModelConnectionRequired: "サービス設定名を入力してください。",

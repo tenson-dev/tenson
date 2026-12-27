@@ -11,6 +11,8 @@ export type AgentModel = ApiComponents["schemas"]["AgentModel"];
 export type ModelCatalog = ApiComponents["schemas"]["AgentModelList"];
 export type ModelConnection = ApiComponents["schemas"]["AgentModelConnection"];
 
+export type ConnectedModel = { model: AgentModel; connection: ModelConnection };
+
 type ReasoningEffort = NonNullable<ModelCatalog["reasoningEfforts"][string]["debug"]>[number];
 
 export function useEffortOptions() {

@@ -203,8 +203,8 @@ function RoleFormDialogBody({
     defaultValues: {
       code: initial?.code ?? "",
       name: initial?.name ?? "",
-      status: (editingRole?.status ?? "active") as "active" | "disabled",
-      dataScope: (initial?.dataScope ?? DATA_SCOPES.SELF) as DataScope,
+      status: editingRole?.status ?? "active",
+      dataScope: initial?.dataScope ?? DATA_SCOPES.SELF,
       permCodes: [...(initial?.permissionCodes ?? [])],
       customDeptIds: [...(initial?.customDeptIds ?? [])],
     },

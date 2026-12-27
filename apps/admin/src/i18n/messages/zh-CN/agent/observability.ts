@@ -1,0 +1,22 @@
+export default {
+  title: "可观测性",
+  description:
+    "配置外部追踪与评测接收端（Phoenix / Langfuse），保存后即时热生效，无需重启服务。未保存后台配置时沿用部署环境变量。",
+  envFallbackNotice: "当前正使用部署环境变量中的配置（{collectors}）。保存下方配置后将由后台接管。",
+  phoenixTitle: "Arize Phoenix",
+  phoenixDescription: "接收对话轨迹并支持从运行记录跳转查看完整调用链路。",
+  phoenixEnabled: "启用 Phoenix",
+  phoenixEndpoint: "服务地址",
+  phoenixApiKey: "API 密钥",
+  langfuseTitle: "Langfuse",
+  langfuseDescription: "接收对话轨迹与评测打分记录。",
+  langfuseEnabled: "启用 Langfuse",
+  langfuseBaseUrl: "服务地址",
+  langfusePublicKey: "公钥（Public Key）",
+  langfuseSecretKey: "私钥（Secret Key）",
+  keepKey: "留空保留已保存的密钥，输入新密钥即可替换。",
+  clearKey: "清除已保存的密钥",
+  changeKey: "更换服务地址时，请替换或清除原密钥。",
+  saved: "可观测性配置已保存并立即生效。",
+  saveFailed: "保存可观测性配置失败。",
+};

@@ -113,9 +113,9 @@ function callError(file: string, node: ts.CallExpression) {
     name.text === "stubGlobal" &&
     first.text === "fetch" &&
     receiver.getText() === "vi" &&
-    /^apps\/admin\/tests\/components\/(attachments\/|system\/files\.test\.tsx$)/u.test(file)
+    file.startsWith("apps/admin/tests/components/")
   )
-    return "附件与文件接口测试请使用 tests/support/api-server 的 MSW 处理器";
+    return "Admin 组件测试请使用 tests/support/api-server 的 MSW 处理器";
   if (
     name.text === "split" &&
     first.text === " " &&

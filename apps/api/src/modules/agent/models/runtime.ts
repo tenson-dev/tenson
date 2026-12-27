@@ -45,7 +45,7 @@ export type AgentAdapters = {
   memoryModels?: MemoryModels;
   resolvedModel?: ResolvedAgentModel;
 };
-type ChatConfig = AgentModelScenes["chat"] | null;
+type ChatConfig = AgentModelScenes["chat"];
 export interface AgentModelSource {
   loadAttachmentInputs: (
     override?: AgentModelOverride,
@@ -108,7 +108,7 @@ type OpenAiModel = (typeof OPENAI_CHAT_MODELS)[number];
 function modelMedia(
   provider: string,
   name: string,
-  api: AgentModelScenes["chat"]["api"],
+  api: NonNullable<ChatConfig>["api"],
   supportsVision: boolean,
 ): {
   image?: boolean;

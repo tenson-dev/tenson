@@ -1,9 +1,9 @@
-import { randomUUID } from "node:crypto";
 import { createReadStream, createWriteStream } from "node:fs";
-import { readFile, unlink } from "node:fs/promises";
+import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Readable } from "node:stream";
+import { finished } from "node:stream/promises";
 
 import { ERROR_CODES } from "@tenson/shared";
 
@@ -152,10 +152,7 @@ async function writeChunkToFile(
 }
 
 async function closeWriteStream(stream: ReturnType<typeof createWriteStream>): Promise<void> {
-  await new Promise<void>((resolve, reject) => {
-    stream.once("error", reject);
-    stream.end(() => resolve());
-  });
+  await finished(stream.end(), { cleanup: true });
 }
 
 /**
@@ -185,7 +182,8 @@ export async function parseStreamingImportMultipart(
   const fields = new Map<string, string[]>();
   let totalTextFieldCount = 0;
 
-  let tempFilePath: string | null = null;
+  let tempDir: string | null = null;
+  const uploadPath = (dir: string) => join(dir, "upload.xlsx");
   let activeFileStream: ReturnType<typeof createWriteStream> | null = null;
   let fileInMemoryChunks: Buffer[] = [];
   let fileInfo: { name: string; type: string; size: number } | null = null;
@@ -204,13 +202,15 @@ export async function parseStreamingImportMultipart(
 
   const cleanupTemp = async () => {
     if (activeFileStream) {
-      activeFileStream.destroy();
+      // A successful write() can still have pending I/O. Drain it before removing
+      // the discarded upload, preserving the original rejection on cleanup failure.
+      await closeWriteStream(activeFileStream).catch(() => undefined);
       activeFileStream = null;
     }
-    if (tempFilePath) {
-      const target = tempFilePath;
-      tempFilePath = null;
-      await unlink(target).catch(() => undefined);
+    if (tempDir) {
+      const target = tempDir;
+      tempDir = null;
+      await rm(target, { recursive: true, force: true }).catch(() => undefined);
     }
   };
 
@@ -228,8 +228,8 @@ export async function parseStreamingImportMultipart(
       return;
     }
     if (!activeFileStream && currentPart.bytes > spillThreshold) {
-      tempFilePath = join(tmpdir(), `tenson-upload-${randomUUID()}.xlsx`);
-      activeFileStream = createWriteStream(tempFilePath);
+      tempDir = await mkdtemp(join(tmpdir(), "tenson-upload-"));
+      activeFileStream = createWriteStream(uploadPath(tempDir));
       for (const prev of fileInMemoryChunks) {
         await writeChunkToFile(activeFileStream, prev);
       }
@@ -453,7 +453,7 @@ export async function parseStreamingImportMultipart(
   }
 
   const finalInfo = fileInfo;
-  const finalTempPath = tempFilePath;
+  const finalTempPath = tempDir ? uploadPath(tempDir) : null;
   const finalInMemoryBuffer = finalTempPath ? null : Buffer.concat(fileInMemoryChunks);
   fileInMemoryChunks = [];
 

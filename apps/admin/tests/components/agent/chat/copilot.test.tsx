@@ -193,8 +193,10 @@ it.each(["up", "down"] as const)(
     });
     if (rating === "up") {
       fireEvent.click(screen.getByRole("button", { name: labels.feedback.up }));
-      expect(screen.queryByRole("checkbox", { name: labels.feedback.incorrect })).toBeNull();
     }
+    expect(screen.queryByRole("checkbox", { name: labels.feedback.incorrect }) === null).toBe(
+      rating === "up",
+    );
     fireEvent.click(screen.getByRole("button", { name: labels.feedback.submit }));
     expect(await screen.findByText(labels.feedback.sent)).toBeDefined();
     expect(received).toEqual([

@@ -7,7 +7,7 @@ import { useTranslations } from "use-intl";
 
 import { withAdminFieldGroup } from "../../form/admin-form";
 
-type Assignment = ApiComponents["schemas"]["AgentModelScenes"]["chat"];
+type Assignment = NonNullable<ApiComponents["schemas"]["AgentModelScenes"]["chat"]>;
 
 export const ModelFallbackFields = withAdminFieldGroup<
   Pick<Assignment, "modelId" | "fallbackModelIds" | "attemptTimeoutMs">,

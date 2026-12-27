@@ -1,4 +1,4 @@
-import { createHash, randomUUID } from "node:crypto";
+import { randomUUID } from "node:crypto";
 import { ReadableStream } from "node:stream/web";
 import { setTimeout as wait } from "node:timers/promises";
 
@@ -68,10 +68,10 @@ function streamKey(
   { userId, apiKeyId, agentId }: Owner,
   { runId, startedAt }: Run,
 ) {
-  const hash = createHash("sha256")
-    .update(JSON.stringify([userId, apiKeyId, agentId, runId, startedAt]))
-    .digest("hex");
-  return `${prefix}stream:${hash}`;
+  const id = Buffer.from(JSON.stringify([userId, apiKeyId, agentId, runId, startedAt])).toString(
+    "base64url",
+  );
+  return `${prefix}stream:${id}`;
 }
 
 export async function isAgentRunCancelled(redis: Redis, prefix: string, owner: Owner, run: Run) {

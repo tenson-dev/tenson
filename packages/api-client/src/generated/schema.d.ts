@@ -26439,7 +26439,7 @@ export interface components {
                 api: "responses" | "chat-completions" | "anthropic" | "gemini";
                 /** @enum {string|null} */
                 reasoningEffort: "none" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max" | null;
-            };
+            } | null;
             memory: {
                 /** Format: uuid */
                 modelId: string;

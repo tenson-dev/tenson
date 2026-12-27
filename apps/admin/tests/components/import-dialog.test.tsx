@@ -5,7 +5,7 @@ import {
   type ImportConflictPolicy,
   XLSX_MIME_TYPE,
 } from "@tenson/shared";
-import { cleanup, render as renderView, screen, fireEvent } from "@testing-library/react";
+import { cleanup, render as renderView, screen, fireEvent, waitFor } from "@testing-library/react";
 import { act } from "react";
 import { IntlProvider } from "use-intl";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -16,10 +16,7 @@ import messages from "@/i18n/messages/zh-CN";
 import { captureDownloads } from "../support/downloads";
 import { bindTestRegionalPreferences } from "../support/regional-preferences";
 
-vi.mock("@/lib/api/client", async () => {
-  const { createExcelTestClient } = await import("../support/excel-client");
-  return { apiFetchClient: createExcelTestClient((request) => globalThis.fetch(request)) };
-});
+const { api, server, calls } = await vi.hoisted(() => import("../support/api-server"));
 
 describe("Excel import conflict policies", () => {
   let container: HTMLDivElement;
@@ -74,25 +71,25 @@ describe("Excel import conflict policies", () => {
   const radios = () => screen.queryAllByRole("radio");
   it("starts one template download for two immediate clicks and enables the button again", async () => {
     const pending = Promise.withResolvers<Response>();
-    const fetch = vi.fn(() => pending.promise);
-    vi.stubGlobal("fetch", fetch);
+    server.use(api.get("/api/users/import/template", () => pending.promise));
     const links = captureDownloads();
     render(["error"], false);
 
-    const button = [...document.querySelectorAll("button")].find(
-      (element) => element.textContent === messages.system.imports.download,
-    )!;
+    const button = screen.getByRole<HTMLButtonElement>("button", {
+      name: messages.system.imports.download,
+    });
     await act(async () => {
       button.click();
       button.click();
     });
-    expect(fetch).toHaveBeenCalledOnce();
+    await waitFor(() => expect(calls).toHaveLength(1));
     expect(button.disabled).toBe(true);
     expect(button.textContent).toBe(messages.system.imports.downloading);
     await act(async () => {
       pending.resolve(new Response("template", { headers: { "content-type": XLSX_MIME_TYPE } }));
     });
-    expect(links.map((link) => link.download)).toEqual(["项目导入.xlsx"]);
+    await waitFor(() => expect(links.map((link) => link.download)).toEqual(["项目导入.xlsx"]));
+    expect(calls).toHaveLength(1);
     expect(button.disabled).toBe(false);
   });
 
@@ -142,10 +139,10 @@ describe("Excel import conflict policies", () => {
         target: { files: [new File(["data"], "projects.xlsx", { type: XLSX_MIME_TYPE })] },
       });
       await act(async () => {
-        document.querySelector<HTMLButtonElement>('button[type="submit"]')!.click();
+        screen.getByRole("button", { name: messages.system.imports.start }).click();
       });
       expect(uploads).toEqual([{ file: "projects.xlsx", policy }]);
-      expect(document.querySelector("output")?.textContent).toBe(summary);
+      expect(screen.getByText(summary).tagName).toBe("OUTPUT");
     },
   );
 });
