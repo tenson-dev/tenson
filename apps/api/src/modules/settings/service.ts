@@ -2,8 +2,6 @@ import { type Database, schema } from "@tenson/db";
 import { REDACTED_VALUE, validationMessage } from "@tenson/shared";
 import {
   isSensitiveConfigKey,
-  knowledgeChunkOverlapSetting,
-  knowledgeChunkSizeSetting,
   type SettingDefinition,
   type SettingGroup,
   type SettingsRegistry,
@@ -141,11 +139,6 @@ export function createSettingsService(
       if (issues.length > 0) return { valid: false, issues } as const;
 
       const keys = entries.map(({ definition }) => definition.key);
-      const readKeys = new Set(keys);
-      if (group.id === "knowledge") {
-        readKeys.add(knowledgeChunkSizeSetting.key);
-        readKeys.add(knowledgeChunkOverlapSetting.key);
-      }
       await write(
         db.transaction(async (tx) => {
           await lockSettingsGroup(tx, group.id);
@@ -156,29 +149,9 @@ export function createSettingsService(
               isBuiltin: configs.isBuiltin,
             })
             .from(configs)
-            .where(inArray(configs.configKey, [...readKeys]))
+            .where(inArray(configs.configKey, keys))
             .for("update");
           const byKey = new Map(previous.map((row) => [row.key, row]));
-          if (group.id === "knowledge") {
-            // Validate both values under the group lock so concurrent partial updates cannot conflict.
-            function effective(
-              setting: typeof knowledgeChunkSizeSetting | typeof knowledgeChunkOverlapSetting,
-            ) {
-              const submitted = entries.find(({ definition }) => definition.key === setting.key);
-              const raw = submitted?.raw ?? byKey.get(setting.key)?.raw;
-              return raw === undefined ? setting.defaultValue : setting.parseStored(raw).data;
-            }
-            const size = effective(knowledgeChunkSizeSetting);
-            const overlap = effective(knowledgeChunkOverlapSetting);
-            if (size === undefined || overlap === undefined || overlap > Math.floor(size / 2)) {
-              issues.push({
-                code: "custom",
-                path: [knowledgeChunkOverlapSetting.key],
-                message: validationMessage("validation.knowledgeWindow"),
-              });
-              return { result: undefined, cacheKeys: [] };
-            }
-          }
           const mutations = entries.filter(({ definition, raw }) => {
             const row = byKey.get(definition.key);
             return row?.raw !== raw || !row.isBuiltin;

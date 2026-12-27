@@ -174,6 +174,13 @@ it("creates an Agent with scoped resources, disables it and confirms deletion wh
       rows = [builtin, updated];
       return response(200).json(updated);
     }),
+    api.patch("/api/agents/definitions/{slug}", async ({ params, request, response }) => {
+      const patch = await request.json();
+      const target = rows.find((row) => row.slug === params.slug)!;
+      const updated = { ...target, ...patch };
+      rows = rows.map((row) => (row.slug === params.slug ? updated : row));
+      return response(200).json(updated);
+    }),
     api.delete("/api/agents/definitions/{slug}", ({ params, response }) => {
       rows = rows.filter((row) => row.slug !== params.slug);
       return response(200).json({ deleted: true });
@@ -200,7 +207,7 @@ it("creates an Agent with scoped resources, disables it and confirms deletion wh
     target: { value: "8" },
   });
   for (const name of [
-    "listRoles",
+    en.agent.definitions.toolLabels.listRoles,
     "Checklist",
     "Gateway",
     "Analyst",
@@ -231,9 +238,10 @@ it("creates an Agent with scoped resources, disables it and confirms deletion wh
   expect(opsCard.textContent).toContain("Subagents 1");
   fireEvent.click(within(opsCard).getByRole("button", { name: "Edit Operations" }));
   const edit = within(await screen.findByRole("dialog"));
+  fireEvent.click(edit.getByRole("tab", { name: en.agent.definitions.tabBasics }));
   expect((edit.getByLabelText(/Slug/) as HTMLInputElement).disabled).toBe(true);
   fireEvent.click(edit.getByRole("radio", { name: en.agent.skills.statusDisabled }));
-  fireEvent.click(edit.getByRole("button", { name: en.agent.definitions.publish }));
+  fireEvent.click(edit.getByRole("button", { name: common.save }));
   await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
   await waitFor(() =>
     expect(screen.getByRole("article", { name: "Operations" }).hasAttribute("data-disabled")).toBe(
@@ -506,8 +514,9 @@ it("distinguishes a draft-only agent’s disabled card from its status on first 
   expect(card.getByRole("switch", { checked: false }).hasAttribute("disabled")).toBe(true);
   fireEvent.click(await card.findByRole("button", { name: "Edit Operations" }));
   const sheet = within(await screen.findByRole("dialog"));
-  expect(sheet.getByRole("radio", { name: "Active", checked: true })).toBeTruthy();
   expect(sheet.getByText(/stays disabled until first publication/)).toBeTruthy();
+  fireEvent.click(sheet.getByRole("tab", { name: en.agent.definitions.tabBasics }));
+  expect(sheet.getByRole("radio", { name: "Active", checked: true })).toBeTruthy();
 });
 
 it("marks the new version as published while the open history refreshes after a rollback", async () => {

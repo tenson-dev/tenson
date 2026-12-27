@@ -29,6 +29,8 @@ export default {
   saved: "Quota saved.",
   deleted: "Quota deleted.",
   saveFailed: "Could not save quota.",
+  enforcementSaved: "Enforcement mode updated.",
+  enforcementSaveFailed: "Could not update enforcement mode.",
   deleteFailed: "Could not delete quota.",
   loadFailed: "Could not load quotas.",
   estimatedCost: "Estimated cost",

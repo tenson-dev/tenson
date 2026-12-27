@@ -35,6 +35,12 @@ const ROLE_LIST_READ_PERMISSIONS = [
   PERMISSIONS.SYSTEM_USER_UPDATE,
 ] as const;
 
+const ROLE_OPTIONS_READ_PERMISSIONS = [
+  ...ROLE_LIST_READ_PERMISSIONS,
+  PERMISSIONS.SYSTEM_SETTING_READ,
+  PERMISSIONS.SYSTEM_SETTING_UPDATE,
+] as const;
+
 const listPermissionsRoute = createRoute({
   method: "get",
   path: "/api/permissions",
@@ -162,7 +168,7 @@ export function createRolesRoute(runtime: ApiRuntime) {
   router.openapi(
     {
       ...listRoleOptionsRoute,
-      middleware: runtime.protect({ permission: ROLE_LIST_READ_PERMISSIONS, mode: "ANY" }),
+      middleware: runtime.protect({ permission: ROLE_OPTIONS_READ_PERMISSIONS, mode: "ANY" }),
     },
     async (c) => c.json(await service.listOptions(requireAuthzContext(c)), 200),
   );

@@ -37,6 +37,7 @@ const catalog: ApiComponents["schemas"]["AgentModelList"] = {
   items: [
     {
       id: "a",
+      api: "chat-completions",
       contextWindow: null,
       inputPricePerMillion: null,
       outputPricePerMillion: null,
@@ -50,6 +51,7 @@ const catalog: ApiComponents["schemas"]["AgentModelList"] = {
     },
     {
       id: "b",
+      api: null,
       contextWindow: null,
       inputPricePerMillion: null,
       outputPricePerMillion: null,
@@ -63,6 +65,7 @@ const catalog: ApiComponents["schemas"]["AgentModelList"] = {
     },
     {
       id: "c",
+      api: "chat-completions",
       contextWindow: null,
       inputPricePerMillion: null,
       outputPricePerMillion: null,
@@ -369,6 +372,7 @@ describe("Agent Models (/agent/models)", () => {
         supportsVision: false,
         enabled: true,
         type: "llm",
+        api: "responses",
       }),
     );
   });
@@ -413,7 +417,13 @@ describe("Agent Models (/agent/models)", () => {
     await user.click(sheet.getByRole("button", { name: "Add 2 models" }));
     await waitFor(() =>
       expect(saved).toEqual([
-        { connectionId: "team", type: "llm", enabled: true, items: items.slice(1) },
+        {
+          connectionId: "team",
+          type: "llm",
+          api: "responses",
+          enabled: true,
+          items: items.slice(1),
+        },
       ]),
     );
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
@@ -741,6 +751,7 @@ describe("Agent Models (/agent/models)", () => {
     await user.click(sheet.getByRole("button", { name: common.save }));
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     expect(updated).toEqual({
+      api: "chat-completions",
       contextWindow: null,
       inputPricePerMillion: null,
       outputPricePerMillion: null,
@@ -921,6 +932,7 @@ describe("Agent Models (/agent/models)", () => {
     });
     await user.click(sheet.getByRole("button", { name: common.save }));
     const renamed = {
+      api: "chat-completions",
       contextWindow: null,
       inputPricePerMillion: null,
       outputPricePerMillion: null,
@@ -996,6 +1008,7 @@ describe("Agent Models (/agent/models)", () => {
         name: "private-model",
         displayName: "",
         type: "llm",
+        api: "responses",
         supportsVision: false,
         enabled: true,
         connection: {
@@ -1029,6 +1042,7 @@ describe("Agent Models (/agent/models)", () => {
 
   it("tests a draft against an existing connection before saving, without resubmitting credentials", async () => {
     const expected = {
+      api: "responses" as const,
       contextWindow: 8192,
       inputPricePerMillion: 15000,
       outputPricePerMillion: 75000,

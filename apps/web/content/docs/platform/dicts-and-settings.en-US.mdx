@@ -61,7 +61,7 @@ Public settings load before sign-in. Give only public fields `visibility: "publi
 
 ## System config restrictions
 
-Read a system config by key via `GET /api/configs/by-key/{key}`. Keys owned by system settings cannot be recreated or deleted here. Correct invalid overrides in the corresponding setting or restore its default.
+System configs live under the Extended configs tab in `/system/settings` (`/system/configs` redirects automatically) and hide keys managed by system settings by default. Read a system config by key via `GET /api/configs/by-key/{key}`. Keys owned by system settings cannot be recreated or deleted here; correct invalid overrides in the corresponding setting or restore its default.
 
 ## Related topics
 

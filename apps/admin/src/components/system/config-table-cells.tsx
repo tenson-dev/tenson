@@ -17,6 +17,7 @@ export function ConfigKeyCell({
   const t = useTranslations("system.configs");
 
   const agent = agentSettingsRegistry.get(config.configKey);
+  const isMetering = agent?.group === "metering";
   const canOpen = agent ? canReadAgentSettings : canReadSettings;
 
   return (
@@ -28,13 +29,22 @@ export function ConfigKeyCell({
         <>
           <Badge variant="secondary">{t(agent ? "managedByAgent" : "managed")}</Badge>
           {canOpen ? (
-            <Link
-              className="text-xs text-primary underline underline-offset-4"
-              to={agent ? "/agent/settings" : "/system/settings"}
-              search={{ group: config.managedGroup }}
-            >
-              {t("openSettings")}
-            </Link>
+            isMetering ? (
+              <Link
+                className="text-xs text-primary underline underline-offset-4"
+                to="/agent/metering"
+              >
+                {t("openSettings")}
+              </Link>
+            ) : (
+              <Link
+                className="text-xs text-primary underline underline-offset-4"
+                to={agent ? "/agent/settings" : "/system/settings"}
+                search={{ group: config.managedGroup }}
+              >
+                {t("openSettings")}
+              </Link>
+            )
           ) : null}
         </>
       ) : null}

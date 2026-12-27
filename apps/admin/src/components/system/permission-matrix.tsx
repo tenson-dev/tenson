@@ -193,7 +193,9 @@ export function PermissionMatrix({
                       }
                     />
                     <span className="font-medium">{label}</span>
-                    <code className="text-xs break-all text-muted-foreground">{node.code}</code>
+                    <code className="text-[11px] break-all text-muted-foreground/70">
+                      {node.code}
+                    </code>
                   </label>
                 </div>
               );

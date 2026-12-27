@@ -36,6 +36,13 @@
       "when": 1798294887083,
       "tag": "0004_optimal_amazoness",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1798338238766,
+      "tag": "0005_damp_black_widow",
+      "breakpoints": true
     }
   ]
 }

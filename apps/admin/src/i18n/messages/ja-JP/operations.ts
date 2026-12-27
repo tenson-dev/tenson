@@ -291,6 +291,7 @@ export default {
     "「{name}」の即時実行をキューに追加しました。結果はジョブログで確認できます。",
   scheduledJobResumed: "スケジュールジョブ「{name}」を再開し、スケジューラーを更新しました。",
   scheduledJobRunFailed: "スケジュールジョブを実行できませんでした。",
+  jobsTabList: "ジョブ一覧",
   scheduledJobs: "スケジュールジョブ",
   scheduledJobsDescription:
     "Cron は UTC でスケジュールします。レプリカ間で重複実行を防ぎ、登録済みハンドラーのみを使用します。",
@@ -399,7 +400,7 @@ export default {
   webhooksEventsCount: "{count, number} 件のイベント",
   webhooksSecretPrefix: "シークレット接頭辞",
   webhooksConsecutiveFailures: "連続失敗回数",
-  webhooksTimeoutMs: "タイムアウト（ミリ秒）",
+  webhooksTimeoutMs: "タイムアウト（秒）",
   webhooksMaxAttempts: "最大試行回数",
   webhooksEnabled: "有効",
   webhooksDisabled: "無効",

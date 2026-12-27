@@ -177,7 +177,12 @@ export const INVALIDATE_SCOPES = {
     DICT_LOOKUP_QUERY_KEY,
   ],
   // Raw System Config writes can change overrides in either registry.
-  configs: [...configValues, ["get", "/api/settings"], ...agentSettings],
+  configs: [
+    ...configValues,
+    ["get", "/api/settings"],
+    ...agentSettings,
+    ["get", "/api/metering/enforcement-mode"],
+  ],
   systemSettings: [...configValues, ["get", "/api/settings"]],
   agentSettings: [...configValues, ...agentSettings],
   noticeLists,
@@ -229,7 +234,10 @@ export const INVALIDATE_SCOPES = {
     ["get", "/api/monitor/cache/keys"],
     ["get", "/api/monitor/cache/value"],
   ],
-  metering: [["get", "/api/metering/quotas"]],
+  metering: [
+    ["get", "/api/metering/quotas"],
+    ["get", "/api/metering/enforcement-mode"],
+  ],
   webhooks: [
     ["get", "/api/webhooks"],
     ["get", "/api/webhooks/deliveries"],

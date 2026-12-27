@@ -30,45 +30,21 @@ const signal = new AbortController().signal;
 const split = (text: string, config = options) =>
   chunkDocument({ blocks: markdownBlocks(text.split("\n")) }, config, signal);
 
-it("loads a single global chunking window and bounds overlap after an independent reset", async () => {
-  const defaults = await chunkSettings();
-  expect(defaults).toEqual({
+it("returns code-owned chunking and retrieval defaults", async () => {
+  expect(await chunkSettings()).toEqual({
     chunkStrategy: "structure",
     chunkSize: 512,
     chunkOverlap: 64,
     parentMaxChars: 2000,
   });
-  const entries = new Map(
-    Object.entries({
-      "agent.knowledge.chunkStrategy": "fixed",
-      "agent.knowledge.chunkSize": "33",
-      "agent.knowledge.parentMaxChars": "800",
-      "agent.knowledge.retrievalTopK": "2",
-      "agent.knowledge.minScorePercent": "35",
-    }).map(
-      ([configKey, configValue]) =>
-        [configKey, { configKey, configValue, name: configKey, isBuiltin: true }] as const,
-    ),
-  );
-  const queryValues = vi.fn(async () => entries);
   const settings = createSettingsReader({
-    queryValues,
-    getByKey: async (key) => entries.get(key) ?? null,
+    queryValues: vi.fn(async () => new Map()),
+    getByKey: vi.fn(async () => null),
     queryValue: vi.fn(),
     getPublic: vi.fn(),
     invalidate: vi.fn(),
     flush: vi.fn(),
   });
-  expect(await chunkSettings(settings)).toEqual({
-    chunkStrategy: "fixed",
-    chunkSize: 33,
-    chunkOverlap: 16,
-    parentMaxChars: 800,
-  });
-  expect(queryValues).toHaveBeenCalledTimes(1);
-  expect(await retrievalDefaults(settings)).toEqual({ retrievalTopK: 2, minScore: 0.35 });
-  entries.clear();
-  expect(await chunkSettings(settings)).toEqual(defaults);
   expect(await retrievalDefaults(settings)).toStrictEqual({
     retrievalTopK: 5,
     minScore: undefined,

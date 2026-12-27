@@ -40,36 +40,27 @@ function createStubConfigValues(store: Record<string, string>) {
   return { configValues, queryValues, getByKey };
 }
 
-describe("Agent policy batch loading", () => {
-  it("loads all run/memory settings in a single batch query and applies overrides", async () => {
-    const { configValues, queryValues } = createStubConfigValues({
+describe("Agent policy loading", () => {
+  it("loads chatEnabled from settings and applies code-owned runtime and memory defaults", async () => {
+    const { configValues } = createStubConfigValues({
       "agent.chatEnabled": "false",
-      "agent.runDeadlineSeconds": "90",
-      "agent.approvalTimeoutMinutes": "15",
-      "agent.memory.recallTopK": "12",
-      "agent.memory.minScorePercent": "45",
-      "agent.memory.maxItemsPerOwner": "150",
     });
     const settings = createSettingsReader(configValues);
 
     const policy = await loadAgentRunPolicy(settings);
 
-    expect(queryValues).toHaveBeenCalledTimes(1);
+    expect(configValues.queryValue).toHaveBeenCalledTimes(1);
     expect(policy.chatEnabled).toBe(false);
-    expect(policy.runtime.runDeadlineMs).toBe(90_000);
-    expect(policy.runtime.approvalTimeoutMinutes).toBe(15);
-    expect(policy.memory.recallTopK).toBe(12);
-    expect(policy.memory.minScore).toBe(0.45);
-    expect(policy.memory.maxItemsPerOwner).toBe(150);
+    expect(policy.stopAfterWrite).toBe(true);
+    expect(policy.runtime.runDeadlineMs).toBe(300_000);
+    expect(policy.runtime.approvalTimeoutMinutes).toBe(1_440);
+    expect(policy.memory.recallTopK).toBe(6);
+    expect(policy.memory.minScore).toBe(0.35);
+    expect(policy.memory.maxItemsPerOwner).toBe(200);
   });
 
-  it("loads media, automation, evaluation, and metering enforcement policies with defaults and overrides", async () => {
+  it("loads code-owned media, automation, and evaluation defaults alongside metering enforcement mode", async () => {
     const { configValues } = createStubConfigValues({
-      "agent.attachment.maxFilesPerMessage": "8",
-      "agent.dictation.maxSizeMb": "12",
-      "agent.automation.maxPerUser": "40",
-      "agent.evaluation.passThresholdPercent": "75",
-      "agent.evaluation.extraCriteria": "Always cite the record ID.",
       "agent.metering.enforcementMode": "observe",
     });
     const settings = createSettingsReader(configValues);
@@ -79,11 +70,11 @@ describe("Agent policy batch loading", () => {
     const evaluation = await loadAgentEvaluationPolicy(settings);
     const enforcementMode = await loadMeteringEnforcementMode(settings);
 
-    expect(media.maxFilesPerMessage).toBe(8);
-    expect(media.dictationMaxBytes).toBe(12 * 1024 * 1024);
-    expect(automation.maxPerUser).toBe(40);
-    expect(evaluation.passThreshold).toBe(0.75);
-    expect(evaluation.judge.extraCriteria).toBe("Always cite the record ID.");
+    expect(media.maxFilesPerMessage).toBe(5);
+    expect(media.dictationMaxBytes).toBe(5 * 1024 * 1024);
+    expect(automation.maxPerUser).toBe(50);
+    expect(evaluation.passThreshold).toBe(0.5);
+    expect(evaluation.judge.timeoutMs).toBe(15_000);
     expect(enforcementMode).toBe("observe");
   });
 });

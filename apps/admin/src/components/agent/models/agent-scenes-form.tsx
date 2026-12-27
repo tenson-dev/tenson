@@ -9,7 +9,7 @@ import {
 import { HugeiconsIcon } from "@hugeicons/react";
 import { useSelector } from "@tanstack/react-form";
 import type { ApiComponents } from "@tenson/api-client";
-import { modelProtocols, validationMessage } from "@tenson/shared";
+import { resolveModelProtocol, validationMessage } from "@tenson/shared";
 import { Alert, AlertDescription } from "@tenson/ui/components/alert";
 import { Badge } from "@tenson/ui/components/badge";
 import { Button } from "@tenson/ui/components/button";
@@ -27,7 +27,6 @@ import { useAdminForm } from "../../form/admin-form";
 import { SettingsPanelSkeleton } from "../../system/settings-panel-skeleton";
 import { useEffortOptions } from "./model-catalog";
 import { ModelFallbackFields } from "./model-fallback-fields";
-import { protocolLabels } from "./model-protocols";
 
 type SceneSettings = ApiComponents["schemas"]["AgentSceneSettings"];
 type Scenes = ApiComponents["schemas"]["AgentModelScenes"];
@@ -94,9 +93,9 @@ function ScenesForm({ catalog, canUpdate }: { catalog: SceneSettings; canUpdate:
       }));
   }
   const languages = choices("llm");
-  function protocolsFor(id?: string) {
-    const provider = catalog.models.find((item) => item.id === id)?.provider;
-    return modelProtocols(provider ?? "").map((value) => ({ value, label: protocolLabels[value] }));
+  function protocolFor(id?: string) {
+    const model = catalog.models.find((item) => item.id === id);
+    return resolveModelProtocol(model?.provider ?? "", model?.api);
   }
   const embeddings = choices("embedding");
   const rerankers = choices("rerank");
@@ -271,13 +270,12 @@ function ScenesForm({ catalog, canUpdate }: { catalog: SceneSettings; canUpdate:
     const { levels, required } = key === "chat" ? chat : effortSettings(key, sectionValue);
     const efforts = effortOptions(levels, required);
     const syncEffort = () => clearUnsupportedEffort(key);
-    const protocols = protocolsFor(sectionValue?.modelId);
     function syncModel() {
       const current = form.state.values[key];
       if (!current) return;
-      const allowed = protocolsFor(current.modelId);
-      if (!allowed.some((item) => item.value === current.api)) {
-        form.setFieldValue(`${key}.api`, allowed[0]!.value);
+      const nextApi = protocolFor(current.modelId);
+      if (current.api !== nextApi) {
+        form.setFieldValue(`${key}.api`, nextApi);
       }
       if (current.fallbackModelIds?.includes(current.modelId)) {
         form.setFieldValue(
@@ -314,44 +312,36 @@ function ScenesForm({ catalog, canUpdate }: { catalog: SceneSettings; canUpdate:
             />
           )}
         </form.AppField>
-        <div className={efforts.length ? "grid items-start gap-3 sm:grid-cols-2" : undefined}>
-          <form.AppField name={`${key}.api`} listeners={{ onChange: syncEffort }}>
+        {required && !efforts.length ? (
+          <Alert>
+            <HugeiconsIcon aria-hidden icon={AlertCircleIcon} />
+            <AlertDescription>{t("toolsRequireResponses")}</AlertDescription>
+          </Alert>
+        ) : null}
+        {efforts.length ? (
+          <form.AppField name={`${key}.reasoningEffort`}>
             {(field) => (
               <field.Select
-                disabled={disabled || protocols.length === 1 || !sectionValue.modelId}
-                label={t("api")}
-                items={protocols}
-                description={required && !efforts.length ? t("toolsRequireResponses") : undefined}
+                disabled={disabled}
+                label={debug("effort")}
+                items={efforts}
+                required={required}
+                placeholder={required ? t("selectEffort") : undefined}
+                description={required ? t("toolsEffort") : undefined}
+                value={
+                  required
+                    ? (field.state.value as string | null)
+                    : ((field.state.value as string | null) ?? "default")
+                }
+                onValueChange={(value) => {
+                  const next =
+                    value === "default" ? null : (levels?.find((level) => level === value) ?? null);
+                  field.handleChange(next);
+                }}
               />
             )}
           </form.AppField>
-          {efforts.length ? (
-            <form.AppField name={`${key}.reasoningEffort`}>
-              {(field) => (
-                <field.Select
-                  disabled={disabled}
-                  label={debug("effort")}
-                  items={efforts}
-                  required={required}
-                  placeholder={required ? t("selectEffort") : undefined}
-                  description={required ? t("toolsEffort") : undefined}
-                  value={
-                    required
-                      ? (field.state.value as string | null)
-                      : ((field.state.value as string | null) ?? "default")
-                  }
-                  onValueChange={(value) => {
-                    const next =
-                      value === "default"
-                        ? null
-                        : (levels?.find((level) => level === value) ?? null);
-                    field.handleChange(next);
-                  }}
-                />
-              )}
-            </form.AppField>
-          ) : null}
-        </div>
+        ) : null}
         {key === "memory" ? (
           <form.AppField name="memory.embeddingModelId" validators={selection}>
             {(field) => (

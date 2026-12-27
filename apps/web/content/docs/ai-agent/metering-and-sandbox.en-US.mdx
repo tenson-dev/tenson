@@ -26,7 +26,7 @@ Viewing `/agent/metering` requires `agent:metering:list`. Department trends appl
 
 ## How quotas apply
 
-`agent.metering.enforcementMode` defaults to `enforce` for recording and enforcement. Use `observe` to record only or `off` to pause metering.
+Switch the metering enforcement mode directly at the top of `/agent/metering` (backed by `agent.metering.enforcementMode` via `GET/PATCH /api/metering/enforcement-mode`). It defaults to `enforce` for recording and enforcement; use `observe` to record only or `off` to pause metering.
 
 All matching global, department, user and agent rules must pass. Without matching rules, usage cannot block requests. Raising a limit preserves usage to date.
 
@@ -59,7 +59,7 @@ The gateway exposes `POST /probe` and `POST /run`. Each run uses an isolated off
 
 ## 2. Grant execution permission
 
-Configure the gateway URL, token and resource limits in agent settings and test connectivity. Enable execution for the agent and grant users `agent:code:execute`. Impersonation blocks execution.
+Configure the gateway URL and access token under the Integrations tab in Agent Settings and test connectivity (container CPU, memory, disk, timeout and output caps use built-in safe defaults). Enable execution for the agent and grant users `agent:code:execute`. Impersonation blocks execution.
 
 </Step>
 <Step>

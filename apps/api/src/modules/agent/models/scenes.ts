@@ -1,17 +1,13 @@
 import { schema, type Database, type DbSelectable, type DatabaseTransaction } from "@tenson/db";
-import {
-  allowSessionModelOverrideSetting,
-  attachmentMaxFilesSetting,
-  chatEnabledSetting,
-  dictationMaxDurationSecondsSetting,
-  dictationMaxSizeMbSetting,
-} from "@tenson/shared/settings";
+import { type AgentModelApi, resolveModelProtocol } from "@tenson/shared";
+import { allowSessionModelOverrideSetting, chatEnabledSetting } from "@tenson/shared/settings";
 import { and, isNull, arrayContains, eq, inArray, or, sql } from "drizzle-orm";
 
 import { DomainError } from "../../../lib/errors";
 import { recordAuditDiff } from "../../../middlewares/audit";
 import { resolveStrictSettings, type SettingsReader } from "../../settings/reader";
 import { markKnowledgeBasesForReindex } from "../knowledge/indexing/index-state";
+import { AGENT_MEDIA_DEFAULTS } from "../policy/settings";
 import { connectionBase, type ModelAccess } from "./connection";
 import {
   assignmentEfforts,
@@ -97,6 +93,7 @@ export async function loadSceneSettings(db: Database): Promise<AgentSceneSetting
         name: models.name,
         displayName: models.displayName,
         type: models.type,
+        api: models.api,
         reasoningEfforts: models.reasoningEfforts,
         connectionName: connections.name,
         provider: connections.provider,
@@ -112,9 +109,16 @@ export async function loadSceneSettings(db: Database): Promise<AgentSceneSetting
   const candidates = new Map<string, AgentSceneSettings["models"][number]>();
   const reasoningEfforts: AgentSceneSettings["reasoningEfforts"] = {};
   for (const { model } of rows) {
-    const { id, provider, type, name, reasoningEfforts: customEfforts, ...rest } = model;
+    const { id, provider, type, api, name, reasoningEfforts: customEfforts, ...rest } = model;
     if (candidates.has(id) || !supportsScene(provider, type, name)) continue;
-    candidates.set(id, { id, provider, type, name, ...rest });
+    candidates.set(id, {
+      id,
+      provider,
+      type,
+      api: type === "llm" ? resolveModelProtocol(provider, api) : null,
+      name,
+      ...rest,
+    });
     if (type === "llm") {
       const efforts = assignmentEfforts(provider, name, customEfforts);
       if (efforts) reasoningEfforts[id] = efforts;
@@ -131,6 +135,7 @@ type MemoryModel = {
   modelId: string;
   name: string;
   type: string;
+  api?: AgentModelApi | null;
   reasoningEfforts?: string[] | null;
   connection: typeof connections.$inferSelect;
 };
@@ -171,7 +176,7 @@ export function validateMemorySlots(
       row.connection.provider,
       row.name,
       "memory",
-      memory.assignment.api,
+      row.api ?? memory.assignment.api,
       row.reasoningEfforts,
     );
     if (
@@ -201,9 +206,6 @@ export async function loadAgentCapabilities(
     resolveStrictSettings(settings, {
       chatEnabled: chatEnabledSetting,
       allowSessionModelOverride: allowSessionModelOverrideSetting,
-      attachmentMaxFiles: attachmentMaxFilesSetting,
-      dictationMaxSizeMb: dictationMaxSizeMbSetting,
-      dictationMaxDurationSeconds: dictationMaxDurationSecondsSetting,
     }),
     db
       .select({
@@ -211,6 +213,7 @@ export async function loadAgentCapabilities(
         name: models.name,
         displayName: models.displayName,
         type: models.type,
+        api: models.api,
         supportsVision: models.supportsVision,
         reasoningEfforts: models.reasoningEfforts,
         provider: connections.provider,
@@ -226,6 +229,7 @@ export async function loadAgentCapabilities(
         assignmentModelId: assignments.modelId,
         fallbackModelIds: assignments.fallbackModelIds,
         api: assignments.api,
+        modelApi: models.api,
         reasoningEffort: assignments.reasoningEffort,
         name: models.name,
         type: models.type,
@@ -252,7 +256,7 @@ export async function loadAgentCapabilities(
       {
         slot: row.slot,
         modelId: row.modelId,
-        api: row.api,
+        api: row.modelApi ?? row.api,
         reasoningEffort: row.reasoningEffort,
         name: row.name,
         type: row.type,
@@ -263,8 +267,9 @@ export async function loadAgentCapabilities(
   );
   if (config) {
     const model = modelRows.find((item) => item.id === config.modelId);
-    if (model) bySlot.set("chat", { ...model, ...config, slot: "chat" });
-    else bySlot.delete("chat");
+    if (model) {
+      bySlot.set("chat", { ...model, ...config, api: model.api ?? config.api, slot: "chat" });
+    } else bySlot.delete("chat");
   }
   const isValidLanguageSlot = (slot: "chat" | "memory") => {
     const row = bySlot.get(slot);
@@ -313,6 +318,7 @@ export async function loadAgentCapabilities(
               api: chatRow.api,
             },
             row.reasoningEfforts,
+            row.api,
           )
         : undefined;
     availableModels.push({
@@ -330,9 +336,9 @@ export async function loadAgentCapabilities(
     chatReady,
     chatEnabled: policyValues.chatEnabled,
     allowSessionModelOverride: policyValues.allowSessionModelOverride,
-    attachmentMaxFiles: policyValues.attachmentMaxFiles,
-    dictationMaxSizeMb: policyValues.dictationMaxSizeMb,
-    dictationMaxDurationSeconds: policyValues.dictationMaxDurationSeconds,
+    attachmentMaxFiles: AGENT_MEDIA_DEFAULTS.maxFilesPerMessage,
+    dictationMaxSizeMb: AGENT_MEDIA_DEFAULTS.dictationMaxSizeMb,
+    dictationMaxDurationSeconds: AGENT_MEDIA_DEFAULTS.dictationMaxDurationSeconds,
     defaultChat:
       chatReady && chatRow
         ? {
@@ -350,7 +356,12 @@ export async function loadAgentCapabilities(
 export async function assertModelChangeAllowed(
   tx: DatabaseTransaction,
   id: string,
-  replacement?: { provider: string; name: string; reasoningEfforts?: string[] | null },
+  replacement?: {
+    provider: string;
+    name: string;
+    api?: AgentModelApi | null;
+    reasoningEfforts?: string[] | null;
+  },
 ) {
   const current = await tx
     .select()
@@ -392,11 +403,15 @@ export async function assertModelChangeAllowed(
     if (!replacement) throw DomainError.conflict("errors.agentModelInUse");
     if (assignment.modelId !== id) continue;
     // Rebinding keeps the model's database ID and every existing assignment.
+    const nextAssignment =
+      replacement.api !== undefined && assignment.api !== null
+        ? { ...assignment, api: replacement.api }
+        : assignment;
     if (
       !supportsAssignmentEffort(
         replacement.provider,
         replacement.name,
-        assignment,
+        nextAssignment,
         replacement.reasoningEfforts,
       )
     ) {

@@ -271,7 +271,7 @@ export const agentPermissionModule = definePermissionModule({
       type: PERMISSION_TYPES.MENU,
       routeKey: "/agent/automations",
       icon: "workflow",
-      sortOrder: 60,
+      sortOrder: 15,
       menuKeywordKey: "kwAgentAutomations",
     },
     {

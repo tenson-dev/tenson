@@ -10,12 +10,12 @@ Use a scheduled job for periodic file cleanup. To notify an external service whe
 
 Manage schedules at `/monitor/jobs`. Administrators choose a handler registered in code and supply JSON matching its parameter rules.
 
-| Schedule element | Constraint                                                                                 |
-| ---------------- | ------------------------------------------------------------------------------------------ |
-| Handler          | Declare its name, validation and implementation in `apps/api/src/modules/jobs/registry.ts` |
-| Cron expression  | Interpreted in UTC regardless of personal time zone                                        |
-| Retries          | Make repeatable operations idempotent                                                      |
-| Results          | Check `/monitor/job-logs` for trigger, status, duration and redacted summary               |
+| Schedule element | Constraint                                                                                                                                 |
+| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
+| Handler          | Declare its name, validation and implementation in `apps/api/src/modules/jobs/registry.ts`                                                 |
+| Cron expression  | Interpreted in UTC regardless of personal time zone                                                                                        |
+| Retries          | Make repeatable operations idempotent                                                                                                      |
+| Results          | Check the Job logs tab in `/monitor/jobs` (`/monitor/job-logs` redirects automatically) for trigger, status, duration and redacted summary |
 
 For 09:00 daily in Beijing, use 01:00 UTC in this five-field expression.
 

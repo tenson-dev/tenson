@@ -101,6 +101,7 @@ export const agentModels = pgTable(
     name: text("name").notNull(),
     displayName: text("display_name").notNull(),
     type: text("type", { enum: agentModelTypes }).notNull(),
+    api: text("api", { enum: agentModelApis }),
     contextWindow: integer("context_window"),
     // Rates are micro-USD per million tokens, independent of provider-reported costs.
     inputPricePerMillion: integer("input_price_per_million"),
@@ -112,6 +113,10 @@ export const agentModels = pgTable(
   (t) => [
     index("agent_models_connection_idx").on(t.connectionId),
     check("agent_models_type_check", sql`${t.type} IN ('llm', 'embedding', 'rerank', 'asr')`),
+    check(
+      "agent_models_api_check",
+      sql`${t.api} IS NULL OR (${t.type} = 'llm' AND ${t.api} IN ('responses', 'chat-completions', 'anthropic', 'gemini'))`,
+    ),
     check(
       "agent_models_window_check",
       sql`${t.contextWindow} IS NULL OR (${t.type} = 'llm' AND ${t.contextWindow} > 0)`,

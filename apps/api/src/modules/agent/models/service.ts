@@ -1,8 +1,8 @@
 import { randomUUID } from "node:crypto";
 
 import { type DatabaseTransaction, schema } from "@tenson/db";
-import { modelProtocols } from "@tenson/shared";
-import { and, eq, inArray, ne, notExists, sql } from "drizzle-orm";
+import { defaultModelProtocol, modelProtocols, resolveModelProtocol } from "@tenson/shared";
+import { and, eq, inArray, isNotNull, ne, notExists, sql } from "drizzle-orm";
 
 import { DomainError, extractPgConstraintName } from "../../../lib/errors";
 import type { ApiRuntime } from "../../../lib/runtime/api";
@@ -28,7 +28,11 @@ import type {
 } from "./schema";
 import { modelTarget, registeredDebugTarget } from "./target";
 
-const { agentModels: models, agentModelConnections: connections } = schema;
+const {
+  agentModels: models,
+  agentModelConnections: connections,
+  agentModelAssignments: assignments,
+} = schema;
 const publicConnection = {
   id: connections.id,
   name: connections.name,
@@ -108,11 +112,14 @@ export function createAgentModelService({
               reasoningEfforts: body.reasoningEfforts?.length ? body.reasoningEfforts : null,
             },
           ];
-    function validateTypes(provider: string) {
+    function validateTypesAndProtocol(provider: string) {
       for (const item of items) assertType(provider, type, item.name);
+      if (type === "llm" && body.api != null && !modelProtocols(provider).includes(body.api)) {
+        throw DomainError.badRequest("errors.agentModelProtocolUnsupported");
+      }
     }
     if ("connection" in body) {
-      validateTypes(body.connection.provider);
+      validateTypesAndProtocol(body.connection.provider);
       assertCredential(body.connection);
       // DNS resolution precedes the transaction so unavailable gateways never hold database locks.
       await validateEndpoint(body.connection);
@@ -141,7 +148,7 @@ export function createAgentModelService({
       } else {
         const target = locked.find((row) => row.id === connectionId);
         if (!target) throw DomainError.notFound("errors.agentModelConnectionNotFound");
-        validateTypes(target.provider);
+        validateTypesAndProtocol(target.provider);
         // Discovery is a snapshot. Serialize additions on the shared connection and
         // reject a stale selection before inserting any of its other models.
         if ("items" in body || target.provider === "ollama") {
@@ -163,11 +170,18 @@ export function createAgentModelService({
           if (existing) throw DomainError.conflict("errors.agentModelAlreadyAdded");
         }
       }
+      const provider =
+        "connection" in body
+          ? body.connection.provider
+          : locked.find((row) => row.id === connectionId)!.provider;
+      const resolvedApi =
+        type === "llm"
+          ? resolveModelProtocol(
+              provider,
+              body.api ?? before?.api ?? defaultModelProtocol(provider),
+            )
+          : null;
       if (before) {
-        const provider =
-          "connection" in body
-            ? body.connection.provider
-            : locked.find((row) => row.id === connectionId)!.provider;
         const { name } = items[0]!;
         const nextEfforts = "items" in body ? null : (body.reasoningEfforts ?? null);
         if (!enabled || before.type !== type || !supportsScene(provider, type, name)) {
@@ -175,23 +189,37 @@ export function createAgentModelService({
         } else if (
           name !== before.name ||
           connectionId !== before.connectionId ||
+          resolvedApi !== before.api ||
           JSON.stringify(nextEfforts) !== JSON.stringify(before.reasoningEfforts ?? null)
         ) {
           await assertModelChangeAllowed(tx, before.id, {
             provider,
             name,
+            api: resolvedApi,
             reasoningEfforts: nextEfforts,
           });
         }
         await invalidateEmbeddingIndexes(tx, { kind: "model", before, name, connectionId });
       }
-      const values = items.map((item) => ({ ...item, enabled, type, connectionId }));
+      const values = items.map((item) => ({
+        ...item,
+        api: resolvedApi,
+        enabled,
+        type,
+        connectionId,
+      }));
       const after = before
         ? await tx.update(models).set(values[0]!).where(eq(models.id, before.id)).returning()
         : await tx
             .insert(models)
             .values(values.map((row) => ({ ...row, id: randomUUID() })))
             .returning();
+      if (before && resolvedApi && resolvedApi !== before.api) {
+        await tx
+          .update(assignments)
+          .set({ api: resolvedApi })
+          .where(and(eq(assignments.modelId, before.id), isNotNull(assignments.api)));
+      }
       if (before && before.connectionId !== connectionId) {
         await releaseUnusedConnection(tx, before.connectionId);
       }
@@ -368,6 +396,7 @@ export function createAgentModelService({
       if (type !== "llm") throw DomainError.badRequest("errors.agentModelTypeUnsupported");
       const api =
         body.api ??
+        model.api ??
         (provider === "anthropic" || provider === "gemini" ? provider : "chat-completions");
       if (!modelProtocols(provider).includes(api))
         throw DomainError.badRequest("errors.agentModelProtocolUnsupported");

@@ -13,7 +13,7 @@ import {
   useSidebarCollapsedGroups,
 } from "@/components/layout/admin-sidebar";
 import zh from "@/i18n/messages/zh-CN";
-import { buildAdminMenuTree, MENU_LEAF_SECTIONS } from "@/lib/layout/menu";
+import { buildAdminMenuTree, filterMenuTree, MENU_LEAF_SECTIONS } from "@/lib/layout/menu";
 
 const locationState = vi.hoisted(() => ({ pathname: "/" }));
 
@@ -62,7 +62,7 @@ vi.mock("@tanstack/react-router", () => ({
   },
 }));
 
-const fullMenu = buildAdminMenuTree(zh);
+const fullMenu = filterMenuTree(buildAdminMenuTree(zh), { isSuperAdmin: true, permissions: [] });
 
 function SidebarHarness({
   open = true,
@@ -101,7 +101,7 @@ afterEach(() => {
 });
 
 describe("AdminSidebar UI and UX behavior", () => {
-  it("renders Agent as the first parent menu with icons and indented child submenus", () => {
+  it("renders Agent as the first parent menu with Monitor and Logs collapsed by default", () => {
     render(<SidebarHarness />);
     const nav = screen.getByRole("navigation", { name: zh.shell.navigation });
     const groupButtons = Array.from(nav.querySelectorAll("button[aria-expanded]"));
@@ -111,18 +111,24 @@ describe("AdminSidebar UI and UX behavior", () => {
       "系统监控",
       "日志管理",
     ]);
+    expect(groupButtons.slice(0, 4).map((button) => button.getAttribute("aria-expanded"))).toEqual([
+      "true",
+      "true",
+      "false",
+      "false",
+    ]);
     for (const button of groupButtons) {
       // Every top-level parent menu has both a leading directory icon and trailing chevron
       expect(button.querySelectorAll("svg").length).toBe(2);
     }
-    expect(nav.querySelectorAll("[data-sidebar-submenu]")).toHaveLength(groupButtons.length);
-    // Generated modules may add a group or follow the last built-in section.
+    // Expand Monitor to verify all built-in section dividers render without text headers.
+    fireEvent.click(screen.getByRole("button", { name: "系统监控" }));
     const sectionStarts = Array.from(nav.querySelectorAll("[data-sidebar-section-divider] + li a"))
       .map((link) => link.getAttribute("href")!)
       .filter((to) => Object.hasOwn(MENU_LEAF_SECTIONS, to));
     expect(sectionStarts).toEqual([
       "/agent/definitions",
-      "/agent/automations",
+      "/agent/runs",
       "/agent/models",
       "/system/notices",
       "/system/dictionaries",

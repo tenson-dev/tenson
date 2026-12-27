@@ -174,6 +174,7 @@ export function createAgentModelSource(
         modelId: models.id,
         name: models.name,
         type: models.type,
+        api: models.api,
         supportsVision: models.supportsVision,
         contextWindow: models.contextWindow,
         reasoningEfforts: models.reasoningEfforts,
@@ -208,7 +209,18 @@ export function createAgentModelSource(
     const bySlot = new Map(
       rows.flatMap(({ assignment, ...row }) =>
         assignment?.modelId === row.modelId
-          ? [[assignment.slot, { ...row, assignment }] as const]
+          ? [
+              [
+                assignment.slot,
+                {
+                  ...row,
+                  assignment:
+                    assignment.api !== null
+                      ? { ...assignment, api: row.api ?? assignment.api }
+                      : assignment,
+                },
+              ] as const,
+            ]
           : [],
       ),
     );
@@ -226,6 +238,7 @@ export function createAgentModelSource(
         ...target,
         assignment: {
           ...config,
+          api: target.api ?? config.api,
           fallbackModelIds: config.fallbackModelIds ?? [],
           attemptTimeoutMs: config.attemptTimeoutMs ?? null,
           slot: "chat",
@@ -257,6 +270,7 @@ export function createAgentModelSource(
             api: base.api,
           },
           target.reasoningEfforts,
+          target.api,
         ),
         // Omitting effort inherits only the default model's own setting. Explicit null clears it.
         reasoningEffort:
@@ -372,7 +386,7 @@ export function createAgentModelSource(
           row.connection.provider,
           row.name,
           slot,
-          first.api,
+          row.api ?? first.api,
           row.reasoningEfforts,
         );
         backups.push(

@@ -261,7 +261,14 @@ export function AccountView({
   const hasChatPermission = useHasPermission(PERMISSIONS.AGENT_CHAT);
   const hasMcpTest = useHasPermission(PERMISSIONS.AGENT_MCP_TEST);
   const mcp = useTranslations("agent.mcp");
-  const showMcp = !readOnly && (hasChatPermission || hasMcpTest);
+  const canUseMcp = !readOnly && (hasChatPermission || hasMcpTest);
+  const mcpAuthsQuery = $api.useQuery(
+    "get",
+    "/api/me/mcp-authorizations",
+    {},
+    { enabled: canUseMcp },
+  );
+  const showMcp = canUseMcp && ((mcpAuthsQuery.data?.length ?? 0) > 0 || searchTab === "mcp");
   const showMemories = !readOnly && hasChatPermission;
   const activeTab: AccountTab =
     searchTab &&

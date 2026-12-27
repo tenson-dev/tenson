@@ -58,8 +58,15 @@ const settings = z.object({
 export const sandboxSettings = settings
   .extend({ hasCredential: z.boolean() })
   .openapi("SandboxSettings");
-export const sandboxUpdate = settings
-  .extend({
+export const sandboxUpdate = z
+  .object({
+    mode: settings.shape.mode,
+    endpoint: settings.shape.endpoint,
+    cpuLimit: settings.shape.cpuLimit.optional(),
+    memoryMb: settings.shape.memoryMb.optional(),
+    diskMb: settings.shape.diskMb.optional(),
+    timeoutMs: settings.shape.timeoutMs.optional(),
+    maxOutputBytes: settings.shape.maxOutputBytes.optional(),
     credential: z
       .string()
       .trim()
@@ -122,7 +129,16 @@ export async function saveSettings(
         : credential === null
           ? null
           : encryptField(credential, runtime.fieldCryptoKeyRing, aad);
-    const after = { ...input, credentialEncrypted };
+    const after = {
+      mode: input.mode,
+      endpoint: input.endpoint,
+      cpuLimit: input.cpuLimit ?? defaults.cpuLimit,
+      memoryMb: input.memoryMb ?? defaults.memoryMb,
+      diskMb: input.diskMb ?? defaults.diskMb,
+      timeoutMs: input.timeoutMs ?? defaults.timeoutMs,
+      maxOutputBytes: input.maxOutputBytes ?? defaults.maxOutputBytes,
+      credentialEncrypted,
+    };
     await tx.update(table).set(after).where(eq(table.id, 1));
     return { before: publicSettings(before), after: publicSettings({ ...after, id: 1 }) };
   });
