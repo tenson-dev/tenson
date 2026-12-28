@@ -52,7 +52,7 @@
     "@tenson/ui": "workspace:*",
     "@ui-sdk/core": "catalog:",
     "@ui-sdk/react": "catalog:",
-    "altcha": "^3.9.1",
+    "altcha": "^3.9.2",
     "content-disposition": "catalog:",
     "date-fns": "^4.4.0",
     "microdiff": "^1.6.0",
