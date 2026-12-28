@@ -221,7 +221,7 @@ describe("AdminSidebar UI and UX behavior", () => {
     });
   });
 
-  it("keeps only the latest group menu open in the collapsed icon rail", () => {
+  it("keeps only the latest group menu open in the collapsed icon rail", async () => {
     render(<SidebarHarness open={false} />);
 
     fireEvent.click(screen.getByRole("button", { name: "AI 智能体" }));
@@ -229,8 +229,10 @@ describe("AdminSidebar UI and UX behavior", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "系统管理" }));
     expect(screen.getByRole("menuitem", { name: "用户管理" })).toBeDefined();
-    expect(screen.queryByRole("menuitem", { name: "知识库" })).toBeNull();
-    expect(screen.getAllByRole("menu")).toHaveLength(1);
+    await waitFor(() => {
+      expect(screen.queryByRole("menuitem", { name: "知识库" })).toBeNull();
+      expect(screen.getAllByRole("menu")).toHaveLength(1);
+    });
   });
 
   it("does not reopen the previous menu when returning to the icon rail", () => {
