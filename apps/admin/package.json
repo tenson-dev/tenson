@@ -65,7 +65,7 @@
   "devDependencies": {
     "@sentry/vite-plugin": "^11.29.0",
     "@tailwindcss/vite": "catalog:",
-    "@tanstack/router-cli": "^1.168.2",
+    "@tanstack/router-cli": "^1.168.4",
     "@tenson/tsconfig": "workspace:*",
     "@testing-library/dom": "catalog:",
     "@testing-library/react": "catalog:",
