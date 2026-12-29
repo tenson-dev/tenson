@@ -15,7 +15,7 @@ import type { CellData, RowData, Table as CoreTable } from "@tanstack/react-tabl
 import { cn } from "cn";
 import { type ComponentProps, type ReactNode, useId } from "react";
 
-import { Button } from "../../components/button";
+import { Button, buttonVariants } from "../../components/button";
 import { Checkbox } from "../../components/checkbox";
 import {
   DropdownMenu,
@@ -34,7 +34,7 @@ import {
   type DataTableFeatures,
   type DataTableRow,
 } from "./features";
-import { DATA_TABLE_LABELS } from "./labels";
+import { DATA_TABLE_LABELS, resolveRowLabel, type RowLabel } from "./labels";
 
 const SELECTION_COLUMN_DEFAULT_SIZE = 44;
 const EXPAND_COLUMN_DEFAULT_SIZE = 44;
@@ -202,7 +202,8 @@ export const createSelectionColumn = <TData extends RowData>(
   };
 };
 
-export interface CreateExpandColumnOptions {
+export interface CreateExpandColumnOptions<TData extends RowData = RowData> {
+  rowLabel?: RowLabel<DataTableRow<TData>>;
   /**
    * Column identifier.
    * @default "expand"
@@ -238,10 +239,12 @@ const ExpandHeaderCell = <TData extends RowData>({
   const allExpanded = table.getIsAllRowsExpanded();
 
   return (
-    <button
+    <Button
+      size={null}
+      variant={null}
       aria-expanded={allExpanded}
       aria-label={allExpanded ? labels.collapseAllRows : labels.expandAllRows}
-      className="inline-flex size-6 cursor-pointer items-center justify-center rounded-sm text-muted-foreground transition-colors hover:bg-accent hover:text-accent-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+      className="inline-flex size-6 cursor-pointer items-center justify-center rounded-sm border-0 text-muted-foreground transition-colors hover:bg-accent hover:text-accent-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none active:not-aria-[haspopup]:translate-y-0"
       data-expanded={allExpanded ? "" : undefined}
       data-slot="data-table-expand-all"
       onClick={() => {
@@ -258,15 +261,17 @@ const ExpandHeaderCell = <TData extends RowData>({
           allExpanded && "rotate-90",
         )}
       />
-    </button>
+    </Button>
   );
 };
 
 const ExpandRowCell = <TData extends RowData>({
   indentSize,
   row,
+  rowLabel,
 }: {
   row: DataTableRow<TData>;
+  rowLabel?: RowLabel<DataTableRow<TData>>;
   indentSize: number;
 }) => {
   const { labels } = useDataTable<TData>();
@@ -279,12 +284,17 @@ const ExpandRowCell = <TData extends RowData>({
     return <span className="inline-flex size-6 items-center justify-center" style={indentStyle} />;
   }
 
+  const name = resolveRowLabel(rowLabel, row);
+  const expand = name ? labels.expandNamedRow(name) : labels.expandRow;
+  const collapse = name ? labels.collapseNamedRow(name) : labels.collapseRow;
   return (
     <span className="inline-flex items-center" style={indentStyle}>
-      <button
+      <Button
+        size={null}
+        variant={null}
         aria-expanded={isExpanded}
-        aria-label={isExpanded ? labels.collapseRow : labels.expandRow}
-        className="inline-flex size-6 cursor-pointer items-center justify-center rounded-sm text-muted-foreground transition-colors hover:bg-accent hover:text-accent-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+        aria-label={isExpanded ? collapse : expand}
+        className="inline-flex size-6 cursor-pointer items-center justify-center rounded-sm border-0 text-muted-foreground transition-colors hover:bg-accent hover:text-accent-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none active:not-aria-[haspopup]:translate-y-0"
         data-expanded={isExpanded ? "" : undefined}
         data-slot="data-table-expand-trigger"
         onClick={(event) => {
@@ -302,7 +312,7 @@ const ExpandRowCell = <TData extends RowData>({
             isExpanded && "rotate-90",
           )}
         />
-      </button>
+      </Button>
     </span>
   );
 };
@@ -312,17 +322,18 @@ const ExpandRowCell = <TData extends RowData>({
  * both detail panels (`renderSubComponent`) and nested sub-rows (`getSubRows`).
  */
 export const createExpandColumn = <TData extends RowData>(
-  options: CreateExpandColumnOptions = {},
+  options: CreateExpandColumnOptions<TData> = {},
 ): DataTableColumnDef<TData, unknown> => {
   const {
     id = "expand",
     indentSize = DEFAULT_TREE_INDENT_PX,
+    rowLabel,
     showExpandAll = false,
     size = EXPAND_COLUMN_DEFAULT_SIZE,
   } = options;
 
   return {
-    cell: ({ row }) => <ExpandRowCell indentSize={indentSize} row={row} />,
+    cell: ({ row }) => <ExpandRowCell indentSize={indentSize} row={row} rowLabel={rowLabel} />,
     enableColumnFilter: false,
     enableGlobalFilter: false,
     enableHiding: false,
@@ -589,9 +600,11 @@ export const DataTableColumnHeader = <TData extends RowData, TValue extends Cell
   }
 
   return (
-    <button
+    <Button
+      size={null}
+      variant={null}
       className={cn(
-        "-mx-1.5 inline-flex cursor-pointer items-center gap-1.5 rounded-sm px-1.5 py-1 text-xs font-medium text-muted-foreground transition-colors hover:bg-accent/70 hover:text-foreground",
+        "-mx-1.5 inline-flex cursor-pointer items-center gap-1.5 rounded-sm border-0 px-1.5 py-1 text-xs font-medium text-muted-foreground transition-colors hover:bg-accent/70 hover:text-foreground active:not-aria-[haspopup]:translate-y-0",
         "focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none",
         alignJustifyClass,
         className,
@@ -609,7 +622,7 @@ export const DataTableColumnHeader = <TData extends RowData, TValue extends Cell
       {sorted && sortIndex > 0 ? (
         <span className="text-[10px] text-muted-foreground tabular-nums">{sortIndex + 1}</span>
       ) : null}
-    </button>
+    </Button>
   );
 };
 DataTableColumnHeader.displayName = "DataTableColumnHeader";
@@ -692,6 +705,7 @@ export interface DataTableRowActionsProps<
    * Current TanStack Table v9 row instance, or a plain row record when used outside `<DataTable>`.
    */
   row: TRow;
+  rowLabel?: RowLabel<TRow>;
   /**
    * Action list or per-row resolver returning actions and optional separators.
    */
@@ -816,6 +830,7 @@ export const DataTableRowActions = <TData extends RowData = RowData, TRow = Data
   locale,
   maxInline = 0,
   row,
+  rowLabel,
   triggerLabel,
 }: DataTableRowActionsProps<TData, TRow>) => {
   const dataTable = useOptionalDataTable<TData>();
@@ -828,6 +843,7 @@ export const DataTableRowActions = <TData extends RowData = RowData, TRow = Data
     return typeof emptyContent === "function" ? emptyContent(row) : emptyContent;
   }
 
+  const name = resolveRowLabel(rowLabel, row);
   return (
     <div
       className={cn("inline-flex items-center justify-end gap-1", className)}
@@ -838,6 +854,7 @@ export const DataTableRowActions = <TData extends RowData = RowData, TRow = Data
 
         return (
           <Button
+            aria-label={name ? labels.rowAction(item.label, name) : undefined}
             className={cn(
               "h-7 px-2 text-xs",
               useGhostDangerStyle &&
@@ -857,16 +874,10 @@ export const DataTableRowActions = <TData extends RowData = RowData, TRow = Data
 
       {menuEntries.length > 0 ? (
         <DropdownMenu>
+          {/* MenuTrigger 已注册为可操作菜单，嵌套 Button 会在快照里重名。 */}
           <DropdownMenuTrigger
-            render={
-              <Button
-                aria-label={triggerLabel ?? labels.rowActions}
-                className="size-7"
-                data-slot="data-table-row-actions-trigger"
-                size="icon-sm"
-                variant="ghost"
-              />
-            }
+            aria-label={triggerLabel ?? (name ? labels.rowActionsFor(name) : labels.rowActions)}
+            className={cn(buttonVariants({ size: "icon-sm", variant: "ghost" }), "size-7")}
           >
             <HugeiconsIcon
               aria-hidden
@@ -935,6 +946,7 @@ export interface CreateActionsColumnOptions<TData extends RowData = RowData> {
    * Action list or per-row resolver returning actions and optional separators.
    */
   actions: DataTableRowActionsInput<TData>;
+  rowLabel?: RowLabel<DataTableRow<TData>>;
   /**
    * Maximum number of actions rendered inline before folding the remainder into the `⋯` menu.
    * @default 0
@@ -999,6 +1011,7 @@ export const createActionsColumn = <TData extends RowData>(
     header,
     id = "actions",
     maxInline = 0,
+    rowLabel,
     size = maxInline > 0 ? ACTIONS_COLUMN_INLINE_SIZE : ACTIONS_COLUMN_MENU_SIZE,
     triggerLabel,
   } = options;
@@ -1012,6 +1025,7 @@ export const createActionsColumn = <TData extends RowData>(
           emptyContent={emptyContent}
           maxInline={maxInline}
           row={row}
+          rowLabel={rowLabel}
           triggerLabel={triggerLabel}
         />
       </ActionColumnContent>

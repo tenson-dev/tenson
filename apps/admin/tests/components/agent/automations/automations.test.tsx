@@ -192,14 +192,14 @@ it("creates a daily automation with personal settings only", async () => {
   );
   const close = vi.fn();
   show(<AutomationEditorDialog editing={null} options={options} onClose={close} />);
-  fireEvent.change(screen.getByRole("textbox", { name: /^Name/ }), {
+  fireEvent.input(screen.getByRole("textbox", { name: /^Name/ }), {
     target: { value: rule.name },
   });
   for (const [name, option] of [[/Agent/, "Copilot"]] as const) {
     fireEvent.keyDown(screen.getByRole("combobox", { name }), { key: "ArrowDown" });
     fireEvent.click(await screen.findByRole("option", { name: option }));
   }
-  fireEvent.change(screen.getByRole("textbox", { name: /Instructions/ }), {
+  fireEvent.input(screen.getByRole("textbox", { name: /Instructions/ }), {
     target: { value: rule.prompt },
   });
   await screen.findByText(/9:00:00 AM/);
@@ -227,13 +227,13 @@ it("creates a daily automation with personal settings only", async () => {
 it("carries the visual time into custom Cron and previews the edited expression", async () => {
   show(<AutomationEditorDialog editing={rule} options={options} onClose={vi.fn()} />);
   fireEvent.click(screen.getByRole("tab", { name: "Schedule" }));
-  fireEvent.change(screen.getByLabelText(/^Time\b(?! zone)/), { target: { value: "13:45" } });
+  fireEvent.input(screen.getByLabelText(/^Time\b(?! zone)/), { target: { value: "13:45" } });
   const frequency = screen.getByRole("combobox", { name: /Frequency/ });
   fireEvent.keyDown(frequency, { key: "ArrowDown" });
   fireEvent.click(await screen.findByRole("option", { name: "Custom Cron" }));
   const cron = await screen.findByRole<HTMLInputElement>("textbox", { name: /Cron expression/ });
   expect(cron.value).toBe("45 13 * * *");
-  fireEvent.change(cron, { target: { value: "15 6 * * 1-5" } });
+  fireEvent.input(cron, { target: { value: "15 6 * * 1-5" } });
   await waitFor(() =>
     expect(new URL(calls.at(-1)!.url).searchParams.get("expression")).toBe("15 6 * * 1-5"),
   );

@@ -148,10 +148,10 @@ it("creates a Knowledge Base with only name, description, Department and Roles",
   expect(form.getAllByRole("combobox")).toHaveLength(1);
   expect(form.getAllByRole("textbox")).toHaveLength(2);
   expect(form.queryByRole("radio")).toBeNull();
-  fireEvent.change(form.getByLabelText(en.agent.definitions.description), {
+  fireEvent.input(form.getByLabelText(en.agent.definitions.description), {
     target: { value: "Instructions" },
   });
-  fireEvent.change(form.getByLabelText(/Knowledge base name/i), { target: { value: "Safety" } });
+  fireEvent.input(form.getByLabelText(/Knowledge base name/i), { target: { value: "Safety" } });
   fireEvent.click(form.getByRole("combobox", { name: /Department/ }));
   fireEvent.click(await screen.findByRole("option", { name: "HQ" }));
   fireEvent.click(form.getByRole("checkbox", { name: "Ops" }));
@@ -183,7 +183,7 @@ it("allows editing Knowledge Base metadata without a knowledge Model Assignment"
   fireEvent.click(within(card).getByRole("button", { name: en.system.common.edit }));
   const form = within(await screen.findByRole("dialog"));
   expect(screen.queryByRole("button", { name: t.back })).toBeNull();
-  fireEvent.change(form.getByLabelText(/Knowledge base name/i), { target: { value: "Updated" } });
+  fireEvent.input(form.getByLabelText(/Knowledge base name/i), { target: { value: "Updated" } });
   fireEvent.click(form.getByRole("button", { name: en.system.common.save }));
   await waitFor(() =>
     expect(submitted).toEqual({
@@ -831,7 +831,7 @@ it("tests recall in the retrieval tab with scores, degraded state, and chunk jum
   expect(panel.getByRole("textbox", { name: /Top-K/ })).toHaveProperty("value", "8");
   expect(panel.getByRole("textbox", { name: t.minScore })).toHaveProperty("value", "0.23");
   const query = panel.getByLabelText(/Question/);
-  fireEvent.change(query, { target: { value: "Vacation" } });
+  fireEvent.input(query, { target: { value: "Vacation" } });
   fireEvent.input(panel.getByRole("textbox", { name: /Top-K/ }), { target: { value: "3" } });
   fireEvent.input(panel.getByRole("textbox", { name: /Minimum similarity/ }), {
     target: { value: "0.6" },
@@ -856,7 +856,7 @@ it("tests recall in the retrieval tab with scores, degraded state, and chunk jum
   fireEvent.click(toggle);
   await waitFor(() => expect(preview.queryByText(context)).toBeNull());
   fireEvent.click(preview.getByRole("button", { name: t.close }));
-  fireEvent.change(query, { target: { value: "offline" } });
+  fireEvent.input(query, { target: { value: "offline" } });
   fireEvent.click(panel.getByRole("button", { name: t.runSearch }));
   await panel.findByText(/Rerank unavailable/);
   expect(panel.queryByText(/0.981/)).toBeNull();

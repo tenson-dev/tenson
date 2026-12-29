@@ -5,6 +5,7 @@ import { HugeiconsIcon } from "@hugeicons/react";
 import { cn } from "cn";
 import * as React from "react";
 
+import { Button } from "../components/button";
 import { Checkbox } from "../components/checkbox";
 import { Input } from "../components/input";
 import { ScrollArea } from "../components/scroll-area";
@@ -96,7 +97,8 @@ interface MultiDeptTreeSelectProps extends UiLabelProps<"departmentTree"> {
   className?: string;
 }
 
-export type DeptTreeSelectProps = SingleDeptTreeSelectProps | MultiDeptTreeSelectProps;
+export type DeptTreeSelectProps = (SingleDeptTreeSelectProps | MultiDeptTreeSelectProps) &
+  Pick<React.ComponentProps<"div">, "id" | "aria-labelledby" | "aria-describedby" | "aria-invalid">;
 
 export function DeptTreeSelect(props: DeptTreeSelectProps) {
   const { nodes, disabledIds, searchable = true, placeholder, locale, labels, className } = props;
@@ -253,13 +255,29 @@ export function DeptTreeSelect(props: DeptTreeSelectProps) {
       const isFocused = activeFocusedId === node.id;
       const checkboxId = `${instanceId}-dept-${node.id}`;
       const labelId = `${instanceId}-label-${node.id}`;
+      const statusId = node.status === "disabled" ? `${labelId}-status` : undefined;
+      const selectLabel = text.select(
+        node.status === "disabled" ? `${node.name} ${text.disabled}` : node.name,
+      );
+      const label = (
+        <>
+          <span className="truncate" id={labelId}>
+            {node.name}
+          </span>
+          {statusId ? (
+            <span id={statusId} className="rounded bg-muted px-1 text-[10px] text-muted-foreground">
+              {text.disabled}
+            </span>
+          ) : null}
+        </>
+      );
       const entry = entryMap.get(node.id);
 
       return (
         <div
           aria-disabled={isDisabled || undefined}
           aria-expanded={hasChildren ? !isCollapsed : undefined}
-          aria-labelledby={labelId}
+          aria-labelledby={statusId ? `${labelId} ${statusId}` : labelId}
           aria-level={depth + 1}
           aria-posinset={index + 1}
           aria-setsize={list.length}
@@ -294,10 +312,12 @@ export function DeptTreeSelect(props: DeptTreeSelectProps) {
             style={{ paddingInlineStart: `${depth * 16 + 8}px` }}
           >
             {hasChildren ? (
-              <button
+              <Button
+                size={null}
+                variant={null}
                 aria-expanded={!isCollapsed}
-                aria-label={isCollapsed ? text.expand : text.collapse}
-                className="flex size-4 items-center justify-center rounded text-xs text-muted-foreground hover:bg-muted-foreground/15"
+                aria-label={`${isCollapsed ? text.expand : text.collapse} (${node.name})`}
+                className="flex size-4 items-center justify-center rounded border-0 text-xs text-muted-foreground transition-none hover:bg-muted-foreground/15 active:not-aria-[haspopup]:translate-y-0"
                 onClick={(event) => {
                   event.stopPropagation();
                   toggleCollapse(node.id);
@@ -314,7 +334,7 @@ export function DeptTreeSelect(props: DeptTreeSelectProps) {
                   icon={ArrowRight01Icon}
                   strokeWidth={1.8}
                 />
-              </button>
+              </Button>
             ) : (
               <span className="inline-block size-4 shrink-0" />
             )}
@@ -322,6 +342,7 @@ export function DeptTreeSelect(props: DeptTreeSelectProps) {
             {props.mode === "multiple" ? (
               <div className="flex flex-1 items-center gap-2">
                 <Checkbox
+                  aria-label={selectLabel}
                   checked={isSelected}
                   disabled={isDisabled}
                   id={checkboxId}
@@ -334,32 +355,26 @@ export function DeptTreeSelect(props: DeptTreeSelectProps) {
                     isDisabled ? "cursor-not-allowed" : "cursor-pointer",
                   )}
                   htmlFor={checkboxId}
-                  id={labelId}
                 >
-                  <span className="truncate">{node.name}</span>
-                  {node.status === "disabled" ? (
-                    <span className="rounded bg-muted px-1 text-[10px] text-muted-foreground">
-                      {text.disabled}
-                    </span>
-                  ) : null}
+                  {label}
                 </label>
               </div>
             ) : (
-              <button
-                className="flex flex-1 items-center gap-1.5 text-start"
+              <Button
+                size={null}
+                variant={null}
+                className={cn(
+                  "flex min-w-0 flex-1 items-center justify-start gap-1.5 rounded-none border-0 text-start transition-none active:not-aria-[haspopup]:translate-y-0 disabled:opacity-100",
+                  isSelected ? "font-medium" : "font-normal",
+                )}
+                aria-label={selectLabel}
                 disabled={isDisabled}
-                id={labelId}
                 onClick={() => selectNode(node.id, isDisabled)}
                 tabIndex={-1}
                 type="button"
               >
-                <span className="truncate">{node.name}</span>
-                {node.status === "disabled" ? (
-                  <span className="rounded bg-muted px-1 text-[10px] text-muted-foreground">
-                    {text.disabled}
-                  </span>
-                ) : null}
-              </button>
+                {label}
+              </Button>
             )}
           </div>
           {hasChildren && !isCollapsed ? (
@@ -376,7 +391,7 @@ export function DeptTreeSelect(props: DeptTreeSelectProps) {
         <Input
           aria-label={searchPlaceholder}
           className="mb-2 h-8 rounded-md px-2.5 text-xs md:text-xs"
-          onChange={(event) => setKeyword(event.target.value)}
+          onValueChange={setKeyword}
           placeholder={searchPlaceholder}
           type="search"
           value={keyword}
@@ -386,9 +401,11 @@ export function DeptTreeSelect(props: DeptTreeSelectProps) {
       <ScrollArea className="max-h-64">
         <div className="space-y-0.5 pe-2">
           {props.mode !== "multiple" && props.allowClear ? (
-            <button
+            <Button
+              size={null}
+              variant={null}
               className={cn(
-                "flex w-full items-center rounded-md px-2 py-1.5 text-start text-xs transition-colors hover:bg-muted",
+                "flex w-full items-center justify-start rounded-md border-0 px-2 py-1.5 text-start text-xs font-normal transition-colors hover:bg-muted active:not-aria-[haspopup]:translate-y-0",
                 props.value === null
                   ? "bg-primary/10 font-medium text-primary"
                   : "text-muted-foreground",
@@ -397,12 +414,16 @@ export function DeptTreeSelect(props: DeptTreeSelectProps) {
               type="button"
             >
               {text.all}
-            </button>
+            </Button>
           ) : null}
 
           {filteredNodes.length > 0 ? (
             <div
-              aria-label={text.treeLabel}
+              aria-describedby={props["aria-describedby"]}
+              aria-invalid={props["aria-invalid"]}
+              aria-label={props["aria-labelledby"] ? undefined : text.treeLabel}
+              aria-labelledby={props["aria-labelledby"]}
+              id={props.id}
               aria-multiselectable={props.mode === "multiple" || undefined}
               className="space-y-0.5"
               role="tree"

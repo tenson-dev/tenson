@@ -1292,7 +1292,7 @@ describe("Interactive model tests", () => {
     const prompt = sheet.getByRole("textbox", { name: /Prompt/ });
     await user.type(sheet.getByRole("textbox", { name: "System prompt" }), "concise");
     for (let i = 1; i <= 7; i++) {
-      fireEvent.change(prompt, { target: { value: "question-" + i } });
+      fireEvent.input(prompt, { target: { value: "question-" + i } });
       await user.click(sheet.getByRole("button", { name: "Run test" }));
       expect(await sheet.findByText(new RegExp("answer-" + i))).toBeDefined();
     }
@@ -1344,10 +1344,10 @@ describe("Interactive model tests", () => {
     await user.click(sheet.getByText("Similarity"));
     await user.type(sheet.getByRole("textbox", { name: /Query/ }), "fruit");
     const candidates = sheet.getByRole("textbox", { name: /Candidate texts/ });
-    fireEvent.change(candidates, { target: { value: "chair\n\n apple " } });
+    fireEvent.input(candidates, { target: { value: "chair\n\n apple " } });
     await user.click(sheet.getByRole("button", { name: "Run test" }));
     expect(await sheet.findByText("apple")).toBeDefined();
-    fireEvent.change(candidates, { target: { value: "changed" } });
+    fireEvent.input(candidates, { target: { value: "changed" } });
     expect(sheet.getAllByRole("listitem")[0]!.textContent).toContain("apple");
     expect(sent).toEqual([{ type: "embedding", input: "fruit", documents: ["chair", "apple"] }]);
   });
@@ -1482,7 +1482,7 @@ it("renders live reasoning, Markdown and metrics, replaying only completed text 
   await user.click(screen.getByRole("button", { name: "Model test" }));
   const sheet = await settingsSheet("Model test");
   const send = async (value: string) => {
-    fireEvent.change(sheet.getByRole("textbox", { name: /Prompt/ }), { target: { value } });
+    fireEvent.input(sheet.getByRole("textbox", { name: /Prompt/ }), { target: { value } });
     await user.click(sheet.getByRole("button", { name: "Send" }));
   };
   await user.type(sheet.getByRole("textbox", { name: "System prompt" }), "Brief");
@@ -1551,7 +1551,7 @@ it("compares two live models with independent histories, cancellation and clear 
   const sheet = await settingsSheet("Model test");
   await user.click(sheet.getByText("A/B comparison"));
   const send = async (value: string) => {
-    fireEvent.change(sheet.getByRole("textbox", { name: /Prompt/ }), { target: { value } });
+    fireEvent.input(sheet.getByRole("textbox", { name: /Prompt/ }), { target: { value } });
     await user.click(sheet.getByRole("button", { name: "Send" }));
   };
   await user.click(sheet.getByRole("combobox", { name: "API protocol B" }));
@@ -1618,7 +1618,7 @@ it("keeps metrics with their model after swapping sides and isolates a failed co
   await user.click(sheet.getByRole("combobox", { name: "Model A" }));
   await user.click(await screen.findByRole("option", { name: /Assistant/ }));
   const send = async () => {
-    fireEvent.change(sheet.getByRole("textbox", { name: /Prompt/ }), { target: { value: "go" } });
+    fireEvent.input(sheet.getByRole("textbox", { name: /Prompt/ }), { target: { value: "go" } });
     await user.click(sheet.getByRole("button", { name: "Send" }));
   };
   await send();

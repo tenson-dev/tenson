@@ -7,8 +7,10 @@ import { cn } from "cn";
 import type { ReactNode } from "react";
 
 import { Button } from "../components/button";
+import { uiLanguage, useUiLocale } from "../lib/locale";
 import { useDataTable, useOptionalDataTable } from "./data-table/context";
 import type { DataTableColumnDef, DataTableFeatures, DataTableRow } from "./data-table/features";
+import { DATA_TABLE_LABELS, resolveRowLabel, type RowLabel } from "./data-table/labels";
 
 const DEFAULT_TREE_INDENT_PX = 20;
 
@@ -16,6 +18,7 @@ export interface TreeTableCellProps<TData extends RowData> {
   row: DataTableRow<TData>;
   children: ReactNode;
   indentSize?: number;
+  rowLabel?: RowLabel<DataTableRow<TData>>;
   expandLabel?: string;
   collapseLabel?: string;
   className?: string;
@@ -28,12 +31,19 @@ export function TreeTableCell<TData extends RowData>({
   expandLabel,
   indentSize = DEFAULT_TREE_INDENT_PX,
   row,
+  rowLabel,
 }: TreeTableCellProps<TData>) {
   const ctx = useOptionalDataTable<TData>();
   const canExpand = row.getCanExpand();
   const isExpanded = row.getIsExpanded();
-  const resolvedExpandLabel = expandLabel ?? ctx?.labels.expandRow ?? "Expand row";
-  const resolvedCollapseLabel = collapseLabel ?? ctx?.labels.collapseRow ?? "Collapse row";
+  const name = canExpand ? resolveRowLabel(rowLabel, row) : undefined;
+  const locale = useUiLocale();
+  // 独立单元格未设置行名时保留原有的英文操作名。
+  const labels = ctx?.labels ?? DATA_TABLE_LABELS[name ? uiLanguage(locale) : "en"];
+  const resolvedExpandLabel =
+    expandLabel ?? (name ? labels.expandNamedRow(name) : labels.expandRow);
+  const resolvedCollapseLabel =
+    collapseLabel ?? (name ? labels.collapseNamedRow(name) : labels.collapseRow);
 
   return (
     <div
@@ -121,6 +131,7 @@ export interface CreateTreeColumnOptions<TData extends RowData, TValue extends C
   header: string | ((context: HeaderContext<DataTableFeatures, TData, TValue>) => ReactNode);
   cell?: (context: CellContext<DataTableFeatures, TData, TValue>) => ReactNode;
   indentSize?: number;
+  rowLabel?: RowLabel<DataTableRow<TData>>;
   expandLabel?: string;
   collapseLabel?: string;
   showExpandAll?: boolean;
@@ -147,6 +158,7 @@ export function createTreeColumn<TData extends RowData, TValue extends CellData 
     indentSize = DEFAULT_TREE_INDENT_PX,
     maxSize,
     minSize,
+    rowLabel,
     showExpandAll = false,
     size,
   } = options;
@@ -158,6 +170,7 @@ export function createTreeColumn<TData extends RowData, TValue extends CellData 
         expandLabel={expandLabel}
         indentSize={indentSize}
         row={context.row}
+        rowLabel={rowLabel}
       >
         {cell ? cell(context) : String(context.getValue() ?? "")}
       </TreeTableCell>

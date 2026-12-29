@@ -182,7 +182,7 @@ describe("MCP Tool Sources Console (/agent/mcp)", () => {
     renderConsole();
     fireEvent.click(await screen.findByRole("button", { name: commonLabels.edit }));
     const ui = within(await screen.findByRole("dialog"));
-    fireEvent.change(await ui.findByDisplayValue(gateway.name), { target: { value: "Draft" } });
+    fireEvent.input(await ui.findByDisplayValue(gateway.name), { target: { value: "Draft" } });
     fireEvent.click(ui.getByRole("button", { name: copilotLabels.cancel }));
     fireEvent.click(await screen.findByRole("button", { name: "Keep editing" }));
     expect(ui.getByDisplayValue("Draft")).toBeDefined();
@@ -358,16 +358,16 @@ describe("MCP Tool Sources Console (/agent/mcp)", () => {
     expect(ui.getByRole("radio", { name: labels.transportHttp })).toBeDefined();
     expect(ui.getByRole("radio", { name: labels.transportSse })).toBeDefined();
     expect(ui.queryByRole("radio", { name: /stdio/i })).toBeNull();
-    fireEvent.change(ui.getByLabelText(labels.name, { exact: false }), {
+    fireEvent.input(ui.getByLabelText(labels.name, { exact: false }), {
       target: { value: "Helpdesk Gateway" },
     });
     const slug = ui.getByLabelText<HTMLInputElement>(labels.slug, { exact: false });
     expect(slug.value).toBe("helpdesk-gateway");
-    fireEvent.change(slug, { target: { value: "helpdesk" } });
-    fireEvent.change(ui.getByLabelText(labels.name, { exact: false }), {
+    fireEvent.input(slug, { target: { value: "helpdesk" } });
+    fireEvent.input(ui.getByLabelText(labels.name, { exact: false }), {
       target: { value: "Helpdesk API" },
     });
-    fireEvent.change(ui.getByLabelText(labels.url, { exact: false }), {
+    fireEvent.input(ui.getByLabelText(labels.url, { exact: false }), {
       target: { value: "https://mcp.example.test/mcp" },
     });
     expect(ui.queryByRole("checkbox", { name: "Support Agent" })).toBeNull();

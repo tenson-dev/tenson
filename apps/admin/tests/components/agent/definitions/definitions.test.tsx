@@ -193,8 +193,8 @@ it("creates an Agent with scoped resources, disables it and confirms deletion wh
   expect(screen.queryByRole("button", { name: "Edit Copilot" })).toBeNull();
   fireEvent.click(screen.getByRole("button", { name: "Create agent" }));
   const sheet = within(await screen.findByRole("dialog"));
-  fireEvent.change(sheet.getByLabelText(/Slug/), { target: { value: "ops" } });
-  fireEvent.change(sheet.getByLabelText(/Agent name/), { target: { value: "Operations" } });
+  fireEvent.input(sheet.getByLabelText(/Slug/), { target: { value: "ops" } });
+  fireEvent.input(sheet.getByLabelText(/Agent name/), { target: { value: "Operations" } });
   fireEvent.click(sheet.getByRole("combobox", { name: en.agent.definitions.model }));
   fireEvent.click(await screen.findByRole("option", { name: "Assistant" }));
   fireEvent.click(sheet.getByRole("combobox", { name: en.agent.models.debug.effort }));

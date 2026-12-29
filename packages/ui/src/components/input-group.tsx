@@ -7,6 +7,8 @@ import { cva, type VariantProps } from "class-variance-authority";
 import { cn } from "cn";
 import * as React from "react";
 
+import { mergePartClassName } from "../lib/merge-part-class-name";
+
 function InputGroup({ className, ...props }: React.ComponentProps<"div">) {
   return (
     <div
@@ -127,11 +129,12 @@ function InputGroupInput({ className, ...props }: React.ComponentProps<typeof In
   );
 }
 
-function InputGroupTextarea({ className, ...props }: React.ComponentProps<"textarea">) {
+function InputGroupTextarea({ className, ...props }: React.ComponentProps<typeof Textarea>) {
   return (
     <Textarea
-      data-slot="input-group-control"
-      className={cn(
+      // SDK 写入自己的 data-slot 后再指定组内标识，保持外框的焦点样式。
+      render={(control) => <textarea {...control} data-slot="input-group-control" />}
+      className={mergePartClassName(
         "flex-1 resize-none rounded-none border-0 bg-transparent py-2.5 shadow-none ring-0 focus-visible:ring-0 aria-invalid:ring-0 dark:bg-transparent",
         className,
       )}

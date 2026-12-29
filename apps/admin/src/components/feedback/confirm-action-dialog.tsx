@@ -22,6 +22,7 @@ export interface ConfirmActionDialogProps<TTarget> {
   description?: TargetOrStatic<TTarget, string>;
   confirmText?: TargetOrStatic<TTarget, string>;
   cancelText?: string;
+  agentConfirm?: ConfirmDialogProps["agentConfirm"];
   labels?: ConfirmDialogProps["labels"];
   variant?: TargetOrStatic<TTarget, "default" | "destructive">;
   onConfirm: ConfirmActionExecutor<TTarget>;
@@ -38,12 +39,14 @@ export function ConfirmActionDialog<TTarget>({
   confirmText,
   cancelText,
   labels,
+  agentConfirm,
   variant = "destructive",
   onConfirm,
 }: ConfirmActionDialogProps<TTarget>) {
   const locale = useUiLocale();
   return (
     <ConfirmDialog
+      agentConfirm={agentConfirm}
       cancelText={cancelText}
       confirmText={resolveValue(confirmText, controller.target)}
       description={resolveValue(description, controller.target)}

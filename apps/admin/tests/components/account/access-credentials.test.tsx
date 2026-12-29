@@ -187,7 +187,7 @@ describe("Access and sign-in settings", () => {
     const expiration = within(dialog).getByText(/^Expires /).textContent;
     changeTimeZone("Asia/Singapore");
     expect(within(dialog).getByText(/^Expires /).textContent).toBe(expiration);
-    fireEvent.change(within(dialog).getByLabelText(/Key name/i), {
+    fireEvent.input(within(dialog).getByLabelText(/Key name/i), {
       target: { value: "CI Deploy" },
     });
     fireEvent.change(within(dialog).getByRole("searchbox", { name: "Search permissions…" }), {

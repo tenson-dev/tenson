@@ -495,7 +495,7 @@ it("creates and edits an Evaluation Dataset, runs a candidate, compares results 
     [/Test prompt/, "Capital?"],
     [/Required keywords/, "Paris\nFrance"],
   ] as const)
-    fireEvent.change(sheet.getByLabelText(name), { target: { value } });
+    fireEvent.input(sheet.getByLabelText(name), { target: { value } });
   fireEvent.click(sheet.getByRole("combobox", { name: t.defaultAgent }));
   fireEvent.click(await screen.findByRole("option", { name: "Copilot" }));
   fireEvent.click(sheet.getByRole("button", { name: common.save }));
@@ -505,7 +505,7 @@ it("creates and edits an Evaluation Dataset, runs a candidate, compares results 
   fireEvent.click(screen.getByRole("button", { name: /row actions/i }));
   fireEvent.click(await screen.findByRole("menuitem", { name: common.edit }));
   const edit = within(await screen.findByRole("dialog"));
-  fireEvent.change(edit.getByLabelText(/Dataset name/), { target: { value: "Cities v2" } });
+  fireEvent.input(edit.getByLabelText(/Dataset name/), { target: { value: "Cities v2" } });
   fireEvent.click(edit.getByRole("button", { name: common.save }));
   await screen.findByText("Cities v2");
   expect(rows[0]?.cases[0]?.id).toBe(caseId);
@@ -618,7 +618,7 @@ it("filters approvals and sends reviewed arguments and a reason from the drawer"
     target: { value: '{"title":"Edited"}' },
   });
   expect(drawer.getByText("Draft")).toBeTruthy();
-  fireEvent.change(drawer.getByLabelText("Reason"), { target: { value: "Verified" } });
+  fireEvent.input(drawer.getByLabelText("Reason"), { target: { value: "Verified" } });
   fireEvent.click(drawer.getByRole("button", { name: "Approve" }));
   await waitFor(() =>
     expect(body).toEqual({

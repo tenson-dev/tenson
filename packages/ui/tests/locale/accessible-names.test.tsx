@@ -107,9 +107,10 @@ const localeExamples = [
 const noop = () => {};
 
 describe("Design system Locale and accessible names", () => {
-  it("marks only the destructive confirmation button with the caller's localized consequence", () => {
-    const render = (variant: "default" | "destructive") =>
-      renderToStaticMarkup(
+  it.each(["default", "destructive"] as const)(
+    "marks only the confirm button with the localized consequence in the %s variant",
+    (variant) => {
+      const html = renderToStaticMarkup(
         <ConfirmDialog
           open
           locale="ja-JP"
@@ -121,13 +122,12 @@ describe("Design system Locale and accessible names", () => {
           onOpenChange={noop}
         />,
       );
-    const destructive = render("destructive");
-    expect(destructive.match(/data-agent-confirm=/g)).toHaveLength(1);
-    expect(destructive).toMatch(
-      /<button[^>]*data-agent-confirm="削除後は元に戻せません。"[^>]*>削除する<\/button>/,
-    );
-    expect(render("default")).not.toContain("data-agent-confirm");
-  });
+      expect(html.match(/data-agent-confirm=/g)).toHaveLength(1);
+      expect(html).toMatch(
+        /<button[^>]*data-agent-confirm="削除後は元に戻せません。"[^>]*>削除する<\/button>/,
+      );
+    },
+  );
 
   it.each(localeExamples)(
     "renders the $locale document and its controls on the server",

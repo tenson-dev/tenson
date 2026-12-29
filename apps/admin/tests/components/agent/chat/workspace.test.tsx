@@ -485,13 +485,13 @@ describe("Full-page Agent Workspace (/agent/chat)", () => {
     const titleInput = within(dialog).getByRole("textbox", { name: workspaceLabels.titleLabel });
 
     // Reject empty title client-side
-    fireEvent.change(titleInput, { target: { value: "   " } });
+    fireEvent.input(titleInput, { target: { value: "   " } });
     fireEvent.click(within(dialog).getByRole("button", { name: en.system.common.save }));
     expect(await within(dialog).findByText(en.validation.agentThreadTitleRequired)).toBeDefined();
     expect(patchBody).toBeNull();
 
     // Submit valid renamed title
-    fireEvent.change(titleInput, { target: { value: "Renamed audit" } });
+    fireEvent.input(titleInput, { target: { value: "Renamed audit" } });
     fireEvent.click(within(dialog).getByRole("button", { name: en.system.common.save }));
 
     const nav = screen.getByRole("navigation", { name: workspaceLabels.threadsTitle });
