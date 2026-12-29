@@ -186,7 +186,14 @@ async function planLockedTurn({ args, input, span }: LockedTurn) {
   // Re-verify explicit skill references against live status and Authorization Snapshot
   // before loading models, reserving a run, or consuming metering quota.
   const skillSource = (scriptsEnabled = false) =>
-    createSkillSource(db, agentId, auth.permissions, options.builtinSkills, scriptsEnabled);
+    createSkillSource(
+      db,
+      agentId,
+      auth.permissions,
+      options.builtinSkills,
+      scriptsEnabled,
+      options.definitionVersion?.definitionVersionId,
+    );
   let explicitSkillBody: string | undefined;
   if (skillName) {
     try {

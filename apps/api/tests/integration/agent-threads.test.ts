@@ -414,7 +414,6 @@ it.each(["manual", "archived"])(
       threadId: id,
       runId: id,
       agentSlug: "copilot",
-      threadTitleSnapshot: "Title",
       status: "running",
       startedAt: now - 1000,
     });

@@ -11,7 +11,6 @@ export const SAMPLE_RUN_ITEM: AgentRunItem = {
   definitionVersionNumber: 4,
   threadDeleted: false,
   threadId: "thread_01",
-  threadTitle: "Department cleanup review",
   agentId: "copilot",
   status: "completed",
   userId: "user_alice",

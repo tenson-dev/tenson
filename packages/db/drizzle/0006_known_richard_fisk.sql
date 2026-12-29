@@ -1,0 +1,1 @@
+ALTER TABLE "agent_runs" DROP COLUMN "thread_title_snapshot";

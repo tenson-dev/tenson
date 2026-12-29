@@ -51,7 +51,6 @@ export const agentRunItemSchema = z
     skipDelivery: z.boolean(),
     deliveryResults: z.array(automationDeliveryResult),
     threadId: z.string(),
-    threadTitle: z.string(),
     threadDeleted: z.boolean(),
     definitionVersionNumber: z.int().nullable(),
     agentId: z.string(),

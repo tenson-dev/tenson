@@ -9,6 +9,7 @@ import {
   Upload04Icon,
 } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
+import { useQueryClient } from "@tanstack/react-query";
 import type { ApiComponents } from "@tenson/api-client";
 import { FILE_SELECTION_PERMISSIONS, KNOWLEDGE_FILES, PERMISSIONS } from "@tenson/shared";
 import {
@@ -42,7 +43,7 @@ import {
 import { Skeleton } from "@tenson/ui/components/skeleton";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@tenson/ui/components/tabs";
 import { cn } from "@tenson/ui/lib/utils";
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import { useTranslations } from "use-intl";
 
 import { useApiAction } from "../../../lib/api/api-action";
@@ -113,6 +114,23 @@ export function KnowledgeDocuments({
   };
   const rows = docs.data ?? empty;
   const indexingCount = rows.filter(busy).length;
+  const queryClient = useQueryClient();
+  const wasBusyRef = useRef(false);
+  useEffect(() => {
+    const isBusy = indexingCount > 0;
+    if (wasBusyRef.current && !isBusy) {
+      void queryClient.invalidateQueries({ queryKey: ["get", "/api/agents/knowledge"] });
+    }
+    wasBusyRef.current = isBusy;
+  }, [indexingCount, queryClient]);
+  useEffect(
+    () => () => {
+      if (wasBusyRef.current) {
+        void queryClient.invalidateQueries({ queryKey: ["get", "/api/agents/knowledge"] });
+      }
+    },
+    [queryClient],
+  );
   const totalChunks = rows.reduce((sum, doc) => sum + doc.chunkCount, 0);
   const ready = options?.knowledgeReady;
   const unavailable = stale || !ready;

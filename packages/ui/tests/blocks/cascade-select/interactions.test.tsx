@@ -113,3 +113,57 @@ it("warns only once when virtualization is requested without a renderer", async 
   await vi.advanceTimersByTimeAsync(0);
   expect(warn).toHaveBeenCalledExactlyOnceWith(expect.stringContaining("no windowing renderer"));
 });
+
+it("re-runs remote search when the controlled path or loadKey changes", async () => {
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  const onSearch = vi.fn(async (query: string, { path }: { path: string[] }) => [
+    { value: `${path.join("/")}:${query}`, label: `Hit ${path.join("/") || "root"} ${query}` },
+  ]);
+  const { rerender, container } = render(
+    locationView({
+      items: [],
+      inputValue: "word",
+      path: ["a"],
+      loadKey: "v1",
+      onSearch,
+      searchDebounce: 20,
+    }),
+  );
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(20);
+  });
+  expect(onSearch).toHaveBeenCalledTimes(1);
+  expect(within(container).getByRole("option", { name: /Hit a word/u })).toBeTruthy();
+
+  rerender(
+    locationView({
+      items: [],
+      inputValue: "word",
+      path: ["b"],
+      loadKey: "v1",
+      onSearch,
+      searchDebounce: 20,
+    }),
+  );
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(20);
+  });
+  expect(onSearch).toHaveBeenCalledTimes(2);
+  expect(within(container).getByRole("option", { name: /Hit b word/u })).toBeTruthy();
+
+  rerender(
+    locationView({
+      items: [],
+      inputValue: "word",
+      path: ["b"],
+      loadKey: "v2",
+      onSearch,
+      searchDebounce: 20,
+    }),
+  );
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(20);
+  });
+  expect(onSearch).toHaveBeenCalledTimes(3);
+  expect(within(container).getByRole("option", { name: /Hit b word/u })).toBeTruthy();
+});

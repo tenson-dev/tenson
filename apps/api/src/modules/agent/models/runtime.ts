@@ -62,6 +62,7 @@ export interface AgentModelSource {
   loadRegressionModels(
     config: NonNullable<ChatConfig>,
     useJudge: boolean,
+    pinnedTarget?: ReturnType<typeof modelTarget>,
   ): Promise<{
     adapter: AnyTextAdapter;
     evaluator?: AnyTextAdapter;
@@ -492,13 +493,23 @@ export function createAgentModelSource(
         resolvedModel,
       };
     },
-    async loadRegressionModels(config, useJudge) {
-      // Pin the batch to one model. A fallback would attribute another model's answer to the candidate.
-      const { language, evaluation } = await load(useJudge ? ["evaluation"] : [], undefined, {
+    async loadRegressionModels(config, useJudge, pinnedTarget) {
+      // Pin the batch to one model and verify its frozen identity before executing.
+      const { language, evaluation, chat } = await load(useJudge ? ["evaluation"] : [], undefined, {
         ...config,
         fallbackModelIds: [],
         attemptTimeoutMs: config.attemptTimeoutMs ?? 60000,
       });
+      if (
+        pinnedTarget &&
+        (!chat ||
+          chat.modelId !== pinnedTarget.modelId ||
+          chat.name !== pinnedTarget.name ||
+          chat.connection.id !== pinnedTarget.connectionId ||
+          chat.connection.accessVersion !== pinnedTarget.connectionVersion)
+      ) {
+        throw new Error("The frozen evaluation model target has drifted");
+      }
       return {
         adapter: language("chat"),
         evaluator: evaluation ? language("evaluation") : undefined,

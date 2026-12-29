@@ -238,7 +238,6 @@ describe("@tenson/db standalone production migration CLI", () => {
           threadId: null,
           agentSlug: "test",
           originThreadId: "thread",
-          threadTitleSnapshot: "Title",
           userId: "owner",
           definitionVersionId: null,
         },

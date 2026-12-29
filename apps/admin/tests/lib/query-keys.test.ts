@@ -53,13 +53,16 @@ describe("OpenAPI-typed query keys and cross-resource invalidation registry", ()
   });
 
   it.each(["agentDefinitions", "agentModels"] as const)(
-    "refreshes Evaluation Dataset choices after changes to %s",
+    "refreshes Evaluation Dataset and Knowledge Base catalog after changes to %s",
     async (scope) => {
       const client = new QueryClient();
-      const key = ["get", "/api/agents/evaluations/datasets"];
-      client.setQueryData(key, "cached");
+      const datasetKey = ["get", "/api/agents/evaluations/datasets"];
+      const knowledgeKey = ["get", "/api/agents/knowledge"];
+      client.setQueryData(datasetKey, "cached");
+      client.setQueryData(knowledgeKey, "cached");
       await invalidateQueryScope(client, INVALIDATE_SCOPES[scope]);
-      expect(client.getQueryState(key)?.isInvalidated).toBe(true);
+      expect(client.getQueryState(datasetKey)?.isInvalidated).toBe(true);
+      expect(client.getQueryState(knowledgeKey)?.isInvalidated).toBe(true);
       client.clear();
     },
   );

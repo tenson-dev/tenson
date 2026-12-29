@@ -364,4 +364,66 @@ describe("Domain Event subscriptions and Outbound Webhook operations", () => {
       await worker.close();
     }
   }, 30000);
+
+  it("reconciles stale delivering webhooks into dead_letter or requeued failed attempts", async () => {
+    h = await createApiTestHarness({
+      seed: true,
+      webhooks: {
+        urlValidation: { allowPrivateTargets: true },
+        fetchImpl: async () => new Response("ok", { status: 200 }),
+      },
+    });
+    const admin = await h.signIn("admin", "Admin123!");
+    const subId = await subscribe(admin, ["user.deleted"]);
+    const staleAt = new Date(Date.now() - 120_000);
+    const exhaustedId = crypto.randomUUID();
+    const retryableId = crypto.randomUUID();
+
+    await h.db.insert(deliveries).values([
+      {
+        id: exhaustedId,
+        subscriptionId: subId,
+        targetUrl: url,
+        eventType: "user.deleted",
+        eventId: "evt-exhausted",
+        payload: { id: "evt-exhausted" },
+        status: "delivering",
+        attemptCount: 2,
+        maxAttempts: 2,
+        createdAt: staleAt,
+        updatedAt: staleAt,
+      },
+      {
+        id: retryableId,
+        subscriptionId: subId,
+        targetUrl: url,
+        eventType: "user.deleted",
+        eventId: "evt-retryable",
+        payload: { id: "evt-retryable" },
+        status: "delivering",
+        attemptCount: 1,
+        maxAttempts: 3,
+        createdAt: staleAt,
+        updatedAt: staleAt,
+      },
+    ]);
+
+    const worker = h.webhooksModule.startWorker({ concurrency: 1 });
+    await worker.waitUntilReady();
+    try {
+      await waitForCondition(async () => {
+        const [exhausted] = await h.db
+          .select()
+          .from(deliveries)
+          .where(eq(deliveries.id, exhaustedId));
+        const [retryable] = await h.db
+          .select()
+          .from(deliveries)
+          .where(eq(deliveries.id, retryableId));
+        return exhausted?.status === "dead_letter" && retryable?.status === "succeeded";
+      });
+    } finally {
+      await worker.close();
+    }
+  }, 30000);
 });

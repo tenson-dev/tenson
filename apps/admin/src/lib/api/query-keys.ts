@@ -73,6 +73,7 @@ export const INVALIDATE_SCOPES = {
     ["get", "/api/agents/evaluations/datasets"],
     ["get", "/api/agents/definitions/options"],
     ["get", "/api/agents/definitions"],
+    ["get", "/api/agents/knowledge"],
     ["get", "/api/agents/available"],
     ["get", "/api/agents/{agentId}/skills"],
     ["get", "/api/agents/{agentId}/capabilities"],

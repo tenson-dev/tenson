@@ -42,7 +42,12 @@ export async function freezeTarget(db: DatabaseTransaction, actor: AuthzSnapshot
   const modelId = input.modelId ?? base?.modelId;
   if (!modelId) throw DomainError.badRequest("errors.agentModelSceneInvalid");
   const [model] = await db
-    .select({ name: models.name, provider: connections.provider })
+    .select({
+      name: models.name,
+      provider: connections.provider,
+      connectionId: connections.id,
+      connectionVersion: connections.accessVersion,
+    })
     .from(models)
     .innerJoin(connections, eq(connections.id, models.connectionId))
     .where(and(eq(models.id, modelId), enabledLanguageModel));
@@ -51,7 +56,8 @@ export async function freezeTarget(db: DatabaseTransaction, actor: AuthzSnapshot
     base?.modelId === modelId && base.api
       ? { api: base.api, reasoningEffort: base.reasoningEffort }
       : automaticCandidate(model.provider, model.name, "chat", base?.api ?? "chat-completions");
-  // Freeze the effective assignment too, including when it came from the global chat scene.
+  // Freeze the effective assignment and model target identity so in-place model/connection
+  // edits between enqueue and worker execution cannot silently run against a different model.
   return {
     definitionVersionId: isDraft ? null : row.version!.id,
     definitionVersionNumber: isDraft ? null : row.version!.versionNumber,
@@ -61,6 +67,12 @@ export async function freezeTarget(db: DatabaseTransaction, actor: AuthzSnapshot
     modelName: model.name,
     configSnapshot: {
       modelConfig: { modelId, ...selection, attemptTimeoutMs: base?.attemptTimeoutMs },
+      modelTarget: {
+        modelId,
+        name: model.name,
+        connectionId: model.connectionId,
+        connectionVersion: model.connectionVersion,
+      },
       modelName: model.name,
       bindingCounts: {
         tools: definition.tools.length,
@@ -72,13 +84,24 @@ export async function freezeTarget(db: DatabaseTransaction, actor: AuthzSnapshot
   };
 }
 
-const snapshot = z.object({ modelConfig: modelScenes.shape.chat.unwrap() });
+const pinnedModelTargetSchema = z.object({
+  modelId: z.string(),
+  name: z.string(),
+  connectionId: z.string(),
+  connectionVersion: z.number().int(),
+});
+const snapshot = z.object({
+  modelConfig: modelScenes.shape.chat.unwrap(),
+  modelTarget: pinnedModelTargetSchema.optional(),
+});
 export function regressionTarget(
   run: Pick<typeof schema.agentEvalRuns.$inferSelect, "promptSnapshot" | "configSnapshot">,
 ) {
   if (run.promptSnapshot === null) throw new Error("Missing evaluation prompt snapshot");
+  const parsed = snapshot.parse(run.configSnapshot);
   return {
     systemPrompt: run.promptSnapshot,
-    config: snapshot.parse(run.configSnapshot).modelConfig,
+    config: parsed.modelConfig,
+    pinnedTarget: parsed.modelTarget,
   };
 }

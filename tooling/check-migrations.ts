@@ -259,6 +259,29 @@ export function validateMigrationDirectory(migrationsDirAbs: string): string[] {
 
 export function parseGitNameStatus(output: string): GitDiffEntry[] {
   const entries: GitDiffEntry[] = [];
+  if (output.includes("\0")) {
+    const tokens = output.split("\0");
+    for (let i = 0; i < tokens.length;) {
+      const status = tokens[i]?.trim();
+      if (!status) {
+        i += 1;
+        continue;
+      }
+      const code = status[0] ?? "";
+      const hasSecondPath = code === "R" || code === "C";
+      const path = tokens[i + 1];
+      const newPath = hasSecondPath ? tokens[i + 2] : undefined;
+      i += hasSecondPath ? 3 : 2;
+      if (!path) continue;
+      entries.push({
+        status,
+        path: toPosixPath(path),
+        ...(newPath ? { newPath: toPosixPath(newPath) } : {}),
+      });
+    }
+    return entries;
+  }
+
   for (const rawLine of output.replace(/\r\n?/gu, "\n").split("\n")) {
     const line = rawLine.trim();
     if (!line) continue;
@@ -375,10 +398,12 @@ export function evaluateMigrationDiff(input: MigrationDiffValidationInput): stri
         if (
           baseEntry.idx !== headEntry.idx ||
           baseEntry.tag !== headEntry.tag ||
-          baseEntry.when !== headEntry.when
+          baseEntry.when !== headEntry.when ||
+          baseEntry.version !== headEntry.version ||
+          baseEntry.breakpoints !== headEntry.breakpoints
         ) {
           errors.push(
-            `meta/_journal.json 第 ${i} 条历史记录被篡改（目标分支: idx=${baseEntry.idx}, tag="${baseEntry.tag}", when=${baseEntry.when}；当前: idx=${headEntry.idx}, tag="${headEntry.tag}", when=${headEntry.when}）。` +
+            `meta/_journal.json 第 ${i} 条历史记录被篡改（目标分支: idx=${baseEntry.idx}, tag="${baseEntry.tag}", when=${baseEntry.when}, version="${baseEntry.version ?? ""}", breakpoints=${String(baseEntry.breakpoints)}；当前: idx=${headEntry.idx}, tag="${headEntry.tag}", when=${headEntry.when}, version="${headEntry.version ?? ""}", breakpoints=${String(headEntry.breakpoints)}）。` +
               ` (Historical journal entry #${i} was mutated; existing entries in meta/_journal.json are immutable.)`,
           );
         }
@@ -480,7 +505,7 @@ export function runMigrationCheck(options: RunMigrationCheckOptions = {}): strin
     }
 
     const diffOutput = runGit(
-      ["diff", "--name-status", "--no-renames", mergeBase, headRef, "--", migrationsDir],
+      ["diff", "-z", "--name-status", "--no-renames", mergeBase, headRef, "--", migrationsDir],
       cwd,
     );
     const diffEntries = parseGitNameStatus(diffOutput);

@@ -171,16 +171,12 @@ function RunList({ rawSearch, onNavigate }: ConsoleProps) {
         return (
           <div className="space-y-1">
             <button
-              className={
-                item.triggerType
-                  ? "block max-w-full truncate text-left font-mono text-xs text-foreground hover:underline"
-                  : "block max-w-full truncate text-left font-medium text-foreground hover:underline"
-              }
+              className="block max-w-full truncate text-left font-mono text-xs text-foreground hover:underline"
               onClick={() => openRunDetail(item.runId)}
-              title={item.triggerType ? item.threadId : item.threadTitle}
+              title={item.threadId}
               type="button"
             >
-              {item.triggerType ? item.threadId : item.threadTitle.trim() || t("untitledThread")}
+              {item.threadId}
             </button>
             <code className="block font-mono text-[11px] wrap-anywhere whitespace-normal text-muted-foreground">
               {item.runId}

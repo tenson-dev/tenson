@@ -71,13 +71,24 @@ export function runtimeSkillFilter(
   agentId: string,
   permissions: PermissionCode[],
   builtins: readonly { slug: string }[],
+  definitionVersionId?: number,
 ) {
+  // Intersect live published skills with the run's pinned version: revocations take effect
+  // immediately while later versions cannot expand an in-flight run's bound skills.
+  const published = sql`${skills.id} IN (SELECT unnest(v.skill_ids) FROM ${schema.agentDefinitions} d
+         JOIN ${schema.agentDefinitionVersions} v ON v.id = d.published_version_id
+         WHERE d.slug = ${agentId} AND d.deleted_at IS NULL AND d.status = 'active')`;
+  const pinned =
+    definitionVersionId !== undefined
+      ? sql`${skills.id} IN (SELECT unnest(v.skill_ids) FROM ${schema.agentDefinitions} d
+         JOIN ${schema.agentDefinitionVersions} v ON v.id = ${definitionVersionId} AND v.definition_id = d.id
+         WHERE d.slug = ${agentId} AND d.deleted_at IS NULL)`
+      : undefined;
   return and(
     eq(skills.status, "active"),
     storedSkillFilter(permissions, builtins),
-    sql`${skills.id} IN (SELECT unnest(v.skill_ids) FROM ${schema.agentDefinitions} d
-         JOIN ${schema.agentDefinitionVersions} v ON v.id = d.published_version_id
-         WHERE d.slug = ${agentId} AND d.deleted_at IS NULL AND d.status = 'active')`,
+    published,
+    pinned,
   );
 }
 
@@ -161,9 +172,14 @@ export function createSkillSource(
   permissions: PermissionCode[],
   builtins: readonly BoundSkill[] = [],
   scriptsEnabled = false,
+  definitionVersionId?: number,
 ): RuntimeSkillSource {
   // Even an unbound or forbidden built-in reserves its name across all stored files.
-  const stored = dbSource(db, runtimeSkillFilter(agentId, permissions, builtins), scriptsEnabled);
+  const stored = dbSource(
+    db,
+    runtimeSkillFilter(agentId, permissions, builtins, definitionVersionId),
+    scriptsEnabled,
+  );
   const available = builtins.filter((skill) => skill.enabled && skill.allowed(permissions));
   return {
     ...stored,

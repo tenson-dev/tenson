@@ -203,6 +203,8 @@ export async function createDelegation(
           current.slug,
           context.permissions,
           options.builtinSkills(current),
+          false,
+          current.publishedVersionId,
         );
         const skills = { available: new Set<string>(), loaded: new Set<string>() };
         const controller = new AbortController();

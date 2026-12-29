@@ -27,7 +27,7 @@ import { executionInputs, scriptInput, storeOutputs, bindOutputs } from "./files
 export async function sandboxTools(
   runtime: AgentServices,
   options: SandboxOptions,
-  definition: { slug: string; codeModeEnabled: boolean },
+  definition: { slug: string; codeModeEnabled: boolean; publishedVersionId: number },
   auth: AgentAuthContext,
   signal: AbortSignal,
   readOnly: boolean,
@@ -83,6 +83,7 @@ export async function sandboxTools(
       executionSignal,
       limits.diskMb,
       script,
+      definition.publishedVersionId,
     );
     // Model generation and attachment reads can outlive the platform grant,
     // credential or resource limits captured when the tool was offered.
@@ -160,7 +161,12 @@ export async function sandboxTools(
     .from(skills)
     .where(
       and(
-        runtimeSkillFilter(definition.slug, auth.permissions, builtinSkills),
+        runtimeSkillFilter(
+          definition.slug,
+          auth.permissions,
+          builtinSkills,
+          definition.publishedVersionId,
+        ),
         eq(skills.hasScripts, true),
       ),
     )

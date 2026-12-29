@@ -27,10 +27,17 @@ export function knowledgeScope(actor: AuthzSnapshot) {
   );
 }
 
-export function knowledgeBinding(db: DbSelectable, actor: AuthzSnapshot, definitionId?: number) {
+export function knowledgeBinding(
+  db: DbSelectable,
+  actor: AuthzSnapshot,
+  definitionId?: number,
+  definitionVersionId?: number,
+) {
   if (definitionId === undefined) return;
   const { agentDefinitionVersions: versions, agentDefinitions: definitions } = schema;
-  return inArray(
+  // Intersect the live published version with the run's pinned version: revocations take effect
+  // immediately, while newly added bindings in later versions cannot expand an in-flight run.
+  const published = inArray(
     bases.id,
     db
       .select({ id: sql<number>`unnest(${versions.knowledgeBaseIds})` })
@@ -38,6 +45,15 @@ export function knowledgeBinding(db: DbSelectable, actor: AuthzSnapshot, definit
       .innerJoin(definitions, eq(definitions.publishedVersionId, versions.id))
       .where(and(eq(definitions.id, definitionId), visibleTo(actor))),
   );
+  if (definitionVersionId === undefined) return published;
+  const pinned = inArray(
+    bases.id,
+    db
+      .select({ id: sql<number>`unnest(${versions.knowledgeBaseIds})` })
+      .from(versions)
+      .where(and(eq(versions.id, definitionVersionId), eq(versions.definitionId, definitionId))),
+  );
+  return and(published, pinned);
 }
 
 export type KnowledgeIdentity = Pick<
@@ -45,6 +61,7 @@ export type KnowledgeIdentity = Pick<
   "userId" | "apiKeyId" | "sessionId" | "automationId"
 > & {
   definitionId?: number;
+  definitionVersionId?: number;
 };
 
 // Network calls must not hold User or Role locks. Reauthorize after each

@@ -23,7 +23,6 @@ import type { z } from "zod";
 import type { AttachmentOperations } from "../attachments/attachments";
 import type { SummaryCheckpoint } from "../execution/compaction";
 import { ThreadBusyError } from "../execution/delivery";
-import { redactChatText } from "../execution/middleware";
 import { ChatRejected, ThreadAccessError } from "../execution/protocol";
 import { createRetryBoundary } from "../execution/retry-boundary";
 import { type authorizationSummary, createRunStore } from "../execution/runs";
@@ -172,13 +171,13 @@ export function createChatPersistence(options: StoreOptions) {
       .returning({ title: threads.title });
     if (!row) throw new ThreadAccessError();
     // The executing User's Department can change between turns on one thread.
+    // Never snapshot prompt-derived thread titles into agent_runs (ADR-0040).
     return {
       agentSlug: owner.agentId,
       userId: owner.userId,
       deptId: owner.deptId,
       apiKeyId: owner.apiKeyId,
       originThreadId: threadId,
-      threadTitleSnapshot: redactChatText(row.title),
       authzSnapshot: options.authzSnapshot,
       automationId: options.authzSnapshot?.automationId,
     };

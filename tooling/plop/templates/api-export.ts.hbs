@@ -47,7 +47,7 @@ export const {{camelPlural}}Export = {
             {{#each fields}}
             { key: "{{#if (eq kind "dept")}}{{departmentName}}{{else}}{{name}}{{/if}}", header: t("fields.{{name}}"), width: 24,
               {{#if (eq kind "dict")}}dictCode: "{{dictCode}}",{{/if}}
-              value: (row) => {{#if translatable}}(locale === DEFAULT_LOCALE ? undefined : row.translations?.[locale]?.{{name}}) ?? {{/if}}row.{{#if (eq kind "dept")}}{{departmentName}}{{else}}{{name}}{{/if}} },
+              value: (row) => {{#if (eq kind "datetime")}}row.{{name}} ? new Date(row.{{name}}) : null{{else}}{{#if translatable}}(locale === DEFAULT_LOCALE ? undefined : row.translations?.[locale]?.{{name}}) ?? {{/if}}row.{{#if (eq kind "dept")}}{{departmentName}}{{else}}{{name}}{{/if}}{{/if}} },
             {{/each}}
             {{#if hasDeptId}}
             { key: "deptName", header: t("department"), value: (row) => row.deptName },

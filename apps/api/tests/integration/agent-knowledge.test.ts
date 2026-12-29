@@ -1501,3 +1501,39 @@ it("lists published and draft Agent Definition bindings per Knowledge Base while
     { slug: restrictedSlug, name: "Restricted assistant", published: true, draft: false },
   ]);
 });
+
+it("enforces governable Role visibility in options and governance boundaries on save", async () => {
+  const participant = createAttachmentParticipantFactory(h, admin);
+  const editor = await participant(
+    "kbrolegov",
+    [
+      PERMISSIONS.AGENT_KNOWLEDGE_LIST,
+      PERMISSIONS.AGENT_KNOWLEDGE_CREATE,
+      PERMISSIONS.AGENT_KNOWLEDGE_UPDATE,
+      PERMISSIONS.AGENT_DEFINITION_LIST,
+    ],
+    "DEPT",
+  );
+  const superAdminRoleId = h.seeded!.superAdminRole.id;
+
+  const kbOptions = (await (await editor.session.request(path + "/options")).json()) as {
+    departments: { id: number; name: string }[];
+    roles: { id: number; name: string }[];
+  };
+  expect(kbOptions.roles.some((role) => role.id === superAdminRoleId)).toBe(false);
+
+  const defOptions = (await (
+    await editor.session.request("/api/agents/definitions/options")
+  ).json()) as {
+    roles: { id: number; name: string }[];
+  };
+  expect(defOptions.roles.some((role) => role.id === superAdminRoleId)).toBe(false);
+
+  const forbiddenCreate = await editor.session.json(path, "POST", {
+    name: "Escalation attempt",
+    description: "",
+    deptId: kbOptions.departments[0]!.id,
+    allowedRoleIds: [editor.roleId, superAdminRoleId],
+  });
+  expect(forbiddenCreate.status).toBe(403);
+});

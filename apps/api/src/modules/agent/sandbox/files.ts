@@ -52,6 +52,7 @@ async function skillInputs(
   actor: AuthzSnapshot,
   agentId: string,
   { skillSlug, scriptPath }: z.output<typeof scriptInput>,
+  definitionVersionId?: number,
 ) {
   if (
     !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(skillSlug) ||
@@ -67,7 +68,7 @@ async function skillInputs(
     .innerJoin(skills, eq(files.skillId, skills.id))
     .where(
       and(
-        runtimeSkillFilter(agentId, actor.permissions, builtinSkills),
+        runtimeSkillFilter(agentId, actor.permissions, builtinSkills, definitionVersionId),
         eq(skills.slug, skillSlug),
       ),
     );
@@ -86,6 +87,7 @@ export async function executionInputs(
   signal: AbortSignal,
   diskMb: number,
   script?: z.output<typeof scriptInput>,
+  definitionVersionId?: number,
 ) {
   const draft = scope(context);
   const { actor, rows, bundle } = await runtime.db.transaction(async (tx) => {
@@ -104,24 +106,34 @@ export async function executionInputs(
         (!context.sessionId || !(await hasActiveUserSession(tx, actor.userId, context.sessionId))))
     )
       throw new Error("FORBIDDEN");
+    const versions = schema.agentDefinitionVersions;
+    const pinnedCodeMode =
+      definitionVersionId !== undefined
+        ? sql`EXISTS (
+            SELECT 1 FROM ${versions} pv
+            WHERE pv.id = ${definitionVersionId}
+              AND pv.definition_id = ${definitions.id}
+              AND pv.code_mode_enabled = true
+          )`
+        : undefined;
     const [owned] = await tx
       .select({ id: threads.id })
       .from(threads)
       .innerJoin(definitions, eq(definitions.slug, threads.agentId))
-      .innerJoin(
-        schema.agentDefinitionVersions,
-        eq(schema.agentDefinitionVersions.id, definitions.publishedVersionId),
-      )
+      .innerJoin(versions, eq(versions.id, definitions.publishedVersionId))
       .where(
         and(
           eq(threads.id, draft.threadId),
           threadOwner({ ...draft, userId: actor.userId }),
           visibleTo(actor),
-          eq(schema.agentDefinitionVersions.codeModeEnabled, true),
+          eq(versions.codeModeEnabled, true),
+          pinnedCodeMode,
         ),
       );
     if (!owned) throw new Error("FORBIDDEN");
-    const bundle = script ? await skillInputs(tx, actor, draft.agentId, script) : [];
+    const bundle = script
+      ? await skillInputs(tx, actor, draft.agentId, script, definitionVersionId)
+      : [];
     if (
       !runtime.fileStorage.isConfigured ||
       !hasPermissions(actor.permissions, actor.isSuperAdmin, AGENT_ATTACHMENT_READ_PERMISSIONS)

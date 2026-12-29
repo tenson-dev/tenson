@@ -241,7 +241,7 @@ export const knowledgeRouteContracts = [
 
 export function createKnowledgeRoute(runtime: ApiRuntime) {
   const router = createOpenAPIApp();
-  const service = knowledgeService(runtime.db, runtime.settings);
+  const service = knowledgeService(runtime.db);
   const read = runtime.protect({
     permission: PERMISSIONS.AGENT_KNOWLEDGE_LIST,
     blockImpersonation: true,

@@ -49,6 +49,7 @@ function candidates(
   vector: number[],
   { query, minScore, topK }: Search,
   definitionId?: number,
+  definitionVersionId?: number,
 ) {
   const lexical = lexicalQuery(query, knowledgeFts);
   const value = JSON.stringify(vector);
@@ -61,7 +62,7 @@ function candidates(
   const nearest = indexed ? sql`${chunks.embedding}::${type} <=> ${value}::${type}` : distance;
   const limit = Math.max(20, topK * 3);
   const scope = and(
-    knowledgeBinding(db, actor, definitionId),
+    knowledgeBinding(db, actor, definitionId, definitionVersionId),
     eq(chunks.knowledgeBaseId, id),
     publishedDocument(actor),
     eq(bases.embeddingFingerprint, fingerprint),
@@ -145,6 +146,44 @@ export function parentHits(hits: KnowledgeHit[], parents: Map<number, Parent>, t
   return selected;
 }
 
+export interface EmbeddedKnowledgeQuery {
+  fingerprint: string;
+  vector: number[];
+}
+
+export async function embedKnowledgeQuery(
+  runtime: AgentServices,
+  actor: AuthzSnapshot,
+  query: string,
+  apiKeyId: string | undefined,
+  signal: AbortSignal,
+): Promise<EmbeddedKnowledgeQuery> {
+  const [row] = await runtime.db
+    .select({
+      model: {
+        id: models.id,
+        name: models.name,
+        inputPricePerMillion: models.inputPricePerMillion,
+      },
+      connection: connections,
+    })
+    .from(assignments)
+    .innerJoin(models, embeddingModel)
+    .innerJoin(connections, eq(connections.id, models.connectionId))
+    .where(embeddingSlot)
+    .limit(1);
+  if (!row) throw DomainError.conflict("errors.knowledgeState");
+  const meter = createAgentMeter(runtime);
+  const owner = { userId: actor.userId, deptId: actor.deptId, apiKeyId };
+  const embed = knowledgeEmbedding(runtime.modelAccess, row.connection, row.model, meter);
+  const { fingerprint, vectors } = await embed([query], owner, signal).catch((error: unknown) => {
+    signal.throwIfAborted();
+    if (error instanceof DomainError) throw error;
+    throw new DomainError(503, ERROR_CODES.SERVICE_UNAVAILABLE, "errors.unavailable");
+  });
+  return { fingerprint, vector: vectors[0]! };
+}
+
 export async function searchKnowledge(
   runtime: AgentServices,
   actor: AuthzSnapshot,
@@ -152,6 +191,7 @@ export async function searchKnowledge(
   input: Search,
   identity: KnowledgeIdentity,
   signal: AbortSignal,
+  precomputed?: EmbeddedKnowledgeQuery,
 ): Promise<Result> {
   const [row] = await runtime.db
     .select({
@@ -169,7 +209,7 @@ export async function searchKnowledge(
     .leftJoin(connections, eq(connections.id, models.connectionId))
     .where(
       and(
-        knowledgeBinding(runtime.db, actor, identity.definitionId),
+        knowledgeBinding(runtime.db, actor, identity.definitionId, identity.definitionVersionId),
         eq(bases.id, id),
         knowledgeScope(actor),
       ),
@@ -181,14 +221,20 @@ export async function searchKnowledge(
   if (!base.embeddingFingerprint) return { hits: [], rerankStatus: "skipped" };
   const meter = createAgentMeter(runtime);
   const owner = { userId: actor.userId, deptId: actor.deptId, apiKeyId: identity.apiKeyId };
-  const embed = knowledgeEmbedding(runtime.modelAccess, connection, model, meter);
-  const { fingerprint, vectors } = await embed([input.query], owner, signal).catch(
-    (error: unknown) => {
+  let fingerprint: string;
+  let vector: number[];
+  if (precomputed) {
+    ({ fingerprint, vector } = precomputed);
+  } else {
+    const embed = knowledgeEmbedding(runtime.modelAccess, connection, model, meter);
+    const embedded = await embed([input.query], owner, signal).catch((error: unknown) => {
       signal.throwIfAborted();
       if (error instanceof DomainError) throw error;
       throw new DomainError(503, ERROR_CODES.SERVICE_UNAVAILABLE, "errors.unavailable");
-    },
-  );
+    });
+    fingerprint = embedded.fingerprint;
+    vector = embedded.vectors[0]!;
+  }
   if (fingerprint !== base.embeddingFingerprint)
     throw DomainError.conflict("errors.knowledgeState");
   const reader = await currentKnowledgeActor(runtime, identity);
@@ -197,9 +243,10 @@ export async function searchKnowledge(
     reader,
     id,
     fingerprint,
-    vectors[0]!,
+    vector,
     input,
     identity.definitionId,
+    identity.definitionVersionId,
   );
   const parents = new Map<number, Parent>();
   const hits = rows.map(({ attempt: _attempt, parent, ...hit }) => {
@@ -259,7 +306,12 @@ export async function searchKnowledge(
     .innerJoin(files, eq(files.id, documents.fileId))
     .where(
       and(
-        knowledgeBinding(runtime.db, recipient, identity.definitionId),
+        knowledgeBinding(
+          runtime.db,
+          recipient,
+          identity.definitionId,
+          identity.definitionVersionId,
+        ),
         eq(bases.id, id),
         publishedDocument(recipient),
         eq(bases.embeddingFingerprint, fingerprint),

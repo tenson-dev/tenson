@@ -1,5 +1,5 @@
 import { z } from "@hono/zod-openapi";
-import { WEBHOOK_DELIVERY_STATUSES } from "@tenson/shared";
+import { REPLAYABLE_WEBHOOK_DELIVERY_STATUSES, WEBHOOK_DELIVERY_STATUSES } from "@tenson/shared";
 
 import { paginationQueryFields } from "../../lib/http/list-query";
 
@@ -155,7 +155,7 @@ export const batchReplayBodySchema = z
         .strictObject({
           ...deliveryFilters,
           subscriptionId: z.int().positive().optional(),
-          status: z.enum(["dead_letter", "failed"]).default("dead_letter"),
+          status: z.enum(REPLAYABLE_WEBHOOK_DELIVERY_STATUSES).default("dead_letter"),
         })
         .refine(orderedDates),
     }),

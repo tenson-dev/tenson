@@ -43,6 +43,13 @@
       "when": 1798338238766,
       "tag": "0005_damp_black_widow",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1798508417504,
+      "tag": "0006_known_richard_fisk",
+      "breakpoints": true
     }
   ]
 }
