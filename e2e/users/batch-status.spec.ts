@@ -135,7 +135,7 @@ test("用户管理按跨页勾选的有效目标批量启停，取消和失败�
     await expect(row("a")).not.toBeChecked();
     await expect(row("b")).not.toBeChecked();
     await row("a").click();
-    await button("总公司").click();
+    await button("选择 总公司").click();
     await expect(page).toHaveURL(/deptId=/);
     await expect(clear).toBeHidden();
     await row("b").click();

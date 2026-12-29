@@ -43,7 +43,7 @@ async function createUserViaUI(
   await dialog.locator("#user-create-email").fill(input.email);
   await dialog.locator("#user-create-password").fill(input.password);
   await expect(dialog.getByRole("textbox", { name: "手机号（可选）", exact: true })).toBeEditable();
-  await dialog.getByRole("button", { name: input.deptName, exact: true }).click();
+  await dialog.getByRole("button", { name: `选择 ${input.deptName}`, exact: true }).click();
   await dialog.locator("label", { hasText: input.roleName }).click();
 
   const createResponsePromise = page.waitForResponse(
