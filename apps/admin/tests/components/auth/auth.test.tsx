@@ -279,7 +279,7 @@ it("clears cancelled step-up credentials and allows retry after MFA recovery cod
     return {
       dialog,
       password: dialog.getByLabelText<HTMLInputElement>(/Current password/u, { selector: "input" }),
-      confirm: dialog.getByRole<HTMLButtonElement>("button", regenerate),
+      confirm: dialog.getByRole<HTMLButtonElement>("button", { name: "Generate new codes" }),
     };
   };
   const draft = await open();

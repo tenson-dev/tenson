@@ -143,6 +143,8 @@ function renderMcp(children: ReactNode) {
   return unbind;
 }
 
+const agent = createAgent();
+
 afterEach(() => {
   cleanup();
   vi.restoreAllMocks();
@@ -159,7 +161,6 @@ it("fills Step 1 for review, identifies the first server and never submits the J
   fireEvent.click(toggle);
   const input = await screen.findByRole("textbox", { name: "MCP JSON" });
   expect(input.getAttribute("placeholder")).toContain("mcpServers");
-  const agent = createAgent();
   fireEvent.input(input, { target: { value: '{"ApiKey":"temporary-key"}' } });
   expect(agent.snapshot().find((entry) => entry.label === "MCP JSON")?.value).toBe("[redacted]");
   const configText = JSON.stringify({

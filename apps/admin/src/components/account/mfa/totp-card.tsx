@@ -235,7 +235,7 @@ export function TotpCard({
               ? t("mfaPasswordConfirmPrompt")
               : credentials("confirmIdentityChange")
         }
-        confirmLabel={t(disabling ? "mfaDisableTotp" : "mfaConfirmAction")}
+        confirmLabel={t(disabling ? "mfaConfirmDisableTotp" : "mfaConfirmAction")}
         cancelLabel={t("mfaCancelSetup")}
         destructive={disabling}
         pending={action.pending}

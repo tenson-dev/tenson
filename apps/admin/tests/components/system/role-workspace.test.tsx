@@ -15,6 +15,8 @@ import { RoleFormDialog } from "@/components/system/role-form-dialog";
 import type { PermissionCatalogItem, RoleItem } from "@/components/system/role-matrix";
 import enUS from "@/i18n/messages/en-US";
 
+import { confirmAgentAction } from "../../support/agent-confirmation";
+
 const { api, server, calls } = await vi.hoisted(() => import("../../support/api-server"));
 
 const root = {
@@ -90,7 +92,10 @@ it("keeps disabled Permissions unchanged and shows a named diff before PATCH", a
   expect(review.textContent).toContain("North");
   expect(review.textContent).toContain("System administration");
   expect(review.textContent).toContain("12");
-  fireEvent.click(within(review).getByRole("button", { name: "Save role" }));
+  within(review).getByRole("button", { name: "Apply changes" });
+  await confirmAgentAction("Apply changes", "Users affected by this change · 12", () =>
+    expect(calls).toHaveLength(0),
+  );
   await waitFor(() => expect(calls).toHaveLength(1));
   const request = calls[0]!;
   expect(request.method).toBe("PATCH");

@@ -14,6 +14,8 @@ import { useConfirmAction } from "@/lib/hooks/confirm-action";
 import { bindTestRegionalPreferences } from "../../support/regional-preferences";
 
 const { api, server } = await vi.hoisted(() => import("../../support/api-server"));
+const agent = createAgent();
+
 afterEach(cleanup);
 
 async function showKeys() {
@@ -77,7 +79,6 @@ async function showKeys() {
   );
   await screen.findAllByText("[REDACTED]");
   return {
-    agent: createAgent(),
     inspected,
     copied,
     refresh: async (keys: string[]) => {
@@ -90,7 +91,7 @@ async function showKeys() {
 }
 
 it("selects one of two redacted keys without disclosing an operation handle in the snapshot or copy", async () => {
-  const { agent, inspected, copied } = await showKeys();
+  const { inspected, copied } = await showKeys();
   const snapshot = agent.snapshot();
   expect(JSON.stringify(snapshot)).not.toContain("ref:");
   const labels = snapshot.filter((item) => !item.offPage).map((item) => item.label);
@@ -120,7 +121,7 @@ it("selects one of two redacted keys without disclosing an operation handle in t
 });
 
 it("opens the selected key from a fresh snapshot without disclosing its new handle", async () => {
-  const { agent, inspected, refresh } = await showKeys();
+  const { inspected, refresh } = await showKeys();
   await refresh(["ref:third", "ref:fourth", "ref:fifth"]);
   await screen.findByRole("button", { name: "Cache key [REDACTED] (#3)" });
   const snapshot = agent.snapshot();
@@ -139,7 +140,7 @@ it("opens the selected key from a fresh snapshot without disclosing its new hand
 });
 
 it("clears the key filter from an empty scan without confusing the search and results controls", async () => {
-  const { agent } = await showKeys();
+  await showKeys();
   await act(async () => {
     const result = await agent.act({
       steps: [{ ref: "Filter keys in this namespace", action: "setValue", args: ["missing"] }],

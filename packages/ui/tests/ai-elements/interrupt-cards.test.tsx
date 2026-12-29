@@ -1,6 +1,6 @@
+// @vitest-environment happy-dom
 import { Confirmation } from "@tenson/ui/ai-elements/confirmation";
 import { FormInterrupt, FormInterruptChoice } from "@tenson/ui/ai-elements/form-interrupt";
-// @vitest-environment happy-dom
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { createAgent } from "@ui-sdk/react/agent";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -18,6 +18,8 @@ const items = [
   { value: "one", label: "One" },
   { value: "all", label: "All" },
 ];
+const agent = createAgent();
+
 afterEach(() => {
   cleanup();
   vi.clearAllMocks();
@@ -56,16 +58,18 @@ it("requires a choice and lets the reviewer decline without submitting", () => {
 });
 
 it("requires human confirmation for an automated approval", async () => {
-  const agent = createAgent();
   const onSubmit = vi.fn();
   render(
     <Confirmation {...actions} agentConfirm={decision} onSubmit={onSubmit} changes={[]}>
       <FormInterruptChoice label="Scope" items={items} value="one" onChange={vi.fn()} segmented />
     </Confirmation>,
   );
-  expect(agent.snapshot().map((entry) => entry.label)).toEqual(
-    expect.arrayContaining(["Scope", "Approve", "Reject"]),
-  );
+  expect(
+    agent
+      .snapshot()
+      .filter((entry) => !entry.offPage)
+      .map((entry) => entry.label),
+  ).toEqual(expect.arrayContaining(["Scope", "Approve", "Reject"]));
   expect((await agent.act({ steps: [{ ref: "Approve", action: "press" }] })).ok).toBe(false);
   expect((await agent.act({ steps: [{ ref: "Reject", action: "press" }] })).ok).toBe(false);
   expect(actions.onCancel).not.toHaveBeenCalled();
@@ -75,7 +79,6 @@ it("requires human confirmation for an automated approval", async () => {
 });
 
 it("lets the agent cancel a form without deciding an approval", async () => {
-  const agent = createAgent();
   render(
     <FormInterrupt {...actions} cancelLabel="Cancel">
       Choose scope

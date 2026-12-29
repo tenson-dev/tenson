@@ -296,7 +296,7 @@ export function DefinitionHistory({
         controller={replaceDraft}
         title={t("replaceDraft")}
         description={t("discardHint")}
-        confirmText={t("replaceDraft")}
+        confirmText={t("confirmReplaceDraft")}
         onConfirm={repair}
       />
     </Sheet>

@@ -71,6 +71,24 @@ it.each([
   },
 );
 
+it("uses generic actions for a blank row label and trims a resolved row name", () => {
+  const props = {
+    row: rows[0]!,
+    locale: "en-US",
+    maxInline: 1,
+    actions: [
+      { label: "Edit", onSelect: vi.fn() },
+      { label: "Copy", onSelect: vi.fn() },
+    ],
+  };
+  const { rerender } = render(<DataTableRowActions {...props} rowLabel="   " />);
+  expectLabels(["Edit", "Row actions"]);
+  rerender(<DataTableRowActions {...props} rowLabel={() => "  "} />);
+  expectLabels(["Edit", "Row actions"]);
+  rerender(<DataTableRowActions {...props} rowLabel={(row) => "  " + row.name + "  "} />);
+  expectLabels(["Edit Alpha", "Actions for Alpha"]);
+});
+
 it("uses the table Locale and row when a column supplies a naming function", async () => {
   const edit = vi.fn();
   render(

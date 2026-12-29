@@ -108,11 +108,12 @@ it("identifies each branch and preserves disabled status on the tree item", asyn
   expect(labels).toEqual(
     expect.arrayContaining(["折叠子部门 研发部 (#1)", "折叠子部门 运营部 (#3)"]),
   );
+  expect(screen.getByRole("button", { name: "选择 支持组 停用 (#4)" })).toBeTruthy();
   const result = await agent.act({ steps: [{ ref: "折叠子部门 研发部 (#1)", action: "press" }] });
   expect(result.ok, result.error?.message).toBe(true);
   expect(screen.queryByRole("treeitem", { name: "开发组 (#2)" })).toBeNull();
   expect(
-    screen.getByRole("treeitem", { name: "支持组 (#4) 停用" }).getAttribute("aria-disabled"),
+    screen.getByRole("treeitem", { name: "支持组 停用 (#4)" }).getAttribute("aria-disabled"),
   ).toBe("true");
 });
 

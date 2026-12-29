@@ -246,7 +246,6 @@ const ExpandHeaderCell = <TData extends RowData>({
       aria-label={allExpanded ? labels.collapseAllRows : labels.expandAllRows}
       className="inline-flex size-6 cursor-pointer items-center justify-center rounded-sm border-0 text-muted-foreground transition-colors hover:bg-accent hover:text-accent-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none active:not-aria-[haspopup]:translate-y-0"
       data-expanded={allExpanded ? "" : undefined}
-      data-slot="data-table-expand-all"
       onClick={() => {
         table.toggleAllRowsExpanded(!allExpanded);
       }}
@@ -296,7 +295,6 @@ const ExpandRowCell = <TData extends RowData>({
         aria-label={isExpanded ? collapse : expand}
         className="inline-flex size-6 cursor-pointer items-center justify-center rounded-sm border-0 text-muted-foreground transition-colors hover:bg-accent hover:text-accent-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none active:not-aria-[haspopup]:translate-y-0"
         data-expanded={isExpanded ? "" : undefined}
-        data-slot="data-table-expand-trigger"
         onClick={(event) => {
           event.stopPropagation();
           row.toggleExpanded();
@@ -606,7 +604,6 @@ export const DataTableColumnHeader = <TData extends RowData, TValue extends Cell
         alignJustifyClass,
         className,
       )}
-      data-slot="data-table-column-header"
       data-sort={sorted || undefined}
       onClick={(event) => {
         const handler = column.getToggleSortingHandler();

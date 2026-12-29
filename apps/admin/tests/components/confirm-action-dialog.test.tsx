@@ -3,16 +3,19 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { Button } from "@tenson/ui/components/button";
 import { cleanup, render } from "@testing-library/react";
 import { createAgent } from "@ui-sdk/react/agent";
-import { afterEach, expect, it, vi } from "vitest";
+import { afterEach, expect, it, onTestFinished, vi } from "vitest";
 
 import { ConfirmActionDialog } from "@/components/feedback/confirm-action-dialog";
 import { useConfirmAction } from "@/lib/hooks/confirm-action";
+
+const agent = createAgent();
 
 afterEach(cleanup);
 
 it("applies the requested agent confirmation policy to the current target", async () => {
   const save = vi.fn(async (_target: string) => true);
   const client = new QueryClient();
+  onTestFinished(() => client.clear());
   function Form({ agentConfirm }: { agentConfirm?: string | boolean }) {
     const controller = useConfirmAction<string>();
     return (
@@ -29,7 +32,6 @@ it("applies the requested agent confirmation policy to the current target", asyn
       </>
     );
   }
-  const agent = createAgent();
   const { rerender } = render(<Form />, {
     wrapper: ({ children }) => (
       <QueryClientProvider client={client}>{children}</QueryClientProvider>
@@ -48,5 +50,4 @@ it("applies the requested agent confirmation policy to the current target", asyn
   const result = await agent.act(request);
   expect(result.ok, result.error?.message).toBe(true);
   expect(save).toHaveBeenCalledWith("Alpha", expect.any(Function));
-  client.clear();
 });

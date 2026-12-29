@@ -100,7 +100,7 @@ export function RecoveryCodesCard({
         onOpenChange={setOpen}
         title={t("mfaRecoveryRegenerate")}
         description={t("mfaRegenerateRecoveryPrompt")}
-        confirmLabel={t("mfaRecoveryRegenerate")}
+        confirmLabel={t("mfaConfirmRecoveryRegenerate")}
         cancelLabel={t("mfaCancelSetup")}
         pending={action.pending}
         account={account}

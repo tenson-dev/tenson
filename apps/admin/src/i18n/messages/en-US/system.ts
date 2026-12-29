@@ -205,6 +205,7 @@ export default {
     noMatches: "No matching Permissions",
     impact: "Users affected by this change · {count, number}",
     review: "Review Role changes",
+    confirmSave: "Apply changes",
     added: "Added Permissions",
     removed: "Removed Permissions",
     addedDepts: "Added Departments",

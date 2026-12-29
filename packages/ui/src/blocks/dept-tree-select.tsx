@@ -254,20 +254,16 @@ export function DeptTreeSelect(props: DeptTreeSelectProps) {
         props.mode === "multiple" ? props.value.includes(node.id) : props.value === node.id;
       const isFocused = activeFocusedId === node.id;
       const checkboxId = `${instanceId}-dept-${node.id}`;
-      const labelId = `${instanceId}-label-${node.id}`;
-      const statusId = node.status === "disabled" ? `${labelId}-status` : undefined;
-      // 同名节点可能在搜索或折叠时暂时消失，操作名称始终绑定节点本身。
-      const identifier = `(#${node.id})`;
-      const nodeLabel = `${node.name} ${identifier}`;
-      const selectLabel = text.select(statusId ? `${nodeLabel} ${text.disabled}` : nodeLabel);
+      const disabledStatus = node.status === "disabled";
+      // 同名节点可能在搜索或折叠时暂时消失，标识放在完整的可见标签之后。
+      const visibleLabel = disabledStatus ? `${node.name} ${text.disabled}` : node.name;
+      const nodeLabel = `${visibleLabel} (#${node.id})`;
+      const selectLabel = text.select(nodeLabel);
       const label = (
         <>
-          <span className="truncate" id={labelId}>
-            {node.name}
-            <span className="sr-only"> {identifier}</span>
-          </span>
-          {statusId ? (
-            <span id={statusId} className="rounded bg-muted px-1 text-[10px] text-muted-foreground">
+          <span className="truncate">{node.name}</span>
+          {disabledStatus ? (
+            <span className="rounded bg-muted px-1 text-[10px] text-muted-foreground">
               {text.disabled}
             </span>
           ) : null}
@@ -279,7 +275,7 @@ export function DeptTreeSelect(props: DeptTreeSelectProps) {
         <div
           aria-disabled={isDisabled || undefined}
           aria-expanded={hasChildren ? !isCollapsed : undefined}
-          aria-labelledby={statusId ? `${labelId} ${statusId}` : labelId}
+          aria-label={nodeLabel}
           aria-level={depth + 1}
           aria-posinset={index + 1}
           aria-setsize={list.length}

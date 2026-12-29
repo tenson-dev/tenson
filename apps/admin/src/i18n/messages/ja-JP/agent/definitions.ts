@@ -22,6 +22,7 @@ export default {
   restored: "v{number} から復元",
   repair: "下書きに読み込んで修正",
   replaceDraft: "下書きを置き換えて修正",
+  confirmReplaceDraft: "置き換えを確定",
   identical: "設定に変更はありません。",
   codeMode: "コードモード",
 

@@ -158,9 +158,11 @@ export function DictionaryItemsPanel({
                   <Tooltip>
                     <TooltipTrigger
                       render={
-                        <button
+                        <Button
+                          size={null}
+                          variant={null}
                           aria-label={tSystem("dictionaries.copyCode")}
-                          className="inline-flex items-center gap-1.5 rounded-md border border-border/70 bg-muted/50 px-2 py-0.5 font-mono text-xs text-muted-foreground transition-colors hover:border-border hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+                          className="inline-flex items-center gap-1.5 rounded-md border border-border/70 bg-muted/50 px-2 py-0.5 font-mono text-xs font-normal text-muted-foreground transition-colors hover:border-border hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none active:not-aria-[haspopup]:translate-y-0"
                           onClick={() => {
                             void handleCopy(
                               `code:${selectedType.code}`,

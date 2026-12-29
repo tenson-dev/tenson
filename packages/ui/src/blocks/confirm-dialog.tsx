@@ -45,6 +45,7 @@ export function ConfirmDialog({
   onConfirm,
 }: ConfirmDialogProps) {
   const text = useUiLabels("confirm", { locale, labels });
+  const consequence = typeof agentConfirm === "string" ? agentConfirm : description;
   return (
     <AlertDialog
       pendingAnnouncement={text.pending}
@@ -69,13 +70,7 @@ export function ConfirmDialog({
         <AlertDialogFooter>
           <AlertDialogCancel disabled={loading}>{cancelText ?? text.cancel}</AlertDialogCancel>
           <AlertDialogAction
-            data-agent-confirm={
-              agentConfirm === true
-                ? (description ?? title)
-                : agentConfirm === false
-                  ? undefined
-                  : agentConfirm
-            }
+            data-agent-confirm={agentConfirm === false ? undefined : consequence?.trim() || title}
             disabled={loading}
             onClick={() => {
               void onConfirm();

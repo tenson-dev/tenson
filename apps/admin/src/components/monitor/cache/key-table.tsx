@@ -220,7 +220,7 @@ export function CacheKeyTable({
                 onClick={clearFilter}
                 type="button"
               >
-                <HugeiconsIcon className="size-3" icon={Cancel01Icon} strokeWidth={2} />
+                <HugeiconsIcon aria-hidden className="size-3" icon={Cancel01Icon} strokeWidth={2} />
               </Button>
             ) : null}
           </div>
@@ -311,6 +311,7 @@ export function CacheKeyTable({
                           type="button"
                         >
                           <HugeiconsIcon
+                            aria-hidden
                             className="size-[13px]"
                             icon={isCopied ? Tick02Icon : Copy01Icon}
                             strokeWidth={1.8}

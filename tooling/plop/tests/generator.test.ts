@@ -12,6 +12,7 @@ import { tmpdir } from "node:os";
 import { resolve } from "node:path";
 
 import { SUPPORTED_LOCALES } from "@tenson/shared/i18n";
+import { Project, SyntaxKind } from "ts-morph";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { parseFieldsDsl } from "../field-parser";
@@ -258,6 +259,49 @@ describe("Module Scaffolder programmatic interface", () => {
     expect(context.kebabPlural).toBe(plural);
     expect(context.permissionPrefix).toBe("biz:" + singular);
   });
+
+  it.each([
+    ["draft|published", 2],
+    ["draft", 1],
+  ] as const)(
+    "reserves unique values for creation in generated agent tests with enum(%s)",
+    (options, count) => {
+      const root = createTempRepoFixture();
+      scaffoldModule(
+        {
+          name: "tickets",
+          label: "工单",
+          labelEn: "Ticket",
+          labelJa: "チケット",
+          group: "biz",
+          schemaSource: "new",
+          fields: `title:string:required:unique,serialNo:number:required:unique,status:enum(${options}):required:unique`,
+          wireIntegrationPoints: false,
+          runRouteGen: false,
+        },
+        { targetRoot: root, postHooks: { formatFiles: vi.fn(), generateRoutes: vi.fn() } },
+      );
+      const source = new Project().addSourceFileAtPath(
+        resolve(root, "apps/admin/tests/components/biz/tickets.agent.test.tsx"),
+      );
+      const existing = source
+        .getVariableDeclarationOrThrow("existing")
+        .getInitializerIfKindOrThrow(SyntaxKind.ArrayLiteralExpression);
+      expect(existing.getElements()).toHaveLength(count - 1);
+      const fields = ["values", "existing"].flatMap((name) =>
+        source
+          .getVariableDeclarationOrThrow(name)
+          .getDescendantsOfKind(SyntaxKind.PropertyAssignment),
+      );
+      for (const name of ["title", "serialNo", "status"]) {
+        const values = fields
+          .filter((field) => field.getName() === name)
+          .map((field) => field.getInitializerOrThrow().getText());
+        expect(values, name).toHaveLength(count);
+        expect(new Set(values).size, name).toBe(count);
+      }
+    },
+  );
 
   it("generates a full Data-Scope module in-process, wires integration files idempotently, and emits zero forbidden UI elements", () => {
     const tmpRoot = createTempRepoFixture();

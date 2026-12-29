@@ -20,6 +20,7 @@ export default {
   restored: "源自 v{number}",
   repair: "载入草稿修复",
   replaceDraft: "替换现有草稿并修复",
+  confirmReplaceDraft: "确认替换",
   identical: "两个版本的行为配置相同。",
   codeMode: "代码模式",
 

@@ -12,7 +12,7 @@ import { ExternalIdentitiesPanel } from "@/components/account/external-identitie
 import { MfaSecurityPanel } from "@/components/account/mfa-security-panel";
 import en from "@/i18n/messages/en-US";
 
-import { agent, confirmAgentAction } from "../../support/agent-confirmation";
+import { agent, confirmAgentAction, performAgentAction } from "../../support/agent-confirmation";
 import { catalogs } from "../../support/locales";
 import { bindTestRegionalPreferences } from "../../support/regional-preferences";
 
@@ -234,6 +234,7 @@ describe("Access and sign-in settings", () => {
       createdAt: "2026-12-01T12:00:00.000Z",
       lastUsedAt: null,
     };
+    const backup = { ...passkey, id: "backup" };
     server.use(
       api.get("/api/me/identities", ({ response }) =>
         response(200).json({ hasPassword: true, recentSso: false, identities: [], providers: [] }),
@@ -244,7 +245,7 @@ describe("Access and sign-in settings", () => {
           mfaRequired: false,
           policy: "optional",
           totp: { enabled: false, verifiedAt: null },
-          passkeys: [passkey],
+          passkeys: [backup, passkey],
           recoveryCodesRemaining: 4,
         }),
       ),
@@ -254,7 +255,23 @@ describe("Access and sign-in settings", () => {
       }),
     );
     renderSettings(<MfaSecurityPanel readOnly={false} />);
-    fireEvent.click(await screen.findByRole("button", { name: en.account.mfaPasskeyRename }));
+    await screen.findByRole("button", { name: "Rename Laptop (#device)" });
+    const labels = agent
+      .snapshot()
+      .filter((entry) => !entry.offPage)
+      .map((entry) => entry.label);
+    for (const name of [
+      "Rename Laptop (#backup)",
+      "Remove Laptop (#backup)",
+      "Rename Laptop (#device)",
+      "Remove Laptop (#device)",
+    ]) {
+      expect(
+        labels.filter((label) => label === name),
+        name,
+      ).toHaveLength(1);
+    }
+    await performAgentAction({ ref: "Rename Laptop (#device)", action: "press" });
     const dialog = within(await screen.findByRole("dialog"));
     const input = dialog.getByRole<HTMLInputElement>("textbox", {
       name: en.account.mfaPasskeyNameLabel,
@@ -268,12 +285,9 @@ describe("Access and sign-in settings", () => {
     await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
     expect(input.value).toBe("  Phone  ");
     fireEvent.click(dialog.getByRole("button", { name: en.account.mfaSaveName }));
-    await screen.findByText("Phone");
-    expect(
-      calls
-        .filter((request) => request.method === "PATCH")
-        .map((request) => new URL(request.url).pathname),
-    ).toEqual(["/api/me/mfa/webauthn/device"]);
+    await screen.findByRole("button", { name: "Rename Phone (#device)" });
+    screen.getByRole("button", { name: "Rename Laptop (#backup)" });
+    expect(requestPaths("PATCH")).toEqual(["/api/me/mfa/webauthn/device"]);
   });
 
   it("keeps TOTP setup secrets private while leaving the verification step available", async () => {
@@ -316,15 +330,37 @@ describe("Access and sign-in settings", () => {
   });
 
   it.each([
-    [en.account.mfaDisableTotp, en.account.mfaDisableTotpPrompt, "/api/me/mfa/totp/disable"],
     [
-      en.account.mfaPasskeyDelete,
+      "en-US",
+      en.account.mfaDisableTotp,
+      "Confirm deactivation",
+      en.account.mfaDisableTotpPrompt,
+      "/api/me/mfa/totp/disable",
+    ],
+    [
+      "en-US",
+      "Remove Laptop (#device)",
+      "Confirm removal",
       'Removing passkey "Laptop"',
       "/api/me/mfa/webauthn/device/delete",
     ],
-  ])(
-    "requires confirmation for the MFA Factor action %s even after recent SSO",
-    async (name, consequence, path) => {
+    [
+      "zh-CN",
+      "移除 Laptop (#device)",
+      "确认移除",
+      "移除通行密钥「Laptop」",
+      "/api/me/mfa/webauthn/device/delete",
+    ],
+    [
+      "ja-JP",
+      "Laptop (#device)：削除",
+      "削除を確定",
+      "パスキー「Laptop」を削除",
+      "/api/me/mfa/webauthn/device/delete",
+    ],
+  ] as const)(
+    "requires confirmation in %s for %s even after recent SSO",
+    async (locale, name, confirm, consequence, path) => {
       server.use(
         api.get("/api/me/identities", ({ response }) =>
           response(200).json({
@@ -340,17 +376,15 @@ describe("Access and sign-in settings", () => {
             mfaRequired: false,
             policy: "optional",
             totp: { enabled: true, verifiedAt: "2026-12-01T12:00:00.000Z" },
-            passkeys: [
-              {
-                id: "device",
-                name: "Laptop",
-                deviceType: "singleDevice",
-                backedUp: false,
-                transports: null,
-                createdAt: "2026-12-01T12:00:00.000Z",
-                lastUsedAt: null,
-              },
-            ],
+            passkeys: ["backup", "device"].map((id) => ({
+              id,
+              name: "Laptop",
+              deviceType: "singleDevice" as const,
+              backedUp: false,
+              transports: null,
+              createdAt: "2026-12-01T12:00:00.000Z",
+              lastUsedAt: null,
+            })),
             recoveryCodesRemaining: 1,
           }),
         ),
@@ -361,14 +395,12 @@ describe("Access and sign-in settings", () => {
           response(200).json({ deleted: true }),
         ),
       );
-      renderSettings(<MfaSecurityPanel readOnly={false} />);
-      fireEvent.click(await screen.findByRole("button", { name }));
-      await screen.findByRole("dialog");
-      const dialog = agent.snapshot().find((entry) => entry.component === "dialog" && entry.open);
-      await confirmAgentAction(
-        { ref: dialog!.ref, action: "press", args: [name] },
-        consequence,
-        () => expect(requestPaths("POST")).toEqual([]),
+      renderSettings(<MfaSecurityPanel readOnly={false} />, locale);
+      await screen.findByRole("button", { name });
+      await performAgentAction({ ref: name, action: "press" });
+      within(await screen.findByRole("dialog")).getByRole("button", { name: confirm });
+      await confirmAgentAction(confirm, consequence, () =>
+        expect(requestPaths("POST")).toEqual([]),
       );
       await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
       expect(requestPaths("POST")).toEqual([path]);
@@ -399,12 +431,9 @@ describe("Access and sign-in settings", () => {
     renderSettings(<MfaSecurityPanel readOnly={false} />);
     const regenerate = { name: en.account.mfaRecoveryRegenerate };
     fireEvent.click(await screen.findByRole("button", regenerate));
-    await screen.findByRole("dialog");
-    const dialog = agent.snapshot().find((entry) => entry.component === "dialog" && entry.open);
-    await confirmAgentAction(
-      { ref: dialog!.ref, action: "press", args: [regenerate.name] },
-      en.account.mfaRegenerateRecoveryPrompt,
-      () => expect(requestPaths("POST")).toEqual([]),
+    within(await screen.findByRole("dialog")).getByRole("button", { name: "Generate new codes" });
+    await confirmAgentAction("Generate new codes", en.account.mfaRegenerateRecoveryPrompt, () =>
+      expect(requestPaths("POST")).toEqual([]),
     );
     const copy = await screen.findByRole("button", { name: en.account.mfaCopyAllCodes });
     expect(requestPaths("POST")).toEqual(["/api/me/mfa/recovery-codes/regenerate"]);

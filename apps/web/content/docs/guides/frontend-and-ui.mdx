@@ -91,7 +91,7 @@ await agent.act({ steps: [{ ref, action: "setValue", args: ["sample"] }] });
 
 `query()` 和 `act()` 都会按单词匹配名称。例如 `Status` 也会命中 `Sort by Status`。核对完整标签和所属分组 `section`，只用当前快照中唯一目标的 `ref`。同一分组内重名时先修正控件名称。
 
-核对返回的 `ok` 和列表请求参数，再用键盘检查焦点顺序，并在明暗主题下检查布局与文字对比度。浏览器提供 `document.modelContext.registerTool` 时会注册上述三个 WebMCP 工具。部分浏览器版本需要开启实验功能，缺少该 API 时开发句柄仍可用。
+核对返回的 `ok` 和列表请求参数，再用键盘检查焦点顺序，并在明暗主题下检查布局与文字对比度。浏览器提供 `document.modelContext.registerTool` 时，Admin 会注册 `snapshot`、`query` 和 `act` 三个 WebMCP 工具。部分浏览器版本需要开启实验功能，缺少该 API 时开发句柄仍可用。
 
 开发句柄和 WebMCP 都拒绝带确认标记的动作，请手动确认。普通表单提交仍可写入数据，请使用测试环境。生产构建不含桥接，智能体通过服务端 `defineAgentTool` 在权限与数据范围内执行操作。
 

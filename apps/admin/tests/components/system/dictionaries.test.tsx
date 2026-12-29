@@ -23,6 +23,8 @@ import { Route } from "@/routes/_dashboard/system/dictionaries";
 import { bindTestRegionalPreferences } from "../../support/regional-preferences";
 
 const { api, server } = await vi.hoisted(() => import("../../support/api-server"));
+const agent = createAgent();
+
 afterEach(cleanup);
 
 it.each([
@@ -118,11 +120,13 @@ it("distinguishes Dictionary Items by value even when their labels are identical
   onTestFinished(() => write.mockRestore());
   renderDictionaries("typeId=1", [PERMISSIONS.SYSTEM_DICT_UPDATE, PERMISSIONS.SYSTEM_DICT_DELETE]);
   await screen.findByText("south");
-  const agent = createAgent();
-  const labels = agent
-    .snapshot()
-    .filter((item) => !item.offPage)
-    .map((item) => item.label);
+  const controls = agent.snapshot().filter((entry) => !entry.offPage);
+  const labels = controls.map((entry) => entry.label);
+  expect(
+    controls.filter(
+      (entry) => entry.component === "button" && entry.label === "Copy dictionary code",
+    ),
+  ).toHaveLength(1);
   for (const value of ["north", "south"]) {
     for (const action of ["Copy value", "Edit", "Actions for"]) {
       const label = `${action} ${value}`;
@@ -133,10 +137,15 @@ it("distinguishes Dictionary Items by value even when their labels are identical
     }
   }
   await act(async () => {
-    const result = await agent.act({ steps: [{ ref: "Copy value south", action: "press" }] });
+    const result = await agent.act({
+      steps: [
+        { ref: "Copy dictionary code", action: "press" },
+        { ref: "Copy value south", action: "press" },
+      ],
+    });
     expect(result.ok, result.error?.message).toBe(true);
   });
-  expect(write).toHaveBeenCalledExactlyOnceWith("south");
+  expect(write.mock.calls).toEqual([["region"], ["south"]]);
 });
 
 function renderDictionaries(search: string, extra: AuthzMe["permissions"] = []) {

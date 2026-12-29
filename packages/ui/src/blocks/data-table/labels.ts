@@ -7,7 +7,8 @@ export type DataTableLocale = string;
 export type RowLabel<TRow> = string | ((row: TRow) => string);
 
 export function resolveRowLabel<TRow>(rowLabel: RowLabel<TRow> | undefined, row: TRow) {
-  return typeof rowLabel === "function" ? rowLabel(row) : rowLabel;
+  const label = typeof rowLabel === "function" ? rowLabel(row) : rowLabel;
+  return label?.trim() || undefined;
 }
 
 export interface DataTableLabels {

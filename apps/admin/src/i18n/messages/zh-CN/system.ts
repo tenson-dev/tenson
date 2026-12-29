@@ -195,6 +195,7 @@ export default {
     noMatches: "没有匹配的权限",
     impact: "本次变更影响 {count, number} 名关联用户。",
     review: "确认角色变更",
+    confirmSave: "应用变更",
     added: "新增权限",
     removed: "移除权限",
     addedDepts: "新增部门",

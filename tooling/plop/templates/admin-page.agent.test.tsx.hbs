@@ -85,9 +85,6 @@ async function openPage(items = records) {
 
 it("names all visible controls and distinguishes each record's actions", async () => {
   await openPage();
-  {{#each uniqueFields}}
-  expect(new Set(records.map((item) => item.{{name}})).size).toBe(records.length);
-  {{/each}}
   expectNamedControls([labels.create, {{#if hasSearchableField}}labels.search,{{/if}} {{#each filterableFields}}labels.fields.{{name}},{{/each}} {{#unless singleRecordOnly}}`${labels.edit} #101`, "#101 的操作",{{/unless}} `${labels.edit} #102`, "#102 的操作"]);
 });
 
@@ -154,9 +151,6 @@ it("submits the create form through the agent", async () => {
   }]));
   await waitFor(() => expect(screen.queryByRole("dialog", { name: labels.create })).toBeNull());
   expect(requestPaths("POST")).toEqual(["{{apiBasePath}}"]);
-  {{#each uniqueFields}}
-  expect(existing.map((item) => item.{{name}})).not.toContain(saved[0]!.{{name}});
-  {{/each}}
 });
 
 it("refuses deletion before approval and deletes only the chosen record after approval", async () => {

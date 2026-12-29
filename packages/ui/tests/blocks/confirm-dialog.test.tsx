@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { ConfirmDialog } from "@tenson/ui/blocks/confirm-dialog";
-import { cleanup, render } from "@testing-library/react";
+import { cleanup, render, screen } from "@testing-library/react";
 import { createAgent } from "@ui-sdk/react/agent";
 import { afterEach, expect, it, vi } from "vitest";
 
@@ -50,6 +50,35 @@ it.each([
     const result = await agent.act(request);
     expect(result.ok, result.error?.message).toBe(true);
     expect(confirmed).toHaveBeenCalledOnce();
+  },
+);
+
+it.each([
+  ["", true, "发布公告"],
+  ["  ", true, "发布公告"],
+  ["通知所有用户", "", "发布公告"],
+  ["通知所有用户", "  ", "发布公告"],
+  ["  通知所有用户  ", true, "通知所有用户"],
+  ["通知所有用户", "  立即发布  ", "立即发布"],
+] as const)(
+  "resolves the localized consequence for description %j and agentConfirm %j",
+  (description, agentConfirm, expected) => {
+    render(
+      <ConfirmDialog
+        open
+        locale="zh-CN"
+        title="发布公告"
+        description={description}
+        agentConfirm={agentConfirm}
+        onOpenChange={vi.fn()}
+        onConfirm={vi.fn()}
+      />,
+    );
+    const button = screen.getByRole("button", { name: "确认" });
+    expect(button.getAttribute("data-agent-confirm")).toBe(expected);
+    expect(
+      agent.snapshot().find((entry) => !entry.offPage && entry.label === "确认")?.confirm,
+    ).toBe(expected);
   },
 );
 

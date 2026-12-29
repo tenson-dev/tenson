@@ -144,10 +144,19 @@ function hasExplicitActionLabel(argument: ts.Expression | undefined): boolean {
   if (!argument) return false;
   const options = unwrapExpression(argument);
   if (!ts.isObjectLiteralExpression(options)) return false;
+  const hasInlineActions = options.properties.some((property) => {
+    if (!ts.isPropertyAssignment(property)) return false;
+    const { name } = property;
+    if (!(ts.isIdentifier(name) || ts.isStringLiteralLike(name)) || name.text !== "maxInline")
+      return false;
+    const value = unwrapExpression(property.initializer);
+    return ts.isNumericLiteral(value) && Number(value.text) > 0;
+  });
   return options.properties.some((property) => {
     const name = property.name;
     if (!name || !(ts.isIdentifier(name) || ts.isStringLiteralLike(name))) return false;
-    if (name.text !== "rowLabel" && name.text !== "triggerLabel") return false;
+    if (name.text !== "rowLabel" && (hasInlineActions || name.text !== "triggerLabel"))
+      return false;
     if (!ts.isPropertyAssignment(property)) {
       return ts.isShorthandPropertyAssignment(property) || ts.isMethodDeclaration(property);
     }
@@ -361,7 +370,7 @@ describe("ADR-0001 & ADR-0011 architecture boundary for apps/admin", () => {
 });
 
 describe("Admin UI design system & accessibility architecture guards", () => {
-  it("requires an explicit rowLabel or triggerLabel on createActionsColumn calls", () => {
+  it("requires rowLabel for inline actions and accepts triggerLabel for menu-only columns", () => {
     expect(
       findUnlabeledActionsColumns(
         `import { createActionsColumn as column } from "@tenson/ui/blocks/data-table";
@@ -372,7 +381,9 @@ describe("Admin UI design system & accessibility architecture guards", () => {
        createActionsColumn({ actions, triggerLabel: " " });
        createActionsColumn({ actions, rowLabel: undefined });
        table["createActionsColumn"]({ actions });
-       createActionsColumn({ actions, triggerLabel: ("  " as const) });`,
+       createActionsColumn({ actions, triggerLabel: ("  " as const) });
+       createActionsColumn({ actions, maxInline: 1, triggerLabel });
+       column({ "maxInline": (2 as const), rowLabel: " ", triggerLabel: "More" });`,
         "fixture.tsx",
       ),
     ).toEqual([
@@ -384,6 +395,8 @@ describe("Admin UI design system & accessibility architecture guards", () => {
       "fixture.tsx:7",
       "fixture.tsx:8",
       "fixture.tsx:9",
+      "fixture.tsx:10",
+      "fixture.tsx:11",
     ]);
     expect(
       findUnlabeledActionsColumns(
@@ -392,14 +405,19 @@ describe("Admin UI design system & accessibility architecture guards", () => {
        table.createActionsColumn({ "rowLabel": label });
        createActionsColumn({ actions, rowLabel(row) { return row.id; } });
        createActionsColumn(({ actions, rowLabel } satisfies Options));
-       createActionsColumn({ actions, triggerLabel: "Actions for Chen" } as const);`,
+       createActionsColumn({ actions, triggerLabel: "Actions for Chen" } as const);
+       createActionsColumn({ actions, maxInline: 0, triggerLabel });
+       createActionsColumn({ actions, rowLabel, maxInline: 2 });`,
         "ok.tsx",
       ),
     ).toEqual([]);
     const violations = listFiles(srcDir, /\.[jt]sx?$/).flatMap((path) =>
       findUnlabeledActionsColumns(readFileSync(path, "utf8"), relative(srcDir, path)),
     );
-    expect(violations, "Name row actions with rowLabel or triggerLabel (ADR-0041)").toEqual([]);
+    expect(
+      violations,
+      "Use rowLabel for inline actions, rowLabel or triggerLabel for menus (ADR-0041)",
+    ).toEqual([]);
   });
 
   it("forbids raw input, textarea and select controls in Admin JSX", () => {

@@ -4,6 +4,8 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/re
 import { createAgent } from "@ui-sdk/react/agent";
 import { afterEach, expect, it, vi } from "vitest";
 
+const agent = createAgent();
+
 afterEach(cleanup);
 
 it("restores the default display, validity and submitted value on form reset", () => {
@@ -59,7 +61,6 @@ it.each([
 ] as const)(
   "keeps the date picker named by %s while the popup opens and closes",
   async (_, from, to) => {
-    const agent = createAgent();
     render(
       <>
         <span id="from">Start</span>

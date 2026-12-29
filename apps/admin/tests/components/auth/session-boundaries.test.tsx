@@ -10,7 +10,7 @@ import {
 import { publicSettingsDefaults } from "@tenson/shared/settings";
 import { Toaster } from "@tenson/ui/components/toast";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { afterEach, expect, it, vi } from "vitest";
+import { afterEach, expect, it, onTestFinished, vi } from "vitest";
 
 import en from "@/i18n/messages/en-US";
 import { AdminPreferencesProvider } from "@/i18n/preferences-provider";
@@ -108,10 +108,10 @@ async function show(path: Path) {
     },
   });
   await router.load();
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  onTestFinished(() => client.clear());
   render(
-    <QueryClientProvider
-      client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
-    >
+    <QueryClientProvider client={client}>
       <RouterProvider
         router={router}
         InnerWrap={({ children }) => (

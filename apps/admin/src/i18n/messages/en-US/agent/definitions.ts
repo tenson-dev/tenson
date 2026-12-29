@@ -23,6 +23,7 @@ export default {
   restored: "From v{number}",
   repair: "Load draft to repair",
   replaceDraft: "Replace draft and repair",
+  confirmReplaceDraft: "Confirm replacement",
   identical: "These configurations are identical.",
   codeMode: "Code mode",
 

@@ -202,6 +202,7 @@ export default {
     noMatches: "一致する権限がありません",
     impact: "変更の対象となるユーザーは {count, number} 人です。",
     review: "ロールの変更を確認",
+    confirmSave: "変更を適用",
     added: "追加する権限",
     removed: "削除する権限",
     addedDepts: "追加する部門",

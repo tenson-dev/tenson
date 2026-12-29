@@ -597,7 +597,7 @@ it("marks the new version as published while the open history refreshes after a 
   await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
 });
 
-it("shows a historical binding and prompt diff, then opens the intact draft after rollback drift", async () => {
+async function openRollbackDrift(hasDraft: boolean) {
   const v1 = builtin.publishedVersion!;
   const v2 = { ...v1, versionNumber: 2, releaseNote: "Retire checklist" };
   const draft = {
@@ -606,7 +606,12 @@ it("shows a historical binding and prompt diff, then opens the intact draft afte
     skillIds: [7],
     bindingSnapshots: { ...v1.config.bindingSnapshots, skills: { 7: "Checklist" } },
   };
-  let current = { ...builtin, publishedVersion: v2 };
+  let current: Definition = {
+    ...builtin,
+    publishedVersion: v2,
+    draft: hasDraft ? v2.config : null,
+  };
+  const loaded: unknown[] = [];
   server.use(
     api.get("/api/agents/definitions", ({ response }) => response(200).json([current])),
     api.get("/api/agents/definitions/options", ({ response }) => response(200).json(emptyOptions)),
@@ -630,7 +635,7 @@ it("shows a historical binding and prompt diff, then opens the intact draft afte
       });
     }),
     api.post("/api/agents/definitions/{slug}/draft/load", async ({ request, response }) => {
-      expect(await request.json()).toEqual({ versionNumber: 1 });
+      loaded.push(await request.json());
       current = { ...current, draft };
       return response(200).json(current);
     }),
@@ -642,7 +647,26 @@ it("shows a historical binding and prompt diff, then opens the intact draft afte
   expect(await screen.findByText("- Follow the checklist")).toBeTruthy();
   fireEvent.click(screen.getByRole("button", { name: "Roll back to v1" }));
   expect(await screen.findByText(/Skill removed/)).toBeTruthy();
+  return { draft, loaded };
+}
+
+it("shows a historical binding and prompt diff, then opens the intact draft after rollback drift", async () => {
+  const { draft, loaded } = await openRollbackDrift(false);
   fireEvent.click(screen.getByRole("button", { name: "Load draft to repair" }));
   expect(await screen.findByDisplayValue(draft.systemPrompt)).toBeTruthy();
+  expect(loaded).toEqual([{ versionNumber: 1 }]);
   expect(screen.getByText(/Checklist/)).toBeTruthy();
+});
+
+it("requires confirmation before replacing the existing draft after rollback drift", async () => {
+  const { draft, loaded } = await openRollbackDrift(true);
+  fireEvent.click(screen.getByRole("button", { name: "Replace draft and repair" }));
+  within(await screen.findByRole("alertdialog")).getByRole("button", {
+    name: "Confirm replacement",
+  });
+  await confirmAgentAction("Confirm replacement", en.agent.definitions.discardHint, () =>
+    expect(loaded).toEqual([]),
+  );
+  expect(await screen.findByDisplayValue(draft.systemPrompt)).toBeTruthy();
+  expect(loaded).toEqual([{ versionNumber: 1 }]);
 });

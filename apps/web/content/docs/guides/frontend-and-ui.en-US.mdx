@@ -91,7 +91,7 @@ await agent.act({ steps: [{ ref, action: "setValue", args: ["sample"] }] });
 
 Both `query()` and `act()` match whole words. A search for `Status` also matches `Sort by Status`. Check the full label and `section`, then use the unique target’s `ref` from the current snapshot. Fix duplicate names within a section before continuing.
 
-Check `ok` and the list request parameters. Verify keyboard focus order, layout and text contrast in light and dark themes. Browsers that expose `document.modelContext.registerTool` register these three WebMCP tools. Some versions require experimental features. The development handle also works in browsers without this API.
+Check `ok` and the list request parameters. Verify keyboard focus order, layout and text contrast in light and dark themes. When the browser exposes `document.modelContext.registerTool`, Admin registers three WebMCP tools named `snapshot`, `query`, and `act`. Some versions require experimental features. The development handle also works in browsers without this API.
 
 Both the handle and WebMCP reject marked steps, leaving confirmation to a person. Use test data because ordinary forms can still submit writes. Production builds omit the bridge. Production agents use server-side `defineAgentTool` with permission and data scope checks.
 
