@@ -725,11 +725,14 @@ export function createMcpServerService(options: McpServerServiceOptions) {
       auth: AgentAuthContext,
       signal?: AbortSignal,
       auditOverride?: (event: AgentAuditEvent) => Promise<void>,
+      definitionVersionId?: number,
     ): Promise<LoadedMcpTools> {
       const activeRows = await db
         .select()
         .from(table)
-        .where(and(eq(table.status, "active"), mcpBinding(db, auth, activeAgentId)))
+        .where(
+          and(eq(table.status, "active"), mcpBinding(db, auth, activeAgentId, definitionVersionId)),
+        )
         .orderBy(asc(table.slug));
 
       const configs: McpServerRuntimeConfig[] = [];
@@ -808,7 +811,12 @@ export function createMcpServerService(options: McpServerServiceOptions) {
               toolPolicy: table.toolPolicy,
             })
             .from(table)
-            .where(and(eq(table.slug, slug), mcpBinding(db, approvalAuth, activeAgentId)))
+            .where(
+              and(
+                eq(table.slug, slug),
+                mcpBinding(db, approvalAuth, activeAgentId, definitionVersionId),
+              ),
+            )
             .limit(1);
           if (!current || current.status !== "active") {
             return false;

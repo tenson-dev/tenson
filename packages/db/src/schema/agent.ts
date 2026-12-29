@@ -533,7 +533,6 @@ export const agentRuns = pgTable(
     deptId: bigint("dept_id", { mode: "number" }),
     apiKeyId: text("api_key_id"),
     originThreadId: text("origin_thread_id"),
-    threadTitleSnapshot: text("thread_title_snapshot"),
     authzSnapshot: jsonb("authz_snapshot"),
     runId: text("run_id").primaryKey(),
     automationId: bigint("automation_id", { mode: "number" }).references(

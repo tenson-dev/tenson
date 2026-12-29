@@ -1,6 +1,6 @@
 import { schema, type Database, type DbSelectable } from "@tenson/db";
 import { Worker } from "bullmq";
-import { and, eq, inArray, isNull, or } from "drizzle-orm";
+import { and, asc, eq, inArray, isNull, lte, or } from "drizzle-orm";
 import type { Redis } from "ioredis";
 
 import {
@@ -26,7 +26,7 @@ import {
   ParserFailure,
   type DocumentParser,
 } from "../parsers";
-import { chunkSettings } from "../settings";
+import { KNOWLEDGE_CHUNKING_DEFAULTS } from "../settings";
 import { chunkDocument } from "./chunks";
 import { knowledgeEmbedding } from "./embedding";
 import { searchVector, type KnowledgeFts } from "./fts";
@@ -54,12 +54,18 @@ interface Dependencies {
   knowledge?: KnowledgeRuntimeConfig;
 }
 
+const DEFAULT_PENDING_SWEEP_INTERVAL_MS = 15_000;
+const DEFAULT_PENDING_STALE_MS = 15_000;
+const PENDING_SWEEP_BATCH_SIZE = 50;
+
 export interface KnowledgeRuntimeConfig {
   fts?: KnowledgeFts;
   documentParser?: DocumentParser;
   documentParserMode?: "fallback" | "always";
   documentParserTimeoutMs?: number;
   documentParserConcurrency?: number;
+  pendingSweepIntervalMs?: number;
+  pendingStaleMs?: number;
 }
 export function createKnowledgeIndex(deps: Dependencies) {
   const { db, redis, queueRegistry, access, storage, knowledge = {} } = deps;
@@ -70,6 +76,33 @@ export function createKnowledgeIndex(deps: Dependencies) {
     defaultJobOptions: { removeOnComplete: true, removeOnFail: true },
   });
   let worker: ReturnType<typeof wrapManagedWorker<Task>> | undefined;
+  let sweepTimer: ReturnType<typeof setInterval> | undefined;
+  const pendingSweepIntervalMs =
+    knowledge.pendingSweepIntervalMs ?? DEFAULT_PENDING_SWEEP_INTERVAL_MS;
+  const pendingStaleMs = knowledge.pendingStaleMs ?? DEFAULT_PENDING_STALE_MS;
+
+  async function recoverPendingDocuments(): Promise<number> {
+    const cutoff = new Date(Date.now() - pendingStaleMs);
+    const staleRows = await db
+      .select({ id: documents.id, attempt: documents.attempt })
+      .from(documents)
+      .innerJoin(bases, eq(bases.id, documents.knowledgeBaseId))
+      .where(
+        and(
+          eq(documents.status, "pending"),
+          eq(bases.status, "ready"),
+          lte(documents.updatedAt, cutoff),
+        ),
+      )
+      .orderBy(asc(documents.updatedAt))
+      .limit(PENDING_SWEEP_BATCH_SIZE);
+    if (!staleRows.length) return 0;
+    // BullMQ deduplicates by attempt jobId, so re-enqueuing already queued tasks is a safe no-op.
+    await queue
+      .getQueue()
+      .addBulk(staleRows.map((data) => ({ name: "index", data, opts: { jobId: data.attempt } })));
+    return staleRows.length;
+  }
 
   async function processTask({ id, attempt, apiKeyId }: Task) {
     const current = and(
@@ -119,7 +152,7 @@ export function createKnowledgeIndex(deps: Dependencies) {
         error = "embedding";
         throw new Error("Embedding unavailable");
       }
-      const options = await chunkSettings(deps.settings);
+      const options = KNOWLEDGE_CHUNKING_DEFAULTS;
       const parsing = AbortSignal.timeout(
         knowledge.documentParserTimeoutMs ?? DEFAULT_PARSER_TIMEOUT_MS,
       );
@@ -292,20 +325,36 @@ export function createKnowledgeIndex(deps: Dependencies) {
         throw new Error("Knowledge indexing queue unavailable");
       }
     },
+    recoverPendingDocuments,
     startWorker() {
-      worker ??= wrapManagedWorker(
-        new Worker<Task>(queueName, (job) => processTask(job.data), {
-          connection: createBullMQConnectionOptions(redis),
-          prefix: BULLMQ_KEY_PREFIX,
-          concurrency: knowledge.documentParser
-            ? (knowledge.documentParserConcurrency ?? DEFAULT_PARSER_CONCURRENCY)
-            : 1,
-        }),
-        { queueName, logTag: "agent:knowledge" },
-      );
+      if (!worker) {
+        worker = wrapManagedWorker(
+          new Worker<Task>(queueName, (job) => processTask(job.data), {
+            connection: createBullMQConnectionOptions(redis),
+            prefix: BULLMQ_KEY_PREFIX,
+            concurrency: knowledge.documentParser
+              ? (knowledge.documentParserConcurrency ?? DEFAULT_PARSER_CONCURRENCY)
+              : 1,
+          }),
+          { queueName, logTag: "agent:knowledge" },
+        );
+        void recoverPendingDocuments().catch((err) => {
+          logger.error({ scope: "agent:knowledge", err }, "Initial pending document sweep failed");
+        });
+        sweepTimer = setInterval(() => {
+          void recoverPendingDocuments().catch((err) => {
+            logger.error({ scope: "agent:knowledge", err }, "Pending document outbox sweep failed");
+          });
+        }, pendingSweepIntervalMs);
+        sweepTimer.unref();
+      }
       return worker;
     },
     async close() {
+      if (sweepTimer) {
+        clearInterval(sweepTimer);
+        sweepTimer = undefined;
+      }
       await worker?.close();
       await queue.close();
     },

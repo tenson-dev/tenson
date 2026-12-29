@@ -14,7 +14,10 @@ import { DomainError, type ErrorMessageKey } from "../../../lib/errors";
 import type { ApiRuntime } from "../../../lib/runtime/api";
 import { recordAuditDiff } from "../../../middlewares/audit";
 import { loadRoleBindingsByRoleId } from "../../authz/bindings";
-import { assertPermissionsWithinActorScope } from "../../authz/governance";
+import {
+  assertPermissionsWithinActorScope,
+  listGovernableRoleOptions,
+} from "../../authz/governance";
 import { assertRoleGovernableByActor } from "../../authz/service";
 import { knowledgeScope } from "../knowledge/access";
 import { loadSceneSettings, validateAssignments } from "../models/scenes";
@@ -345,7 +348,7 @@ export function createDefinitionService(runtime: ApiRuntime) {
     }
     const [roleOptions, skillOptions, mcpServers, catalog, knowledgeBases, candidates] =
       await Promise.all([
-        db.select({ id: roles.id, name: roles.name }).from(roles).orderBy(roles.name),
+        listGovernableRoleOptions(db, actor),
         resources(skills),
         resources(servers),
         loadSceneSettings(db),

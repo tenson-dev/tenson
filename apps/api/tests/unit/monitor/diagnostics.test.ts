@@ -130,6 +130,31 @@ describe("Read-only storage inspection", () => {
       Array.from({ length: 1000 }, (_, i) => "data/" + i),
     );
   });
+
+  it("reports truncated=false when a bucket contains exactly 50,000 objects and no nextToken", async () => {
+    const registry = new StoragePrefixRegistry();
+    registry.register({ prefix: "exact/", owners: async () => new Set() });
+    const listObjects = vi.fn<ObjectStorageClient["listObjects"]>(
+      async ({ continuationToken, maxKeys }) => {
+        const offset = Number(continuationToken ?? 0);
+        const remaining = 50_000 - offset;
+        const count = Math.min(maxKeys, remaining);
+        const nextOffset = offset + count;
+        return {
+          objects: Array.from({ length: count }, (_, i) => ({
+            key: "exact/" + (offset + i),
+            sizeBytes: 1,
+            lastModified: old,
+          })),
+          nextToken: nextOffset < 50_000 ? String(nextOffset) : undefined,
+        };
+      },
+    );
+    const result = await scanStorage({ listObjects }, registry, now);
+    expect(listObjects).toHaveBeenCalledTimes(50);
+    expect(result.truncated).toBe(false);
+    expect(result.summary.orphan).toEqual({ count: 50_000, bytes: 50_000 });
+  });
 });
 
 it("bounds probes and never exposes raw dependency errors", async () => {

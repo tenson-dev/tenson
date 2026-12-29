@@ -111,13 +111,22 @@ export async function loadBindings(db: DbSelectable, actor: AuthzSnapshot) {
       return published || draft ? [{ slug: row.slug, name: row.name, published, draft }] : [];
     });
 }
-export function mcpBinding(db: DbSelectable, actor: AuthzSnapshot, slug: string) {
+export function mcpBinding(
+  db: DbSelectable,
+  actor: AuthzSnapshot,
+  slug: string,
+  definitionVersionId?: number,
+) {
+  const versionJoin =
+    definitionVersionId !== undefined
+      ? and(eq(versions.id, definitionVersionId), eq(versions.definitionId, table.id))
+      : eq(versions.id, table.publishedVersionId);
   return inArray(
     schema.agentMcpServers.id,
     db
       .select({ id: sql<number>`unnest(${versions.mcpServerIds})` })
       .from(table)
-      .innerJoin(versions, eq(versions.id, table.publishedVersionId))
+      .innerJoin(versions, versionJoin)
       .where(and(eq(table.slug, slug), visibleTo(actor))),
   );
 }

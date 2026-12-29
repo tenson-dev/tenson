@@ -71,12 +71,17 @@ export function runtimeSkillFilter(
   agentId: string,
   permissions: PermissionCode[],
   builtins: readonly { slug: string }[],
+  definitionVersionId?: number,
 ) {
+  const versionJoin =
+    definitionVersionId !== undefined
+      ? sql`v.id = ${definitionVersionId} AND v.definition_id = d.id`
+      : sql`v.id = d.published_version_id`;
   return and(
     eq(skills.status, "active"),
     storedSkillFilter(permissions, builtins),
     sql`${skills.id} IN (SELECT unnest(v.skill_ids) FROM ${schema.agentDefinitions} d
-         JOIN ${schema.agentDefinitionVersions} v ON v.id = d.published_version_id
+         JOIN ${schema.agentDefinitionVersions} v ON ${versionJoin}
          WHERE d.slug = ${agentId} AND d.deleted_at IS NULL AND d.status = 'active')`,
   );
 }
@@ -161,9 +166,14 @@ export function createSkillSource(
   permissions: PermissionCode[],
   builtins: readonly BoundSkill[] = [],
   scriptsEnabled = false,
+  definitionVersionId?: number,
 ): RuntimeSkillSource {
   // Even an unbound or forbidden built-in reserves its name across all stored files.
-  const stored = dbSource(db, runtimeSkillFilter(agentId, permissions, builtins), scriptsEnabled);
+  const stored = dbSource(
+    db,
+    runtimeSkillFilter(agentId, permissions, builtins, definitionVersionId),
+    scriptsEnabled,
+  );
   const available = builtins.filter((skill) => skill.enabled && skill.allowed(permissions));
   return {
     ...stored,

@@ -8,7 +8,6 @@ import diagnostics from "./diagnostics";
 import dictionaryTranslations from "./dictionary-translations";
 import exports from "./exports";
 import files from "./files";
-import knowledgeSettings from "./knowledge-settings";
 import metering from "./metering";
 import notice from "./notice";
 import operations from "./operations";
@@ -24,11 +23,6 @@ import workbench from "./workbench";
 
 export default {
   ...shared,
-  settings: {
-    ...shared.settings,
-    groups: { ...shared.settings.groups, agentKnowledge: knowledgeSettings.group },
-    fields: { ...shared.settings.fields, ...knowledgeSettings.fields },
-  },
   account,
   agent,
   credentials,

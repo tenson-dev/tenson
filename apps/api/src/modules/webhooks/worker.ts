@@ -30,6 +30,7 @@ const MAX_ERROR_LENGTH = 500;
 const MAX_RESPONSE_READ_BYTES = 16_384;
 const DEFAULT_PENDING_SWEEP_INTERVAL_MS = 15_000;
 const DEFAULT_PENDING_STALE_MS = 15_000;
+const DEFAULT_DELIVERING_GRACE_MS = 30_000;
 const PENDING_SWEEP_BATCH_SIZE = 50;
 
 export interface WebhookWorkerHandle extends ManagedWorkerHandle<WebhookDeliveryQueuePayload> {
@@ -49,6 +50,7 @@ export interface CreateWebhookWorkerDeps {
   readonly retryBaseDelayMs?: number;
   readonly pendingSweepIntervalMs?: number;
   readonly pendingStaleMs?: number;
+  readonly deliveringStaleMs?: number;
   readonly urlValidation?: WebhookUrlValidationOptions;
   readonly fetchImpl?: typeof fetch;
 }
@@ -122,37 +124,14 @@ export function createWebhookDeliveriesWorker(deps: CreateWebhookWorkerDeps): We
     retryBaseDelayMs = 5_000,
     pendingSweepIntervalMs = DEFAULT_PENDING_SWEEP_INTERVAL_MS,
     pendingStaleMs = DEFAULT_PENDING_STALE_MS,
+    deliveringStaleMs,
     urlValidation,
     fetchImpl,
   } = deps;
 
-  async function recoverPendingDeliveries(): Promise<number> {
-    const cutoff = new Date(Date.now() - pendingStaleMs);
-    const pendingRows = await db
-      .select({
-        id: schema.sysWebhookDeliveries.id,
-        maxAttempts: schema.sysWebhookDeliveries.maxAttempts,
-      })
-      .from(schema.sysWebhookDeliveries)
-      .where(
-        and(
-          eq(schema.sysWebhookDeliveries.status, "pending"),
-          lte(schema.sysWebhookDeliveries.createdAt, cutoff),
-        ),
-      )
-      .orderBy(asc(schema.sysWebhookDeliveries.createdAt))
-      .limit(PENDING_SWEEP_BATCH_SIZE);
-
-    let recovered = 0;
-    for (const row of pendingRows) {
-      await queue.enqueue({ deliveryId: row.id }, { attempts: row.maxAttempts, retryBaseDelayMs });
-      recovered += 1;
-    }
-    return recovered;
-  }
-
   const deliveries = schema.sysWebhookDeliveries;
   const subscriptions = schema.sysWebhookSubscriptions;
+
   async function finishDelivery(
     delivery: typeof deliveries.$inferSelect,
     status: "succeeded" | "dead_letter",
@@ -202,6 +181,92 @@ export function createWebhookDeliveriesWorker(deps: CreateWebhookWorkerDeps): We
         );
       }
     }
+  }
+
+  async function recoverPendingDeliveries(): Promise<number> {
+    const now = Date.now();
+    const cutoff = new Date(now - pendingStaleMs);
+    const pendingRows = await db
+      .select({
+        id: deliveries.id,
+        maxAttempts: deliveries.maxAttempts,
+      })
+      .from(deliveries)
+      .where(and(eq(deliveries.status, "pending"), lte(deliveries.createdAt, cutoff)))
+      .orderBy(asc(deliveries.createdAt))
+      .limit(PENDING_SWEEP_BATCH_SIZE);
+
+    let recovered = 0;
+    for (const row of pendingRows) {
+      await queue.enqueue({ deliveryId: row.id }, { attempts: row.maxAttempts, retryBaseDelayMs });
+      recovered += 1;
+    }
+
+    // Reconcile orphaned `delivering` rows whose worker crashed or failed to persist
+    // the terminal DB transition (including after the final BullMQ attempt).
+    const minDeliveringStaleMs = deliveringStaleMs ?? DEFAULT_DELIVERING_GRACE_MS;
+    const deliveringCutoff = new Date(now - minDeliveringStaleMs);
+    const staleDelivering = await db
+      .select({
+        delivery: deliveries,
+        timeoutMs: subscriptions.timeoutMs,
+      })
+      .from(deliveries)
+      .leftJoin(subscriptions, eq(subscriptions.id, deliveries.subscriptionId))
+      .where(and(eq(deliveries.status, "delivering"), lte(deliveries.updatedAt, deliveringCutoff)))
+      .orderBy(asc(deliveries.updatedAt))
+      .limit(PENDING_SWEEP_BATCH_SIZE);
+
+    const bullQueue = queue.getQueue();
+    for (const { delivery, timeoutMs } of staleDelivering) {
+      const leaseMs =
+        deliveringStaleMs ?? Math.max(DEFAULT_DELIVERING_GRACE_MS, (timeoutMs ?? 10_000) + 30_000);
+      if (now - delivery.updatedAt.getTime() < leaseMs) continue;
+
+      const existingJob = await bullQueue.getJob(`webhook-delivery-${delivery.id}`);
+      if (existingJob) {
+        const state = await existingJob.getState();
+        if (state === "active" || state === "waiting" || state === "delayed") continue;
+      }
+
+      if (delivery.attemptCount >= delivery.maxAttempts) {
+        await finishDelivery(delivery, "dead_letter", {
+          lastError:
+            delivery.lastError ??
+            "Delivery state lost before completion; marked dead_letter after lease expiry",
+          lastStatusCode: delivery.lastStatusCode,
+          durationMs: delivery.durationMs,
+          responseExcerpt: delivery.responseExcerpt,
+        });
+        recovered += 1;
+        continue;
+      }
+
+      const [reset] = await db
+        .update(deliveries)
+        .set({
+          status: "failed",
+          lastError: "Delivery interrupted before completion; requeued after lease expiry",
+          updatedAt: new Date(),
+        })
+        .where(
+          and(
+            eq(deliveries.id, delivery.id),
+            eq(deliveries.status, "delivering"),
+            eq(deliveries.attemptCount, delivery.attemptCount),
+          ),
+        )
+        .returning({ id: deliveries.id });
+      if (!reset) continue;
+
+      await queue.enqueue(
+        { deliveryId: delivery.id },
+        { attempts: Math.max(1, delivery.maxAttempts - delivery.attemptCount), retryBaseDelayMs },
+      );
+      recovered += 1;
+    }
+
+    return recovered;
   }
 
   const worker = new Worker<WebhookDeliveryQueuePayload>(

@@ -130,4 +130,20 @@ describe("Queue job inspection and retry", () => {
     expect(jobs[0]!.retry).toHaveBeenCalledWith("failed");
     await expect(service.retry("mail", "absent")).rejects.toMatchObject({ status: 404 });
   });
+
+  it("bounds filtered queue scans to maxFilteredScanJobs", async () => {
+    const bounded = createQueueMonitorService(redis, { maxFilteredScanJobs: 50 });
+    try {
+      const result = await bounded.listJobs("mail", {
+        status: "failed",
+        page: 1,
+        pageSize: 20,
+        jobName: "ALERT",
+      });
+      expect(result.total).toBe(50);
+      expect(result.items).toHaveLength(20);
+    } finally {
+      await bounded.close();
+    }
+  });
 });

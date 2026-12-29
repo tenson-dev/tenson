@@ -138,6 +138,31 @@ describe("Database migration PR & directory guard", () => {
       }),
     ).toEqual([]);
 
+    // CR-19: detect historical version/breakpoints mutation and NUL-delimited non-ASCII paths.
+    const mutatedJournal = parseJournal(
+      JSON.stringify({
+        version: "7",
+        dialect: "postgresql",
+        entries: [{ idx: 0, version: "8", when: 1000, tag: "0000_initial", breakpoints: false }],
+      }),
+    );
+    expect(
+      evaluateMigrationDiff({
+        diffEntries: [],
+        baseJournal,
+        headJournal: mutatedJournal,
+      }).some((e) => e.includes("Historical journal entry #0 was mutated")),
+    ).toBe(true);
+
+    const nulNonAsciiDiff = parseGitNameStatus(
+      "A\0packages/db/drizzle/0001_中文一.sql\0A\0packages/db/drizzle/0002_中文二.sql\0",
+    );
+    expect(
+      evaluateMigrationDiff({
+        diffEntries: nulNonAsciiDiff,
+      }).some((e) => e.includes("found 2")),
+    ).toBe(true);
+
     const multiNewJournal = parseJournal(
       JSON.stringify({
         version: "7",

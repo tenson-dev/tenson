@@ -133,14 +133,14 @@ describe("Agent Runs & Approvals Console (/agent/runs)", () => {
 
     render(<ConsoleHarness />);
 
-    expect(await screen.findByText("Department cleanup review")).toBeDefined();
+    expect(await screen.findByText(SAMPLE_RUN_ITEM.threadId)).toBeDefined();
     expect(screen.getByText("Alice Chen")).toBeDefined();
     expect(screen.getByText("Operations")).toBeDefined();
     expect(screen.getByText("1 interrupt")).toBeDefined();
     expect(screen.getByText("1 approved")).toBeDefined();
 
     // Open detail sheet by clicking the thread title.
-    fireEvent.click(screen.getByRole("button", { name: "Department cleanup review" }));
+    fireEvent.click(screen.getByRole("button", { name: SAMPLE_RUN_ITEM.threadId }));
 
     const dialog = await screen.findByRole("dialog");
     expect(await within(dialog).findByText("trace-abc-123")).toBeDefined();
@@ -213,7 +213,7 @@ describe("Agent Runs & Approvals Console (/agent/runs)", () => {
     );
 
     render(<ConsoleHarness />);
-    fireEvent.click(await screen.findByRole("button", { name: SAMPLE_RUN_ITEM.threadTitle }));
+    fireEvent.click(await screen.findByRole("button", { name: SAMPLE_RUN_ITEM.threadId }));
     const sheet = within(await screen.findByRole("dialog"));
     await sheet.findByText("other_kind");
     expect(sheet.getByText(labels.interruptKindToolApproval)).toBeTruthy();
@@ -244,8 +244,8 @@ describe("Agent Runs & Approvals Console (/agent/runs)", () => {
       />,
     );
 
-    expect(await screen.findByText("Department cleanup review")).toBeDefined();
-    fireEvent.click(screen.getByRole("button", { name: "Department cleanup review" }));
+    expect(await screen.findByText(SAMPLE_RUN_ITEM.threadId)).toBeDefined();
+    fireEvent.click(screen.getByRole("button", { name: SAMPLE_RUN_ITEM.threadId }));
 
     const dialog = await screen.findByRole("dialog");
     expect(await within(dialog).findByText("updateUserStatus")).toBeDefined();
@@ -748,7 +748,7 @@ it("reviews ordered Run Evidence, follows a resume and downloads the selected ch
   );
   await screen.findByText(labels.deleted);
   expect(screen.getByText("v4")).toBeTruthy();
-  fireEvent.click(screen.getByRole("button", { name: item.threadTitle }));
+  fireEvent.click(screen.getByRole("button", { name: item.threadId }));
   const sheet = within(await screen.findByRole("dialog"));
   await sheet.findByText(labels.snapshot);
   for (const label of [

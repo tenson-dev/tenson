@@ -28,13 +28,17 @@ export async function scanStorage(
       maxKeys: Math.min(1000, MAX_OBJECTS - scanned),
     });
     const items = await registry.classify(page.objects, startedAt);
-    for (const { object, category } of items) {
+    for (let index = 0; index < items.length; index++) {
+      const { object, category } = items[index]!;
       summary[category].count++;
       summary[category].bytes += object.sizeBytes;
       if (category === "orphan" && orphanSample.length < MAX_SAMPLE) {
         orphanSample.push({ ...object, lastModified: object.lastModified.toISOString() });
       }
-      if (++scanned === MAX_OBJECTS) return { summary, orphanSample, truncated: true };
+      if (++scanned === MAX_OBJECTS) {
+        const hasMore = index < items.length - 1 || Boolean(page.nextToken);
+        return { summary, orphanSample, truncated: hasMore };
+      }
     }
     continuationToken = page.nextToken;
   } while (continuationToken);

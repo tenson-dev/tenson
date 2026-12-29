@@ -250,6 +250,7 @@ function withChain<T>(
 
 interface CascadeSelectSearchSlice<T> {
   query: string;
+  pathKey: string;
   results: CascadeSelectNode<T>[];
   loading: boolean;
   error: boolean;
@@ -517,11 +518,13 @@ export function useCascadeSelectLoader<T = unknown>({
       const { onSearch: searcher, path: currentPath } = latestRef.current;
       if (!searcher) return;
 
+      const scopeKey = JSON.stringify(currentPath);
       const { signal, settle } = startPanelRequest(SEARCH_KEY);
 
       setSearch((prev) => ({
         query: text,
-        results: prev?.results ?? [],
+        pathKey: scopeKey,
+        results: prev?.pathKey === scopeKey ? prev.results : [],
         loading: true,
         error: false,
       }));
@@ -537,6 +540,7 @@ export function useCascadeSelectLoader<T = unknown>({
           setStore((prev) => withDetached(prev, items));
           setSearch({
             query: text,
+            pathKey: scopeKey,
             results: items,
             loading: false,
             error: false,
@@ -546,7 +550,8 @@ export function useCascadeSelectLoader<T = unknown>({
           if (!settle()) return;
           setSearch((prev) => ({
             query: text,
-            results: prev?.results ?? [],
+            pathKey: scopeKey,
+            results: prev?.pathKey === scopeKey ? prev.results : [],
             loading: false,
             error: true,
           }));
@@ -701,6 +706,7 @@ export function useCascadeSelectLoader<T = unknown>({
 
   // Serialised so the effects key on CONTENT, not on the array identity.
   const levelsKey = JSON.stringify(levels);
+  const pathKey = JSON.stringify(path);
   const valuesKey = JSON.stringify(values);
 
   // THE load trigger: one declarative effect on the levels on screen, not a
@@ -726,7 +732,7 @@ export function useCascadeSelectLoader<T = unknown>({
       searchDelay.cancel();
       abortKey(SEARCH_KEY);
     };
-  }, [hasSearch, enabled, trimmed, runSearch, searchDebounce, abortKey]);
+  }, [hasSearch, enabled, trimmed, pathKey, loadKey, runSearch, searchDebounce, abortKey]);
 
   // Opening is the retry point for a failed resolve: un-ask it here, and the
   // values pass below, which also re-runs on `enabled`, asks again.
@@ -754,7 +760,7 @@ export function useCascadeSelectLoader<T = unknown>({
 
   const { searchResults, searchState } = React.useMemo(() => {
     if (!hasSearch || !trimmed) return { searchResults: null, searchState: null };
-    const current = search?.query === trimmed ? search : null;
+    const current = search?.query === trimmed && search.pathKey === pathKey ? search : null;
     return {
       searchResults: current?.results ?? NO_RESULTS,
       searchState: {
@@ -763,7 +769,7 @@ export function useCascadeSelectLoader<T = unknown>({
         hasMore: false,
       },
     };
-  }, [hasSearch, trimmed, search]);
+  }, [hasSearch, trimmed, pathKey, search]);
 
   return React.useMemo(
     () => ({

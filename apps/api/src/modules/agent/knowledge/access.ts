@@ -27,15 +27,24 @@ export function knowledgeScope(actor: AuthzSnapshot) {
   );
 }
 
-export function knowledgeBinding(db: DbSelectable, actor: AuthzSnapshot, definitionId?: number) {
+export function knowledgeBinding(
+  db: DbSelectable,
+  actor: AuthzSnapshot,
+  definitionId?: number,
+  definitionVersionId?: number,
+) {
   if (definitionId === undefined) return;
   const { agentDefinitionVersions: versions, agentDefinitions: definitions } = schema;
+  const versionJoin =
+    definitionVersionId !== undefined
+      ? and(eq(versions.id, definitionVersionId), eq(versions.definitionId, definitions.id))
+      : eq(definitions.publishedVersionId, versions.id);
   return inArray(
     bases.id,
     db
       .select({ id: sql<number>`unnest(${versions.knowledgeBaseIds})` })
       .from(versions)
-      .innerJoin(definitions, eq(definitions.publishedVersionId, versions.id))
+      .innerJoin(definitions, versionJoin)
       .where(and(eq(definitions.id, definitionId), visibleTo(actor))),
   );
 }
@@ -45,6 +54,7 @@ export type KnowledgeIdentity = Pick<
   "userId" | "apiKeyId" | "sessionId" | "automationId"
 > & {
   definitionId?: number;
+  definitionVersionId?: number;
 };
 
 // Network calls must not hold User or Role locks. Reauthorize after each

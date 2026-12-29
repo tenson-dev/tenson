@@ -194,7 +194,6 @@ beforeAll(async () => {
       runId: "run-alpha-1",
       threadId: tAlpha,
       originThreadId: tAlpha,
-      threadTitleSnapshot: "Quarterly access review",
       agentSlug: "copilot",
       userId: deptAUserId,
       deptId: deptAId,
@@ -209,7 +208,6 @@ beforeAll(async () => {
       runId: "run-self-1",
       threadId: tSelf,
       originThreadId: tSelf,
-      threadTitleSnapshot: "Personal status check",
       agentSlug: "copilot",
       userId: selfUserId,
       deptId: deptAId,
@@ -224,7 +222,6 @@ beforeAll(async () => {
       runId: "run-beta-1",
       threadId: tBeta,
       originThreadId: tBeta,
-      threadTitleSnapshot: "Confidential finance audit",
       agentSlug: "copilot",
       userId: deptBUserId,
       deptId: deptBId,
@@ -321,7 +318,6 @@ describe("Agent Runs & HITL Approvals API (/api/agent/runs)", () => {
       threadDeleted: false,
       definitionVersionNumber: null,
       threadId: "thread-alpha-1",
-      threadTitle: "Quarterly access review",
       agentId: "copilot",
       status: "completed",
       username: "alice_alpha",
@@ -469,7 +465,7 @@ it("blocks Impersonation even with agent:run:list", async () => {
     expect((await actor.request(path)).status).toBe(403);
 });
 
-it("keeps the original title, Data Scope and resolved approvals when the owner deletes the thread", async () => {
+it("keeps Data Scope and resolved approvals without exposing prompt-derived titles when the owner deletes the thread", async () => {
   const id = "thread-alpha-1";
   await h.db
     .update(schema.agentThreads)
@@ -478,17 +474,22 @@ it("keeps the original title, Data Scope and resolved approvals when the owner d
   expect((await deptAManager.json("/api/agents/copilot/threads/" + id, "DELETE")).status).toBe(200);
   const path = "/api/agent/runs/run-alpha-1";
   expect((await selfUser.request(path)).status).toBe(404);
-  expect(await (await deptAManager.request(path)).json()).toMatchObject({
+  const detail = await (await deptAManager.request(path)).json();
+  expect(detail).toMatchObject({
     threadId: id,
     threadDeleted: true,
-    threadTitle: "Quarterly access review",
     userId: deptAUserId,
     deptId: deptAId,
     interruptCount: 2,
   });
+  expect(detail).not.toHaveProperty("threadTitle");
+  expect(await (await deptAManager.request("/api/agent/runs?keyword=" + id)).json()).toMatchObject({
+    total: 1,
+    items: [{ runId: "run-alpha-1", threadDeleted: true }],
+  });
   expect(
     await (await deptAManager.request("/api/agent/runs?keyword=Quarterly")).json(),
-  ).toMatchObject({ total: 1, items: [{ runId: "run-alpha-1", threadDeleted: true }] });
+  ).toMatchObject({ total: 0, items: [] });
   expect(await h.db.$count(schema.agentMessages, eq(schema.agentMessages.threadId, id))).toBe(0);
   expect(
     await h.db
@@ -527,11 +528,10 @@ it("projects a scoped HITL chain, rechecks Knowledge Base access per export and 
   };
   const base = {
     originThreadId: "deleted-thread",
-    threadTitleSnapshot: "private title",
     agentSlug: "copilot",
     userId: deptAUserId,
     deptId: deptAId,
-    status: "interrupted",
+    status: "completed",
     definitionVersionNumber: 3,
     authzSnapshot: snapshot,
   };
@@ -740,4 +740,38 @@ it("projects a scoped HITL chain, rechecks Knowledge Base access per export and 
     "outputTruncated",
   ])
     expect(body).toContain(text);
+});
+
+it("resolves midnight DST spring-forward boundaries accurately via PostgreSQL AT TIME ZONE", async () => {
+  // America/Santiago springs forward at 2026-09-06 00:00 (-04 -> -03, so 00:00 becomes 01:00 at 04:00Z).
+  // 03:30Z is still 2026-09-05 23:30 local; 04:05Z is 2026-09-06 01:05 local.
+  await h.db.insert(schema.agentRuns).values([
+    {
+      runId: "dst-prev-day",
+      originThreadId: "dst-thread",
+      agentSlug: "copilot",
+      userId: deptAUserId,
+      deptId: deptAId,
+      status: "completed",
+      startedAt: Date.parse("2026-09-06T03:30:00.000Z"),
+      details: {},
+    },
+    {
+      runId: "dst-next-day",
+      originThreadId: "dst-thread",
+      agentSlug: "copilot",
+      userId: deptAUserId,
+      deptId: deptAId,
+      status: "completed",
+      startedAt: Date.parse("2026-09-06T04:05:00.000Z"),
+      details: {},
+    },
+  ]);
+
+  const res = await admin.request("/api/agent/runs?startAt=2026-09-06&endAt=2026-09-06", {
+    headers: { "x-timezone": "America/Santiago" },
+  });
+  expect(res.status).toBe(200);
+  const body = (await res.json()) as AgentRunListResponse;
+  expect(body.items.map((item) => item.runId)).toEqual(["dst-next-day"]);
 });

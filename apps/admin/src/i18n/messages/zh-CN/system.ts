@@ -46,8 +46,6 @@ export default {
       retentionPeriods: "留存周期",
       retentionAgent: "智能体历史留存",
       retentionArchive: "日志冷归档",
-      agentKnowledgeChunking: "文档切片",
-      agentKnowledgeRetrieval: "检索策略",
       agentChat: "对话与交互",
       agentExecution: "运行与审批",
       agentContext: "上下文压缩",

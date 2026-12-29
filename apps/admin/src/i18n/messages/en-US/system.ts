@@ -52,8 +52,6 @@ export default {
       retentionPeriods: "Retention periods",
       retentionAgent: "Agent history retention",
       retentionArchive: "Log cold archive",
-      agentKnowledgeChunking: "Document chunking",
-      agentKnowledgeRetrieval: "Retrieval policy",
       agentChat: "Chat & interaction",
       agentExecution: "Execution & approvals",
       agentContext: "Context compaction",
