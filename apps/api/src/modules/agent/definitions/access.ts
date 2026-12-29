@@ -117,18 +117,29 @@ export function mcpBinding(
   slug: string,
   definitionVersionId?: number,
 ) {
-  const versionJoin =
-    definitionVersionId !== undefined
-      ? and(eq(versions.id, definitionVersionId), eq(versions.definitionId, table.id))
-      : eq(versions.id, table.publishedVersionId);
-  return inArray(
+  // Intersect live published bindings with the run's pinned version so revocations apply
+  // immediately without allowing an in-flight run to expand into newer version bindings.
+  const published = inArray(
     schema.agentMcpServers.id,
     db
       .select({ id: sql<number>`unnest(${versions.mcpServerIds})` })
       .from(table)
-      .innerJoin(versions, versionJoin)
+      .innerJoin(versions, eq(versions.id, table.publishedVersionId))
       .where(and(eq(table.slug, slug), visibleTo(actor))),
   );
+  if (definitionVersionId === undefined) return published;
+  const pinned = inArray(
+    schema.agentMcpServers.id,
+    db
+      .select({ id: sql<number>`unnest(${versions.mcpServerIds})` })
+      .from(table)
+      .innerJoin(
+        versions,
+        and(eq(versions.id, definitionVersionId), eq(versions.definitionId, table.id)),
+      )
+      .where(eq(table.slug, slug)),
+  );
+  return and(published, pinned);
 }
 
 // Resource edits may change behavior for existing consumers. Check after acquiring the

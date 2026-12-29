@@ -35,18 +35,25 @@ export function knowledgeBinding(
 ) {
   if (definitionId === undefined) return;
   const { agentDefinitionVersions: versions, agentDefinitions: definitions } = schema;
-  const versionJoin =
-    definitionVersionId !== undefined
-      ? and(eq(versions.id, definitionVersionId), eq(versions.definitionId, definitions.id))
-      : eq(definitions.publishedVersionId, versions.id);
-  return inArray(
+  // Intersect the live published version with the run's pinned version: revocations take effect
+  // immediately, while newly added bindings in later versions cannot expand an in-flight run.
+  const published = inArray(
     bases.id,
     db
       .select({ id: sql<number>`unnest(${versions.knowledgeBaseIds})` })
       .from(versions)
-      .innerJoin(definitions, versionJoin)
+      .innerJoin(definitions, eq(definitions.publishedVersionId, versions.id))
       .where(and(eq(definitions.id, definitionId), visibleTo(actor))),
   );
+  if (definitionVersionId === undefined) return published;
+  const pinned = inArray(
+    bases.id,
+    db
+      .select({ id: sql<number>`unnest(${versions.knowledgeBaseIds})` })
+      .from(versions)
+      .where(and(eq(versions.id, definitionVersionId), eq(versions.definitionId, definitionId))),
+  );
+  return and(published, pinned);
 }
 
 export type KnowledgeIdentity = Pick<

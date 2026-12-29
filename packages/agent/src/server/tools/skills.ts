@@ -73,16 +73,22 @@ export function runtimeSkillFilter(
   builtins: readonly { slug: string }[],
   definitionVersionId?: number,
 ) {
-  const versionJoin =
+  // Intersect live published skills with the run's pinned version: revocations take effect
+  // immediately while later versions cannot expand an in-flight run's bound skills.
+  const published = sql`${skills.id} IN (SELECT unnest(v.skill_ids) FROM ${schema.agentDefinitions} d
+         JOIN ${schema.agentDefinitionVersions} v ON v.id = d.published_version_id
+         WHERE d.slug = ${agentId} AND d.deleted_at IS NULL AND d.status = 'active')`;
+  const pinned =
     definitionVersionId !== undefined
-      ? sql`v.id = ${definitionVersionId} AND v.definition_id = d.id`
-      : sql`v.id = d.published_version_id`;
+      ? sql`${skills.id} IN (SELECT unnest(v.skill_ids) FROM ${schema.agentDefinitions} d
+         JOIN ${schema.agentDefinitionVersions} v ON v.id = ${definitionVersionId} AND v.definition_id = d.id
+         WHERE d.slug = ${agentId} AND d.deleted_at IS NULL)`
+      : undefined;
   return and(
     eq(skills.status, "active"),
     storedSkillFilter(permissions, builtins),
-    sql`${skills.id} IN (SELECT unnest(v.skill_ids) FROM ${schema.agentDefinitions} d
-         JOIN ${schema.agentDefinitionVersions} v ON ${versionJoin}
-         WHERE d.slug = ${agentId} AND d.deleted_at IS NULL AND d.status = 'active')`,
+    published,
+    pinned,
   );
 }
 

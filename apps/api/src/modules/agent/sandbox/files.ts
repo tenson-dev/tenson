@@ -107,21 +107,27 @@ export async function executionInputs(
     )
       throw new Error("FORBIDDEN");
     const versions = schema.agentDefinitionVersions;
-    const versionJoin =
+    const pinnedCodeMode =
       definitionVersionId !== undefined
-        ? and(eq(versions.id, definitionVersionId), eq(versions.definitionId, definitions.id))
-        : eq(versions.id, definitions.publishedVersionId);
+        ? sql`EXISTS (
+            SELECT 1 FROM ${versions} pv
+            WHERE pv.id = ${definitionVersionId}
+              AND pv.definition_id = ${definitions.id}
+              AND pv.code_mode_enabled = true
+          )`
+        : undefined;
     const [owned] = await tx
       .select({ id: threads.id })
       .from(threads)
       .innerJoin(definitions, eq(definitions.slug, threads.agentId))
-      .innerJoin(versions, versionJoin)
+      .innerJoin(versions, eq(versions.id, definitions.publishedVersionId))
       .where(
         and(
           eq(threads.id, draft.threadId),
           threadOwner({ ...draft, userId: actor.userId }),
           visibleTo(actor),
           eq(versions.codeModeEnabled, true),
+          pinnedCodeMode,
         ),
       );
     if (!owned) throw new Error("FORBIDDEN");
