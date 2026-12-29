@@ -1,6 +1,7 @@
 import type { ApiComponents } from "@tenson/api-client";
 import { createActionsColumn, type DataTableColumnDefList } from "@tenson/ui/blocks/data-table";
 import { DictBadge } from "@tenson/ui/blocks/dict-badge";
+import { Button } from "@tenson/ui/components/button";
 import { FieldTitle } from "@tenson/ui/components/field";
 import {
   SegmentedControl,
@@ -28,6 +29,7 @@ import type { agentRunsTableSearch } from "../runs/run-search";
 import { Review } from "./approval-review";
 
 type Approval = ApiComponents["schemas"]["AgentApproval"];
+const approvalLabel = (item: Approval) => `${item.toolName} (${item.interruptId})`;
 const filters = ["pending", "expired", "all"] as const;
 export function ApprovalInbox({
   controls,
@@ -65,13 +67,16 @@ export function ApprovalInbox({
       header: t("tool"),
       enableSorting: false,
       cell: ({ row }) => (
-        <button
+        <Button
+          size={null}
+          variant={null}
           type="button"
-          className="text-left font-medium hover:underline"
+          aria-label={t("openRequest", { name: approvalLabel(row.original) })}
+          className="inline-block rounded-none border-0 text-left font-medium transition-none hover:underline focus-visible:[box-shadow:none]! focus-visible:[outline-style:auto] active:not-aria-[haspopup]:translate-y-0"
           onClick={() => review(row.original)}
         >
           {row.original.toolName}
-        </button>
+        </Button>
       ),
     },
     {
@@ -107,6 +112,7 @@ export function ApprovalInbox({
       cell: ({ row }) => (row.original.expiresAt ? format(row.original.expiresAt) : "—"),
     },
     createActionsColumn<Approval>({
+      rowLabel: ({ original }) => approvalLabel(original),
       header: runs("colActions"),
       maxInline: 1,
       actions: [{ id: "review", label: t("review"), onSelect: (row) => review(row.original) }],

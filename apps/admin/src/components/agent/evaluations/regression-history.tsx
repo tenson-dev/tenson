@@ -248,7 +248,7 @@ export function RegressionHistory({ id }: { id: string }) {
             />
             <span className={index < 0 ? "sr-only" : "text-xs"}>
               {index < 0
-                ? t("choose", { date: date(item.createdAt) })
+                ? `${t("choose", { date: date(item.createdAt) })} (#${item.id})`
                 : t(index === 0 ? "base" : "target")}
             </span>
           </label>
@@ -313,6 +313,7 @@ export function RegressionHistory({ id }: { id: string }) {
       cell: ({ row }) => score(row.original.avgJudgeScore),
     },
     createActionsColumn<Run>({
+      rowLabel: ({ original }) => `${original.agentSlug} (#${original.id})`,
       header: common("actions"),
       maxInline: 1,
       actions: (row) => [

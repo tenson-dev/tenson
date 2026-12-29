@@ -214,17 +214,25 @@ test("独立文件可跨部门复用，隐藏引用保护原件，最后解绑�
         await uploadPair(owner, pdf, csv);
         await owner.reload();
         await waitForTableReady(owner);
+        const list = await json<{ items: FileItem[]; total: number }>(owner.request.get(files));
+        expect(list.total).toBe(2);
+        const fileId = (file: FileInput) =>
+          list.items.find((item) => item.originalName === file.name)!.id;
         for (const file of [pdf, csv]) {
           await expect(row(file)).toHaveCount(1);
           await expect(row(file)).toContainText("独立上传");
           await expect(row(file)).toContainText("未关联");
-          await expectDownload(row(file).getByRole("button", { name: "下载", exact: true }), file);
+          await expectDownload(
+            row(file).getByRole("button", {
+              name: `下载 ${file.name} (#${fileId(file)})`,
+              exact: true,
+            }),
+            file,
+          );
         }
-        const list = await json<{ items: FileItem[]; total: number }>(owner.request.get(files));
-        expect(list.total).toBe(2);
         return {
-          manual: list.items.find((item) => item.originalName === pdf.name)!.id,
-          prices: list.items.find((item) => item.originalName === csv.name)!.id,
+          manual: fileId(pdf),
+          prices: fileId(csv),
         };
       });
     const local = {
@@ -338,8 +346,11 @@ test("独立文件可跨部门复用，隐藏引用保护原件，最后解绑�
       await waitForTableReady(owner);
       await expect(row(pdf)).toContainText("已关联");
       await expect(row(pdf)).not.toContainText(/附件示例|HT-/);
-      await expect(row(pdf).getByRole("button", { name: "行操作" })).toHaveCount(0);
-      const open = row(pdf).getByRole("button", { name: "详情" });
+      await expect(row(pdf).locator('button[aria-haspopup="menu"]')).toHaveCount(0);
+      const open = row(pdf).getByRole("button", {
+        name: `详情 ${pdf.name} (#${manual})`,
+        exact: true,
+      });
       await open.press("Enter");
       const sheet = owner.getByRole("dialog", { name: "文件详情" });
       await expect(sheet).toContainText("文件仍在使用");
@@ -440,7 +451,9 @@ test("独立文件可跨部门复用，隐藏引用保护原件，最后解绑�
       const url = await checkedDownload(owner.request, path, pdf);
       await owner.goto("/system/files");
       await waitForTableReady(owner);
-      await row(pdf).getByRole("button", { name: "行操作" }).click();
+      await row(pdf)
+        .getByRole("button", { name: `${pdf.name} (#${manual}) 的操作`, exact: true })
+        .click();
       await owner.getByRole("menuitem", { name: "删除" }).click();
       const confirm = owner.getByRole("alertdialog");
       await expect(confirm).toContainText(pdf.name);
@@ -462,7 +475,10 @@ test("独立文件可跨部门复用，隐藏引用保护原件，最后解绑�
       await owner.reload();
       await waitForTableReady(owner);
       await expect(row(pdf)).toHaveCount(0);
-      await expectDownload(row(csv).getByRole("button", { name: "下载", exact: true }), csv);
+      await expectDownload(
+        row(csv).getByRole("button", { name: `下载 ${csv.name} (#${prices})`, exact: true }),
+        csv,
+      );
       expect(await candidates()).toMatchObject({ total: 1, items: [{ id: prices }] });
     });
   } finally {

@@ -13,7 +13,11 @@ import * as transfer from "@/lib/api/file-transfer";
 import { type AuthzMe, AuthzProvider } from "@/lib/auth/authz";
 import { AgentRunsConsole } from "@/routes/_dashboard/agent/runs";
 
-import { confirmAgentAction } from "../../../support/agent-confirmation";
+import {
+  agent as uiAgent,
+  confirmAgentAction,
+  performAgentAction,
+} from "../../../support/agent-confirmation";
 import { bindTestRegionalPreferences } from "../../../support/regional-preferences";
 import { SAMPLE_RUN_ITEM, SAMPLE_RUN_DETAIL } from "./run-fixtures";
 
@@ -141,7 +145,11 @@ describe("Agent Runs & Approvals Console (/agent/runs)", () => {
     expect(screen.getByText("1 approved")).toBeDefined();
 
     // Open detail sheet by clicking the thread title.
-    fireEvent.click(screen.getByRole("button", { name: SAMPLE_RUN_ITEM.threadId }));
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: `${SAMPLE_RUN_ITEM.threadId} (#${SAMPLE_RUN_ITEM.runId})`,
+      }),
+    );
 
     const dialog = await screen.findByRole("dialog");
     expect(await within(dialog).findByText("trace-abc-123")).toBeDefined();
@@ -214,7 +222,11 @@ describe("Agent Runs & Approvals Console (/agent/runs)", () => {
     );
 
     render(<ConsoleHarness />);
-    fireEvent.click(await screen.findByRole("button", { name: SAMPLE_RUN_ITEM.threadId }));
+    fireEvent.click(
+      await screen.findByRole("button", {
+        name: `${SAMPLE_RUN_ITEM.threadId} (#${SAMPLE_RUN_ITEM.runId})`,
+      }),
+    );
     const sheet = within(await screen.findByRole("dialog"));
     await sheet.findByText("other_kind");
     expect(sheet.getByText(labels.interruptKindToolApproval)).toBeTruthy();
@@ -246,7 +258,11 @@ describe("Agent Runs & Approvals Console (/agent/runs)", () => {
     );
 
     expect(await screen.findByText(SAMPLE_RUN_ITEM.threadId)).toBeDefined();
-    fireEvent.click(screen.getByRole("button", { name: SAMPLE_RUN_ITEM.threadId }));
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: `${SAMPLE_RUN_ITEM.threadId} (#${SAMPLE_RUN_ITEM.runId})`,
+      }),
+    );
 
     const dialog = await screen.findByRole("dialog");
     expect(await within(dialog).findByText("updateUserStatus")).toBeDefined();
@@ -503,14 +519,14 @@ it("creates and edits an Evaluation Dataset, runs a candidate, compares results 
   await screen.findByText("Cities");
   expect(rows[0]?.cases[0]?.expectedKeywords).toEqual(["Paris", "France"]);
   const caseId = rows[0]?.cases[0]?.id;
-  fireEvent.click(screen.getByRole("button", { name: /row actions/i }));
+  fireEvent.click(screen.getByRole("button", { name: "Actions for Cities" }));
   fireEvent.click(await screen.findByRole("menuitem", { name: common.edit }));
   const edit = within(await screen.findByRole("dialog"));
   fireEvent.input(edit.getByLabelText(/Dataset name/), { target: { value: "Cities v2" } });
   fireEvent.click(edit.getByRole("button", { name: common.save }));
   await screen.findByText("Cities v2");
   expect(rows[0]?.cases[0]?.id).toBe(caseId);
-  fireEvent.click(screen.getByRole("button", { name: t.trigger }));
+  fireEvent.click(screen.getByRole("button", { name: `${t.trigger} Cities v2` }));
   const baseline = within(await screen.findByRole("dialog"));
   const selected = baseline.getByRole("combobox", { name: t.version });
   expect(selected.textContent).toContain("v3 (Current)");
@@ -539,14 +555,13 @@ it("creates and edits an Evaluation Dataset, runs a candidate, compares results 
   );
   expect(screen.getByText("v2")).toBeDefined();
   expect(screen.getByText("Draft (based on v3)")).toBeDefined();
-  fireEvent.click(screen.getAllByRole("button", { name: t.results })[0]!);
+  fireEvent.click(screen.getByRole("button", { name: `${t.results} copilot (#base)` }));
   expect(await screen.findByText("Berlin")).toBeDefined();
   expect(screen.getByText("v2")).toBeDefined();
   fireEvent.click(screen.getByRole("button", { name: t.history }));
-  const checks = await screen.findAllByRole("checkbox", { name: /Select run from/ });
-  fireEvent.click(checks[0]!);
+  fireEvent.click(await screen.findByRole("checkbox", { name: /^Select run from .+ \(#base\)$/ }));
   await screen.findByRole("checkbox", { name: t.base });
-  fireEvent.click(screen.getByRole("checkbox", { name: /Select run from/ }));
+  fireEvent.click(screen.getByRole("checkbox", { name: /^Select run from .+ \(#target\)$/ }));
   await screen.findByRole("checkbox", { name: t.target });
   fireEvent.click(screen.getByRole("button", { name: t.compare }));
   expect(await screen.findByText("Paris")).toBeDefined();
@@ -555,7 +570,7 @@ it("creates and edits an Evaluation Dataset, runs a candidate, compares results 
   expect(screen.getByText("v2")).toBeDefined();
   expect(screen.getByText("Draft (based on v3)")).toBeDefined();
   fireEvent.click(screen.getByRole("button", { name: t.back }));
-  fireEvent.click(screen.getByRole("button", { name: /row actions/i }));
+  fireEvent.click(screen.getByRole("button", { name: "Actions for Cities v2" }));
   fireEvent.click(await screen.findByRole("menuitem", { name: common.delete }));
   fireEvent.click(
     within(await screen.findByRole("alertdialog")).getByRole("button", {
@@ -583,6 +598,42 @@ const approval = {
   decidedAt: null,
   expiresAt: "2099-12-18T08:00:01.000Z",
 };
+it("opens the selected approval when the same tool has two pending requests", async () => {
+  const second = { ...approval, interruptId: "write-2", originalArgs: { title: "Second draft" } };
+  server.use(
+    emptyRuns,
+    api.get("/api/agents/approvals", ({ response }) =>
+      response(200).json({ items: [approval, second], total: 2, page: 1, pageSize: 20 }),
+    ),
+    api.get("/api/agents/approvals/{interruptId}", ({ params, response }) =>
+      response(200).json(params.interruptId === "write-2" ? second : approval),
+    ),
+  );
+  render(<ConsoleHarness />);
+  fireEvent.click(await screen.findByRole("tab", { name: /Approval inbox.*2/ }));
+  await screen.findAllByText(approval.toolName);
+  const names = uiAgent
+    .snapshot()
+    .filter((item) => !item.offPage && item.label?.includes("createNoticeDraft"))
+    .map((item) => item.label);
+  expect(names).toHaveLength(4);
+  expect(names).toEqual(
+    expect.arrayContaining([
+      "Open request for createNoticeDraft (write-1)",
+      "Open request for createNoticeDraft (write-2)",
+      "Review createNoticeDraft (write-1)",
+      "Review createNoticeDraft (write-2)",
+    ]),
+  );
+  await performAgentAction({
+    ref: "Open request for createNoticeDraft (write-2)",
+    action: "press",
+  });
+  const drawer = within(await screen.findByRole("dialog"));
+  const args = await drawer.findByLabelText<HTMLTextAreaElement>("Arguments (JSON)");
+  expect(JSON.parse(args.value)).toEqual({ title: "Second draft" });
+});
+
 function mockInbox() {
   server.use(
     emptyRuns,
@@ -770,7 +821,7 @@ it("reviews ordered Run Evidence, follows a resume and downloads the selected ch
   );
   await screen.findByText(labels.deleted);
   expect(screen.getByText("v4")).toBeTruthy();
-  fireEvent.click(screen.getByRole("button", { name: item.threadId }));
+  fireEvent.click(screen.getByRole("button", { name: `${item.threadId} (#${item.runId})` }));
   const sheet = within(await screen.findByRole("dialog"));
   await sheet.findByText(labels.snapshot);
   for (const label of [

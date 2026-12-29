@@ -53,6 +53,7 @@ export default {
     requested: "Requested",
     tool: "Tool",
     args: "Arguments (JSON)",
+    openRequest: "Open request for {name}",
     review: "Review",
     reason: "Reason",
     approveConsequence: "Allow {tool} to run.",

@@ -190,7 +190,7 @@ it("creates an Agent with scoped resources, disables it and confirms deletion wh
   const copilotCard = await screen.findByRole("article", { name: "Copilot" });
   expect(within(copilotCard).getByText(en.agent.definitions.noResources)).toBeTruthy();
   expect(within(copilotCard).queryByRole("switch")).toBeNull();
-  expect(screen.queryByRole("button", { name: "Edit Copilot" })).toBeNull();
+  expect(screen.queryByRole("button", { name: /^Edit Copilot(?: |$)/ })).toBeNull();
   fireEvent.click(screen.getByRole("button", { name: "Create agent" }));
   const sheet = within(await screen.findByRole("dialog"));
   fireEvent.input(sheet.getByLabelText(/Slug/), { target: { value: "ops" } });
@@ -236,7 +236,7 @@ it("creates an Agent with scoped resources, disables it and confirms deletion wh
   expect(opsCard.textContent).toContain("Skills 1");
   expect(opsCard.textContent).toContain("MCP 1");
   expect(opsCard.textContent).toContain("Subagents 1");
-  fireEvent.click(within(opsCard).getByRole("button", { name: "Edit Operations" }));
+  fireEvent.click(within(opsCard).getByRole("button", { name: "Edit Operations (ops)" }));
   const edit = within(await screen.findByRole("dialog"));
   fireEvent.click(edit.getByRole("tab", { name: en.agent.definitions.tabBasics }));
   expect(edit.getByLabelText<HTMLInputElement>(/Slug/).disabled).toBe(true);
@@ -248,7 +248,7 @@ it("creates an Agent with scoped resources, disables it and confirms deletion wh
       true,
     ),
   );
-  fireEvent.click(screen.getByRole("button", { name: "Actions for Operations" }));
+  fireEvent.click(screen.getByRole("button", { name: "Actions for Operations (ops)" }));
   fireEvent.click(await screen.findByRole("menuitem", { name: common.delete }));
   const confirmation = await screen.findByRole("alertdialog");
   expect(rows).toHaveLength(2);
@@ -296,7 +296,7 @@ it("preserves the ordered fallback models and timeout when promoting a backup to
     }),
   );
   renderConsole({ authz: makeAuthz({ isSuperAdmin: true }) });
-  await user.click(await screen.findByRole("button", { name: "Edit Copilot" }));
+  await user.click(await screen.findByRole("button", { name: "Edit Copilot (copilot)" }));
   const sheet = within(await screen.findByRole("dialog"));
   const select = async (name: string, option: string) => {
     await user.click(sheet.getByRole("combobox", { name }));
@@ -364,9 +364,9 @@ it("keeps a list-only operator in read-only mode", async () => {
   await screen.findByRole("article", { name: "Copilot" });
   expect(screen.queryByRole("button", { name: "Create agent" })).toBeNull();
   expect(screen.queryByRole("button", { name: "New agent" })).toBeNull();
-  expect(screen.queryByRole("button", { name: "Edit Copilot" })).toBeNull();
+  expect(screen.queryByRole("button", { name: /^Edit Copilot(?: |$)/ })).toBeNull();
   expect(screen.queryByRole("switch")).toBeNull();
-  expect(screen.queryByRole("button", { name: "Edit Copilot" })).toBeNull();
+  expect(screen.queryByRole("button", { name: /^Edit Copilot(?: |$)/ })).toBeNull();
 });
 
 it("toggles a custom agent status from the card and filters by status tab and search", async () => {
@@ -414,7 +414,7 @@ it("toggles a custom agent status from the card and filters by status tab and se
   renderConsole();
   const opsCard = await screen.findByRole("article", { name: "Operations" });
   expect(opsCard.hasAttribute("data-disabled")).toBe(false);
-  await user.click(within(opsCard).getByRole("switch", { name: "Disable Operations" }));
+  await user.click(within(opsCard).getByRole("switch", { name: "Disable Operations (ops)" }));
   await waitFor(() => expect(updates).toEqual([{ slug: "ops", status: "disabled" }]));
   await waitFor(() =>
     expect(screen.getByRole("article", { name: "Operations" }).hasAttribute("data-disabled")).toBe(
@@ -467,7 +467,7 @@ it("edits Copilot delegation without selecting itself or silently discarding an 
     }),
   );
   renderConsole({ authz: makeAuthz({ isSuperAdmin: true }) });
-  fireEvent.click(await screen.findByRole("button", { name: "Edit Copilot" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Edit Copilot (copilot)" }));
   const sheet = within(await screen.findByRole("dialog"));
   expect(sheet.queryByRole("checkbox", { name: "Copilot" })).toBeNull();
   const submit = sheet.getByRole<HTMLButtonElement>("button", {
@@ -512,7 +512,7 @@ it("distinguishes a draft-only agent’s disabled card from its status on first 
   renderConsole();
   const card = within(await screen.findByRole("article", { name: "Operations" }));
   expect(card.getByRole("switch", { checked: false }).hasAttribute("disabled")).toBe(true);
-  fireEvent.click(await card.findByRole("button", { name: "Edit Operations" }));
+  fireEvent.click(await card.findByRole("button", { name: "Edit Operations (ops)" }));
   const sheet = within(await screen.findByRole("dialog"));
   expect(sheet.getByText(/stays disabled until first publication/)).toBeTruthy();
   fireEvent.click(sheet.getByRole("tab", { name: en.agent.definitions.tabBasics }));
@@ -553,7 +553,7 @@ it("marks the new version as published while the open history refreshes after a 
     }),
   );
   renderConsole({ authz: makeAuthz({ isSuperAdmin: true }) });
-  fireEvent.click(await screen.findByRole("button", { name: "Actions for Copilot" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Actions for Copilot (copilot)" }));
   fireEvent.click(await screen.findByRole("menuitem", { name: "Version history" }));
   const sheet = within(await screen.findByRole("dialog"));
   expect(await sheet.findByPlaceholderText("Reason for rollback (optional)")).toBeTruthy();
@@ -610,7 +610,7 @@ it("shows a historical binding and prompt diff, then opens the intact draft afte
     }),
   );
   renderConsole({ authz: makeAuthz({ isSuperAdmin: true }) });
-  fireEvent.click(await screen.findByRole("button", { name: "Actions for Copilot" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Actions for Copilot (copilot)" }));
   fireEvent.click(await screen.findByRole("menuitem", { name: "Version history" }));
   expect(await screen.findByText("Checklist")).toBeTruthy();
   expect(await screen.findByText("- Follow the checklist")).toBeTruthy();

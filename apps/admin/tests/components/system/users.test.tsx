@@ -17,7 +17,7 @@ import { AdminPreferencesProvider } from "@/i18n/preferences-provider";
 import { AuthzProvider, type AuthzMe } from "@/lib/auth/authz";
 import { Route } from "@/routes/_dashboard/system/users";
 
-import { agent, confirmAgentAction } from "../../support/agent-confirmation";
+import { agent, confirmAgentAction, performAgentAction } from "../../support/agent-confirmation";
 
 const { api, server, calls } = await vi.hoisted(() => import("../../support/api-server"));
 afterEach(() => {
@@ -113,6 +113,34 @@ function renderUsers(permissions: AuthzMe["permissions"], items: UserItem[] = []
 
 const writes = () => calls.filter((r) => r.method === "POST");
 const paths = () => calls.map((request) => new URL(request.url).pathname);
+
+it("reveals the selected User's phone when display names and masks match", async () => {
+  const users = ["alex", "sam"].map((username) => ({
+    ...target,
+    id: "id-" + username,
+    username,
+    email: username + "@example.test",
+  }));
+  server.use(
+    api.get("/api/users/{id}/phone", ({ params, response }) =>
+      response(200).json({
+        id: String(params.id),
+        phone: "13812340000",
+        phoneMasked: target.phoneMasked,
+      }),
+    ),
+  );
+  renderUsers([PERMISSIONS.SYSTEM_USER_VIEW_PHONE], users);
+  await screen.findAllByText(target.phoneMasked!);
+  const labels = agent
+    .snapshot()
+    .filter((item) => !item.offPage && item.label?.startsWith("View phone number"))
+    .map((item) => item.label);
+  expect(labels).toEqual(["View phone number: alex", "View phone number: sam"]);
+  await performAgentAction({ ref: "View phone number: sam", action: "press" });
+  await screen.findByText("13812340000");
+  expect(paths().filter((path) => path.endsWith("/phone"))).toEqual(["/api/users/id-sam/phone"]);
+});
 
 it("skips Role options for a read-only User list", async () => {
   renderUsers([]);

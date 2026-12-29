@@ -114,7 +114,15 @@ export function useFilePreview(sources: (PreviewSource | undefined)[]) {
   };
 }
 
-export function PreviewName({ name, onClick }: { name: string; onClick: () => void }) {
+export function PreviewName({
+  name,
+  rowLabel = name,
+  onClick,
+}: {
+  name: string;
+  rowLabel?: string;
+  onClick: () => void;
+}) {
   const t = useTranslations("transfer");
   return (
     <Button
@@ -123,7 +131,7 @@ export function PreviewName({ name, onClick }: { name: string; onClick: () => vo
       variant="link"
       title={name}
       className="h-auto max-w-full min-w-0 shrink justify-start border-0 p-0 text-start text-sm text-foreground underline-offset-4 hover:text-primary"
-      aria-label={t("previewFile", { fileName: name })}
+      aria-label={t("previewFile", { fileName: rowLabel })}
       onClick={onClick}
     >
       <span className="truncate">{name}</span>

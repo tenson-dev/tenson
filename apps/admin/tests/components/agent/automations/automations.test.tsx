@@ -19,7 +19,11 @@ import en from "@/i18n/messages/en-US";
 import { AuthzProvider } from "@/lib/auth/authz";
 import { AutomationWorkspace } from "@/routes/_dashboard/agent/automations";
 
-import { confirmAgentAction, performAgentAction } from "../../../support/agent-confirmation";
+import {
+  agent as uiAgent,
+  confirmAgentAction,
+  performAgentAction,
+} from "../../../support/agent-confirmation";
 import { catalogs } from "../../../support/locales";
 import { bindTestRegionalPreferences } from "../../../support/regional-preferences";
 
@@ -377,7 +381,21 @@ it("opens personal briefings, links the exact Thread and switches the selected a
     "true",
   );
   fireEvent.keyDown(document.activeElement!, { key: "Escape" });
-  fireEvent.click(await screen.findByRole("button", { name: second.name }));
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  const labels = uiAgent
+    .snapshot()
+    .filter((item) => !item.offPage)
+    .map((item) => item.label);
+  for (const name of ["Daily report", "Weekly report"]) {
+    for (const action of ["View automation", "Run now", "Edit", "Delete", "Enable"]) {
+      const label = `${action} ${name}`;
+      expect(
+        labels.filter((value) => value === label),
+        label,
+      ).toHaveLength(1);
+    }
+  }
+  await performAgentAction({ ref: "View automation Weekly report", action: "press" });
   fireEvent.click(await screen.findByRole("button", { name: "Try a test run" }));
   expect(trigger).toBeUndefined();
   const confirmation = await screen.findByRole("alertdialog");
@@ -386,7 +404,9 @@ it("opens personal briefings, links the exact Thread and switches the selected a
   await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
   fireEvent.keyDown(document.activeElement!, { key: "Escape" });
   fireEvent.click(await screen.findByRole("radio", { name: "Paused" }));
-  await waitFor(() => expect(screen.queryByRole("button", { name: rule.name })).toBeNull());
+  await waitFor(() =>
+    expect(screen.queryByRole("button", { name: "View automation Daily report" })).toBeNull(),
+  );
   fireEvent.change(screen.getByRole("searchbox"), { target: { value: "Weekly" } });
   await waitFor(() =>
     expect(calls.some((c) => new URL(c.url).searchParams.get("keyword") === "Weekly")).toBe(true),

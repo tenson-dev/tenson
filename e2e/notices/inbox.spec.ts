@@ -47,6 +47,7 @@ test("接收人标记末页已读后可继续阅读，撤回会同步关闭详�
           params: { expectedUpdatedAt: updatedAt },
         }),
       ).toBeOK();
+      return id;
     };
 
     const initial = (await (await page.request.get("/api/notices/inbox")).json()) as {
@@ -72,14 +73,14 @@ test("接收人标记末页已读后可继续阅读，撤回会同步关闭详�
 
     await card.getByText("全部公告", { exact: true }).click();
     const title = ns.prefix + "_revoke";
-    await publish(title);
+    const noticeId = await publish(title);
     const entry = card.getByText(title, { exact: true });
     await entry.click();
     const reader = page.getByRole("dialog", { name: title });
     await expect(reader).toBeVisible();
     await publisher.goto("/system/notices?keyword=" + title);
     const row = publisher.getByRole("row").filter({ hasText: title });
-    await row.getByRole("button", { name: "撤回", exact: true }).click();
+    await row.getByRole("button", { name: `撤回 ${title} (#${noticeId})`, exact: true }).click();
     const confirmation = publisher.getByRole("alertdialog", { name: "撤回" });
     await expect(confirmation).toContainText(title);
     await confirmation.getByRole("button", { name: "撤回", exact: true }).click();

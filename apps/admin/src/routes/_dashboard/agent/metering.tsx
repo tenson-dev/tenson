@@ -151,6 +151,8 @@ function AgentMeteringPage() {
       ),
     },
     createActionsColumn<QuotaItem>({
+      rowLabel: ({ original }) =>
+        `${target(original)} · ${names[original.metricCode]} (#${original.id})`,
       header: common("actions"),
       maxInline: 1,
       actions: [

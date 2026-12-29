@@ -144,6 +144,7 @@ export function KnowledgeConsole({
   });
 
   function knowledgeCard(item: Base) {
+    const rowLabel = `${item.name} (#${item.id})`;
     const deptName = departments.get(item.deptId);
     const description = item.description.trim();
     const roleIds = item.allowedRoleIds;
@@ -164,7 +165,7 @@ export function KnowledgeConsole({
       >
         <Button
           variant="link"
-          aria-label={t("openDocuments", { name: item.name })}
+          aria-label={t("openDocuments", { name: rowLabel })}
           title={item.name}
           className="absolute inset-0 size-full cursor-pointer rounded-xl"
           onClick={() => onOpen(String(item.id))}
@@ -249,7 +250,7 @@ export function KnowledgeConsole({
           </div>
           <DataTableRowActions<Base, Base>
             row={item}
-            triggerLabel={labels("actions", { name: item.name })}
+            rowLabel={rowLabel}
             className="relative z-10 shrink-0"
             maxInline={1}
             actions={[

@@ -212,14 +212,16 @@ export function CacheKeyTable({
               value={draftKeyword}
             />
             {draftKeyword ? (
-              <button
-                aria-label={t("cacheClearFilter")}
-                className="absolute top-1/2 right-1.5 inline-flex size-5 -translate-y-1/2 items-center justify-center rounded-sm text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+              <Button
+                size={null}
+                variant={null}
+                aria-label={t("cacheClearSearch")}
+                className="absolute top-1/2 right-1.5 inline-flex size-5 -translate-y-1/2 items-center justify-center rounded-sm border-0 text-base font-normal text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:[box-shadow:none]! focus-visible:[outline-style:auto] active:not-aria-[haspopup]:-translate-y-1/2"
                 onClick={clearFilter}
                 type="button"
               >
-                <HugeiconsIcon icon={Cancel01Icon} size={12} strokeWidth={2} />
-              </button>
+                <HugeiconsIcon className="size-3" icon={Cancel01Icon} strokeWidth={2} />
+              </Button>
             ) : null}
           </div>
           <Button size="sm" type="submit" variant="outline">
@@ -230,7 +232,13 @@ export function CacheKeyTable({
         {keyword ? (
           <div className="flex items-center gap-1.5">
             <DictBadge variant="info">{t("cacheFilteredBy", { keyword })}</DictBadge>
-            <Button onClick={clearFilter} size="xs" type="button" variant="ghost">
+            <Button
+              aria-label={t("cacheClearKeyFilter")}
+              onClick={clearFilter}
+              size="xs"
+              type="button"
+              variant="ghost"
+            >
               {t("cacheClearFilter")}
             </Button>
           </div>
@@ -268,39 +276,46 @@ export function CacheKeyTable({
             {keysQuery.isPending ? (
               <KeysTableSkeleton />
             ) : (
-              keyItems.map((item) => {
+              keyItems.map((item, index) => {
+                // 脱敏后的键名可能相同，批次内用行号区分，不能把操作句柄放进可访问名称。
+                const rowLabel = `${item.displayKey} (#${index + 1})`;
                 const ttlTone = resolveTtlTone(item.ttlSeconds);
-                const isCopied = copiedKey === item.displayKey;
+                const isCopied = copiedKey === item.key;
                 return (
                   <TableRow className="group hover:bg-muted/30" key={item.key}>
                     <TableCell className="max-w-md px-3.5 py-2.5">
                       <div className="flex items-center gap-1.5">
-                        <button
-                          className="min-w-0 truncate text-left font-mono text-xs text-foreground hover:text-primary hover:underline focus-visible:underline focus-visible:outline-none"
+                        <Button
+                          size={null}
+                          variant={null}
+                          aria-label={`${t("cacheKey")} ${rowLabel}`}
+                          className="block min-w-0 shrink truncate rounded-none border-0 text-left font-mono text-xs font-normal text-foreground transition-none hover:text-primary hover:underline focus-visible:underline focus-visible:[box-shadow:none]! focus-visible:outline-none active:not-aria-[haspopup]:translate-y-0"
                           onClick={() => openInspector(item)}
                           title={item.displayKey}
                           type="button"
                         >
                           {item.displayKey}
-                        </button>
-                        <button
-                          aria-label={t("cacheCopyKey")}
+                        </Button>
+                        <Button
+                          size={null}
+                          variant={null}
+                          aria-label={`${t("cacheCopyKey")} ${rowLabel}`}
                           className={cn(
-                            "inline-flex size-6 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-opacity hover:bg-muted hover:text-foreground focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none",
+                            "inline-flex size-6 shrink-0 items-center justify-center rounded-md border-0 font-normal text-muted-foreground transition-opacity hover:bg-muted hover:text-foreground focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none active:not-aria-[haspopup]:translate-y-0",
                             isCopied
                               ? "text-emerald-600 opacity-100 dark:text-emerald-400"
                               : "opacity-0 group-hover:opacity-100",
                           )}
-                          onClick={() => void handleCopyKey(item.displayKey)}
+                          onClick={() => void handleCopyKey(item)}
                           title={t("cacheCopyKey")}
                           type="button"
                         >
                           <HugeiconsIcon
+                            className="size-[13px]"
                             icon={isCopied ? Tick02Icon : Copy01Icon}
-                            size={13}
                             strokeWidth={1.8}
                           />
-                        </button>
+                        </Button>
                       </div>
                     </TableCell>
                     <TableCell className="px-3.5 py-2.5">
@@ -340,6 +355,7 @@ export function CacheKeyTable({
                         ]}
                         maxInline={1}
                         row={item}
+                        rowLabel={rowLabel}
                       />
                     </TableCell>
                   </TableRow>
@@ -365,7 +381,13 @@ export function CacheKeyTable({
               {keysQuery.data?.hasMore || keyword ? (
                 <EmptyContent className="flex-row justify-center gap-2">
                   {keyword ? (
-                    <Button onClick={clearFilter} size="sm" type="button" variant="outline">
+                    <Button
+                      aria-label={t("cacheClearShowAll")}
+                      onClick={clearFilter}
+                      size="sm"
+                      type="button"
+                      variant="outline"
+                    >
                       {t("cacheClearFilter")}
                     </Button>
                   ) : null}

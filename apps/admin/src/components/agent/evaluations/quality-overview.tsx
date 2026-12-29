@@ -261,6 +261,7 @@ export function QualityOverview({
     { accessorKey: "userName", header: runs("colActor") },
     { accessorKey: "deptName", header: runs("colDepartment") },
     createActionsColumn<LowScore>({
+      rowLabel: ({ original }) => `${original.agentId} (#${original.id})`,
       header: runs("colActions"),
       maxInline: 1,
       actions: [

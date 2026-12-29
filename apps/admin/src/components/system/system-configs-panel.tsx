@@ -156,6 +156,7 @@ export function SystemConfigsPanel({ impersonated = false }: { impersonated?: bo
       ),
     },
     createActionsColumn<SystemConfigItem>({
+      rowLabel: ({ original }) => original.configKey,
       header: tSystem("common.actions"),
       maxInline: 1,
       actions: [

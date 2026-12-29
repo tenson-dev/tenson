@@ -421,7 +421,7 @@ test("参数管理标注受管键并阻止越界、改名占用和删除", async
       await page.goto("/system/configs");
       await enableShowManaged(page);
 
-      await managedRow.getByRole("button", { name: "编辑", exact: true }).click();
+      await managedRow.getByRole("button", { name: `编辑 ${managedKey}`, exact: true }).click();
       const edit = page.getByRole("dialog", { name: "编辑系统参数" });
       await expect(edit.getByRole("textbox", { name: "参数键" })).toBeDisabled();
       await edit.getByRole("textbox", { name: "参数值" }).fill("65");
@@ -441,7 +441,7 @@ test("参数管理标注受管键并阻止越界、改名占用和删除", async
       await discardEdit();
 
       const customRow = page.getByRole("row").filter({ hasText: customKey });
-      await customRow.getByRole("button", { name: "编辑", exact: true }).click();
+      await customRow.getByRole("button", { name: `编辑 ${customKey}`, exact: true }).click();
       await edit.getByRole("textbox", { name: "参数键" }).fill("sys.i18n.defaultLocale");
       const renamed = page.waitForResponse(
         (response) =>
@@ -453,7 +453,7 @@ test("参数管理标注受管键并阻止越界、改名占用和删除", async
       await expect(page.getByText("系统参数键「sys.i18n.defaultLocale」已存在")).toBeVisible();
       await discardEdit();
 
-      await openMenu(managedRow.getByRole("button", { name: "行操作", exact: true }));
+      await openMenu(managedRow.getByRole("button", { name: `${managedKey} 的操作`, exact: true }));
       await expect(page.getByRole("menuitem", { name: "删除", exact: true })).toBeDisabled();
       expect((await settingsAdmin.delete("/api/configs/" + managedId)).status()).toBe(409);
     } finally {
@@ -493,7 +493,7 @@ test("通过参数管理创建和编辑站点名称后立即更新当前页面",
 
     await enableShowManaged(page);
     const row = page.getByRole("row").filter({ hasText: configKey });
-    await row.getByRole("button", { name: "编辑", exact: true }).click();
+    await row.getByRole("button", { name: `编辑 ${configKey}`, exact: true }).click();
     const edit = page.getByRole("dialog", { name: "编辑系统参数" });
     await edit.getByRole("textbox", { name: "参数值" }).fill(updatedName);
     await edit.getByRole("button", { name: "保存", exact: true }).click();
@@ -540,7 +540,7 @@ test("编辑敏感自定义参数时可显式清空，留空编辑保留原值",
           response.request().method() === "PATCH",
       );
 
-    await row.getByRole("button", { name: "编辑", exact: true }).click();
+    await row.getByRole("button", { name: `编辑 ${configKey}`, exact: true }).click();
     await expect(edit.getByLabel("参数值", { exact: true })).toHaveValue("");
     await edit.getByRole("textbox", { name: "参数名称" }).fill("E2E 敏感参数重新命名");
     const retain = save();
@@ -552,7 +552,7 @@ test("编辑敏感自定义参数时可显式清空，留空编辑保留原值",
     expect(retainedRequest).not.toHaveProperty("configValue");
     await expect(edit).toBeHidden();
 
-    await row.getByRole("button", { name: "编辑", exact: true }).click();
+    await row.getByRole("button", { name: `编辑 ${configKey}`, exact: true }).click();
     const clear = edit.getByRole("checkbox", { name: "清空参数值" });
     await clear.click();
     await expect(clear).toBeChecked();

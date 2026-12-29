@@ -137,6 +137,7 @@ export function useWebhookColumns({
       ),
     },
     createActionsColumn<WebhookSubscriptionItem>({
+      rowLabel: ({ original }) => `${original.name} (#${original.id})`,
       header: t("actions"),
       maxInline: 2,
       actions: (row) => {
@@ -261,6 +262,7 @@ export function useWebhookColumns({
       ),
     },
     createActionsColumn<WebhookDeliveryItem>({
+      rowLabel: ({ original }) => `${original.eventType} (#${original.id})`,
       header: t("actions"),
       maxInline: 2,
       actions: (row) => {

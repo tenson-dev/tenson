@@ -63,6 +63,7 @@ export function EvaluationDatasets() {
       cell: ({ row }) => date(row.original.updatedAt),
     },
     createActionsColumn<Dataset>({
+      rowLabel: ({ original }) => original.name,
       header: common("actions"),
       maxInline: 2,
       actions: [

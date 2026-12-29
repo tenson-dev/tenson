@@ -53,15 +53,15 @@ test("文件预览使用私有原件，切换格式和查看附件不触发下�
     const note = await upload("txt", "text/plain", Buffer.from("Project description"));
     await page.goto("/system/files");
     await waitForTableReady(page);
-    const preview = (name: string) =>
-      page.getByRole("button", { name: `预览 ${name}`, exact: true });
+    const preview = ({ name, id }: typeof image) =>
+      page.getByRole("button", { name: `预览 ${name} (#${id})`, exact: true });
     const dialog = (name: string) => page.getByRole("dialog", { name, exact: true });
-    await expect(preview(image.name)).toBeVisible();
+    await expect(preview(image)).toBeVisible();
     expect(previews).toEqual([]);
     await page
       .getByRole("row")
       .filter({ hasText: image.name })
-      .getByRole("button", { name: "详情" })
+      .getByRole("button", { name: `详情 ${image.name} (#${image.id})`, exact: true })
       .click();
     const thumbnail = dialog("文件详情").getByRole("button", { name: `预览 ${image.name}` });
     await expect(thumbnail.locator("img")).toBeVisible();
@@ -79,7 +79,7 @@ test("文件预览使用私有原件，切换格式和查看附件不触发下�
     await page.keyboard.press("Escape");
     expect(previews).toEqual([`/api/files/${image.id}/preview-url`]);
 
-    await preview(report.name).click();
+    await preview(report).click();
     const reader = dialog(report.name);
     const firstPage = reader.locator("canvas").first();
     await expect(firstPage).toBeVisible();
@@ -93,7 +93,7 @@ test("文件预览使用私有原件，切换格式和查看附件不触发下�
     await reader.getByRole("searchbox").press("ArrowLeft");
     await expect(reader.getByText("1 / 1", { exact: true })).toBeVisible();
     await page.keyboard.press("Escape");
-    await preview(table.name).click();
+    await preview(table).click();
     await expect(dialog(table.name).getByText("5,800")).toBeVisible();
     const csv = dialog(table.name);
     await expect(csv.getByText("red, blue green")).toBeVisible();
@@ -130,7 +130,7 @@ test("文件预览使用私有原件，切换格式和查看附件不触发下�
     await form.getByRole("button", { name: "保存", exact: true }).click();
     await expect(page.getByRole("heading", { name: recordNo })).toBeVisible();
     saved = true;
-    await preview(note.name).click();
+    await page.getByRole("button", { name: `预览 ${note.name}`, exact: true }).click();
     await expect(dialog(note.name).getByText("Project description")).toBeVisible();
     await page.keyboard.press("ArrowRight");
     await expect(dialog(table.name).getByText("001")).toBeVisible();

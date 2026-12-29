@@ -380,7 +380,7 @@ test("编辑取消保留选择，编辑或删除成功仅移除对应用户", as
     await waitForTableReady(page);
     await page.getByRole("checkbox", { name: "全选本页可选行" }).click();
     const row = page.getByRole("row").filter({ hasText: ns.userAUsername });
-    const edit = row.getByRole("button", { name: "编辑" });
+    const edit = row.getByRole("button", { name: `编辑 ${ns.userAUsername}`, exact: true });
     await edit.click();
     const dialog = page.getByRole("dialog", { name: /编辑用户/ });
     await dialog.getByRole("button", { name: "取消" }).click();
@@ -394,7 +394,7 @@ test("编辑取消保留选择，编辑或删除成功仅移除对应用户", as
     const other = page.getByRole("checkbox", { name: `选择用户「${ns.userBUsername}」` });
     await expect(other).toBeChecked();
     await row.getByRole("checkbox").click();
-    await row.getByRole("button", { name: "行操作" }).click();
+    await row.getByRole("button", { name: `${ns.userAUsername} 的操作`, exact: true }).click();
     await page.getByRole("menuitem", { name: "删除", exact: true }).click();
     await page.getByRole("button", { name: "确认删除" }).click();
     await expect(row).toHaveCount(0);

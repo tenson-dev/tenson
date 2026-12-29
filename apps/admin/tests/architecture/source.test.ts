@@ -129,6 +129,88 @@ function findMultiTablePreferenceKeyViolations(source: string, filePath: string)
   return violations;
 }
 
+function unwrapExpression(value: ts.Expression): ts.Expression {
+  if (
+    ts.isParenthesizedExpression(value) ||
+    ts.isAssertionExpression(value) ||
+    ts.isSatisfiesExpression(value)
+  ) {
+    return unwrapExpression(value.expression);
+  }
+  return value;
+}
+
+function hasExplicitActionLabel(argument: ts.Expression | undefined): boolean {
+  if (!argument) return false;
+  const options = unwrapExpression(argument);
+  if (!ts.isObjectLiteralExpression(options)) return false;
+  return options.properties.some((property) => {
+    const name = property.name;
+    if (!name || !(ts.isIdentifier(name) || ts.isStringLiteralLike(name))) return false;
+    if (name.text !== "rowLabel" && name.text !== "triggerLabel") return false;
+    if (!ts.isPropertyAssignment(property)) {
+      return ts.isShorthandPropertyAssignment(property) || ts.isMethodDeclaration(property);
+    }
+    const value = unwrapExpression(property.initializer);
+    if (ts.isStringLiteralLike(value)) return value.text.trim() !== "";
+    return (
+      value.kind !== ts.SyntaxKind.NullKeyword &&
+      !(ts.isIdentifier(value) && value.text === "undefined")
+    );
+  });
+}
+
+function findUnlabeledActionsColumns(source: string, filePath: string): string[] {
+  const sf = ts.createSourceFile(filePath, source, ts.ScriptTarget.Latest, true);
+  const names = new Set(["createActionsColumn"]);
+  for (const statement of sf.statements) {
+    if (!ts.isImportDeclaration(statement)) continue;
+    const imports = statement.importClause?.namedBindings;
+    if (!imports || !ts.isNamedImports(imports)) continue;
+    for (const spec of imports.elements) {
+      if (spec.propertyName?.text === "createActionsColumn") names.add(spec.name.text);
+    }
+  }
+  const isActionsColumn = (callee: ts.Expression) => {
+    if (ts.isIdentifier(callee)) return names.has(callee.text);
+    if (ts.isPropertyAccessExpression(callee)) return callee.name.text === "createActionsColumn";
+    return (
+      ts.isElementAccessExpression(callee) &&
+      ts.isStringLiteralLike(callee.argumentExpression) &&
+      callee.argumentExpression.text === "createActionsColumn"
+    );
+  };
+  const violations: string[] = [];
+  const visit = (node: ts.Node) => {
+    if (
+      ts.isCallExpression(node) &&
+      isActionsColumn(unwrapExpression(node.expression)) &&
+      !hasExplicitActionLabel(node.arguments[0])
+    ) {
+      violations.push(`${filePath}:${getLineNumber(sf, node)}`);
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(sf);
+  return violations;
+}
+
+function findRawFormControls(source: string, filePath: string): string[] {
+  const sf = parseTsx(source, filePath);
+  const violations: string[] = [];
+  const visit = (node: ts.Node) => {
+    if (ts.isJsxOpeningElement(node) || ts.isJsxSelfClosingElement(node)) {
+      const tag = getJsxTagName(node);
+      if (["input", "textarea", "select"].includes(tag)) {
+        violations.push(`${filePath}:${getLineNumber(sf, node)} <${tag}>`);
+      }
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(sf);
+  return violations;
+}
+
 function findCheckboxesWithoutId(source: string, filePath: string): string[] {
   const sf = parseTsx(source, filePath);
   const violations: string[] = [];
@@ -279,6 +361,70 @@ describe("ADR-0001 & ADR-0011 architecture boundary for apps/admin", () => {
 });
 
 describe("Admin UI design system & accessibility architecture guards", () => {
+  it("requires an explicit rowLabel or triggerLabel on createActionsColumn calls", () => {
+    expect(
+      findUnlabeledActionsColumns(
+        `import { createActionsColumn as column } from "@tenson/ui/blocks/data-table";
+       createActionsColumn<User>({ actions });
+       column({ ...options });
+       table.createActionsColumn({ actions: [{ rowLabel: "nested" }] });
+       createActionsColumn(options);
+       createActionsColumn({ actions, triggerLabel: " " });
+       createActionsColumn({ actions, rowLabel: undefined });
+       table["createActionsColumn"]({ actions });
+       createActionsColumn({ actions, triggerLabel: ("  " as const) });`,
+        "fixture.tsx",
+      ),
+    ).toEqual([
+      "fixture.tsx:2",
+      "fixture.tsx:3",
+      "fixture.tsx:4",
+      "fixture.tsx:5",
+      "fixture.tsx:6",
+      "fixture.tsx:7",
+      "fixture.tsx:8",
+      "fixture.tsx:9",
+    ]);
+    expect(
+      findUnlabeledActionsColumns(
+        `createActionsColumn<User>({ actions, rowLabel: (row) => row.original.username });
+       createActionsColumn({ ...options, triggerLabel });
+       table.createActionsColumn({ "rowLabel": label });
+       createActionsColumn({ actions, rowLabel(row) { return row.id; } });
+       createActionsColumn(({ actions, rowLabel } satisfies Options));
+       createActionsColumn({ actions, triggerLabel: "Actions for Chen" } as const);`,
+        "ok.tsx",
+      ),
+    ).toEqual([]);
+    const violations = listFiles(srcDir, /\.[jt]sx?$/).flatMap((path) =>
+      findUnlabeledActionsColumns(readFileSync(path, "utf8"), relative(srcDir, path)),
+    );
+    expect(violations, "Name row actions with rowLabel or triggerLabel (ADR-0041)").toEqual([]);
+  });
+
+  it("forbids raw input, textarea and select controls in Admin JSX", () => {
+    expect(
+      findRawFormControls(
+        `<>
+        <input type="search" />
+        <textarea>Note</textarea>
+        <select><option>Option</option></select>
+      </>`,
+        "fixture.tsx",
+      ),
+    ).toEqual(["fixture.tsx:2 <input>", "fixture.tsx:3 <textarea>", "fixture.tsx:4 <select>"]);
+    expect(
+      findRawFormControls(
+        `<><Input /><Textarea /><Select /><Button /><span>{"<input>"}</span></>`,
+        "ok.tsx",
+      ),
+    ).toEqual([]);
+    const violations = listFiles(srcDir, /\.[jt]sx$/).flatMap((path) =>
+      findRawFormControls(readFileSync(path, "utf8"), relative(srcDir, path)),
+    );
+    expect(violations, "Use the @tenson/ui form controls (ADR-0041)").toEqual([]);
+  });
+
   it("forbids <Select> inside ServerDataTable/AdminDataTable toolbar filters", () => {
     expect(
       findSelectInTableFilters(

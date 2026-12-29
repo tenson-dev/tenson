@@ -547,7 +547,9 @@ test.describe.serial("Core E2E Regression Suite", () => {
 
       const targetRow = adminPage.locator("tbody tr", { hasText: `@${ns.userAUsername}` }).first();
       await expect(targetRow).toBeVisible();
-      await targetRow.getByRole("button", { name: "强退会话" }).click();
+      await targetRow
+        .getByRole("button", { name: new RegExp(`^强退会话 ${ns.userAUsername} \\(#\\d+\\)$`) })
+        .click();
 
       const confirmDialog = adminPage.getByRole("alertdialog");
       await expect(confirmDialog).toBeVisible();

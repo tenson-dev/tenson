@@ -5,6 +5,7 @@ import {
   createTreeColumn,
   type DataTableColumnDefList,
   DataTableContent,
+  type DataTableRow,
   DataTableSearchInput,
   DataTableToolbar,
   DataTableViewOptions,
@@ -37,6 +38,9 @@ import { useConfirmAction } from "../../../lib/hooks/confirm-action";
 import { useAdminDateTime } from "../../../lib/i18n/date";
 
 type DepartmentTreeNode = TreeNode<DepartmentItem>;
+
+const departmentRowLabel = ({ original }: DataTableRow<DepartmentTreeNode>) =>
+  `${original.name} (#${original.id})`;
 
 export const Route = createFileRoute("/_dashboard/system/departments")({
   validateSearch: (search: Record<string, unknown>): { keyword?: string } => {
@@ -103,8 +107,7 @@ function DepartmentsPage() {
     createTreeColumn<DepartmentTreeNode>({
       accessorKey: "name",
       header: tSystem("departments.name"),
-      expandLabel: tSystem("departments.expandChildren"),
-      collapseLabel: tSystem("departments.collapseChildren"),
+      rowLabel: departmentRowLabel,
       cell: ({ row }) => {
         const dept = row.original;
         const isRoot = dept.isRoot;
@@ -153,6 +156,7 @@ function DepartmentsPage() {
       ),
     },
     createActionsColumn<DepartmentTreeNode>({
+      rowLabel: departmentRowLabel,
       header: tSystem("common.actions"),
       maxInline: 2,
       actions: (targetRow) => {

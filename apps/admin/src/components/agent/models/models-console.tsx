@@ -110,6 +110,7 @@ export function AgentModelsConsole({ impersonated = false }: { impersonated?: bo
   });
   function modelCard({ model, connection }: ConnectedModel) {
     const title = model.displayName || model.name;
+    const rowLabel = `${title} (#${model.id})`;
     const vendor = providerName(connection.provider);
     return (
       <article
@@ -121,7 +122,7 @@ export function AgentModelsConsole({ impersonated = false }: { impersonated?: bo
         {canUpdate ? (
           <Button
             variant="link"
-            aria-label={t("editNamed", { name: title })}
+            aria-label={t("editNamed", { name: rowLabel })}
             title={title}
             className="absolute inset-0 size-full cursor-pointer rounded-xl"
             onClick={() => setEditor(model)}
@@ -167,7 +168,7 @@ export function AgentModelsConsole({ impersonated = false }: { impersonated?: bo
                 checked={model.enabled}
                 disabled={toggle.pending}
                 aria-label={t(model.enabled ? "disable" : "enable", {
-                  name: title,
+                  name: rowLabel,
                 })}
                 onCheckedChange={(enabled) => {
                   const { id, reasoningEfforts, ...fields } = model;
@@ -216,7 +217,8 @@ export function AgentModelsConsole({ impersonated = false }: { impersonated?: bo
           </div>
           <DataTableRowActions<AgentModel, AgentModel>
             row={model}
-            triggerLabel={t("actions", { name: title })}
+            rowLabel={rowLabel}
+            triggerLabel={t("actions", { name: rowLabel })}
             className="relative z-10 shrink-0"
             maxInline={1}
             actions={[

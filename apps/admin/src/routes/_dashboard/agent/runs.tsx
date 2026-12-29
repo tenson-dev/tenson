@@ -171,6 +171,7 @@ function RunList({ rawSearch, onNavigate }: ConsoleProps) {
         return (
           <div className="space-y-1">
             <button
+              aria-label={`${item.threadId} (#${item.runId})`}
               className="block max-w-full truncate text-left font-mono text-xs text-foreground hover:underline"
               onClick={() => openRunDetail(item.runId)}
               title={item.threadId}
@@ -281,6 +282,7 @@ function RunList({ rawSearch, onNavigate }: ConsoleProps) {
       },
     },
     createActionsColumn<AgentRunItem>({
+      rowLabel: ({ original }) => original.runId,
       header: t("colActions"),
       size: 100,
       maxInline: 1,

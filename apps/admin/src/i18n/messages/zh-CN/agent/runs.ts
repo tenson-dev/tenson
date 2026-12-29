@@ -52,6 +52,7 @@ export default {
     requested: "申请时间",
     tool: "工具",
     args: "参数（JSON）",
+    openRequest: "打开 {name} 的申请",
     review: "查看申请",
     reason: "理由",
     approveConsequence: "允许执行工具「{tool}」。",

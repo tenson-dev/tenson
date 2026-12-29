@@ -119,7 +119,7 @@ test("只保存备注时保留另一窗口刚暂停的调度", async ({ page }) 
     await expect(page).toHaveURL((url) => url.searchParams.get("keyword") === keyword);
     expect((await filtered).ok()).toBe(true);
     const row = page.getByRole("row").filter({ hasText: name });
-    await openMenu(row.getByRole("button", { name: "行操作" }));
+    await openMenu(row.getByRole("button", { name: `${name} (#${id}) 的操作`, exact: true }));
     await page.getByRole("menuitem", { name: "编辑", exact: true }).click();
     const dialog = page.getByRole("dialog");
     await dialog.getByRole("textbox", { name: "备注" }).fill("维护中");

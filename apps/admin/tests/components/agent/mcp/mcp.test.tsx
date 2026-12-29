@@ -153,7 +153,7 @@ describe("MCP Tool Sources Console (/agent/mcp)", () => {
     expect(card.getByText("Authorization")).toBeDefined();
     expect(card.getByText("x-tenant-key")).toBeDefined();
     expect(card.getByText(labels.testPassed)).toBeDefined();
-    fireEvent.click(card.getByRole("switch"));
+    fireEvent.click(card.getByRole("switch", { name: "Disable Helpdesk Gateway (helpdesk)" }));
     await waitFor(() => expect(toggle).toHaveBeenCalledWith({ status: "disabled" }));
     await waitFor(() =>
       expect(screen.getByRole("article").hasAttribute("data-disabled")).toBe(true),
@@ -168,7 +168,9 @@ describe("MCP Tool Sources Console (/agent/mcp)", () => {
     expect(screen.queryByRole("article")).toBeNull();
     fireEvent.change(screen.getByRole("searchbox"), { target: { value: "helpdesk" } });
     expect(
-      within(screen.getByRole("article")).getByRole("button", { name: /1 \/ 2/ }),
+      within(screen.getByRole("article")).getByRole("button", {
+        name: "1 / 2 tools enabled Helpdesk Gateway (helpdesk)",
+      }),
     ).toBeDefined();
   });
 
@@ -180,7 +182,9 @@ describe("MCP Tool Sources Console (/agent/mcp)", () => {
       ),
     );
     renderConsole();
-    fireEvent.click(await screen.findByRole("button", { name: commonLabels.edit }));
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Edit Helpdesk Gateway (helpdesk)" }),
+    );
     const ui = within(await screen.findByRole("dialog"));
     fireEvent.input(await ui.findByDisplayValue(gateway.name), { target: { value: "Draft" } });
     fireEvent.click(ui.getByRole("button", { name: copilotLabels.cancel }));
@@ -227,7 +231,11 @@ describe("MCP Tool Sources Console (/agent/mcp)", () => {
       }),
     );
     renderConsole();
-    fireEvent.click(await screen.findByRole("button", { name: /1 \/ 2/ }));
+    fireEvent.click(
+      await screen.findByRole("button", {
+        name: "1 / 2 tools enabled Helpdesk Gateway (helpdesk)",
+      }),
+    );
     const ui = within(await screen.findByRole("dialog"));
     fireEvent.click(ui.getByRole("button", { name: labels.runTest }));
     expect(await ui.findByText("Gateway unavailable")).toBeDefined();
@@ -447,7 +455,9 @@ describe("MCP Tool Sources Console (/agent/mcp)", () => {
     });
 
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-    fireEvent.click(screen.getByRole("button", { name: /1 \/ 2/ }));
+    fireEvent.click(
+      screen.getByRole("button", { name: "1 / 2 tools enabled Helpdesk API (helpdesk)" }),
+    );
     const tools = within(await screen.findByRole("dialog"));
     expect(tools.getByRole("checkbox", { name: /readTicket/ }).getAttribute("aria-checked")).toBe(
       "true",
@@ -455,7 +465,7 @@ describe("MCP Tool Sources Console (/agent/mcp)", () => {
     fireEvent.click(tools.getByRole("button", { name: copilotLabels.cancel }));
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
 
-    fireEvent.click(screen.getByRole("button", { name: commonLabels.edit }));
+    fireEvent.click(screen.getByRole("button", { name: "Edit Helpdesk API (helpdesk)" }));
     const editDialog = await screen.findByRole("dialog");
     expect(within(editDialog).queryByDisplayValue("Bearer top-secret")).toBeNull();
     fireEvent.click(within(editDialog).getByRole("radio", { name: labels.authHeadersModeClear }));
@@ -468,7 +478,7 @@ describe("MCP Tool Sources Console (/agent/mcp)", () => {
     fireEvent.click(await within(editDialog).findByRole("button", { name: copilotLabels.cancel }));
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
 
-    fireEvent.click(screen.getByRole("button", { name: /Actions for Helpdesk API/i }));
+    fireEvent.click(screen.getByRole("button", { name: "Actions for Helpdesk API (helpdesk)" }));
     fireEvent.click(await screen.findByRole("menuitem", { name: commonLabels.delete }));
     const confirmDialog = await screen.findByRole("alertdialog");
     fireEvent.click(

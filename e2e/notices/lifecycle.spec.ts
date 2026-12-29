@@ -19,20 +19,13 @@ test("公告更正前先撤回，重发后原读者须重新确认", async ({ br
   const correction = "1 月 2 日放假";
   const emptyList = page.locator('[data-slot="data-table-empty-row"]').getByText(/^暂无数据/u);
   const row = page.getByRole("row").filter({ hasText: title });
-  const action = (name: string) => row.getByRole("button", { name, exact: true });
+  const button = (name: string) => row.getByRole("button", { name, exact: true });
   const confirm = page.getByRole("alertdialog");
   const preview = page.getByRole("dialog", { name: title, exact: true });
   const { card, expectUnread } = noticeInbox(reader);
   const entry = card.getByText(title, { exact: true });
   const detail = reader.getByRole("dialog", { name: title, exact: true });
   const impact = { 发布: "所有登录用户", 撤回: "所有人的收件箱", 重新发布: "重新变为未读" };
-  const decide = async (label: keyof typeof impact, approve: boolean) => {
-    await action(label).click();
-    await expect(confirm).toContainText(title);
-    await expect(confirm).toContainText(impact[label]);
-    await confirm.getByRole("button", { name: approve ? label : "取消", exact: true }).click();
-    await expect(confirm).toBeHidden();
-  };
   let noticeId: number | undefined;
   try {
     await fixtures.provisionUser({
@@ -66,6 +59,16 @@ test("公告更正前先撤回，重发后原读者须重新确认", async ({ br
     expect(response.status()).toBe(201);
     const createdNotice = (await response.json()) as { id: number; createdByName: string };
     noticeId = createdNotice.id;
+    const rowLabel = `${title} (#${noticeId})`;
+    const action = (name: string) => button(`${name} ${rowLabel}`);
+    const menu = button(`${rowLabel} 的操作`);
+    const decide = async (label: keyof typeof impact, approve: boolean) => {
+      await action(label).click();
+      await expect(confirm).toContainText(title);
+      await expect(confirm).toContainText(impact[label]);
+      await confirm.getByRole("button", { name: approve ? label : "取消", exact: true }).click();
+      await expect(confirm).toBeHidden();
+    };
     const author = createdNotice.createdByName;
     const expectPublication = async () => {
       await expect(row).toContainText("发布人：" + author);
@@ -77,7 +80,7 @@ test("公告更正前先撤回，重发后原读者须重新确认", async ({ br
       return timestamp;
     };
     await expect(row.getByText("草稿", { exact: true })).toBeVisible();
-    await action(title).click();
+    await button(rowLabel).click();
     await expect(preview.getByText(original)).toBeVisible();
     await expect(preview).toContainText("创建人：" + author);
     await page.keyboard.press("Escape");
@@ -89,9 +92,9 @@ test("公告更正前先撤回，重发后原读者须重新确认", async ({ br
 
     await decide("发布", true);
     await expect(row.getByRole("cell", { name: "已读人数 0 人", exact: true })).toBeVisible();
-    await expect(action("编辑")).toHaveCount(0);
+    await expect(row.getByRole("button", { name: /^编辑(?: |$)/ })).toHaveCount(0);
     await expect(action("撤回")).toBeVisible();
-    await action("行操作").click();
+    await menu.click();
     await expect(page.getByRole("menuitem", { name: "已读详情" })).toBeVisible();
     await expect(page.getByRole("menuitem", { name: "删除", exact: true })).toHaveCount(0);
     await page.getByRole("menuitem", { name: "已读详情" }).click();
@@ -111,7 +114,7 @@ test("公告更正前先撤回，重发后原读者须重新确认", async ({ br
     const firstRead = (await readAt.innerText()).replace(/^已读时间：/u, "");
     await expectUnread(initial);
     await page.reload();
-    await action("1 人").click();
+    await button(`1 人 · ${rowLabel}`).click();
     await expect(receipts.getByText(ns.userAName, { exact: true })).toBeVisible();
     await expect(receipts).toContainText(firstRead);
     await page.keyboard.press("Escape");
@@ -134,7 +137,7 @@ test("公告更正前先撤回，重发后原读者须重新确认", async ({ br
     await editor.getByRole("button", { name: "保存修改" }).click();
     await expect(editor).toBeHidden();
     await expect(row.getByText("已撤回", { exact: true })).toBeVisible();
-    await action(title).click();
+    await button(rowLabel).click();
     await expect(preview.getByText(correction)).toBeVisible();
     await expect(preview).toContainText("发布时间：" + firstPublishedAt);
     await expect(preview).toContainText("撤回人：" + author);
@@ -149,7 +152,7 @@ test("公告更正前先撤回，重发后原读者须重新确认", async ({ br
     await decide("重新发布", true);
     await expect(row).toHaveCount(0);
     await page.goto("/system/notices?keyword=" + ns.suffix);
-    await action("0 人").click();
+    await button(`0 人 · ${rowLabel}`).click();
     await expect(receipts).toContainText("本次发布暂无人员已读");
     await expect(receipts.getByText(ns.userAName, { exact: true })).toHaveCount(0);
     await page.keyboard.press("Escape");
@@ -166,7 +169,7 @@ test("公告更正前先撤回，重发后原读者须重新确认", async ({ br
     await expect(detail).toBeHidden();
     await expect(entry).toHaveCount(0);
     await expectUnread(initial);
-    await action("行操作").click();
+    await menu.click();
     await page.getByRole("menuitem", { name: "删除", exact: true }).click();
     await confirm.getByRole("button", { name: "确认删除" }).click();
     await expect(row).toHaveCount(0);

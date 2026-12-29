@@ -187,6 +187,7 @@ function RolesPage() {
       ),
     },
     createActionsColumn<RoleItem>({
+      rowLabel: ({ original }) => `${original.name} (${original.code})`,
       header: tSystem("common.actions"),
       maxInline: 1,
       emptyContent: (row) =>

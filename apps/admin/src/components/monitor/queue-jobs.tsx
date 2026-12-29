@@ -10,6 +10,7 @@ import type { ApiComponents } from "@tenson/api-client";
 import { MAX_QUEUE_RETRY_BATCH, PERMISSIONS } from "@tenson/shared";
 import {
   createActionsColumn,
+  createDataTableLabels,
   type DataTableColumnDefList,
   DataTableFacetedFilter,
   DataTableSearch,
@@ -26,7 +27,7 @@ import {
   SheetTitle,
 } from "@tenson/ui/components/sheet";
 import { type ReactNode, useRef, useState } from "react";
-import { useTranslations } from "use-intl";
+import { useLocale, useTranslations } from "use-intl";
 
 import { $api } from "../../lib/api/client";
 import { INVALIDATE_SCOPES } from "../../lib/api/query-keys";
@@ -59,6 +60,8 @@ type RetryTarget =
       count: number;
       clearSelection?: () => void;
     };
+
+const jobLabel = (job: Job) => `${job.jobName} (${job.jobId})`;
 
 const statuses = [
   "failed",
@@ -117,6 +120,7 @@ export function QueueJobs({
   relatedConsole?: ReactNode;
 }) {
   const t = useTranslations("queues");
+  const { rowAction } = createDataTableLabels(useLocale());
   const formatDateTime = useAdminDateTime();
   const { formatNumber } = useAdminFormat();
   const { search, tableState, updateSearch } = controls;
@@ -211,6 +215,7 @@ export function QueueJobs({
                 )}
                 {original.stacktrace.length > 0 && (
                   <Button
+                    aria-label={rowAction(t("stacktrace"), jobLabel(original))}
                     type="button"
                     size="xs"
                     variant="ghost"
@@ -229,6 +234,7 @@ export function QueueJobs({
     ...(canRetry
       ? [
           createActionsColumn<Job>({
+            rowLabel: ({ original }) => jobLabel(original),
             header: t("actions"),
             maxInline: 1,
             actions: [

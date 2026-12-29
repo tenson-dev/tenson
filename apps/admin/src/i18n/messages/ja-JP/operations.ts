@@ -36,6 +36,9 @@ export default {
   cacheActivity: "アクティブなクライアント {clients} · 毎秒 {ops, number} 回",
   cacheBatchNumber: "バッチ #{batch, number}",
   cacheClearFilter: "絞り込みを解除",
+  cacheClearSearch: "キー検索をクリア",
+  cacheClearKeyFilter: "絞り込みを解除（キャッシュキー）",
+  cacheClearShowAll: "絞り込みを解除して全キーを表示",
   cacheCopyKey: "キーをコピー",
   cacheCopyValue: "値をコピー",
   cacheDescription:

@@ -125,6 +125,7 @@ test("附件按字段保存并可从文件管理追溯，只有成功保存才�
       await expectDownload(savedBody, body);
     });
 
+    const original = await readRecord();
     await test.step("按单号、来源与类型筛选，关闭详情后从原行重新进入业务记录", async () => {
       await page.getByRole("link", { name: "文件管理", exact: true }).click();
       const main = page.getByRole("main");
@@ -144,7 +145,10 @@ test("附件按字段保存并可从文件管理追溯，只有成功保存才�
       await page.getByText("CSV", { exact: true }).click();
       await expect(rows).toHaveCount(1);
       await expect(rows).toContainText(sheet.name);
-      const detail = rows.getByRole("button", { name: "详情" });
+      const detail = rows.getByRole("button", {
+        name: `详情 ${sheet.name} (#${original.supplements[0]!.id})`,
+        exact: true,
+      });
       const filtered = page.url();
       await detail.press("Enter");
       await expect(dialog.getByRole("heading", { name: sheet.name })).toBeVisible();
@@ -158,7 +162,6 @@ test("附件按字段保存并可从文件管理追溯，只有成功保存才�
       await expect(heading).toBeVisible();
     });
 
-    const original = await readRecord();
     const edit = page.getByRole("button", { name: "编辑", exact: true });
     await test.step("撤销移除后用新文件替换正文，取消编辑只留下暂存", async () => {
       await edit.click();

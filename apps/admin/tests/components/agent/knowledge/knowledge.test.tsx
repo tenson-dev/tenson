@@ -99,8 +99,8 @@ const base: ApiComponents["schemas"]["KnowledgeBase"] = {
   boundAgents: [],
 };
 const t = en.agent.knowledge;
-const openCardLabel = (name: string) => t.openDocuments.replace("{name}", name);
-const cardActionsLabel = (name: string) => en.agent.definitions.actions.replace("{name}", name);
+const openCardLabel = (name: string, id: number) =>
+  t.openDocuments.replace("{name}", `${name} (#${id})`);
 const options = {
   departments: [{ id: 1, name: "HQ" }],
   roles: [{ id: 2, name: "Ops" }],
@@ -180,7 +180,7 @@ it("allows editing Knowledge Base metadata without a knowledge Model Assignment"
   await screen.findByText(t.notReady);
   expect(screen.queryByRole("link", { name: t.openScenes })).toBeNull();
   const card = await screen.findByRole("article", { name: base.name });
-  fireEvent.click(within(card).getByRole("button", { name: en.system.common.edit }));
+  fireEvent.click(within(card).getByRole("button", { name: "Edit Manual (#5)" }));
   const form = within(await screen.findByRole("dialog"));
   expect(screen.queryByRole("button", { name: t.back })).toBeNull();
   fireEvent.input(form.getByLabelText(/Knowledge base name/i), { target: { value: "Updated" } });
@@ -225,7 +225,7 @@ it("deletes a Knowledge Base from card actions without opening its documents vie
   expect(within(hrCard).getByText("Leave and onboarding rules")).toBeDefined();
   expect(within(hrCard).getByText("Ops")).toBeDefined();
   expect(within(hrCard).getByText(t.needs_reindex)).toBeDefined();
-  fireEvent.click(within(hrCard).getByRole("button", { name: cardActionsLabel("HR Policies") }));
+  fireEvent.click(within(hrCard).getByRole("button", { name: "Actions for HR Policies (#6)" }));
   fireEvent.click(await screen.findByRole("menuitem", { name: en.system.common.delete }));
   expect(screen.queryByRole("button", { name: t.back })).toBeNull();
   const dialog = within(await screen.findByRole("alertdialog"));
@@ -281,7 +281,7 @@ it("renders bound Agent Definitions with published, draft, and empty states on K
   expect(within(emptyCard).getByText(en.agent.skills.noAgents)).toBeDefined();
 
   fireEvent.click(
-    within(boundCard).getByRole("button", { name: openCardLabel("Support Playbook") }),
+    within(boundCard).getByRole("button", { name: openCardLabel("Support Playbook", 11) }),
   );
   expect(await screen.findByText(t.emptyDocumentsTitle)).toBeDefined();
 });
@@ -539,12 +539,12 @@ it("links to model assignments with read permission and disables indexing and re
   });
   const link = await screen.findByRole("link", { name: t.openScenes });
   expect(link.getAttribute("href")).toBe("/agent/settings?group=scenes");
-  fireEvent.click(await screen.findByRole("button", { name: openCardLabel(base.name) }));
+  fireEvent.click(await screen.findByRole("button", { name: openCardLabel(base.name, base.id) }));
   await screen.findByText(t.errors.embedding);
   expect(screen.getByRole("table")).toBeDefined();
   expect(screen.getByText(t.notReady)).toBeDefined();
   expect(screen.getByRole("link", { name: t.openScenes })).toBeDefined();
-  for (const name of [t.importFiles, t.rebuild, t.retry]) {
+  for (const name of [t.importFiles, t.rebuild, `${t.retry} guide.pdf (#4)`]) {
     expect(
       screen
         .getByRole("button", { name })
@@ -564,7 +564,7 @@ it("disables first import and the stale index rebuild when knowledge is unavaila
   );
   renderConsole();
   await screen.findByText(t.notReady);
-  fireEvent.click(await screen.findByRole("button", { name: openCardLabel(base.name) }));
+  fireEvent.click(await screen.findByRole("button", { name: openCardLabel(base.name, base.id) }));
   await screen.findByText(t.emptyDocumentsTitle);
   for (const name of [t.importFirst, t.rebuild]) {
     expect(screen.getByRole("button", { name })).toHaveProperty("disabled", true);
@@ -589,7 +589,7 @@ it("explains OCR and Document Parser failures on the affected Knowledge Document
     ),
   );
   renderConsole();
-  fireEvent.click(await screen.findByRole("button", { name: openCardLabel(base.name) }));
+  fireEvent.click(await screen.findByRole("button", { name: openCardLabel(base.name, base.id) }));
   for (const [index, error] of errors.entries()) {
     const row = await screen.findByRole("row", { name: new RegExp(`scan-${index}`) });
     expect(within(row).getByText(t.errors[error])).toBeDefined();
@@ -643,17 +643,17 @@ it("shows a failed document, retries it, pages through the chunks and confirms d
     }),
   );
   renderConsole();
-  fireEvent.click(await screen.findByRole("button", { name: openCardLabel(base.name) }));
+  fireEvent.click(await screen.findByRole("button", { name: openCardLabel(base.name, base.id) }));
   await screen.findByText(t.errors.embedding);
-  fireEvent.click(screen.getByRole("button", { name: t.retry }));
-  fireEvent.click(await screen.findByRole("button", { name: t.preview }));
+  fireEvent.click(screen.getByRole("button", { name: `${t.retry} guide.pdf (#4)` }));
+  fireEvent.click(await screen.findByRole("button", { name: `${t.preview} guide.pdf (#4)` }));
   await screen.findByText("First page");
   expect(screen.queryByRole("button", { name: t.sectionContext })).toBeNull();
   fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: t.next }));
   await screen.findByText("Second page");
   expect(screen.queryByRole("button", { name: t.sectionContext })).toBeNull();
   fireEvent.click(screen.getByRole("button", { name: t.close }));
-  fireEvent.click(await screen.findByRole("button", { name: /row actions/i }));
+  fireEvent.click(await screen.findByRole("button", { name: "Actions for guide.pdf (#4)" }));
   fireEvent.click(await screen.findByRole("menuitem", { name: en.system.common.delete }));
   const confirm = within(await screen.findByRole("alertdialog"));
   expect(rows).toHaveLength(1);
@@ -681,8 +681,8 @@ it("keeps a single page when a Knowledge Document has no published chunks", asyn
     ),
   );
   renderConsole();
-  fireEvent.click(await screen.findByRole("button", { name: openCardLabel(base.name) }));
-  fireEvent.click(await screen.findByRole("button", { name: t.preview }));
+  fireEvent.click(await screen.findByRole("button", { name: openCardLabel(base.name, base.id) }));
+  fireEvent.click(await screen.findByRole("button", { name: "guide.pdf (#4)" }));
   const preview = within(await screen.findByRole("dialog"));
   expect(await preview.findByText("1 / 1")).toBeDefined();
   for (const name of [t.prev, t.next])
@@ -698,7 +698,7 @@ it("hides mutations from read-only users and flags stale indexes", async () => {
   const card = await screen.findByRole("article", { name: base.name });
   expect(within(card).getByText(t.needs_reindex)).toBeDefined();
   expect(screen.queryByRole("button", { name: t.create })).toBeNull();
-  fireEvent.click(within(card).getByRole("button", { name: openCardLabel(base.name) }));
+  fireEvent.click(within(card).getByRole("button", { name: openCardLabel(base.name, base.id) }));
   await screen.findByText(t.emptyDocumentsTitle);
   expect(screen.getByText(t.rebuildBanner)).toBeDefined();
   expect(screen.queryByRole("button", { name: t.rebuild })).toBeNull();
@@ -744,7 +744,7 @@ it("imports confirmed Standalone Files and requests a rebuild only after confirm
     }),
   );
   renderConsole();
-  fireEvent.click(await screen.findByRole("button", { name: openCardLabel(base.name) }));
+  fireEvent.click(await screen.findByRole("button", { name: openCardLabel(base.name, base.id) }));
   fireEvent.click(screen.getByRole("button", { name: t.importFiles }));
   const dialog = await screen.findByRole("dialog");
   fireEvent.change(dialog.querySelector("input[type=file]")!, {
@@ -822,7 +822,7 @@ it("tests recall in the retrieval tab with scores, degraded state, and chunk jum
     }),
   );
   renderConsole({ authz: makeAuthz({ permissions: [PERMISSIONS.AGENT_KNOWLEDGE_LIST] }) });
-  fireEvent.click(await screen.findByRole("button", { name: openCardLabel(base.name) }));
+  fireEvent.click(await screen.findByRole("button", { name: openCardLabel(base.name, base.id) }));
   await screen.findByText("Text V1");
   fireEvent.click(await screen.findByRole("tab", { name: t.recall }));
   const panel = within(await screen.findByRole("tabpanel"));

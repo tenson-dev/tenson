@@ -112,17 +112,16 @@ export function CacheKeyInspector({
               <Button
                 aria-label={t("cacheCopyKey")}
                 className="size-6 shrink-0"
-                onClick={() => void handleCopyKey(inspectTarget.displayKey)}
+                onClick={() => void handleCopyKey(inspectTarget)}
                 size="icon-xs"
                 type="button"
                 variant="ghost"
               >
                 <HugeiconsIcon
                   className={cn(
-                    copiedKey === inspectTarget.displayKey &&
-                      "text-emerald-600 dark:text-emerald-400",
+                    copiedKey === inspectTarget.key && "text-emerald-600 dark:text-emerald-400",
                   )}
-                  icon={copiedKey === inspectTarget.displayKey ? Tick02Icon : Copy01Icon}
+                  icon={copiedKey === inspectTarget.key ? Tick02Icon : Copy01Icon}
                   size={13}
                   strokeWidth={1.8}
                 />

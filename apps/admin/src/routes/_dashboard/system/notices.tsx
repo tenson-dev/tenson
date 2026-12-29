@@ -43,6 +43,8 @@ import { useAdminDateTime } from "../../../lib/i18n/date";
 import { noticeWriteParams, useNoticeWriteOptions } from "../../../lib/notices/write";
 import { defineTableSearch, enumFilter, stringFilter } from "../../../lib/table/table-search";
 
+const noticeRowLabel = (notice: NoticeItem) => `${notice.title} (#${notice.id})`;
+
 const noticeTypeFilter = enumFilter(NOTICE_TYPE_VALUES);
 const noticeStatusFilter = enumFilter(NOTICE_STATUS_VALUES);
 
@@ -124,6 +126,7 @@ function NoticesPage() {
       cell: ({ row }) => (
         <div className="grid justify-items-start gap-0.5">
           <button
+            aria-label={noticeRowLabel(row.original)}
             className="max-w-md truncate text-left font-medium text-foreground hover:text-primary hover:underline"
             onClick={() => preview(row.original)}
             onFocus={preloadNoticePreview}
@@ -171,6 +174,7 @@ function NoticesPage() {
           "—"
         ) : (
           <Button
+            aria-label={`${readerCount(row.original.readCount)} · ${noticeRowLabel(row.original)}`}
             className="px-0"
             onClick={() => setReadersTarget(row.original)}
             size="sm"
@@ -237,6 +241,7 @@ function NoticesPage() {
       ),
     },
     createActionsColumn<NoticeItem>({
+      rowLabel: ({ original }) => noticeRowLabel(original),
       header: tSystem("common.actions"),
       maxInline: 2,
       actions: (targetRow) => {

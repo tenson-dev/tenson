@@ -164,6 +164,7 @@ function useHistoryColumns(onView: (id: string) => void): DataTableColumnDefList
         ),
     },
     createActionsColumn<Inspection>({
+      rowLabel: ({ original }) => `${formatDateTime(original.createdAt)} (${original.id})`,
       header: t("actions"),
       maxInline: 1,
       actions: [{ id: "view", label: t("view"), onSelect: ({ original }) => onView(original.id) }],

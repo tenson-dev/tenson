@@ -54,6 +54,7 @@ export default {
     requested: "申請日時",
     tool: "ツール",
     args: "引数（JSON）",
+    openRequest: "{name} の申請を開く",
     review: "確認する",
     reason: "理由",
     approveConsequence: "ツール「{tool}」の実行を許可します。",

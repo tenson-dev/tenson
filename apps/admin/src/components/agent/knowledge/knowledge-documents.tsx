@@ -68,6 +68,8 @@ import {
 type DocumentRow = ApiComponents["schemas"]["KnowledgeDocument"];
 type Base = ApiComponents["schemas"]["KnowledgeBase"];
 const empty: DocumentRow[] = [];
+const documentRowLabel = (doc: DocumentRow) => `${doc.name} (#${doc.id})`;
+
 const documentStatuses = ["ready", "processing", "pending", "failed", "revoked"] as const;
 const busy = (row: DocumentRow) => row.status === "processing" || row.status === "pending";
 const indexPermissions = [
@@ -158,6 +160,7 @@ export function KnowledgeDocuments({
             <FileTypeIcon fileName={doc.name} size={18} />
             {previewable ? (
               <button
+                aria-label={documentRowLabel(doc)}
                 type="button"
                 className="truncate text-left font-medium text-foreground transition-colors hover:text-primary hover:underline focus-visible:underline focus-visible:outline-none"
                 onClick={() => setPreview({ doc })}
@@ -210,6 +213,7 @@ export function KnowledgeDocuments({
       ),
     },
     createActionsColumn<DocumentRow>({
+      rowLabel: ({ original }) => documentRowLabel(original),
       header: common("actions"),
       maxInline: 1,
       actions: ({ original: doc }) => [

@@ -14,7 +14,11 @@ import {
 import { useCacheKeys, CacheKeyTable } from "../../../components/monitor/cache/key-table";
 import { NamespaceSidebar } from "../../../components/monitor/cache/namespace-sidebar";
 import { CacheOverview } from "../../../components/monitor/cache/overview";
-import type { CacheNamespaceId, CacheConfirmAction } from "../../../components/monitor/cache/types";
+import type {
+  CacheNamespaceId,
+  CacheConfirmAction,
+  CacheKeyItem,
+} from "../../../components/monitor/cache/types";
 import { AdminPage } from "../../../components/table/server-data-table";
 import { getAdminDocumentTitle } from "../../../i18n/document-title";
 import { $api } from "../../../lib/api/client";
@@ -55,13 +59,14 @@ function CacheMonitorPage() {
     setKeyword("");
     setDraftKeyword("");
   };
-  const handleCopyKey = async (displayKey: string) => {
+  // 脱敏后的键名可能相同。操作句柄只用于区分反馈行，复制和提示都只用展示名。
+  const handleCopyKey = async ({ key, displayKey }: CacheKeyItem) => {
     try {
       await navigator.clipboard.writeText(displayKey);
-      setCopiedKey(displayKey);
+      setCopiedKey(key);
       toast.success(t("cacheKeyCopied", { key: displayKey }));
       window.setTimeout(() => {
-        setCopiedKey((current) => (current === displayKey ? null : current));
+        setCopiedKey((current) => (current === key ? null : current));
       }, 1800);
     } catch {
       toast.error(t("stackCopyFailed"));

@@ -196,7 +196,7 @@ const lastQuery = () =>
 async function edit() {
   await show("/system/webhooks", [PERMISSIONS.SYSTEM_WEBHOOK_UPDATE]);
   const row = (await screen.findByText("Unregistered events")).closest("tr")!;
-  fireEvent.click(within(row).getByRole("button", { name: "Edit" }));
+  fireEvent.click(within(row).getByRole("button", { name: "Edit Operations (#7)" }));
   return within(await screen.findByRole("dialog"));
 }
 
@@ -230,7 +230,7 @@ it("requires confirmation before rotating a signing secret and hides the replace
     PERMISSIONS.SYSTEM_WEBHOOK_TEST,
   ]);
   const row = (await screen.findByText("Unregistered events")).closest("tr")!;
-  fireEvent.click(row.querySelector('button[aria-haspopup="menu"]')!);
+  fireEvent.click(within(row).getByRole("button", { name: "Actions for Operations (#7)" }));
   fireEvent.click(await screen.findByText(operations.webhooksRotateSecret));
   await screen.findByRole("alertdialog");
   await confirmAgentAction(

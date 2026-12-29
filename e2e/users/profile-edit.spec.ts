@@ -21,7 +21,7 @@ test("编辑邮箱不会覆盖另一窗口已保存的姓名", async ({ page }) 
     await page.goto("/system/users?keyword=" + user.username);
     await waitForTableReady(page);
     const row = page.getByRole("row").filter({ hasText: user.username });
-    await row.getByRole("button", { name: "编辑" }).click();
+    await row.getByRole("button", { name: `编辑 ${user.username}`, exact: true }).click();
     const dialog = page.getByRole("dialog");
     await dialog.locator("#user-edit-email").fill(ns.userBEmail);
     await expect(
@@ -69,7 +69,7 @@ test("在用户管理修改本人姓名后菜单和个人中心立即使用新�
     await page.goto("/system/users?keyword=" + user.username);
     await waitForTableReady(page);
     const row = page.getByRole("row").filter({ hasText: user.username });
-    await row.getByRole("button", { name: "编辑" }).click();
+    await row.getByRole("button", { name: `编辑 ${user.username}`, exact: true }).click();
     const dialog = page.getByRole("dialog");
     await dialog.locator("#user-edit-name").fill(ns.userBName);
     await dialog.getByRole("button", { name: "保存修改" }).click();

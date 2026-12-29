@@ -85,6 +85,7 @@ export function AgentDefinitionsConsole({ impersonated = false }: { impersonated
   });
 
   function definitionCard(item: Definition) {
+    const rowLabel = `${item.name} (${item.slug})`;
     const settings = item.publishedVersion?.config ?? item.draft;
     const config = settings?.modelConfig;
     const model = config ? options.data?.models.find((m) => m.id === config.modelId) : undefined;
@@ -141,7 +142,7 @@ export function AgentDefinitionsConsole({ impersonated = false }: { impersonated
         {canUpdate && (!item.isBuiltin || superAdmin) && options.data ? (
           <Button
             variant="link"
-            aria-label={t("editNamed", { name: item.name })}
+            aria-label={t("editNamed", { name: rowLabel })}
             title={item.name}
             className="absolute inset-0 size-full cursor-pointer rounded-xl"
             onClick={() => setEditing(item)}
@@ -191,7 +192,7 @@ export function AgentDefinitionsConsole({ impersonated = false }: { impersonated
                   checked={effectiveStatus(item) === "active"}
                   disabled={toggle.pending || !item.publishedVersion}
                   aria-label={t(effectiveStatus(item) === "active" ? "disable" : "enable", {
-                    name: item.name,
+                    name: rowLabel,
                   })}
                   onCheckedChange={(checked) => {
                     const { slug } = item;
@@ -259,7 +260,7 @@ export function AgentDefinitionsConsole({ impersonated = false }: { impersonated
           </div>
           <DataTableRowActions<Definition, Definition>
             row={item}
-            triggerLabel={t("actions", { name: item.name })}
+            rowLabel={rowLabel}
             className="relative z-10 shrink-0"
             maxInline={0}
             actions={[

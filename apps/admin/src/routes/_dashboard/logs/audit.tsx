@@ -244,6 +244,7 @@ function AuditLogsPage() {
       ),
     },
     createActionsColumn<AuditLogItem>({
+      rowLabel: ({ original }) => `${original.action} (#${original.id})`,
       header: t("actions"),
       maxInline: 1,
       actions: [

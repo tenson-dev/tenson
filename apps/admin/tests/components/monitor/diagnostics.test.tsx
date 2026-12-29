@@ -143,8 +143,12 @@ const button = (name: string) => screen.getByRole("button", { name });
 const getCalls = (path: string) =>
   calls.filter((call) => call.method === "GET" && new URL(call.url).pathname === path);
 
-async function openDetails() {
-  fireEvent.click(await screen.findByRole("button", { name: labels.view }));
+async function openDetails(id = report.id) {
+  fireEvent.click(
+    await screen.findByRole("button", {
+      name: (name) => name.startsWith(`${labels.view} `) && name.endsWith(`(${id})`),
+    }),
+  );
   return within(await screen.findByRole("dialog", { name: labels.detailTitle }));
 }
 
@@ -261,7 +265,7 @@ it("shows a failed inspection's message without offering sample downloads", asyn
   );
   await show(PERMISSIONS.MONITOR_DIAGNOSTICS_EXPORT);
   await screen.findByText(labels.noCompleted);
-  const sheet = await openDetails();
+  const sheet = await openDetails(failed.id);
   await sheet.findByText(failed.errorMessage);
   expect(sheet.queryByRole("button", { name: /export/i })).toBeNull();
 });
