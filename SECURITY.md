@@ -6,8 +6,8 @@ Security fixes are maintained on the latest `0.x` release line and the `main` br
 
 | Version          | Supported |
 | :--------------- | :-------- |
-| `0.1.x` / `main` | Yes       |
-| `< 0.1.0`        | No        |
+| `0.2.x` / `main` | Yes       |
+| `< 0.2.0`        | No        |
 
 ## Reporting a Vulnerability
 

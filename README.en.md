@@ -91,7 +91,7 @@ flowchart TB
 Production uses Caddy and a dedicated Worker that consumes BullMQ jobs. Local development uses Vite’s proxy and runs workers inside the API process by default. Dashed arrows indicate optional integrations.
 
 - [Same-Origin Boundary · ADR-0001](./docs/adr/0001-standalone-api-and-admin-boundary.md) — Browsers reach the API through same-origin paths. Admin also fetches data over HTTP during server-side rendering.
-- [Single-Tenant First · ADR-0006](./docs/adr/0006-single-tenant-first-with-multi-tenant-edition.md) — v0.1.0 uses a single-tenant model with centralized Data Scope checks for reads and writes.
+- [Single-Tenant First · ADR-0006](./docs/adr/0006-single-tenant-first-with-multi-tenant-edition.md) — v0.2.0 uses a single-tenant model with centralized Data Scope checks for reads and writes.
 - [Business-Agnostic Foundation · ADR-0028](./docs/adr/0028-business-agnostic-foundation-boundary.md) — Core provides shared infrastructure and declarative extension points. Downstream modules own industry-specific logic and channel integrations.
 
 ## Workspace Structure
@@ -172,10 +172,10 @@ pnpm openapi:check      # Regenerate the SDK and check for drift
 
 ## Production Deployment
 
-Pull the published v0.1.0 images from GHCR for `linux/amd64` or `linux/arm64`. The Worker and database migrations reuse the API image.
+Pull the published v0.2.0 images from GHCR for `linux/amd64` or `linux/arm64`. The Worker and database migrations reuse the API image.
 
-- `ghcr.io/tenson-dev/tenson-api:0.1.0`
-- `ghcr.io/tenson-dev/tenson-admin:0.1.0`
+- `ghcr.io/tenson-dev/tenson-api:0.2.0`
+- `ghcr.io/tenson-dev/tenson-admin:0.2.0`
 
 For a new installation, copy the template in the repository root. For an existing installation, read [Upgrades and migrations](https://tenson.dev/en-US/docs/deployment/operations) ([repository copy](./apps/web/content/docs/deployment/operations.en-US.mdx)) first.
 
@@ -206,7 +206,7 @@ The [deployment guide](https://tenson.dev/en-US/docs/deployment) ([repository co
 - [Domain Glossary](./GLOSSARY.md) · [Design System](./DESIGN.md)
 
 <details>
-<summary>Architecture Decision Records (37 entries, ADR-0001 through ADR-0038)</summary>
+<summary>Architecture Decision Records (39 entries, ADR-0001 through ADR-0040)</summary>
 
 - [ADR-0001](./docs/adr/0001-standalone-api-and-admin-boundary.md) · Standalone API & Admin Same-Origin Boundary
 - [ADR-0002](./docs/adr/0002-openapi-static-codegen-over-rpc.md) · OpenAPI Static Codegen over RPC
@@ -245,6 +245,8 @@ The [deployment guide](https://tenson.dev/en-US/docs/deployment) ([repository co
 - [ADR-0036](./docs/adr/0036-native-queue-ops-and-storage-prefix-ownership.md) · Redacted Native BullMQ Queue Operations and Declarative Storage Prefix Ownership
 - [ADR-0037](./docs/adr/0037-squash-merge-conventional-commits-and-changelog.md) · Squash-Only Pull Request Merges, Conventional Commits and Changelog Generation
 - [ADR-0038](./docs/adr/0038-public-docs-ia-and-writing-standards.md) · Public Documentation Architecture and Writing Standards
+- [ADR-0039](./docs/adr/0039-access-diagnosis-and-role-matrix-boundaries.md) · Access Diagnosis and Unified Role/Department Visibility Boundaries
+- [ADR-0040](./docs/adr/0040-agent-definition-versioning-and-run-evidence.md) · Agent Definition Versioning, Unified Capability Bindings and Compliance Run Evidence Chain
 
 </details>
 

@@ -7,6 +7,36 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-29
+
+### Added
+
+- **Agent Definition versioning & compliance Run Evidence** ([#95](https://github.com/tenson-dev/tenson/pull/95), **ADR-0040**): immutable numbered versions (`v1, v2, ...`) with isolated working drafts, audited rollback, unified capability bindings (Knowledge Bases, Skills, MCP Tool Sources), thread-deletion decoupling, and SHA-256 signed single-run compliance exports.
+- **Knowledge Base multilingual FTS, sections, parsers & catalog** ([#77](https://github.com/tenson-dev/tenson/pull/77), [#103](https://github.com/tenson-dev/tenson/pull/103), **ADR-0033**): built-in CJK bigram + Latin hybrid lexical search, parent-child **Knowledge Sections**, pluggable self-hosted **Document Parsers** (`docling-serve`, `MinerU`, `PaddleOCR-VL`), global `knowledgeEmbedding` / `knowledgeRerank` **Model Assignments**, and unified card catalog with document/chunk counts and bound agents.
+- **Access Diagnosis & unified Role/Department boundaries** ([#85](https://github.com/tenson-dev/tenson/pull/85), **ADR-0039**): read-only `(Permission, Department, createdBy)` diagnosis tool (`system:authz:diagnose`), role matrix UX with role cloning, and query-layer **Data Scope** & governable **Role** filtering across the API.
+- **Domain Event Registry & Outbound Webhook ops** ([#87](https://github.com/tenson-dev/tenson/pull/87), **ADR-0035**): code-first event registry, batch dead-letter replay with dry-run preview, and webhook health alerts.
+- **Native Queue Monitor & Storage Orphan Inspection** ([#86](https://github.com/tenson-dev/tenson/pull/86), [#88](https://github.com/tenson-dev/tenson/pull/88), **ADR-0036**): replaced Bull Board with a redacted native BullMQ monitor and added read-only object storage orphan inspection & diagnostic snapshots backed by a declarative prefix registry.
+- **Upgraded module scaffold & declarative registries** ([#37](https://github.com/tenson-dev/tenson/pull/37)): enhanced `pnpm gen:module` with full-featured vertical slices, Excel export/translation registries, and agent tool generation.
+- **Public docs restructure & SEO/GEO** ([#76](https://github.com/tenson-dev/tenson/pull/76), [#83](https://github.com/tenson-dev/tenson/pull/83), **ADR-0034**, **ADR-0038**): 2-level tri-lingual documentation IA, sitemap/canonical/alternate links, and Admin/API noindex boundaries.
+- **Repository governance & CI efficiency** ([#81](https://github.com/tenson-dev/tenson/pull/81), [#82](https://github.com/tenson-dev/tenson/pull/82), [#84](https://github.com/tenson-dev/tenson/pull/84), **ADR-0037**): Squash-merge Conventional Commits enforcement, Keep a Changelog generator, path-based CI change detection, and single-migration-per-PR & historical migration immutability guards.
+
+### Changed
+
+- **Admin console IA & model protocol ownership** ([#97](https://github.com/tenson-dev/tenson/pull/97), [#89](https://github.com/tenson-dev/tenson/pull/89)): simplified Agent Settings, moved LLM protocol selection onto **Agent Models** (`0005` migration), compacted Cache Monitor namespace sidebar, and refreshed workbench overview.
+- **Monorepo modularization & quality gates** ([#96](https://github.com/tenson-dev/tenson/pull/96), [`89340b8`](https://github.com/tenson-dev/tenson/commit/89340b89fefa967431504c79fe2d4d84890b9028)): decoupled storage from agent runtime via declarative extensions and split hotspot modules.
+- **Privacy boundary for Run Console** ([#108](https://github.com/tenson-dev/tenson/pull/108)): removed `agent_runs.thread_title_snapshot` (`0006` migration) and `threadTitle` from `AgentRunItem` responses so prompt-derived chat titles are never exposed in `/agent/runs`.
+- Upgraded runtime/dev dependencies including `@ui-sdk/core` and `@ui-sdk/react` `0.1.0-beta.26` ([#107](https://github.com/tenson-dev/tenson/pull/107), [#105](https://github.com/tenson-dev/tenson/pull/105)).
+
+### Fixed
+
+- **Code review remediation across Agent, Webhooks, Monitor, UI & Tooling** ([#108](https://github.com/tenson-dev/tenson/pull/108)):
+  - Preserved settled HITL parent runs in Run Evidence chain exports (`readTurn`) and delegated calendar-day bounds to PostgreSQL `AT TIME ZONE` for accurate midnight DST transitions.
+  - Intersected pinned and live published **Agent Definition Versions** across Knowledge, MCP, Skills, and Sandbox loaders (preventing mid-run capability expansion while keeping instant revocation).
+  - Frozen offline evaluation `modelTarget` identities, sourced online evaluation ownership from immutable `agent_runs`, and enforced `governableRoleFilter` + governance checks on Agent Definition and Knowledge Base role selectors.
+  - Added outbox recovery sweeps for stale `pending` Knowledge Documents and orphaned `delivering` Webhook Deliveries, moved Webhook batch replay DNS validation outside `FOR UPDATE` transactions, and deduplicated cross-KB query embeddings to one call per tool invocation.
+  - Bounded filtered BullMQ queue scans, fixed exact 50,000-object Storage scan truncation reporting, synced Knowledge Base catalog cache invalidation, fixed `CascadeSelect` remote search on `path`/`loadKey` changes, and hardened `check-migrations` (`git diff -z` + full journal entry checks) and Plop `datetime` Excel exports.
+- **Environment & frontend fixes** ([`960f41e`](https://github.com/tenson-dev/tenson/commit/960f41e5da26a5ec30d9ff139e53234f153e3d5a), [`7a3b9b3`](https://github.com/tenson-dev/tenson/commit/7a3b9b33bc61cf74255c56eed58cec339e92b053)): aligned Compose env passthrough, HTTP timeout defaults, Admin dev port, and attachment queue refresh microtask deferral.
+
 ## [0.1.0] - 2026-12-25
 
 ### Added

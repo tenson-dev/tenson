@@ -91,7 +91,7 @@ flowchart TB
 生产环境通过 Caddy 分流请求，独立 Worker 消费 BullMQ 队列。本地默认使用 Vite 代理，Worker 在 API 进程内运行。虚线表示可选集成。
 
 - [同源边界 · ADR-0001](./docs/adr/0001-standalone-api-and-admin-boundary.md) — 浏览器通过同源路径访问 API，Admin 服务端渲染也通过 HTTP 读取数据。
-- [单租户优先 · ADR-0006](./docs/adr/0006-single-tenant-first-with-multi-tenant-edition.md) — v0.1.0 采用单租户模型，业务数据读写统一执行数据范围检查。
+- [单租户优先 · ADR-0006](./docs/adr/0006-single-tenant-first-with-multi-tenant-edition.md) — v0.2.0 采用单租户模型，业务数据读写统一执行数据范围检查。
 - [业务无关的通用底座 · ADR-0028](./docs/adr/0028-business-agnostic-foundation-boundary.md) — 核心提供通用能力与声明式扩展点，行业逻辑和渠道适配留在下游模块。
 
 ## 工作区结构
@@ -172,10 +172,10 @@ pnpm openapi:check      # 重新生成 SDK 并检查差异
 
 ## 生产部署
 
-v0.1.0 在 GHCR 发布 `linux/amd64` 和 `linux/arm64` 双架构镜像。Worker 和数据库迁移复用 API 镜像。
+v0.2.0 在 GHCR 发布 `linux/amd64` 和 `linux/arm64` 双架构镜像。Worker 和数据库迁移复用 API 镜像。
 
-- `ghcr.io/tenson-dev/tenson-api:0.1.0`
-- `ghcr.io/tenson-dev/tenson-admin:0.1.0`
+- `ghcr.io/tenson-dev/tenson-api:0.2.0`
+- `ghcr.io/tenson-dev/tenson-admin:0.2.0`
 
 首次部署时，在仓库根目录复制配置模板。已有实例请先阅读[版本升级与数据库迁移](https://tenson.dev/docs/deployment/operations)（[仓库版](./apps/web/content/docs/deployment/operations.mdx)）。
 
@@ -206,7 +206,7 @@ pnpm prod:up
 - [领域术语表](./GLOSSARY.md) · [设计系统](./DESIGN.md)
 
 <details>
-<summary>架构决策记录（ADR-0001 至 ADR-0038，共 37 份）</summary>
+<summary>架构决策记录（ADR-0001 至 ADR-0040，共 39 份）</summary>
 
 - [ADR-0001](./docs/adr/0001-standalone-api-and-admin-boundary.md) · 独立 API 与 Admin 同源边界
 - [ADR-0002](./docs/adr/0002-openapi-static-codegen-over-rpc.md) · 采用 OpenAPI 静态代码生成而非 RPC
@@ -245,6 +245,8 @@ pnpm prod:up
 - [ADR-0036](./docs/adr/0036-native-queue-ops-and-storage-prefix-ownership.md) · 脱敏原生 BullMQ 队列运维与声明式存储前缀归属
 - [ADR-0037](./docs/adr/0037-squash-merge-conventional-commits-and-changelog.md) · 仅 Squash Merge、Conventional Commits 与更新日志生成流程
 - [ADR-0038](./docs/adr/0038-public-docs-ia-and-writing-standards.md) · 公开文档信息架构与编写规范
+- [ADR-0039](./docs/adr/0039-access-diagnosis-and-role-matrix-boundaries.md) · 权限诊断与角色矩阵治理边界
+- [ADR-0040](./docs/adr/0040-agent-definition-versioning-and-run-evidence.md) · 智能体定义版本化、统一能力绑定与合规运行证据链
 
 </details>
 
