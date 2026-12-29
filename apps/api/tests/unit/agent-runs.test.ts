@@ -22,14 +22,14 @@ describe("agent runs service helpers", () => {
     expect(buildPhoenixTraceUrl("https://phoenix.example.com", null)).toBeNull();
   });
 
-  it("uses half-open Shanghai day bounds and preserves explicit UTC instants", () => {
+  it("delegates calendar-day bounds to PostgreSQL AT TIME ZONE and preserves explicit UTC instants", () => {
     expect(
       new PgDialect().sqlToQuery(
         buildEpochMsDateRange({ startAt: "2026-06-16", endAt: "2026-06-16" }, "Asia/Shanghai")!,
       ),
     ).toMatchObject({
-      sql: expect.stringMatching(/>= \$1.*< \$2/u),
-      params: [Date.parse("2026-06-15T16:00:00Z"), Date.parse("2026-06-16T16:00:00Z")],
+      sql: expect.stringMatching(/at time zone \$3.*at time zone \$6/iu),
+      params: ["2026-06-16", 0, "Asia/Shanghai", "2026-06-16", 1, "Asia/Shanghai"],
     });
     expect(
       new PgDialect().sqlToQuery(
@@ -93,7 +93,6 @@ describe("Run Evidence attachments", () => {
   const startedAt = "2026-12-18T00:00:00.000Z";
   const detail: AgentRunDetailDto = {
     runId: "pause",
-    threadTitle: "do not export",
     threadId: "thread",
     threadDeleted: true,
     parentRunId: null,
@@ -171,7 +170,7 @@ describe("Run Evidence attachments", () => {
     const json = JSON.stringify(bundle.runs);
     expect(bundle.meta.sha256).toBe(hash("sha256", json));
     expect(bundle.meta.sha256).toBe(
-      buildRunBundle(detail.runId, [{ ...detail, threadTitle: "changed" }]).meta.sha256,
+      buildRunBundle(detail.runId, [{ ...detail, userName: "changed" }]).meta.sha256,
     );
     expect(bundle.runs[0]).toMatchObject({
       authzSnapshot: { scopeNarrowed: true },

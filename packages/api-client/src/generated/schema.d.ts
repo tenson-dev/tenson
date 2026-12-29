@@ -25247,7 +25247,7 @@ export interface components {
                  * @default dead_letter
                  * @enum {string}
                  */
-                status: "dead_letter" | "failed";
+                status: "failed" | "dead_letter";
             };
         };
         ListWebhooksResponse: {
@@ -26547,7 +26547,6 @@ export interface components {
                 error?: string;
             }[];
             threadId: string;
-            threadTitle: string;
             threadDeleted: boolean;
             definitionVersionNumber: number | null;
             agentId: string;

@@ -91,18 +91,19 @@ export function createEvaluations(
     evaluatorModel?: string,
     passThreshold = 0.5,
   ) {
-    const { agentRuns: runs, agentThreads: threads, agentEvaluations: evaluations } = schema;
+    const { agentRuns: runs, agentEvaluations: evaluations } = schema;
+    // Read immutable execution-time ownership from agent_runs so thread deletion
+    // or subsequent Department transfers cannot drop or skew Data Scope attribution.
     const [context] = await db
       .select({
         definitionVersionId: runs.definitionVersionId,
         definitionVersionNumber: runs.definitionVersionNumber,
-        userId: threads.userId,
-        deptId: threads.deptId,
+        userId: runs.userId,
+        deptId: runs.deptId,
         modelId: sql<string | null>`${runs.details}->>'modelId'`,
         modelName: sql<string | null>`${runs.details}->>'modelName'`,
       })
       .from(runs)
-      .leftJoin(threads, eq(threads.id, runs.threadId))
       .where(eq(runs.runId, score.runId));
     const { name, value, subjectId, agentId, threadId, runId, tags, comment } = score;
     const source =

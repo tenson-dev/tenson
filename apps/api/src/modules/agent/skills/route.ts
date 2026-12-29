@@ -364,7 +364,14 @@ export function createSkillRoute(runtime: ApiRuntime, sourceOptions: SkillSource
   router.openapi({ ...catalog, middleware: runtime.protect(chatPolicy) }, async (c) => {
     const actor = requireAuthzContext(c);
     const agent = await resolveAgent(db, actor, c.req.valid("param").agentId);
-    const source = createSkillSource(db, agent.slug, actor.permissions, bindSkills(agent, "chat"));
+    const source = createSkillSource(
+      db,
+      agent.slug,
+      actor.permissions,
+      bindSkills(agent, "chat"),
+      false,
+      agent.publishedVersionId,
+    );
     return c.json(
       (await source.list()).map(({ name, description }) => ({ name, description })),
       200,

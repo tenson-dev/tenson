@@ -16,11 +16,6 @@ export const knowledgeDocumentErrors = [
   "parser_unavailable",
 ] as const;
 export const knowledgeChunkStrategies = ["structure", "fixed"] as const;
-export const knowledgeIndexFields = {
-  chunkStrategy: z.enum(knowledgeChunkStrategies).default("structure"),
-  parentMaxChars: z.int().min(400).max(8000).default(2000),
-  excerptMaxChars: z.int().min(100).max(8000).default(2000),
-};
 export const knowledgeSectionSchema = z.object({
   ordinal: z.int().positive(),
   location: knowledgeLocationSchema,

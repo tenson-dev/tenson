@@ -14,19 +14,24 @@ import type { AgentServices } from "../chat/runtime";
 import { knowledgeBinding, knowledgeScope, currentKnowledgeActor } from "./access";
 import { activeEmbedding } from "./assignments";
 import { publishedDocument } from "./documents";
-import { searchKnowledge } from "./search";
-import { KNOWLEDGE_RETRIEVAL_DEFAULTS, retrievalDefaults } from "./settings";
+import { embedKnowledgeQuery, searchKnowledge } from "./search";
+import { KNOWLEDGE_RETRIEVAL_DEFAULTS } from "./settings";
 
 const { agentKnowledgeBases: bases, agentKnowledgeDocuments: documents, sysFiles: files } = schema;
 
-function available(runtime: AgentServices, actor: AuthzSnapshot, definitionId: number) {
+function available(
+  runtime: AgentServices,
+  actor: AuthzSnapshot,
+  definitionId: number,
+  definitionVersionId?: number,
+) {
   return runtime.db
-    .select({ id: bases.id, name: bases.name })
+    .select({ id: bases.id, name: bases.name, embeddingFingerprint: bases.embeddingFingerprint })
     .from(bases)
     .where(
       and(
         exists(activeEmbedding(runtime.db)),
-        knowledgeBinding(runtime.db, actor, definitionId),
+        knowledgeBinding(runtime.db, actor, definitionId, definitionVersionId),
         knowledgeScope(actor),
         eq(bases.status, "ready"),
       ),
@@ -45,8 +50,10 @@ export async function knowledgeTools(
   snapshot: AuthzSnapshot,
   definitionId: number,
   signal: AbortSignal,
+  definitionVersionId?: number,
 ) {
-  if (!(await available(runtime, snapshot, definitionId).limit(1)).length) return [];
+  if (!(await available(runtime, snapshot, definitionId, definitionVersionId).limit(1)).length)
+    return [];
   const permission = PERMISSIONS.AGENT_CHAT;
   return [
     defineAgentTool({
@@ -66,22 +73,36 @@ export async function knowledgeTools(
         sessionId: context.sessionId,
         automationId: context.automationId,
         definitionId,
+        definitionVersionId,
       };
       const actor = await currentKnowledgeActor(runtime, identity);
-      const [selected, { retrievalTopK, minScore }] = await Promise.all([
-        available(runtime, actor, definitionId),
-        retrievalDefaults(runtime.settings),
-      ]);
-      const { rerankMinScore, excerptMaxChars } = KNOWLEDGE_RETRIEVAL_DEFAULTS;
+      const selected = await available(runtime, actor, definitionId, definitionVersionId);
+      const { retrievalTopK, minScore, rerankMinScore, excerptMaxChars } =
+        KNOWLEDGE_RETRIEVAL_DEFAULTS;
+      const requestSignal = abortSignal ?? signal;
+      const indexed = selected.filter((base) => base.embeddingFingerprint !== null);
+      if (!indexed.length) {
+        setResultMetadata?.({ sources: [] });
+        return { sources: [] };
+      }
+      // All Knowledge Bases share one global embedding assignment; embed the query once per tool call.
+      const embedded = await embedKnowledgeQuery(
+        runtime,
+        actor,
+        query,
+        identity.apiKeyId,
+        requestSignal,
+      );
       const results = await Promise.all(
-        selected.map(({ id }) =>
+        indexed.map(({ id }) =>
           searchKnowledge(
             runtime,
             actor,
             id,
             { query, topK: retrievalTopK, minScore },
             identity,
-            abortSignal ?? signal,
+            requestSignal,
+            embedded,
           ),
         ),
       );

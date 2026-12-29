@@ -94,12 +94,20 @@ export function createDatasetWorker(
       ))
     )
       return fail(id, "access");
+    if (run.promptSnapshot === null) {
+      logger.warn(
+        { scope: "agent:evaluations", evalRunId: id, reason: "missing_prompt_snapshot" },
+        "Skipping legacy evaluation run without frozen prompt snapshot",
+      );
+      return fail(id, "execution");
+    }
     const evalPolicy = deps.settings ? await loadAgentEvaluationPolicy(deps.settings) : undefined;
     const passThreshold = evalPolicy?.passThreshold ?? 0.5;
-    const { config, systemPrompt } = regressionTarget(run);
+    const { config, systemPrompt, pinnedTarget } = regressionTarget(run);
     const { adapter, evaluator } = await models.loadRegressionModels(
       config,
       run.cases.some(needsJudge),
+      pinnedTarget,
     );
     const [claimed] = await db
       .update(runs)

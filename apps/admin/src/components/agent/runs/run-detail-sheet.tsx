@@ -250,14 +250,14 @@ export function AgentRunDetailSheet({
                 </section>
               )}
               <dl className="grid grid-cols-1 gap-3 rounded-lg border border-border/70 bg-muted/20 p-3.5 sm:grid-cols-2">
-                {detail.threadTitle !== detail.automationName && (
-                  <div className="sm:col-span-2">
-                    <dt className="text-[11px] text-muted-foreground">{t("fieldThreadTitle")}</dt>
-                    <dd className="mt-0.5 font-medium text-foreground">
-                      {detail.threadTitle.trim() || t("untitledThread")}
-                    </dd>
-                  </div>
-                )}
+                <div className="sm:col-span-2">
+                  <dt className="text-[11px] text-muted-foreground">{t("fieldThreadId")}</dt>
+                  <dd className="mt-0.5">
+                    <code className="font-mono text-[11px] break-all text-foreground select-all">
+                      {detail.threadId}
+                    </code>
+                  </dd>
+                </div>
                 <div>
                   <dt className="text-[11px] text-muted-foreground">{t("fieldRunId")}</dt>
                   <dd className="mt-0.5">

@@ -10,6 +10,7 @@ import { QUEUE_OPERATIONS_CATALOG as catalog, type QueueName } from "./catalog";
 import type { QueueJobFilters, QueueJobQuery, RetryQueueJobs } from "./schema";
 
 const PAGE_CHUNK = 100;
+const DEFAULT_MAX_FILTERED_SCAN_JOBS = 2_000;
 const ALL_STATUSES = ["failed", "waiting", "active", "delayed"] as const;
 type JobStatus = (typeof ALL_STATUSES)[number];
 type SelectedJob = { job: Job<unknown>; status: JobStatus };
@@ -40,6 +41,7 @@ async function selectJobs(
   offset: number,
   limit: number,
   stopAfterPage = false,
+  maxScanJobs = DEFAULT_MAX_FILTERED_SCAN_JOBS,
 ) {
   const buckets: readonly JobStatus[] = status
     ? [status]
@@ -70,18 +72,24 @@ async function selectJobs(
     return { jobs, total };
   }
 
-  // Keep at most one result page in memory. Collect retry targets before mutating the failed set.
+  // Keep at most one result page in memory and bound Redis scans under backlog.
+  // Collect retry targets before mutating the failed set.
   const jobs: SelectedJob[] = [];
   let total = 0;
+  let scanned = 0;
   for (const entry of counts) {
-    for (let start = 0; start < entry.count; start += PAGE_CHUNK) {
-      const batch = await queue.getJobs(entry.status, start, start + PAGE_CHUNK - 1);
+    for (let start = 0; start < entry.count && scanned < maxScanJobs; start += PAGE_CHUNK) {
+      const remainingBudget = maxScanJobs - scanned;
+      const end = Math.min(entry.count - 1, start + Math.min(PAGE_CHUNK, remainingBudget) - 1);
+      const batch = await queue.getJobs(entry.status, start, end);
+      scanned += batch.length;
       for (const job of batch) {
         if (!matches(job, filters)) continue;
         total++;
         if (total > offset && jobs.length < limit) jobs.push({ job, status: entry.status });
         if (stopAfterPage && total > limit) return { jobs, total };
       }
+      if (batch.length === 0) break;
     }
   }
   return { jobs, total };
@@ -107,7 +115,11 @@ async function retryFailed(job: Job<unknown> | undefined) {
   }
 }
 
-export function createQueueMonitorService(redis: Redis) {
+export function createQueueMonitorService(
+  redis: Redis,
+  options?: { readonly maxFilteredScanJobs?: number },
+) {
+  const maxScanJobs = options?.maxFilteredScanJobs ?? DEFAULT_MAX_FILTERED_SCAN_JOBS;
   const queues = new Map<QueueName, Queue<unknown>>();
 
   function getQueue(name: QueueName) {
@@ -168,6 +180,8 @@ export function createQueueMonitorService(redis: Redis) {
         filters,
         (page - 1) * pageSize,
         pageSize,
+        false,
+        maxScanJobs,
       );
       const items = jobs.map(({ job, status: jobStatus }) => ({
         jobId: job.id!,
@@ -197,7 +211,15 @@ export function createQueueMonitorService(redis: Redis) {
       const { jobs, total } =
         "jobIds" in input
           ? { jobs: [...new Set(input.jobIds)], total: input.jobIds.length }
-          : await selectJobs(queue, "failed", input.filters, 0, MAX_QUEUE_RETRY_BATCH, true);
+          : await selectJobs(
+              queue,
+              "failed",
+              input.filters,
+              0,
+              MAX_QUEUE_RETRY_BATCH,
+              true,
+              maxScanJobs,
+            );
       const outcomes = await Promise.allSettled(
         jobs
           .slice(0, MAX_QUEUE_RETRY_BATCH)

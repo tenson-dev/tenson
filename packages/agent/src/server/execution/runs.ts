@@ -40,7 +40,6 @@ type Attribution = Pick<
   typeof runs.$inferInsert,
   | "agentSlug"
   | "originThreadId"
-  | "threadTitleSnapshot"
   | "userId"
   | "deptId"
   | "apiKeyId"

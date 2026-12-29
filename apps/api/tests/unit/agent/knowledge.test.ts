@@ -4,7 +4,7 @@ import { knowledgeHitKey, type KnowledgeHit } from "@tenson/shared";
 import { PgDialect } from "drizzle-orm/pg-core";
 import ExcelJS from "exceljs";
 import { zipSync } from "fflate";
-import { expect, it, vi } from "vitest";
+import { expect, it } from "vitest";
 
 import { chunkDocument } from "../../../src/modules/agent/knowledge/indexing/chunks";
 import {
@@ -16,8 +16,10 @@ import { parseDocument } from "../../../src/modules/agent/knowledge/parsers";
 import { docxBlocks } from "../../../src/modules/agent/knowledge/parsers/docx";
 import { markdownBlocks } from "../../../src/modules/agent/knowledge/parsers/markdown";
 import { parentHits } from "../../../src/modules/agent/knowledge/search";
-import { chunkSettings, retrievalDefaults } from "../../../src/modules/agent/knowledge/settings";
-import { createSettingsReader } from "../../../src/modules/settings/reader";
+import {
+  KNOWLEDGE_CHUNKING_DEFAULTS,
+  KNOWLEDGE_RETRIEVAL_DEFAULTS,
+} from "../../../src/modules/agent/knowledge/settings";
 
 const dialect = new PgDialect();
 const options = {
@@ -30,24 +32,18 @@ const signal = new AbortController().signal;
 const split = (text: string, config = options) =>
   chunkDocument({ blocks: markdownBlocks(text.split("\n")) }, config, signal);
 
-it("returns code-owned chunking and retrieval defaults", async () => {
-  expect(await chunkSettings()).toEqual({
+it("exposes code-owned chunking and retrieval defaults", () => {
+  expect(KNOWLEDGE_CHUNKING_DEFAULTS).toEqual({
     chunkStrategy: "structure",
     chunkSize: 512,
     chunkOverlap: 64,
     parentMaxChars: 2000,
   });
-  const settings = createSettingsReader({
-    queryValues: vi.fn(async () => new Map()),
-    getByKey: vi.fn(async () => null),
-    queryValue: vi.fn(),
-    getPublic: vi.fn(),
-    invalidate: vi.fn(),
-    flush: vi.fn(),
-  });
-  expect(await retrievalDefaults(settings)).toStrictEqual({
+  expect(KNOWLEDGE_RETRIEVAL_DEFAULTS).toStrictEqual({
     retrievalTopK: 5,
     minScore: undefined,
+    rerankMinScore: 0.05,
+    excerptMaxChars: 2000,
   });
 });
 

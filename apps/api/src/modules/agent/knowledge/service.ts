@@ -11,12 +11,14 @@ import { and, desc, eq, inArray, or, sql } from "drizzle-orm";
 
 import { DomainError } from "../../../lib/errors";
 import { recordAuditDiff } from "../../../middlewares/audit";
-import type { SettingsReader } from "../../settings/reader";
+import { loadRoleBindingsByRoleId } from "../../authz/bindings";
+import { listGovernableRoleOptions } from "../../authz/governance";
+import { assertRoleGovernableByActor } from "../../authz/service";
 import { loadBindings } from "../definitions/access";
 import { knowledgeScope, knowledgeReference } from "./access";
 import { embeddingModel, embeddingSlot, rerankAssignment } from "./assignments";
 import type { KnowledgeFields } from "./route";
-import { retrievalDefaults } from "./settings";
+import { KNOWLEDGE_RETRIEVAL_DEFAULTS } from "./settings";
 
 const {
   agentKnowledgeBases: bases,
@@ -51,7 +53,7 @@ export async function releaseDocuments(tx: DatabaseTransaction, ids: number[]) {
       );
 }
 
-export function knowledgeService(db: Database, settings: SettingsReader) {
+export function knowledgeService(db: Database) {
   return {
     async list(actor: AuthzSnapshot) {
       const [rows, stats, bindings] = await Promise.all([
@@ -92,17 +94,16 @@ export function knowledgeService(db: Database, settings: SettingsReader) {
       });
     },
     async options(actor: AuthzSnapshot) {
-      const [all, roleChoices, assigned, defaults] = await Promise.all([
+      const [all, roleChoices, assigned] = await Promise.all([
         db
           .select({ id: departments.id, name: departments.name })
           .from(departments)
           .orderBy(departments.name),
-        db.select({ id: roles.id, name: roles.name }).from(roles).orderBy(roles.name),
+        listGovernableRoleOptions(db, actor),
         db
           .select({ slot: assignments.slot, name: models.name, displayName: models.displayName })
           .from(assignments)
           .innerJoin(models, or(and(embeddingSlot, embeddingModel), rerankAssignment)),
-        retrievalDefaults(settings),
       ]);
       const scope = await filterDeptIdsInDataScope(
         db,
@@ -118,13 +119,17 @@ export function knowledgeService(db: Database, settings: SettingsReader) {
         knowledgeReady: !!embedding,
         embeddingModelName: embedding ? embedding.displayName || embedding.name : null,
         rerankModelName: rerank ? rerank.displayName || rerank.name : null,
-        defaults: { retrievalTopK: defaults.retrievalTopK, minScore: defaults.minScore ?? null },
+        defaults: {
+          retrievalTopK: KNOWLEDGE_RETRIEVAL_DEFAULTS.retrievalTopK,
+          minScore: KNOWLEDGE_RETRIEVAL_DEFAULTS.minScore ?? null,
+        },
       };
     },
     async save(actor: AuthzSnapshot, input: KnowledgeFields, id?: number) {
       const { before, after } = await db.transaction(async (tx) => {
         const { deptId, allowedRoleIds } = input;
         const invalid = () => DomainError.badRequest("errors.knowledgeInvalid");
+        const before = id ? await lockBase(tx, actor, id) : null;
         const scope = await filterDeptIdsInDataScope(tx, actor, [deptId], {
           allowOwnDeptForSelf: true,
         });
@@ -141,15 +146,26 @@ export function knowledgeService(db: Database, settings: SettingsReader) {
           .where(eq(departments.id, deptId))
           .for("key share");
         if (!dept) throw invalid();
-        if (allowedRoleIds.length) {
+        if (new Set(allowedRoleIds).size !== allowedRoleIds.length) throw invalid();
+        // Enforce unified ADR-0039 Role governance on both previous and proposed roles
+        // so non-Super-Admins cannot bind or strip roles outside their governance boundary.
+        const roleIds = actor.isSuperAdmin
+          ? allowedRoleIds
+          : [...new Set([...(before?.allowedRoleIds ?? []), ...allowedRoleIds])];
+        if (roleIds.length) {
           const found = await tx
-            .select({ id: roles.id })
+            .select({ id: roles.id, code: roles.code, dataScope: roles.dataScope })
             .from(roles)
-            .where(inArray(roles.id, allowedRoleIds))
+            .where(inArray(roles.id, roleIds))
+            .orderBy(roles.id)
             .for("key share");
-          if (found.length !== allowedRoleIds.length) throw invalid();
+          if (found.length !== roleIds.length) throw invalid();
+          if (!actor.isSuperAdmin) {
+            const bindings = await loadRoleBindingsByRoleId(tx, roleIds);
+            for (const role of found)
+              await assertRoleGovernableByActor(tx, actor, role, bindings.get(role.id));
+          }
         }
-        const before = id ? await lockBase(tx, actor, id) : null;
         const data = { ...input, updatedBy: actor.userId };
         const [after] = before
           ? await tx

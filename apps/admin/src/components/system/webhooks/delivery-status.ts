@@ -1,8 +1,8 @@
-import type { WebhookDeliveryStatus } from "@tenson/shared";
+import { isReplayableWebhookDeliveryStatus, type WebhookDeliveryStatus } from "@tenson/shared";
 import type { DictBadgeVariant } from "@tenson/ui/blocks/dict-badge";
 
 export function isReplayable(status: WebhookDeliveryStatus) {
-  return status === "failed" || status === "dead_letter";
+  return isReplayableWebhookDeliveryStatus(status);
 }
 
 export const DELIVERY_STATUS_BADGE: Record<

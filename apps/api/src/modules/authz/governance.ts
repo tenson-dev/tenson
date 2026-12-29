@@ -12,7 +12,7 @@ import {
   SUPER_ADMIN_ROLE_CODE,
   type DataScope,
 } from "@tenson/shared";
-import { and, eq, inArray, ne, notExists, notInArray } from "drizzle-orm";
+import { and, asc, eq, inArray, ne, notExists, notInArray } from "drizzle-orm";
 
 import { DomainError } from "../../lib/errors";
 
@@ -66,6 +66,15 @@ export function governableRoleFilter(db: DbSelectable, actor: AuthzSnapshot) {
           ),
       ),
   );
+}
+
+export async function listGovernableRoleOptions(db: DbSelectable, actor: AuthzSnapshot) {
+  const { id, name } = schema.sysRoles;
+  return db
+    .select({ id, name })
+    .from(schema.sysRoles)
+    .where(governableRoleFilter(db, actor))
+    .orderBy(asc(name), asc(id));
 }
 
 export interface TargetScopeAnchor {

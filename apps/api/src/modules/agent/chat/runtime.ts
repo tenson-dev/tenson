@@ -157,8 +157,14 @@ export function createDefinitionRuntime(
         async tools(target, auth, signal) {
           const builtins = builtinTools(runtime, target.slug);
           const [knowledge, mcp] = await Promise.all([
-            knowledgeTools(runtime, auth, target.id, signal),
-            mcpService.loadRuntimeToolsForActor(target.slug, auth, signal, auditFor(target.slug)),
+            knowledgeTools(runtime, auth, target.id, signal, target.publishedVersionId),
+            mcpService.loadRuntimeToolsForActor(
+              target.slug,
+              auth,
+              signal,
+              auditFor(target.slug),
+              target.publishedVersionId,
+            ),
           ]);
           // Export Jobs and interactive forms require the original User turn.
           const allowed = builtins.tools.filter(
@@ -174,8 +180,20 @@ export function createDefinitionRuntime(
         },
       },
       async loadTools(auth, signal) {
-        const knowledge = await knowledgeTools(runtime, auth, definition.id, signal);
-        const mcp = await mcpService.loadRuntimeToolsForActor(agentId, auth, signal, record);
+        const knowledge = await knowledgeTools(
+          runtime,
+          auth,
+          definition.id,
+          signal,
+          definition.publishedVersionId,
+        );
+        const mcp = await mcpService.loadRuntimeToolsForActor(
+          agentId,
+          auth,
+          signal,
+          record,
+          definition.publishedVersionId,
+        );
         const code = await sandboxTools(runtime, config, definition, auth, signal, readOnly);
         return { ...mcp, tools: prepare([...mcp.tools, ...knowledge, ...code]) };
       },

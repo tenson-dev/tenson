@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 
 import { type Database, type FieldCryptoKeyRing, matchesKeyword, schema } from "@tenson/db";
+import { isReplayableWebhookDeliveryStatus } from "@tenson/shared";
 import type { Locale } from "@tenson/shared/i18n";
 import { and, desc, eq, sql } from "drizzle-orm";
 import type { z } from "zod";
@@ -449,7 +450,7 @@ export function createWebhooksService(options: {
     async replayDelivery(id: string) {
       const [original] = await db.select().from(deliveries).where(eq(deliveries.id, id));
       if (!original) throw DomainError.notFound("errors.webhookDeliveryNotFound");
-      if (original.status !== "failed" && original.status !== "dead_letter") {
+      if (!isReplayableWebhookDeliveryStatus(original.status)) {
         throw DomainError.badRequest("errors.webhookReplayInvalidStatus");
       }
 

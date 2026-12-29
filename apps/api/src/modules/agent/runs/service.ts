@@ -44,59 +44,34 @@ export function redactArguments(value: unknown): unknown {
   );
 }
 
-function zonedOffsetMs(epochMs: number, timeZone: string): number {
-  const parts = new Intl.DateTimeFormat("en-US", {
-    timeZone,
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-    hour: "2-digit",
-    minute: "2-digit",
-    second: "2-digit",
-    hourCycle: "h23",
-  }).formatToParts(new Date(epochMs));
-  const part = (type: Intl.DateTimeFormatPartTypes) =>
-    Number(parts.find((item) => item.type === type)?.value ?? 0);
-  const asUtc = Date.UTC(
-    part("year"),
-    part("month") - 1,
-    part("day"),
-    part("hour") % 24,
-    part("minute"),
-    part("second"),
-  );
-  return asUtc - epochMs;
-}
-
-function localMidnightEpochMs(dateValue: string, dayOffset: number, timeZone: string): number {
-  const [year, month, day] = dateValue.split("-").map(Number) as [number, number, number];
-  const targetUtc = Date.UTC(year, month - 1, day + dayOffset, 0, 0, 0, 0);
-  const firstGuess = targetUtc - zonedOffsetMs(targetUtc, timeZone);
-  return targetUtc - zonedOffsetMs(firstGuess, timeZone);
+// Delegate local calendar day boundaries to PostgreSQL's IANA timezone database so
+// midnight DST transitions (e.g. America/Santiago) resolve identically to quality reports.
+function localDateBoundaryEpochMs(dateValue: string, dayOffset: 0 | 1, timeZone: string) {
+  return sql<number>`(extract(epoch from ((${dateValue}::date + ${dayOffset}::int)::timestamp at time zone ${timeZone})) * 1000)::bigint`;
 }
 
 export function buildEpochMsDateRange(
   input: Pick<ListAgentRunsQuery, "startAt" | "endAt" | "endBefore">,
   timeZone: string,
 ) {
-  const startMs = input.startAt
+  const startCondition = input.startAt
     ? input.startAt.length === 10
-      ? localMidnightEpochMs(input.startAt, 0, timeZone)
-      : Date.parse(input.startAt)
+      ? gte(runs.startedAt, localDateBoundaryEpochMs(input.startAt, 0, timeZone))
+      : gte(runs.startedAt, Date.parse(input.startAt))
     : undefined;
-  const endDateExclusiveMs =
+  const endDateCondition =
     input.endAt && input.endAt.length === 10
-      ? localMidnightEpochMs(input.endAt, 1, timeZone)
+      ? lt(runs.startedAt, localDateBoundaryEpochMs(input.endAt, 1, timeZone))
       : undefined;
-  const endInstantMs = input.endAt && input.endAt.length > 10 ? Date.parse(input.endAt) : undefined;
-  const endBeforeMs = input.endBefore ? Date.parse(input.endBefore) : undefined;
+  const endInstantCondition =
+    input.endAt && input.endAt.length > 10
+      ? lte(runs.startedAt, Date.parse(input.endAt))
+      : undefined;
+  const endBeforeCondition = input.endBefore
+    ? lt(runs.startedAt, Date.parse(input.endBefore))
+    : undefined;
 
-  return and(
-    startMs !== undefined ? gte(runs.startedAt, startMs) : undefined,
-    endDateExclusiveMs !== undefined ? lt(runs.startedAt, endDateExclusiveMs) : undefined,
-    endInstantMs !== undefined ? lte(runs.startedAt, endInstantMs) : undefined,
-    endBeforeMs !== undefined ? lt(runs.startedAt, endBeforeMs) : undefined,
-  );
+  return and(startCondition, endDateCondition, endInstantCondition, endBeforeCondition);
 }
 
 export function buildPhoenixTraceUrl(
@@ -170,7 +145,6 @@ export function createAgentRunsService(
     definitionVersionNumber: runs.definitionVersionNumber,
     threadDeleted: sql<boolean>`${runs.threadId} is null`,
     threadId: runs.originThreadId,
-    threadTitle: runs.threadTitleSnapshot,
     agentId: runs.agentSlug,
     status: runs.status,
     userId: runs.userId,
@@ -234,9 +208,8 @@ export function createAgentRunsService(
       triggerType: row.triggerType,
       skipDelivery: row.skipDelivery,
       deliveryResults: row.deliveryResults,
-      // Migration 0004 backfilled these four fields before allowing the thread link to detach.
+      // Migration 0004 backfilled these fields before allowing the thread link to detach.
       threadId: row.threadId!,
-      threadTitle: row.threadTitle!,
       agentId: row.agentId!,
       status: normalizeRunStatus(row.status),
       userId: row.userId!,
@@ -270,7 +243,6 @@ export function createAgentRunsService(
       actor,
       matchesKeyword(
         input.keyword,
-        runs.threadTitleSnapshot,
         runs.originThreadId,
         runs.agentSlug,
         ownerUser.name,
@@ -362,13 +334,13 @@ export function createAgentRunsService(
         ),
       );
     const linked = sql`(with recursive turn as (
-      select run_id, parent_run_id, origin_thread_id, status, details->>'retryAction' as retry
+      select run_id, parent_run_id, origin_thread_id, details->>'retryAction' as retry
       from ${runs} where run_id in ${primary}
       union
-      select r.run_id, r.parent_run_id, r.origin_thread_id, r.status, r.details->>'retryAction'
+      select r.run_id, r.parent_run_id, r.origin_thread_id, r.details->>'retryAction'
       from ${runs} r join turn t on r.origin_thread_id=t.origin_thread_id and (
-        (r.run_id=t.parent_run_id and r.status='interrupted' and t.retry is null)
-        or (r.parent_run_id=t.run_id and t.status='interrupted' and r.details->>'retryAction' is null)
+        (r.run_id=t.parent_run_id and t.retry is null)
+        or (r.parent_run_id=t.run_id and r.details->>'retryAction' is null)
       )
     ) select run_id from turn)`;
     const members = await db

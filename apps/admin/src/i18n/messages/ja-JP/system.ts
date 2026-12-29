@@ -50,8 +50,6 @@ export default {
       retentionPeriods: "保持期間",
       retentionAgent: "エージェント履歴の保持",
       retentionArchive: "ログのコールドアーカイブ",
-      agentKnowledgeChunking: "ドキュメントの分割",
-      agentKnowledgeRetrieval: "検索条件",
       agentChat: "対話とインタラクション",
       agentExecution: "実行と承認",
       agentContext: "コンテキスト圧縮",
