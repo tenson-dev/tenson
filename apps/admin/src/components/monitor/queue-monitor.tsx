@@ -214,7 +214,7 @@ export function QueueMonitor({
         controller={confirm}
         title={(item) => t(item.paused ? "resumeTitle" : "pauseTitle", { name: item.name })}
         description={(item) => t(item.paused ? "resumeHint" : "pauseHint")}
-        confirmText={(item) => t(item.paused ? "resume" : "pause")}
+        confirmText={(item) => t(item.paused ? "confirmResume" : "confirmPause")}
         variant={(item) => (item.paused ? "default" : "destructive")}
         onConfirm={(item, run) =>
           run(

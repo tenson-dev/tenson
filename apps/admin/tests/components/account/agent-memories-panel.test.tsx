@@ -11,6 +11,8 @@ import en from "@/i18n/messages/en-US";
 import type { DashboardSession } from "@/lib/auth/auth-bootstrap";
 import { AccountView } from "@/routes/_dashboard/account";
 
+import { confirmAgentAction } from "../../support/agent-confirmation";
+import { catalogs } from "../../support/locales";
 import { bindTestRegionalPreferences } from "../../support/regional-preferences";
 
 const { api, server, calls } = await vi.hoisted(() => import("../../support/api-server"));
@@ -72,11 +74,11 @@ const baseSession: DashboardSession = {
   createdAt: "2026-01-01T00:00:00.000Z",
 };
 
-function renderWithClient(children: ReactNode) {
+function renderWithClient(children: ReactNode, locale: keyof typeof catalogs = "en-US") {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const Wrapper = ({ children: node }: { children: ReactNode }) => (
     <QueryClientProvider client={client}>
-      <IntlProvider locale="en-US" messages={en} timeZone="UTC">
+      <IntlProvider locale={locale} messages={catalogs[locale]} timeZone="UTC">
         {node}
       </IntlProvider>
     </QueryClientProvider>
@@ -129,7 +131,7 @@ describe("Agent memories in Account Center", () => {
     fireEvent.click(screen.getByRole("button", { name: `Delete memory: ${memory.text}` }));
     const confirm = await screen.findByRole("alertdialog");
     expect(deleted).toBe("");
-    fireEvent.click(within(confirm).getByRole("button", { name: en.system.common.delete }));
+    fireEvent.click(within(confirm).getByRole("button", { name: en.system.common.deleteConfirm }));
     expect(await screen.findByText(en.account.noMemories)).toBeDefined();
     expect(deleted).toBe(memory.id);
   });
@@ -182,38 +184,50 @@ describe("Agent memories in Account Center", () => {
     expect(calls.some((call) => call.url.endsWith("/api/auth-config"))).toBe(false);
   });
 
-  it("shows a disabled notice when automatic memory is off while still allowing viewing and deleting saved memories", async () => {
-    const memory = { id: crypto.randomUUID(), text: "Previously saved preference" };
-    let deleted = "";
-    server.use(
-      api.get("/api/agents/{agentId}/capabilities", ({ response }) =>
-        response(200).json({
-          chatReady: true,
-          allowSessionModelOverride: true,
-          defaultChat: null,
-          models: [],
-          memoryEnabled: false,
-          transcriptionEnabled: false,
+  it.each([
+    ["zh-CN", "1 条"],
+    ["en-US", "1 item"],
+    ["ja-JP", "1 件"],
+  ] as const)(
+    "keeps saved memories visible and deletable when automatic memory is disabled in %s",
+    async (locale, count) => {
+      const { account, system } = catalogs[locale];
+      const memory = { id: crypto.randomUUID(), text: "Previously saved preference" };
+      let deleted = "";
+      server.use(
+        api.get("/api/agents/{agentId}/capabilities", ({ response }) =>
+          response(200).json({
+            chatReady: true,
+            allowSessionModelOverride: true,
+            defaultChat: null,
+            models: [],
+            memoryEnabled: false,
+            transcriptionEnabled: false,
+          }),
+        ),
+        api.get("/api/agents/memories", ({ response }) =>
+          response(200).json(deleted ? [] : [memory]),
+        ),
+        api.delete("/api/agents/memories", ({ query, response }) => {
+          deleted = query.get("id") ?? "";
+          return response(200).json({ deleted: true });
         }),
-      ),
-      api.get("/api/agents/memories", ({ response }) =>
-        response(200).json(deleted ? [] : [memory]),
-      ),
-      api.delete("/api/agents/memories", ({ query, response }) => {
-        deleted = query.get("id") ?? "";
-        return response(200).json({ deleted: true });
-      }),
-    );
+      );
 
-    renderWithClient(<AgentMemoriesPanel />);
-    expect(await screen.findByText(en.account.memoriesDisabledNotice)).toBeDefined();
-    expect(await screen.findByText(memory.text)).toBeDefined();
-    expect(screen.getByText("1 item")).toBeDefined();
-    fireEvent.click(screen.getByRole("button", { name: `Delete memory: ${memory.text}` }));
-    const confirm = await screen.findByRole("alertdialog");
-    fireEvent.click(within(confirm).getByRole("button", { name: en.system.common.delete }));
-    expect(await screen.findByText(en.account.noMemories)).toBeDefined();
-    expect(deleted).toBe(memory.id);
-    expect(screen.getByText(en.account.memoriesDisabledNotice)).toBeDefined();
-  });
+      renderWithClient(<AgentMemoriesPanel />, locale);
+      expect(await screen.findByText(account.memoriesDisabledNotice)).toBeDefined();
+      expect(await screen.findByText(memory.text)).toBeDefined();
+      expect(screen.getByText(count)).toBeDefined();
+      fireEvent.click(
+        screen.getByRole("button", { name: account.forget.replace("{text}", memory.text) }),
+      );
+      await screen.findByRole("alertdialog");
+      await confirmAgentAction(system.common.deleteConfirm, account.forgetTitle, () =>
+        expect(deleted).toBe(""),
+      );
+      expect(await screen.findByText(account.noMemories)).toBeDefined();
+      expect(deleted).toBe(memory.id);
+      expect(screen.getByText(account.memoriesDisabledNotice)).toBeDefined();
+    },
+  );
 });

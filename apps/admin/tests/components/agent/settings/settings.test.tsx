@@ -10,7 +10,11 @@ import {
 } from "@tanstack/react-router";
 import type { ApiComponents } from "@tenson/api-client";
 import { PERMISSIONS } from "@tenson/shared";
-import { allowSessionModelOverrideSetting, agentSettingsRegistry } from "@tenson/shared/settings";
+import {
+  allowSessionModelOverrideSetting,
+  agentSettingsRegistry,
+  chatEnabledSetting,
+} from "@tenson/shared/settings";
 import { Toaster } from "@tenson/ui/components/toast";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -22,6 +26,7 @@ import { SettingsPage, settingsSearch } from "@/components/system/settings-page"
 import en from "@/i18n/messages/en-US";
 import { type AuthzMe, AuthzProvider } from "@/lib/auth/authz";
 
+import { confirmAgentAction, performAgentAction } from "../../../support/agent-confirmation";
 import { bindTestRegionalPreferences } from "../../../support/regional-preferences";
 
 const { api, server, calls } = await vi.hoisted(() => import("../../../support/api-server"));
@@ -211,6 +216,30 @@ describe("Agent Settings (/agent/settings)", () => {
     expect(
       calls.filter(({ method }) => method !== "GET").map(({ url }) => new URL(url).pathname),
     ).toEqual(["/api/agents/settings/agent", "/api/agents/settings/agent/reset"]);
+  });
+
+  it("allows a Switch edit but guards a single saved Agent setting reset", async () => {
+    const current = group(true);
+    current.items.push({ ...group(false).items[0]!, key: chatEnabledSetting.key });
+    server.use(
+      api.get("/api/agents/settings", ({ response }) => response(200).json({ groups: [current] })),
+      api.post("/api/agents/settings/{group}/reset", ({ response }) =>
+        response(200).json(group(false)),
+      ),
+    );
+    renderSettings(writer, "?group=agent");
+    const chat = en.settings.fields.agentChatEnabled.label;
+    const toggle = await screen.findByRole("switch", { name: chat });
+    await performAgentAction({ ref: chat, action: "setChecked", args: [false] });
+    expect(toggle.getAttribute("aria-checked")).toBe("false");
+    const reset = () => calls.find((r) => r.method === "POST");
+    await confirmAgentAction(
+      `Restore the default for ${label}`,
+      `Remove the saved value for ${label}`,
+      () => expect(reset()).toBeUndefined(),
+    );
+    await waitFor(() => expect(reset()?.url).toContain("/api/agents/settings/agent/reset"));
+    expect(await reset()!.clone().json()).toEqual({ keys: [key] });
   });
 
   it("keeps readers read-only even with System Setting update permission", async () => {

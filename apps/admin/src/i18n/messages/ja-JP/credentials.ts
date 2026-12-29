@@ -27,6 +27,7 @@ export default {
   neverUsed: "未使用",
   noKeys: "API キーはありません。",
   revoked: "失効済み",
+  revokeConfirm: "失効を確定",
   revoke: "キーを失効",
   confirmRevoke: "{name} を失効しますか？このキーを使うリクエストは直ちに拒否されます。",
   confirmRevokeWithMemories:
@@ -60,6 +61,7 @@ export default {
   bindWith: "{name} を連携",
   bind: "外部 ID を連携",
   unlink: "外部 ID の連携を解除",
+  unlinkPrompt: "連携を解除すると、この外部 ID ではログインできなくなります。",
   confirmIdentityChange: "変更する前に本人確認を行ってください。",
   password: "現在のパスワード",
   continue: "続行",

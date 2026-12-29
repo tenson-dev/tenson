@@ -10,7 +10,8 @@ import {
 import { Toaster } from "@tenson/ui/components/toast";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import type { ReactNode } from "react";
+import { createAgent } from "@ui-sdk/react/agent";
+import { act, type ReactNode } from "react";
 import { IntlProvider } from "use-intl";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
@@ -30,6 +31,7 @@ afterEach(() => {
   cleanup();
   vi.restoreAllMocks();
 });
+const agent = createAgent();
 const t = en.auth;
 const config = { mailConfigured: true, captcha: { provider: "none", siteKey: null } } as const;
 
@@ -136,6 +138,30 @@ it("keeps the challenge after a cancelled passkey and verifies the TOTP before s
   fireEvent.click(screen.getByRole("button", { name: t.mfaVerify }));
   await waitFor(() => expect(navigate).toHaveBeenCalledWith({ href: "/", replace: true }));
   expect(verified).toEqual([{ method: "totp", code: "012345" }]);
+});
+
+it("lets the Agent fill a Recovery Code without revealing it in the login challenge", async () => {
+  server.use(
+    api.post("/api/auth/sign-in", ({ response }) =>
+      response(200).json({ mfaRequired: true, methods: ["totp", "recovery_code"] }),
+    ),
+  );
+  login();
+  submitLogin();
+  await userEvent.click(await screen.findByRole("tab", { name: t.mfaTabRecovery }));
+  const input = screen.getByLabelText<HTMLInputElement>(t.mfaRecoveryCode);
+  fireEvent.input(input, { target: { value: "ABCD-1234" } });
+  expect(agent.snapshot().find((entry) => entry.label === t.mfaRecoveryCode)?.value).toBe(
+    "[redacted]",
+  );
+  await act(async () => {
+    const result = await agent.act({
+      steps: [{ ref: t.mfaRecoveryCode, action: "setValue", args: ["WXYZ-5678"] }],
+    });
+    expect(result.ok, result.error?.message).toBe(true);
+  });
+  expect(input.value).toBe("WXYZ-5678");
+  expect(JSON.stringify(agent.snapshot())).not.toContain("WXYZ-5678");
 });
 
 function reset(url: string) {

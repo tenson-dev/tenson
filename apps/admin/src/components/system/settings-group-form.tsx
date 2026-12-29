@@ -578,6 +578,7 @@ export function SettingsGroupForm({
                     !item.sensitive &&
                     definition.type === "string" &&
                     definition.widget === "role-codes";
+                  const label = t(definition.labelKey as Parameters<typeof t>[0]);
                   const showStatusBadge = item.source !== "default";
                   const showResetItem = canUpdate && fields.length > 1 && item.source !== "default";
                   const state = dependencyState(definition, fields, draftValues);
@@ -632,7 +633,7 @@ export function SettingsGroupForm({
                             group={isSegmented || isRoleCodes}
                             horizontal={isBoolean}
                             id={`setting-${item.key}`}
-                            label={t(definition.labelKey as Parameters<typeof t>[0])}
+                            label={label}
                             labelAction={
                               showStatusBadge || showResetItem ? (
                                 <div className="flex flex-wrap items-center gap-1.5">
@@ -648,8 +649,12 @@ export function SettingsGroupForm({
                                   {showResetItem ? (
                                     <Button
                                       aria-label={t("system.settings.resetItemLabel", {
-                                        name: t(definition.labelKey as Parameters<typeof t>[0]),
+                                        name: label,
                                       })}
+                                      data-agent-confirm={t(
+                                        "system.settings.resetItemConsequence",
+                                        { name: label },
+                                      )}
                                       className="h-6 px-1.5 text-xs text-muted-foreground hover:text-foreground"
                                       disabled={pending}
                                       onClick={() =>

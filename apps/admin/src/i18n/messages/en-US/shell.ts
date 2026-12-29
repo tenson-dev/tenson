@@ -26,6 +26,7 @@ export default {
   impersonationNotice:
     "Impersonation is active. Acting as {target} (original User ID: <operator>{operatorId}</operator>)",
   restoring: "Restoring...",
+  stopImpersonationConsequence: "End impersonation and restore your own session.",
   stopImpersonation: "End impersonation",
   superAdmin: "Super Admin",
   noRole: "No active role",
@@ -42,6 +43,7 @@ export default {
   appearance: "Appearance",
   copyUserId: "Copy User ID",
   signingOut: "Signing out…",
+  signOutConsequence: "End the current session and return to sign-in.",
   signOut: "Sign out",
   dashboard: "Dashboard",
   components: "Component showcase",

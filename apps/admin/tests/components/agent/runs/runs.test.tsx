@@ -13,6 +13,7 @@ import * as transfer from "@/lib/api/file-transfer";
 import { type AuthzMe, AuthzProvider } from "@/lib/auth/authz";
 import { AgentRunsConsole } from "@/routes/_dashboard/agent/runs";
 
+import { confirmAgentAction } from "../../../support/agent-confirmation";
 import { bindTestRegionalPreferences } from "../../../support/regional-preferences";
 import { SAMPLE_RUN_ITEM, SAMPLE_RUN_DETAIL } from "./run-fixtures";
 
@@ -619,7 +620,9 @@ it("filters approvals and sends reviewed arguments and a reason from the drawer"
   });
   expect(drawer.getByText("Draft")).toBeTruthy();
   fireEvent.input(drawer.getByLabelText("Reason"), { target: { value: "Verified" } });
-  fireEvent.click(drawer.getByRole("button", { name: "Approve" }));
+  await confirmAgentAction("Approve", "Allow createNoticeDraft to run", () =>
+    expect(body).toBeUndefined(),
+  );
   await waitFor(() =>
     expect(body).toEqual({
       decision: "approve",
@@ -628,6 +631,25 @@ it("filters approvals and sends reviewed arguments and a reason from the drawer"
     }),
   );
   await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+});
+
+it("requires confirmation before rejecting the tool in the approval inbox", async () => {
+  mockInbox();
+  let body: unknown;
+  server.use(
+    api.post("/api/agents/approvals/{interruptId}/decide", async ({ request, response }) => {
+      body = await request.json();
+      return response(202).json({ accepted: true });
+    }),
+  );
+  render(<ConsoleHarness />);
+  fireEvent.click(await screen.findByRole("tab", { name: /Approval inbox.*1/ }));
+  fireEvent.click(await screen.findByText("createNoticeDraft"));
+  await screen.findByRole("button", { name: "Reject" });
+  await confirmAgentAction("Reject", "Prevent createNoticeDraft from running", () =>
+    expect(body).toBeUndefined(),
+  );
+  await waitFor(() => expect(body).toEqual({ decision: "reject" }));
 });
 
 it("blocks the console before mounting any queries during Impersonation", async () => {

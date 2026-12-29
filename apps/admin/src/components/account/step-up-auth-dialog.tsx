@@ -150,6 +150,7 @@ function StepUpAuthDialogBody({
             {cancelLabel}
           </Button>
           <Button
+            data-agent-confirm={`${title}\n${description}`}
             disabled={
               pending || confirmDisabled || (hasPassword ? !currentPassword : !account.recentSso)
             }

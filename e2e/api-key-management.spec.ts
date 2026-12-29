@@ -36,7 +36,7 @@ test("用户在个人中心创建、使用并吊销 API Key", async ({ page, req
     await expect(row.getByText(key.prefix + "…", { exact: true })).toBeVisible();
     await expect(page.getByRole("dialog", { name: "API Key 已创建" })).toHaveCount(0);
     await row.getByRole("button", { name: "吊销令牌" }).click();
-    await page.getByRole("alertdialog").getByRole("button", { name: "吊销令牌" }).click();
+    await page.getByRole("alertdialog").getByRole("button", { name: "确认吊销" }).click();
     await expect(row.getByText("已吊销")).toBeVisible();
     expect((await request.get("/api/configs", { headers })).status()).toBe(401);
   } finally {

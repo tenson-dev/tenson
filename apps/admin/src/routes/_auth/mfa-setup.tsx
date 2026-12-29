@@ -59,6 +59,7 @@ function RequiredMfaSetup() {
           />
           <Button
             className="w-full"
+            data-agent-confirm={shell("stopImpersonationConsequence")}
             type="button"
             disabled={exit.pending}
             onClick={() =>
@@ -82,6 +83,7 @@ function RequiredMfaSetup() {
         </>
       )}
       <Button
+        data-agent-confirm={shell("signOutConsequence")}
         variant="ghost"
         type="button"
         disabled={exit.pending}

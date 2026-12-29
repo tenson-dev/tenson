@@ -12,14 +12,14 @@ import { PERMISSIONS, type PermissionCode } from "@tenson/shared";
 import { publicSettingsDefaults } from "@tenson/shared/settings";
 import { UiLocaleProvider } from "@tenson/ui/lib/locale";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { createAgent } from "@ui-sdk/react/agent";
 import { IntlProvider } from "use-intl";
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import en from "@/i18n/messages/en-US";
 import { type AuthzMe, AuthzProvider } from "@/lib/auth/authz";
 import { Route } from "@/routes/_dashboard/monitor/queues";
 
+import { agent, confirmAgentAction } from "../../support/agent-confirmation";
+import { catalogs } from "../../support/locales";
 import { bindTestRegionalPreferences } from "../../support/regional-preferences";
 
 const { api, server, calls } = await vi.hoisted(() => import("../../support/api-server"));
@@ -99,7 +99,11 @@ const queues = Route.update({
 } as Parameters<typeof Route.update>[0]);
 const routeTree = root.addChildren([dashboard.addChildren([queues])]);
 
-async function show(...permissions: PermissionCode[]) {
+function show(...permissions: PermissionCode[]) {
+  return showQueues("en-US", ...permissions);
+}
+
+async function showQueues(locale: keyof typeof catalogs, ...permissions: PermissionCode[]) {
   const authz: AuthzMe = {
     userId: "operator",
     deptId: 1,
@@ -114,7 +118,7 @@ async function show(...permissions: PermissionCode[]) {
     history: createMemoryHistory({ initialEntries: ["/monitor/queues"] }),
     context: {
       authz,
-      regional: { locale: "en-US", timezone: "UTC", messages: en },
+      regional: { locale, timezone: "UTC", messages: catalogs[locale] },
       publicSettings: publicSettingsDefaults,
     },
     routeTree,
@@ -123,8 +127,8 @@ async function show(...permissions: PermissionCode[]) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
     <QueryClientProvider client={client}>
-      <IntlProvider locale="en-US" messages={en} timeZone="UTC">
-        <UiLocaleProvider locale="en-US">
+      <IntlProvider locale={locale} messages={catalogs[locale]} timeZone="UTC">
+        <UiLocaleProvider locale={locale}>
           <AuthzProvider initialAuthz={authz}>
             <RouterProvider router={router} />
           </AuthzProvider>
@@ -207,7 +211,6 @@ it("confirms an explicit selection, posts only the selected IDs and reports part
   );
   await show(PERMISSIONS.MONITOR_QUEUE_OPERATE);
   await inspect("mail");
-  const agent = createAgent();
   expect(agent.snapshot().map((entry) => entry.label)).toContain("Select job j1");
   for (const id of ["j1", "j2"]) {
     const input = screen.getByRole("checkbox", { name: "Select job " + id });
@@ -265,22 +268,40 @@ it("reuses list filters in the confirmed retry and hides actions outside the fai
   expect(screen.queryByText(/200-job limit/)).toBeNull();
 });
 
-it("waits for confirmation before pausing a queue", async () => {
-  server.use(
-    api.post("/api/monitor/queues/{queueName}/pause", ({ response }) =>
-      response(200).json({ paused: true }),
-    ),
-  );
-  await show(PERMISSIONS.MONITOR_QUEUE_OPERATE);
-  const row = (await screen.findByText("mail")).closest("tr")!;
-  fireEvent.click(row.querySelector('button[aria-haspopup="menu"]')!);
-  fireEvent.click(await screen.findByText("Pause"));
-  expect(calls.some((request) => request.method === "POST")).toBe(false);
-  const dialog = await screen.findByRole("alertdialog");
-  fireEvent.click(within(dialog).getByRole("button", { name: "Pause" }));
-  await waitFor(() =>
-    expect(
-      calls.some((request) => request.method === "POST" && request.url.endsWith("/mail/pause")),
-    ).toBe(true),
+describe.each([
+  ["zh-CN", "确认暂停", "确认恢复"],
+  ["en-US", "Confirm pause", "Confirm resume"],
+  ["ja-JP", "一時停止を確定", "再開を確定"],
+] as const)("queue actions in %s", (locale, confirmPause, confirmResume) => {
+  it.each(["pause", "resume"] as const)(
+    "requires confirmation to %s processing",
+    async (action) => {
+      const paused = action === "resume";
+      const t = catalogs[locale].queues;
+      server.use(
+        api.get("/api/monitor/queues", ({ response }) =>
+          response(200).json({ items: [{ ...queue, paused }] }),
+        ),
+        api.post("/api/monitor/queues/{queueName}/pause", ({ response }) =>
+          response(200).json({ paused: true }),
+        ),
+        api.post("/api/monitor/queues/{queueName}/resume", ({ response }) =>
+          response(200).json({ paused: false }),
+        ),
+      );
+      await showQueues(locale, PERMISSIONS.MONITOR_QUEUE_OPERATE);
+      const row = (await screen.findByText("mail")).closest("tr")!;
+      fireEvent.click(row.querySelector('button[aria-haspopup="menu"]')!);
+      fireEvent.click(await screen.findByText(t[action]));
+      await screen.findByRole("alertdialog");
+      const posts = () =>
+        calls.filter((r) => r.method === "POST").map((r) => new URL(r.url).pathname);
+      await confirmAgentAction(
+        paused ? confirmResume : confirmPause,
+        paused ? t.resumeHint : t.pauseHint,
+        () => expect(posts()).toEqual([]),
+      );
+      await waitFor(() => expect(posts()).toEqual([`/api/monitor/queues/mail/${action}`]));
+    },
   );
 });

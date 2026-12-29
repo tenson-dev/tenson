@@ -315,9 +315,10 @@ function LoginPage() {
                     <Input
                       autoComplete="off"
                       disabled={mfaAction.pending}
+                      data-agent-secret
                       id="mfa-recovery-code"
                       maxLength={32}
-                      onChange={(event) => setMfaCode(event.target.value)}
+                      onValueChange={setMfaCode}
                       placeholder={t("mfaRecoveryPlaceholder")}
                       required
                       value={mfaCode}

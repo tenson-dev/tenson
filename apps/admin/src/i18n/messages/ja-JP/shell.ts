@@ -27,6 +27,7 @@ export default {
   impersonationNotice:
     "代理ログイン中：{target} として操作しています（元のユーザー ID：<operator>{operatorId}</operator>）",
   restoring: "復元中...",
+  stopImpersonationConsequence: "代理ログインを終了し、自分のセッションに戻ります。",
   stopImpersonation: "代理ログインを終了",
   superAdmin: "スーパー管理者",
   noRole: "有効なロールがありません",
@@ -43,6 +44,7 @@ export default {
   appearance: "外観",
   copyUserId: "ユーザー ID をコピー",
   signingOut: "ログアウト中…",
+  signOutConsequence: "現在のセッションを終了し、ログイン画面に戻ります。",
   signOut: "ログアウト",
   dashboard: "ダッシュボード",
   components: "コンポーネント一覧",

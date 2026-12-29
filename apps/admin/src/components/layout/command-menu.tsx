@@ -127,6 +127,7 @@ function QuickActions({
       })}
       <CommandItem
         className={itemClass}
+        data-agent-confirm={t("shell.signOutConsequence")}
         disabled={signingOut}
         label={t("shell.signOut")}
         onSelect={() => {

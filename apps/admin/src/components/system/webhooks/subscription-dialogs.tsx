@@ -42,7 +42,7 @@ export function SigningSecretDialog({
       }}
       open={Boolean(revealedSecret)}
     >
-      <DialogContent className="flex max-h-dvh flex-col sm:max-w-lg">
+      <DialogContent className="flex max-h-dvh flex-col sm:max-w-lg" data-agent-hidden>
         <DialogHeader>
           <DialogTitle>{t("webhooksSecretDialogTitle")}</DialogTitle>
           <DialogDescription>{t("webhooksSecretDialogDescription")}</DialogDescription>

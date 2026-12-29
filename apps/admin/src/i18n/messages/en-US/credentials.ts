@@ -27,6 +27,7 @@ export default {
   neverUsed: "Never used",
   noKeys: "No API keys yet.",
   revoked: "Revoked",
+  revokeConfirm: "Confirm revocation",
   revoke: "Revoke key",
   confirmRevoke: "Revoke {name}? Requests using this key will stop working immediately.",
   confirmRevokeWithMemories:
@@ -60,6 +61,7 @@ export default {
   bindWith: "Link {name}",
   bind: "Link identity",
   unlink: "Unlink identity",
+  unlinkPrompt: "Once unlinked, you can no longer sign in with this identity.",
   confirmIdentityChange: "Confirm your identity before making this change.",
   password: "Current password",
   continue: "Continue",

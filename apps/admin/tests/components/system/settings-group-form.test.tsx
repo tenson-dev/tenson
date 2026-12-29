@@ -29,6 +29,8 @@ import { z } from "zod";
 import { SettingsGroupForm } from "@/components/system/settings-group-form";
 import { loadAdminMessages } from "@/i18n/messages";
 
+import { confirmAgentAction } from "../../support/agent-confirmation";
+
 const { api, server, calls } = await vi.hoisted(() => import("../../support/api-server"));
 
 const invalidRawValue = "4200 minutes";
@@ -310,10 +312,12 @@ describe("System Settings group form", () => {
 
       const reset = view.resetItem("Site name");
       expect(reset?.textContent).toBe("Restore default");
-      await act(async () => {
-        reset!.click();
-        await vi.waitFor(() => expect(view.invalidate).toHaveBeenCalledOnce());
-      });
+      await confirmAgentAction(
+        "Restore the default for Site name",
+        "Remove the saved value for Site name",
+        () => expect(calls).toHaveLength(0),
+      );
+      await vi.waitFor(() => expect(view.invalidate).toHaveBeenCalledOnce());
 
       const request = calls[0]!;
       expect(request.method).toBe("POST");

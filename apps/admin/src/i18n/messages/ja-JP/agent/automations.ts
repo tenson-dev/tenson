@@ -28,6 +28,8 @@ export default {
   write: "書き込み",
   destructive: "破壊的な操作",
   noGrants: "一度承認したツールがここに表示されます。",
+  revokeConsequence:
+    "「{tool}」の継続的な許可を取り消します。今後の呼び出しにはこの自動化の承認ルールが適用されます。",
   revoke: "取り消す",
   grant: "許可",
   grantHint: "許可したツールはこの自動化で承認なしに実行されます。",
@@ -144,6 +146,8 @@ export default {
   next: "次回実行",
   edit: "編集",
   delete: "削除",
+  runConfirm: "実行を確定",
+  testConfirm: "テスト実行を確定",
   run: "今すぐ実行",
   test: "テスト実行",
   runHint: "「{name}」を今すぐ実行し、設定に従って結果を配信します。",

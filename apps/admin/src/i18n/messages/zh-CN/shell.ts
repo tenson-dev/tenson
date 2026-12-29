@@ -25,6 +25,7 @@ export default {
   impersonationNotice:
     "当前处于模拟登录（Impersonation）模式：正在以「{target}」身份操作（原操作者 ID：<operator>{operatorId}</operator>）",
   restoring: "正在恢复...",
+  stopImpersonationConsequence: "结束模拟登录，恢复你自己的登录会话。",
   stopImpersonation: "结束模拟",
   superAdmin: "超级管理员",
   noRole: "无有效角色",
@@ -41,6 +42,7 @@ export default {
   appearance: "外观",
   copyUserId: "复制用户 ID",
   signingOut: "退出中…",
+  signOutConsequence: "结束当前登录会话，返回登录页。",
   signOut: "退出登录",
   dashboard: "工作台",
   components: "组件展示",

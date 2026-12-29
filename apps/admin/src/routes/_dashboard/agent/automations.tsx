@@ -316,6 +316,7 @@ function PersonalWorkspace({
 }) {
   const [create, setCreate] = useState<{ initial?: AutomationPreset } | null>(null);
   const t = useTranslations("agent.automations");
+  const common = useTranslations("system.common");
   const canCreate = useHasPermission(PERMISSIONS.AGENT_AUTOMATION_CREATE);
   const statusId = useId();
   const [status, setStatus] = useState<(typeof statuses)[number]>("all");
@@ -634,7 +635,9 @@ function PersonalWorkspace({
       <ConfirmActionDialog
         controller={confirm}
         title={({ kind }) => t(kind)}
-        confirmText={({ kind }) => t(kind)}
+        confirmText={({ kind }) =>
+          kind === "delete" ? common("deleteConfirm") : t(`${kind}Confirm`)
+        }
         description={({ kind, rule }) =>
           t(kind === "delete" ? "deleteHint" : kind === "test" ? "testHint" : "runHint", {
             name: rule.name,

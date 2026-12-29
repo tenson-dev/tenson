@@ -265,6 +265,7 @@ function DashboardShell() {
                 </div>
                 <Button
                   className="border-amber-900 bg-amber-950 text-amber-50 hover:bg-amber-900"
+                  data-agent-confirm={t("stopImpersonationConsequence")}
                   disabled={stopImpersonationAction.pending}
                   onClick={() => {
                     void handleStopImpersonating();

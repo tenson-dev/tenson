@@ -259,7 +259,7 @@ function WorkspaceBody({
       ) : null}
 
       <ConfirmActionDialog
-        confirmText={common("delete")}
+        confirmText={common("deleteConfirm")}
         controller={deleteConfirm}
         description={(target) =>
           t("deleteDescription", { title: target.title || copilotT("untitled") })

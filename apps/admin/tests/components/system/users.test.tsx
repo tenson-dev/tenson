@@ -11,10 +11,13 @@ import { PERMISSIONS } from "@tenson/shared";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 
+import type { UserItem } from "@/components/system/user-modals";
 import en from "@/i18n/messages/en-US";
 import { AdminPreferencesProvider } from "@/i18n/preferences-provider";
 import { AuthzProvider, type AuthzMe } from "@/lib/auth/authz";
 import { Route } from "@/routes/_dashboard/system/users";
+
+import { agent, confirmAgentAction } from "../../support/agent-confirmation";
 
 const { api, server, calls } = await vi.hoisted(() => import("../../support/api-server"));
 afterEach(() => {
@@ -22,7 +25,26 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-function renderUsers(permissions: AuthzMe["permissions"]) {
+const target: UserItem = {
+  id: "alice",
+  username: "alice",
+  name: "Alice",
+  email: "alice@example.test",
+  phoneMasked: "138****1234",
+  deptId: 1,
+  deptName: "HQ",
+  banned: false,
+  banReason: null,
+  isSuperAdmin: false,
+  serviceAccount: false,
+  roleIds: [],
+  roleNames: [],
+  createdBy: null,
+  createdAt: "2026-01-01T00:00:00Z",
+  updatedAt: "2026-01-01T00:00:00Z",
+};
+
+function renderUsers(permissions: AuthzMe["permissions"], items: UserItem[] = []) {
   const session = { userId: "viewer", sessionId: "test", impersonatedBy: null };
   const authz: AuthzMe = {
     userId: session.userId,
@@ -46,7 +68,10 @@ function renderUsers(permissions: AuthzMe["permissions"]) {
   const router = createRouter({
     context,
     history: createMemoryHistory({ initialEntries: ["/system/users"] }),
-    routeTree: root.addChildren([dashboard.addChildren([users])]),
+    routeTree: root.addChildren([
+      dashboard.addChildren([users]),
+      createRoute({ getParentRoute: () => root, path: "/", component: () => "Home" }),
+    ]),
   });
   vi.spyOn(Route, "useRouteContext").mockImplementation(() => users.useRouteContext());
   vi.spyOn(Route, "useSearch").mockImplementation(() => users.useSearch());
@@ -56,7 +81,7 @@ function renderUsers(permissions: AuthzMe["permissions"]) {
       response(200).json({ code: String(params.code), items: [] }),
     ),
     api.get("/api/users", ({ response }) =>
-      response(200).json({ items: [], total: 0, page: 1, pageSize: 10 }),
+      response(200).json({ items, total: items.length, page: 1, pageSize: 10 }),
     ),
   );
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -86,6 +111,7 @@ function renderUsers(permissions: AuthzMe["permissions"]) {
   );
 }
 
+const writes = () => calls.filter((r) => r.method === "POST");
 const paths = () => calls.map((request) => new URL(request.url).pathname);
 
 it("skips Role options for a read-only User list", async () => {
@@ -111,3 +137,71 @@ it.each([PERMISSIONS.SYSTEM_USER_CREATE, PERMISSIONS.SYSTEM_USER_UPDATE])(
     expect(paths().filter((path) => path === "/api/roles/options")).toHaveLength(2);
   },
 );
+it("excludes the audited phone reveal and its actions from the Agent snapshot", async () => {
+  const phone = "13812341234";
+  server.use(
+    api.get("/api/users/{id}/phone", ({ response }) =>
+      response(200).json({ id: target.id, phone, phoneMasked: target.phoneMasked }),
+    ),
+  );
+  renderUsers([PERMISSIONS.SYSTEM_USER_VIEW_PHONE], [target]);
+  fireEvent.click(await screen.findByText(en.system.common.view));
+  await screen.findByText(phone);
+  screen.getByRole("button", { name: en.system.common.copy });
+  const snapshot = JSON.stringify(agent.snapshot());
+  expect(snapshot).not.toContain(phone);
+  expect(snapshot).not.toContain(en.system.users.revealPhoneAudit);
+  expect(snapshot).not.toContain(en.system.common.copy);
+});
+
+it("requires confirmation before an administrator resets a User password and revokes Sessions", async () => {
+  server.use(
+    api.post("/api/users/{id}/reset-password", ({ response }) =>
+      response(200).json({ success: true }),
+    ),
+  );
+  renderUsers([PERMISSIONS.SYSTEM_USER_RESET_PASSWORD], [target]);
+  fireEvent.click(await screen.findByText(en.system.users.resetPassword));
+  fireEvent.input(await screen.findByLabelText(/^New password/, { selector: "input" }), {
+    target: { value: "NewSecret123!" },
+  });
+  const dialog = agent.snapshot().find((entry) => entry.component === "dialog" && entry.open);
+  await confirmAgentAction(
+    { ref: dialog!.ref, action: "press", args: [en.system.users.resetConfirm] },
+    "Alice and end all their active sessions",
+    () => expect(writes()).toHaveLength(0),
+  );
+  await waitFor(() =>
+    expect(writes().map((r) => new URL(r.url).pathname)).toEqual([
+      "/api/users/alice/reset-password",
+    ]),
+  );
+  expect(await writes()[0]!.clone().json()).toEqual({
+    newPassword: "NewSecret123!",
+    mustChangePassword: false,
+  });
+});
+
+it("requires confirmation before starting Impersonation from the User list", async () => {
+  server.use(
+    api.post("/api/users/{id}/impersonate", ({ response }) =>
+      response(200).json({
+        userId: target.id,
+        sessionId: "as-alice",
+        name: target.name,
+        username: target.username,
+        email: target.email,
+        deptId: target.deptId,
+        impersonatedBy: "viewer",
+      }),
+    ),
+  );
+  renderUsers([PERMISSIONS.SYSTEM_USER_IMPERSONATE], [target]);
+  fireEvent.click(await screen.findByText(en.system.users.impersonate));
+  await screen.findByRole("alertdialog");
+  await confirmAgentAction(en.system.users.impersonateStart, "Start impersonating Alice", () =>
+    expect(writes()).toHaveLength(0),
+  );
+  await screen.findByText("Home");
+  expect(writes().map((r) => new URL(r.url).pathname)).toEqual(["/api/users/alice/impersonate"]);
+});

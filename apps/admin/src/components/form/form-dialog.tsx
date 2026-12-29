@@ -24,6 +24,7 @@ export interface FormDialogProps extends UiLabelProps<"form"> {
   pending?: boolean;
   isDirty?: () => boolean;
   submitLabel: string;
+  agentConfirm?: string;
   submitPendingLabel?: string;
   submitDisabled?: boolean;
   cancelLabel?: string;
@@ -44,6 +45,7 @@ export function FormDialog({
   pending = false,
   isDirty = () => false,
   submitLabel,
+  agentConfirm,
   submitPendingLabel,
   submitDisabled = false,
   cancelLabel,
@@ -114,7 +116,12 @@ export function FormDialog({
               >
                 {cancelLabel ?? text.cancel}
               </Button>
-              <Button disabled={pending || submitDisabled} size="sm" type="submit">
+              <Button
+                data-agent-confirm={agentConfirm}
+                disabled={pending || submitDisabled}
+                size="sm"
+                type="submit"
+              >
                 {pending ? (submitPendingLabel ?? text.saving) : submitLabel}
               </Button>
             </DialogFooter>

@@ -108,7 +108,7 @@ export function RecoveryCodesCard({
         onConfirm={regenerate}
       />
       <Dialog open={revealedCodes !== null} onOpenChange={(open) => !open && onClose()}>
-        <DialogContent className="flex max-h-dvh flex-col">
+        <DialogContent className="flex max-h-dvh flex-col" data-agent-hidden>
           <DialogHeader>
             <DialogTitle>{t("mfaRecoveryOnceTitle")}</DialogTitle>
             <DialogDescription>{t("mfaRecoveryOnceNotice")}</DialogDescription>

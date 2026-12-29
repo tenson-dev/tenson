@@ -220,6 +220,9 @@ function Grants({ id }: { id: number }) {
                     <Button
                       size="xs"
                       variant="outline"
+                      data-agent-confirm={
+                        "id" in item ? t("revokeConsequence", { tool: item.toolName }) : undefined
+                      }
                       disabled={action.pending}
                       onClick={() => {
                         if ("id" in item && typeof item.id === "number") {

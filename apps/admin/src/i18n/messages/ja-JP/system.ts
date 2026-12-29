@@ -9,6 +9,7 @@ export default {
     saved: "システム設定を保存しました",
     saving: "保存中…",
     resetItem: "既定値に戻す",
+    resetItemConsequence: "「{name}」の保存値を削除し、直ちに既定値に戻します。",
     resetItemLabel: "「{name}」を既定値に戻す",
     resetGroup: "グループを既定値に戻す",
     resetGroupTitle: "このグループを既定値に戻しますか？",
@@ -299,6 +300,8 @@ export default {
     resetFailed: "パスワードを再設定できませんでした。",
     passwordReset: "「{name}」のログインパスワードを再設定しました。",
     resetConfirm: "パスワードを再設定",
+    resetPasswordConsequence:
+      "「{name}」のパスワードを再設定し、すべてのログインセッションを終了します。",
     resetTitle: "パスワードを再設定：{name}",
     newPassword: "新しいパスワード（{min} 文字以上）",
     copiedPhone: "電話番号をコピーしました。",

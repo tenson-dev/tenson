@@ -104,7 +104,8 @@ export function AgentMemoriesPanel() {
           controller={forget}
           title={t("forgetTitle")}
           description={(memory) => memory.text}
-          confirmText={common("delete")}
+          agentConfirm={t("forgetTitle")}
+          confirmText={common("deleteConfirm")}
           onConfirm={({ id }, run) =>
             run((api) => api.DELETE("/api/agents/memories", { params: { query: { id } } }), {
               fallbackError: t("forgetFailed"),

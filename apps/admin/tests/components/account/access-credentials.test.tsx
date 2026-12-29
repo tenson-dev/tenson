@@ -11,9 +11,9 @@ import { ApiKeysPanel } from "@/components/account/api-keys-panel";
 import { ExternalIdentitiesPanel } from "@/components/account/external-identities";
 import { MfaSecurityPanel } from "@/components/account/mfa-security-panel";
 import en from "@/i18n/messages/en-US";
-import ja from "@/i18n/messages/ja-JP";
-import zh from "@/i18n/messages/zh-CN";
 
+import { agent, confirmAgentAction } from "../../support/agent-confirmation";
+import { catalogs } from "../../support/locales";
 import { bindTestRegionalPreferences } from "../../support/regional-preferences";
 
 const { api, server, calls } = await vi.hoisted(() => import("../../support/api-server"));
@@ -27,7 +27,6 @@ afterEach(() => {
   unbind();
 });
 
-const catalogs = { "en-US": en, "zh-CN": zh, "ja-JP": ja };
 function renderSettings(children: ReactNode, locale: keyof typeof catalogs = "en-US") {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const view = (timeZone: string) => (
@@ -42,47 +41,58 @@ function renderSettings(children: ReactNode, locale: keyof typeof catalogs = "en
 }
 
 describe("Access and sign-in settings", () => {
-  it("shows the key prefix and confirms revocation through the personal API", async () => {
-    const item = {
-      id: "7c1de4a9-ab31-4a7d-9dea-34283c1d35fa",
-      name: "Reporting",
-      prefix: "tak_qAYq4NxH",
-      permissions: [PERMISSIONS.SYSTEM_USER_LIST],
-      createdAt: "2026-12-01T12:00:00.000Z",
-      expiresAt: "2099-12-01T12:00:00.000Z",
-      lastUsedAt: "2026-12-02T12:00:00.000Z",
-      lastUsedIp: "192.0.2.44",
-      revokedAt: null as string | null,
-    };
-    server.use(
-      api.get("/api/me/api-keys", ({ response }) =>
-        response(200).json({
-          items: [item],
-          grantablePermissions: item.permissions,
+  it.each([
+    ["zh-CN", "确认吊销"],
+    ["en-US", "Confirm revocation"],
+    ["ja-JP", "失効を確定"],
+  ] as const)(
+    "shows the key prefix and confirms revocation through the personal API in %s",
+    async (locale, confirm) => {
+      const { credentials, permissions } = catalogs[locale];
+      const item = {
+        id: "7c1de4a9-ab31-4a7d-9dea-34283c1d35fa",
+        name: "Reporting",
+        prefix: "tak_qAYq4NxH",
+        permissions: [PERMISSIONS.SYSTEM_USER_LIST],
+        createdAt: "2026-12-01T12:00:00.000Z",
+        expiresAt: "2099-12-01T12:00:00.000Z",
+        lastUsedAt: "2026-12-02T12:00:00.000Z",
+        lastUsedIp: "192.0.2.44",
+        revokedAt: null as string | null,
+      };
+      server.use(
+        api.get("/api/me/api-keys", ({ response }) =>
+          response(200).json({
+            items: [item],
+            grantablePermissions: item.permissions,
+          }),
+        ),
+        api.delete("/api/me/api-keys/{keyId}", ({ response }) => {
+          item.revokedAt = "2026-12-03T12:00:00.000Z";
+          return response(200).json(item);
         }),
-      ),
-      api.delete("/api/me/api-keys/{keyId}", ({ response }) => {
-        item.revokedAt = "2026-12-03T12:00:00.000Z";
-        return response(200).json(item);
-      }),
-    );
+      );
 
-    renderSettings(<ApiKeysPanel />);
-    expect(await screen.findByText("tak_qAYq4NxH…")).toBeTruthy();
-    expect(screen.getByText("192.0.2.44")).toBeTruthy();
-    expect(screen.getByText("Active")).toBeTruthy();
-    expect(screen.getByText(en.permissions[PERMISSIONS.SYSTEM_USER_LIST])).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Revoke key" }));
-    expect(calls.some(({ method }) => method === "DELETE")).toBe(false);
-    const dialog = await screen.findByRole("alertdialog");
-    fireEvent.click(within(dialog).getByRole("button", { name: "Revoke key" }));
-    await waitFor(() =>
-      expect(
-        calls.filter(({ method }) => method === "DELETE").map(({ url }) => new URL(url).pathname),
-      ).toEqual([`/api/me/api-keys/${item.id}`]),
-    );
-    expect(await screen.findByText("Revoked")).toBeTruthy();
-  });
+      renderSettings(<ApiKeysPanel />, locale);
+      expect(await screen.findByText("tak_qAYq4NxH…")).toBeTruthy();
+      expect(screen.getByText("192.0.2.44")).toBeTruthy();
+      expect(screen.getByText(credentials.active)).toBeTruthy();
+      expect(screen.getByText(permissions[PERMISSIONS.SYSTEM_USER_LIST])).toBeTruthy();
+      fireEvent.click(screen.getByRole("button", { name: credentials.revoke }));
+      expect(calls.some(({ method }) => method === "DELETE")).toBe(false);
+      const dialog = await screen.findByRole("alertdialog");
+      within(dialog).getByRole("button", { name: confirm });
+      await confirmAgentAction(confirm, item.name, () => {
+        expect(calls.some(({ method }) => method === "DELETE")).toBe(false);
+      });
+      await waitFor(() =>
+        expect(
+          calls.filter(({ method }) => method === "DELETE").map(({ url }) => new URL(url).pathname),
+        ).toEqual([`/api/me/api-keys/${item.id}`]),
+      );
+      expect(await screen.findByText(credentials.revoked)).toBeTruthy();
+    },
+  );
 
   it.each([
     ["zh-CN", "请输入令牌名称"],
@@ -207,6 +217,10 @@ describe("Access and sign-in settings", () => {
 
     expect(await screen.findByText("tak_newkey12_secret_value")).toBeTruthy();
     expect(screen.getAllByText(en.credentials.copyNow)).toHaveLength(1);
+    const snapshot = JSON.stringify(agent.snapshot());
+    expect(snapshot).not.toContain("tak_newkey12_secret_value");
+    expect(snapshot).not.toContain(en.credentials.copyKey);
+    expect(snapshot).not.toContain(en.credentials.keyCreated);
     expect(createdBody?.name).toBe("CI Deploy");
     expect(createdBody?.permissions).toEqual([PERMISSIONS.SYSTEM_ROLE_LIST]);
     expect(typeof createdBody?.expiresAt).toBe("string");
@@ -264,6 +278,104 @@ describe("Access and sign-in settings", () => {
     ).toEqual(["/api/me/mfa/webauthn/device"]);
   });
 
+  it("keeps TOTP setup secrets private while leaving the verification step available", async () => {
+    const secret = "JBSWY3DPEHPK3PXP";
+    server.use(
+      api.get("/api/me/identities", ({ response }) =>
+        response(200).json({ hasPassword: false, recentSso: true, identities: [], providers: [] }),
+      ),
+      api.get("/api/me/mfa", ({ response }) =>
+        response(200).json({
+          mfaEnabled: false,
+          mfaRequired: false,
+          policy: "optional",
+          totp: { enabled: false, verifiedAt: null },
+          passkeys: [],
+          recoveryCodesRemaining: 0,
+        }),
+      ),
+      api.post("/api/me/mfa/totp/setup", ({ response }) =>
+        response(200).json({
+          secret,
+          issuer: "Tenson",
+          accountName: "Alice",
+          otpauthUri: `otpauth://totp/Tenson:Alice?secret=${secret}&issuer=Tenson`,
+        }),
+      ),
+    );
+
+    renderSettings(<MfaSecurityPanel readOnly={false} />);
+    fireEvent.click(await screen.findByRole("button", { name: en.account.mfaSetupTotp }));
+    fireEvent.click(await screen.findByRole("button", { name: en.account.mfaConfirmAction }));
+    await screen.findByText(secret);
+    screen.getByRole("img", { name: en.account.mfaTotpTitle });
+    screen.getByRole("button", { name: en.account.mfaCopySecret });
+    const snapshot = JSON.stringify(agent.snapshot());
+    expect(snapshot).not.toContain(en.account.mfaCopySecret);
+    expect(snapshot).not.toContain(secret);
+    expect(snapshot).not.toContain("data:image");
+    expect(snapshot).toContain(en.account.mfaVerifyAndEnable);
+  });
+
+  it.each([
+    [en.account.mfaDisableTotp, en.account.mfaDisableTotpPrompt, "/api/me/mfa/totp/disable"],
+    [
+      en.account.mfaPasskeyDelete,
+      'Removing passkey "Laptop"',
+      "/api/me/mfa/webauthn/device/delete",
+    ],
+  ])(
+    "requires confirmation for the MFA Factor action %s even after recent SSO",
+    async (name, consequence, path) => {
+      server.use(
+        api.get("/api/me/identities", ({ response }) =>
+          response(200).json({
+            hasPassword: false,
+            recentSso: true,
+            identities: [],
+            providers: [],
+          }),
+        ),
+        api.get("/api/me/mfa", ({ response }) =>
+          response(200).json({
+            mfaEnabled: true,
+            mfaRequired: false,
+            policy: "optional",
+            totp: { enabled: true, verifiedAt: "2026-12-01T12:00:00.000Z" },
+            passkeys: [
+              {
+                id: "device",
+                name: "Laptop",
+                deviceType: "singleDevice",
+                backedUp: false,
+                transports: null,
+                createdAt: "2026-12-01T12:00:00.000Z",
+                lastUsedAt: null,
+              },
+            ],
+            recoveryCodesRemaining: 1,
+          }),
+        ),
+        api.post("/api/me/mfa/totp/disable", ({ response }) =>
+          response(200).json({ disabled: true }),
+        ),
+        api.post("/api/me/mfa/webauthn/{id}/delete", ({ response }) =>
+          response(200).json({ deleted: true }),
+        ),
+      );
+      renderSettings(<MfaSecurityPanel readOnly={false} />);
+      fireEvent.click(await screen.findByRole("button", { name }));
+      await screen.findByRole("dialog");
+      const dialog = agent.snapshot().find((entry) => entry.component === "dialog" && entry.open);
+      await confirmAgentAction(
+        { ref: dialog!.ref, action: "press", args: [name] },
+        consequence,
+        () => expect(calls.some((request) => request.method === "POST")).toBe(false),
+      );
+      await waitFor(() => expect(calls.find((r) => r.method === "POST")?.url).toContain(path));
+    },
+  );
+
   it("reports a clipboard failure when copying Recovery Codes", async () => {
     server.use(
       api.get("/api/me/identities", ({ response }) =>
@@ -288,10 +400,57 @@ describe("Access and sign-in settings", () => {
     renderSettings(<MfaSecurityPanel readOnly={false} />);
     const regenerate = { name: en.account.mfaRecoveryRegenerate };
     fireEvent.click(await screen.findByRole("button", regenerate));
-    fireEvent.click(within(await screen.findByRole("dialog")).getByRole("button", regenerate));
-    fireEvent.click(await screen.findByRole("button", { name: en.account.mfaCopyAllCodes }));
+    await screen.findByRole("dialog");
+    const dialog = agent.snapshot().find((entry) => entry.component === "dialog" && entry.open);
+    await confirmAgentAction(
+      { ref: dialog!.ref, action: "press", args: [regenerate.name] },
+      en.account.mfaRegenerateRecoveryPrompt,
+      () => expect(calls.some((request) => request.method === "POST")).toBe(false),
+    );
+    const copy = await screen.findByRole("button", { name: en.account.mfaCopyAllCodes });
+    const snapshot = JSON.stringify(agent.snapshot());
+    expect(snapshot).not.toContain("first");
+    expect(snapshot).not.toContain("second");
+    expect(snapshot).not.toContain(en.account.mfaCopyAllCodes);
+    expect(snapshot).not.toContain(en.account.mfaRecoveryOnceTitle);
+    fireEvent.click(copy);
     expect(write).toHaveBeenCalledWith("first\nsecond");
     await waitFor(() => expect(error).toHaveBeenCalledWith(en.system.dictionaries.copyFailed));
+  });
+
+  it("requires confirmation before unlinking an Identity Provider after password verification", async () => {
+    const id = "a32d3778-aae8-4d14-94b1-96da86a24122";
+    server.use(
+      api.get("/api/me/identities", ({ response }) =>
+        response(200).json({
+          hasPassword: true,
+          recentSso: false,
+          providers: [{ id: "company", name: "Company Directory" }],
+          identities: [
+            { id, provider: "company", enabled: true, createdAt: "2026-12-01T12:00:00.000Z" },
+          ],
+        }),
+      ),
+      api.post("/api/me/identities/{identityId}/unlink", ({ response }) =>
+        response(200).json({ unlinked: true }),
+      ),
+    );
+    renderSettings(<ExternalIdentitiesPanel />);
+    fireEvent.click(await screen.findByRole("button", { name: en.credentials.unlink }));
+    fireEvent.input(await screen.findByLabelText(/Current password/, { selector: "input" }), {
+      target: { value: "current" },
+    });
+    const dialog = agent.snapshot().find((entry) => entry.component === "dialog" && entry.open);
+    await confirmAgentAction(
+      { ref: dialog!.ref, action: "press", args: [en.credentials.unlink] },
+      "can no longer sign in with this identity",
+      () => expect(calls.some((request) => request.method === "POST")).toBe(false),
+    );
+    await waitFor(() =>
+      expect(calls.find((r) => r.method === "POST")?.url).toContain(
+        `/api/me/identities/${id}/unlink`,
+      ),
+    );
   });
 
   it("disables unlinking the final enabled Identity Provider without a local password", async () => {
