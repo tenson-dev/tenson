@@ -81,7 +81,7 @@ function ResetPasswordForm({
             />
           )}
         </form.AppField>
-        <Button className="w-full" disabled={action.pending} type="submit">
+        <Button className="h-10 w-full font-medium" disabled={action.pending} type="submit">
           {action.pending ? t("resetting") : t("resetPasswordTitle")}
         </Button>
       </form.Form>
@@ -99,8 +99,8 @@ function ResetPasswordPage() {
 
   return (
     <>
-      <AuthPageHeading title={t("resetPasswordTitle")} />
-      <section className="space-y-4 rounded-xl border bg-card p-6 shadow-xs">
+      <section className="space-y-6 px-7 pt-5 pb-6 sm:px-8 sm:pb-7">
+        <AuthPageHeading title={t("resetPasswordTitle")} />
         {/* The reset credential lives in the fragment, which the server cannot read. */}
         {hydrated &&
           (token ? (
@@ -110,13 +110,15 @@ function ResetPasswordPage() {
               <AlertDescription>{t("invalidResetLink")}</AlertDescription>
             </Alert>
           ))}
+      </section>
+      <div className="border-t border-border/70 bg-muted/35 px-7 py-3.5 text-center sm:px-8">
         <Link
-          className="block text-center text-sm font-medium text-primary hover:underline"
+          className="text-xs font-medium text-muted-foreground transition-colors hover:text-foreground hover:underline"
           to={mailConfigured ? "/forgot-password" : "/login"}
         >
           {t(mailConfigured ? "requestNewLink" : "backToLogin")}
         </Link>
-      </section>
+      </div>
     </>
   );
 }

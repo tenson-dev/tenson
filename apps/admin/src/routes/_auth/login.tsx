@@ -1,4 +1,12 @@
 import {
+  AlertCircleIcon,
+  ArrowLeft01Icon,
+  ArrowRight01Icon,
+  Key01Icon,
+  LockPasswordIcon,
+} from "@hugeicons/core-free-icons";
+import { HugeiconsIcon } from "@hugeicons/react";
+import {
   startAuthentication,
   type PublicKeyCredentialRequestOptionsJSON,
 } from "@simplewebauthn/browser";
@@ -39,6 +47,23 @@ function createLoginSchema(requireCaptcha: boolean) {
       ? z.string().min(1, validationMessage("validation.captchaSecurityRequired"))
       : z.string(),
   });
+}
+
+function AuthErrorAlert({ message }: { message: string }) {
+  return (
+    <div
+      className="flex items-start gap-2 rounded-lg border border-destructive/25 bg-destructive/8 px-3 py-2.5 text-sm text-destructive"
+      role="alert"
+    >
+      <HugeiconsIcon
+        aria-hidden
+        className="mt-0.5 size-4 shrink-0"
+        icon={AlertCircleIcon}
+        strokeWidth={1.8}
+      />
+      {message}
+    </div>
+  );
 }
 
 export const Route = createFileRoute("/_auth/login")({
@@ -217,16 +242,22 @@ function LoginPage() {
       void router.navigate({ to: "/login", search: { redirect: search.redirect }, replace: true });
   };
 
-  if (search.ssoMfa && ssoChallenge.isPending) return <output>{credentials("loading")}</output>;
+  if (search.ssoMfa && ssoChallenge.isPending) {
+    return (
+      <div className="px-7 py-8 sm:px-8">
+        <output className="text-sm text-muted-foreground">{credentials("loading")}</output>
+      </div>
+    );
+  }
 
   if (mfaMethods) {
     return (
       <>
-        <AuthPageHeading
-          description={t("mfaChallengeDescription")}
-          title={t("mfaChallengeTitle")}
-        />
-        <section className="space-y-4 rounded-xl border bg-card p-6 shadow-xs">
+        <section className="space-y-6 px-7 pt-5 pb-6 sm:px-8 sm:pb-7">
+          <AuthPageHeading
+            description={t("mfaChallengeDescription")}
+            title={t("mfaChallengeTitle")}
+          />
           <Tabs
             onValueChange={(value) => {
               setActiveMfaMethod(value as MfaMethod);
@@ -266,18 +297,19 @@ function LoginPage() {
                     <Label htmlFor="mfa-totp-code">{t("mfaTotpCode")}</Label>
                     <Input
                       autoComplete="one-time-code"
+                      className="h-10 font-mono tracking-[0.2em]"
                       disabled={mfaAction.pending}
                       id="mfa-totp-code"
                       inputMode="numeric"
                       maxLength={12}
-                      onChange={(event) => setMfaCode(event.target.value)}
+                      onValueChange={setMfaCode}
                       placeholder={t("mfaTotpPlaceholder")}
                       required
                       value={mfaCode}
                     />
                   </div>
                   <Button
-                    className="w-full"
+                    className="h-10 w-full"
                     disabled={mfaAction.pending || mfaCode.trim().length < 6}
                     type="submit"
                   >
@@ -289,13 +321,21 @@ function LoginPage() {
 
             {mfaMethods.includes("webauthn") ? (
               <TabsContent className="space-y-4 pt-4" value="webauthn">
-                <p className="text-sm text-muted-foreground">{t("mfaPasskeyHint")}</p>
+                <p className="rounded-lg border border-border/80 bg-muted/40 px-3.5 py-3 text-sm leading-relaxed text-muted-foreground">
+                  {t("mfaPasskeyHint")}
+                </p>
                 <Button
-                  className="w-full"
+                  className="h-10 w-full"
                   disabled={mfaAction.pending}
                   onClick={() => void handlePasskeyVerify()}
                   type="button"
                 >
+                  <HugeiconsIcon
+                    aria-hidden
+                    className="size-4"
+                    icon={Key01Icon}
+                    strokeWidth={1.8}
+                  />
                   {mfaAction.pending ? t("mfaVerifying") : t("mfaPasskeyButton")}
                 </Button>
               </TabsContent>
@@ -314,6 +354,7 @@ function LoginPage() {
                     <Label htmlFor="mfa-recovery-code">{t("mfaRecoveryCode")}</Label>
                     <Input
                       autoComplete="off"
+                      className="h-10 font-mono"
                       disabled={mfaAction.pending}
                       data-agent-secret
                       id="mfa-recovery-code"
@@ -325,7 +366,7 @@ function LoginPage() {
                     />
                   </div>
                   <Button
-                    className="w-full"
+                    className="h-10 w-full"
                     disabled={mfaAction.pending || mfaCode.trim().length < 4}
                     type="submit"
                   >
@@ -336,36 +377,37 @@ function LoginPage() {
             ) : null}
           </Tabs>
 
-          {errorMessage ? (
-            <div
-              className="rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive"
-              role="alert"
-            >
-              {errorMessage}
-            </div>
-          ) : null}
+          {errorMessage ? <AuthErrorAlert message={errorMessage} /> : null}
+        </section>
 
+        <div className="border-t border-border/70 bg-muted/35 px-7 py-3 sm:px-8">
           <Button
-            className="w-full"
+            className="h-8 w-full text-xs text-muted-foreground hover:text-foreground"
             disabled={mfaAction.pending}
             onClick={handleBackToPassword}
             type="button"
             variant="ghost"
           >
+            <HugeiconsIcon
+              aria-hidden
+              className="size-3.5"
+              icon={ArrowLeft01Icon}
+              strokeWidth={1.8}
+            />
             {t("mfaBackToLogin")}
           </Button>
-        </section>
+        </div>
       </>
     );
   }
 
   return (
     <>
-      <AuthPageHeading
-        description={publicSettings.loginSubtitle || t("loginDescription")}
-        title={t("loginTitle")}
-      />
-      <section className="rounded-xl border bg-card p-6 shadow-xs">
+      <section className="space-y-6 px-7 pt-5 pb-6 sm:px-8 sm:pb-7">
+        <AuthPageHeading
+          description={publicSettings.loginSubtitle || t("loginDescription")}
+          title={t("loginTitle")}
+        />
         <form.Subscribe selector={(state) => state.isSubmitting}>
           {(isSubmitting) => (
             <form.AppForm>
@@ -395,7 +437,7 @@ function LoginPage() {
                       labelAction={
                         mailConfigured ? (
                           <Link
-                            className="text-xs font-medium text-primary hover:underline"
+                            className="text-xs font-medium text-muted-foreground transition-colors hover:text-foreground hover:underline"
                             to="/forgot-password"
                           >
                             {t("forgotLink")}
@@ -429,56 +471,75 @@ function LoginPage() {
                   </form.AppField>
                 ) : null}
 
-                {errorMessage ? (
-                  <div
-                    className="rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive"
-                    role="alert"
-                  >
-                    {errorMessage}
-                  </div>
-                ) : null}
+                {errorMessage ? <AuthErrorAlert message={errorMessage} /> : null}
 
-                <Button className="w-full" disabled={isSubmitting} type="submit">
-                  {isSubmitting ? t("signingIn") : t("signIn")}
+                <Button
+                  className="group mt-1 h-10 w-full font-medium"
+                  disabled={isSubmitting}
+                  type="submit"
+                >
+                  <span>{isSubmitting ? t("signingIn") : t("signIn")}</span>
+                  {!isSubmitting ? (
+                    <HugeiconsIcon
+                      aria-hidden
+                      className="size-4 transition-transform duration-150 ease-out group-hover:translate-x-0.5 motion-reduce:transition-none"
+                      icon={ArrowRight01Icon}
+                      strokeWidth={1.8}
+                    />
+                  ) : null}
                 </Button>
-
-                <p className="text-center text-xs text-muted-foreground">
-                  {t("registrationClosed")}
-                </p>
               </form.Form>
             </form.AppForm>
           )}
         </form.Subscribe>
+
         {providers.data?.length ? (
-          <div className="mt-5 space-y-2 border-t pt-4" aria-label={credentials("sso")}>
-            {providers.data.map(({ id, name }) => (
-              <Button
-                className="w-full"
-                key={id}
-                type="button"
-                variant="outline"
-                disabled={ssoAction.pending}
-                onClick={() =>
-                  void ssoAction.run(
-                    (api) =>
-                      api.POST("/api/auth/sso/{provider}/start", {
-                        params: { path: { provider: id } },
-                      }),
-                    {
-                      fallbackError: credentials("changeFailed"),
-                      onSuccess: (data) => {
-                        if (data) window.location.assign(data.authorizationUrl);
+          <div className="space-y-3 pt-1" aria-label={credentials("sso")}>
+            <div className="relative flex items-center">
+              <div className="flex-1 border-t border-border/80" />
+              <span className="px-3 text-xs text-muted-foreground">{t("ssoDivider")}</span>
+              <div className="flex-1 border-t border-border/80" />
+            </div>
+            <div className="space-y-2">
+              {providers.data.map(({ id, name }) => (
+                <Button
+                  className="h-10 w-full"
+                  key={id}
+                  type="button"
+                  variant="outline"
+                  disabled={ssoAction.pending}
+                  onClick={() =>
+                    void ssoAction.run(
+                      (api) =>
+                        api.POST("/api/auth/sso/{provider}/start", {
+                          params: { path: { provider: id } },
+                        }),
+                      {
+                        fallbackError: credentials("changeFailed"),
+                        onSuccess: (data) => {
+                          if (data) window.location.assign(data.authorizationUrl);
+                        },
                       },
-                    },
-                  )
-                }
-              >
-                {credentials("signInWith", { name })}
-              </Button>
-            ))}
+                    )
+                  }
+                >
+                  {credentials("signInWith", { name })}
+                </Button>
+              ))}
+            </div>
           </div>
         ) : null}
       </section>
+
+      <div className="flex items-start gap-2 border-t border-border/70 bg-muted/35 px-7 py-3.5 text-xs leading-relaxed text-muted-foreground sm:px-8">
+        <HugeiconsIcon
+          aria-hidden
+          className="mt-0.5 size-3.5 shrink-0 text-muted-foreground/80"
+          icon={LockPasswordIcon}
+          strokeWidth={1.8}
+        />
+        <p>{t("registrationClosed")}</p>
+      </div>
     </>
   );
 }

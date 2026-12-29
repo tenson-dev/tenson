@@ -1,5 +1,7 @@
+import { Globe02Icon } from "@hugeicons/core-free-icons";
+import { HugeiconsIcon } from "@hugeicons/react";
 import type { Locale } from "@tenson/shared/i18n";
-import { Button } from "@tenson/ui/components/button";
+import { buttonVariants } from "@tenson/ui/components/button";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -7,6 +9,7 @@ import {
   DropdownMenuRadioItem,
   DropdownMenuTrigger,
 } from "@tenson/ui/components/dropdown-menu";
+import { cn } from "@tenson/ui/lib/utils";
 import { useTranslations } from "use-intl";
 
 import { ADMIN_LOCALE_OPTIONS } from "../../i18n/messages";
@@ -38,11 +41,15 @@ export function LocaleMenu() {
   return (
     <DropdownMenu>
       <DropdownMenuTrigger
-        render={
-          <Button aria-label={t("language")} disabled={pending} size="sm" variant="outline" />
-        }
+        aria-label={t("language")}
+        className={cn(
+          buttonVariants({ size: "sm", variant: "ghost" }),
+          "h-7 gap-1.5 px-2 text-xs font-medium text-muted-foreground hover:text-foreground",
+        )}
+        disabled={pending}
       >
-        {ADMIN_LOCALE_OPTIONS.find((option) => option.value === locale)?.label}
+        <HugeiconsIcon aria-hidden className="size-3.5" icon={Globe02Icon} strokeWidth={1.8} />
+        <span>{ADMIN_LOCALE_OPTIONS.find((option) => option.value === locale)?.label}</span>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end">
         <LocaleMenuOptions />

@@ -1,4 +1,5 @@
 import { type PublicSettings, siteNameSetting } from "@tenson/shared/settings";
+import { cn } from "@tenson/ui/lib/utils";
 
 type BrandProps = Pick<PublicSettings, "logoUrl" | "siteName">;
 
@@ -7,23 +8,38 @@ function usesTensonBrand({ logoUrl, siteName }: BrandProps) {
   return !logoUrl && siteName === siteNameSetting.defaultValue;
 }
 
-export function AuthBrand(props: BrandProps) {
+export function AuthBrand({
+  align = "center",
+  ...props
+}: BrandProps & {
+  align?: "center" | "start";
+}) {
   if (usesTensonBrand(props)) {
     return (
       <img
         alt={props.siteName}
-        className="mx-auto h-8 w-auto"
+        className={cn("h-6 w-auto sm:h-[25px]", align === "center" && "mx-auto")}
         height={148}
         src={`${import.meta.env.BASE_URL}tenson.svg`}
-        width={700}
+        width={697}
       />
     );
   }
 
   return (
-    <div className="flex flex-col items-center gap-2">
+    <div
+      className={cn(
+        "flex items-center gap-2.5",
+        align === "center" ? "flex-col justify-center" : "flex-row",
+      )}
+    >
       {props.logoUrl ? <BrandMark {...props} /> : null}
-      <p className="mb-1.5 text-center text-xs font-medium tracking-widest wrap-anywhere text-muted-foreground">
+      <p
+        className={cn(
+          "text-sm font-semibold tracking-tight wrap-anywhere text-foreground",
+          align === "center" && "text-center",
+        )}
+      >
         {props.siteName}
       </p>
     </div>

@@ -29,6 +29,7 @@ export default {
 
   loginTitle: "管理后台登录",
   loginDescription: "请使用管理员分配的用户名和密码登录系统",
+  ssoDivider: "或使用外部身份继续",
   username: "用户名",
   usernamePlaceholder: "请输入用户名",
   password: "密码",
