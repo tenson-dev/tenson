@@ -13,8 +13,13 @@ export const agent = createAgent({
 });
 
 export async function performAgentAction(step: AgentStep) {
+  // ui-sdk 回读受控字段前 React 必须已提交更新，不能在同一个 act 回调里等待回读。
+  let action!: ReturnType<typeof agent.act>;
   await act(async () => {
-    const result = await agent.act({ steps: [step] });
+    action = agent.act({ steps: [step] });
+  });
+  await act(async () => {
+    const result = await action;
     expect(result.ok, result.error?.message).toBe(true);
   });
 }

@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { DateTimePicker } from "@tenson/ui/blocks/datetime-picker";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { createAgent } from "@ui-sdk/react/agent";
 import { afterEach, expect, it, vi } from "vitest";
 
 afterEach(cleanup);
@@ -50,4 +51,29 @@ it("uses the latest controlled value without resubscribing to the external form"
   fireEvent.reset(form);
   expect(input.value).toBe(formatted);
   expect(subscribe).not.toHaveBeenCalledWith("reset", expect.any(Function));
+});
+
+it("keeps each date picker named for its field while the popup opens and closes", async () => {
+  const agent = createAgent();
+  render(
+    <>
+      <span id="from">Start</span>
+      <DateTimePicker aria-labelledby="from" locale="en-US" />
+      <span id="to">End</span>
+      <DateTimePicker aria-labelledby="to" locale="en-US" />
+    </>,
+  );
+  const start = "Open date and time picker Start";
+  const end = "Open date and time picker End";
+  const pickers = () => agent.snapshot().filter((entry) => entry.component === "popover");
+  expect(pickers().map(({ label }) => label)).toEqual([start, end]);
+  const pressStart = async () => {
+    const result = await agent.act({ steps: [{ ref: start, action: "press" }] });
+    expect(result.ok, result.error?.message).toBe(true);
+  };
+  await pressStart();
+  expect(await screen.findByRole("dialog", { name: start })).toBeTruthy();
+  expect(pickers().map(({ label }) => label)).toEqual([start, end]);
+  await pressStart();
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
 });

@@ -293,7 +293,10 @@ describe("Module Scaffolder programmatic interface", () => {
       tableName: "biz_work_orders",
       enableDataScope: true,
     });
-    expect(firstRun.generatedFiles).toHaveLength(11);
+    expect(firstRun.generatedFiles).toContain(
+      resolve(tmpRoot, "apps/admin/tests/components/biz/work-orders.agent.test.tsx"),
+    );
+    expect(firstRun.generatedFiles).toHaveLength(12);
     expect(firstRun.wiredFiles).toHaveLength(14);
     expect(formatSpy).toHaveBeenCalledTimes(1);
     expect(routeGenSpy).toHaveBeenCalledWith(tmpRoot);
@@ -391,6 +394,7 @@ describe("Module Scaffolder programmatic interface", () => {
     }
     expect(pageSrc).toContain("<AdminPage");
     expect(pageSrc).toContain("<ServerDataTable");
+    expect(pageSrc).toContain("rowLabel:");
     expect(pageSrc).toContain("<ConfirmActionDialog");
     expect(pageSrc).toContain("requirePermission");
     expect(dialogSrc).toContain("<form.Dialog");
@@ -453,7 +457,7 @@ describe("Module Scaffolder programmatic interface", () => {
     );
     expect(filesPlan.context.enableDataScope).toBe(true);
     expect(filesPlan.context.tableExport).toBe("sysFiles");
-    expect(filesPlan.files).toHaveLength(10); // Does not regenerate DB schema
+    expect(filesPlan.files).toHaveLength(11); // Does not regenerate DB schema
 
     // 2. Existing table with imported enums (`sysNotices`) and actor FK exclusion (`sysConfigs`)
     const noticesPlan = planModuleScaffold(

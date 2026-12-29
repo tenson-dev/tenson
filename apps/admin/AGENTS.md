@@ -12,6 +12,12 @@
 - **页面拆分** `src/routes/_dashboard/` 保留路由声明、权限守卫和页面组合。Outbound Webhook 的订阅、投递、重放与列定义放在 `src/components/system/webhooks/`，服务器和缓存监控面板分别放在 `src/components/monitor/server/` 与 `src/components/monitor/cache/`。
 - **单页信息避免冗余展示**：同一页面（含顶部摘要栏、状态概览条、Tab 面板与正文卡片）中，相同实体的属性、状态或只读元数据只保留一处最合适的位置展示；新增头部摘要或重构布局时，必须同步移除或合并正文中已被覆盖的重复卡片与字段，不在只读展示与摘要区之间堆砌重复信息。
 
+## Agent-Ready UI
+
+- `src` 禁止直接写 `<input>`、`<textarea>`、`<select>`。使用 `@tenson/ui` 和绑定字段，按原语契约处理 `onValueChange`。控件名与可见文字一致，同一分组内可唯一定位。表格的 `createActionsColumn` 必须提供 `rowLabel` 或 `triggerLabel`，有内联操作时用 `rowLabel` 一并区分行。重名记录加稳定的记录标识，树节点和展开按钮也要区分。
+- 明文凭证、一次性秘密和审计解密后的个人信息展示区加 `data-agent-hidden`。接收秘密的非密码输入加 `data-agent-secret`。高影响操作在实际执行的控件上用 `data-agent-confirm` 描述与按钮文字不同的本地化后果。`ConfirmActionDialog` 和 `ConfirmDialog` 默认启用 `agentConfirm`，普通样式也适用。保持服务端 **Permission** 与 **Data Scope** 检查。
+- 按 [admin-ui-verify](../../.agents/skills/admin-ui-verify/SKILL.md) 依次验证快照、动作和浏览器表现。仅开发模式的客户端且 `VITE_ENABLE_WEBMCP=true` 时允许加载 `window.__tensonAgent` 和 WebMCP，二者均拒绝带确认标记的动作。生产业务操作由服务端 `defineAgentTool` 处理，禁止在页面另建桥接。
+
 ## 国际化与时间展示
 
 - 可见业务文案使用 `useTranslations`，路由 `head()` 使用 `createAdminTranslator`。按模块在 `src/i18n/messages/<Locale>/` 维护三语词条与各自的 `index.ts`，共享词条只导入对应语种的入口。
@@ -32,6 +38,8 @@
 - `AdminDataTable` 在挂载后按 **User** 和表格标识读取版本化视图，并在共享 `DataTable` 提交稳定快照时保存。SSR 与客户端首帧使用默认视图，恢复后的列对齐由 UI 包负责。重置清除对应记录，**Impersonation** 期间的调整与重置仅作用于当前表格的内存状态。
 
 ## 测试边界
+
+- 复用 `tests/support/agent-route-harness.tsx` 和 `agent-confirmation.ts` 渲染真实路由，核对 `snapshot()` 命名完整性、重名与漏项。用 `act()` 验证查询和提交的实际请求。危险操作先核对具体后果与拒绝后无写入，再在隔离测试中显式批准同一步，断言只影响指定记录一次。
 
 - `tests/architecture/source.test.ts` 除守卫认证边界与 `GLOSSARY.md` 术语外，同时以 AST 强制校验表格工具栏禁止使用 `<Select>`（必须走 `DataTableFacetedFilter` / `DataTableDictionaryFilter`）、同路由多表必须传唯一 `preferenceKey` 以及 `<Checkbox>` 必须绑定 `id`。
 - 在 `tests/components` 按业务主题验证表单绑定、`ServerDataTable`、`DictTag` 和 `LogDateRangeFilter` 等消费端行为。一个模块同时覆盖交互与 SSR 时，在该模块目录内分文件验证。通用控件、跨控件 **Locale** 与无障碍行为由 `packages/ui` 验证。

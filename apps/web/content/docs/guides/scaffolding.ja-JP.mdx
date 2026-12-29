@@ -64,6 +64,7 @@ pnpm gen:module \
   <Folder name="apps" defaultOpen>
     <File name="api/src/modules/projects/" />
     <File name="admin/src/routes/" />
+    <File name="admin/tests/components/system/projects.agent.test.tsx" />
   </Folder>
 </Files>
 
@@ -84,5 +85,15 @@ pnpm i18n:check
 
 </Step>
 </Steps>
+
+## 生成した Agent-Ready UI の確認
+
+各モジュールには行を識別する `rowLabel` と、単独で実行できる `createAgent()` テストが含まれます。`--with-agent-tools` はサーバー側のツールだけを制御します。クライアントの同期後、ブラウザーや WebMCP を使わずにプロジェクト一覧をテストできます。
+
+```bash
+pnpm --filter @tenson/admin test tests/components/system/projects.agent.test.tsx
+```
+
+`snapshot()` で名前の欠落や重複を調べ、`act()` で設定済みの検索や絞り込み、新規作成フォームの送信を確認します。削除は最初に拒否されます。テストで明示的に承認すると、選択したレコードの削除リクエストが模擬 API に一度だけ届きます。ブラウザーでも確認するには[フロントエンドと共有コンポーネント](/ja-JP/docs/guides/frontend-and-ui)を参照し、開発時に `VITE_ENABLE_WEBMCP=true` を設定します。
 
 独自ルールの追加は[カスタマイズ](/ja-JP/docs/guides/downstream-customization)と[データ範囲](/ja-JP/docs/platform/rbac-and-data-scope)を参照してください。

@@ -14,7 +14,7 @@ import { cn } from "cn";
 import { Fragment, useEffect, useId, useMemo, useRef, useState } from "react";
 import type { ComponentPropsWithoutRef, ReactNode } from "react";
 
-import { Button } from "../../components/button";
+import { Button, buttonVariants } from "../../components/button";
 import {
   Command,
   CommandEmpty,
@@ -382,15 +382,11 @@ export const DataTableFacetedFilter = ({
     column.setFilterValue(nextArray.length > 0 ? nextArray : undefined);
   };
 
-  const triggerButton = (
-    <Button
-      className={cn("border-dashed", className)}
-      data-slot="data-table-faceted-filter"
-      disabled={disabled}
-      size="sm"
-      variant="outline"
-    />
-  );
+  // 菜单和弹层的 Trigger 已注册交互。只复用按钮样式，避免同一控件在快照中出现两次。
+  const triggerProps = {
+    className: cn(buttonVariants({ size: "sm", variant: "outline" }), "border-dashed", className),
+    disabled,
+  };
 
   const triggerContent = (
     <>
@@ -445,7 +441,7 @@ export const DataTableFacetedFilter = ({
 
     return (
       <Popover onOpenChange={setOpen} open={open}>
-        <PopoverTrigger render={triggerButton}>{triggerContent}</PopoverTrigger>
+        <PopoverTrigger {...triggerProps}>{triggerContent}</PopoverTrigger>
         <PopoverContent
           align="start"
           className="w-64 max-w-[calc(100vw-1.5rem)] gap-0 overflow-hidden p-0"
@@ -567,7 +563,7 @@ export const DataTableFacetedFilter = ({
 
   return (
     <DropdownMenu>
-      <DropdownMenuTrigger render={triggerButton}>{triggerContent}</DropdownMenuTrigger>
+      <DropdownMenuTrigger {...triggerProps}>{triggerContent}</DropdownMenuTrigger>
       <DropdownMenuContent align="start" className="w-auto max-w-72 min-w-48">
         {dropdownGroups}
         {selectedLabel ? (
@@ -671,14 +667,7 @@ export const DataTableViewOptions = ({
       <PopoverTrigger
         aria-description={isCustomized ? labels.customizedView : undefined}
         data-customized={isCustomized ? "" : undefined}
-        render={
-          <Button
-            className={className}
-            data-slot="data-table-view-options"
-            size="sm"
-            variant="outline"
-          />
-        }
+        className={cn(buttonVariants({ size: "sm", variant: "outline" }), className)}
       >
         <HugeiconsIcon
           aria-hidden

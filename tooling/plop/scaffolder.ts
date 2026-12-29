@@ -556,6 +556,10 @@ export function planModuleScaffold(
       outputPath: resolve(targetRoot, output),
     });
   }
+  add(
+    "admin-page.agent.test.tsx",
+    `apps/admin/tests/components/${context.group}/${context.kebabPlural}.agent.test.tsx`,
+  );
   if (context.hasAttachments || context.withExport || context.withImport)
     add("api-messages.ts", `${apiDir}/messages.ts`);
   if (context.hasAttachments) {

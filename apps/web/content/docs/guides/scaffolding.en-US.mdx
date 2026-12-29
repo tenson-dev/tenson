@@ -64,6 +64,7 @@ pnpm gen:module \
   <Folder name="apps" defaultOpen>
     <File name="api/src/modules/projects/" />
     <File name="admin/src/routes/" />
+    <File name="admin/tests/components/system/projects.agent.test.tsx" />
   </Folder>
 </Files>
 
@@ -84,5 +85,15 @@ Role management now offers the permissions and Admin uses regenerated client typ
 
 </Step>
 </Steps>
+
+## Verify the generated agent-ready UI
+
+Every module includes a `rowLabel` for each record and a standalone `createAgent()` test. The `--with-agent-tools` flag controls only server-side tools. After syncing the client, run the project list test without a browser or WebMCP.
+
+```bash
+pnpm --filter @tenson/admin test tests/components/system/projects.agent.test.tsx
+```
+
+The test checks for missing and duplicate names with `snapshot()`. It uses `act()` to exercise configured search and filters, submit the create form and verify that deletion is refused. After explicit approval in the test, the mock API receives exactly one deletion request for the selected record. To inspect the page in a browser, set `VITE_ENABLE_WEBMCP=true` in development as described in [Frontend and shared components](/en-US/docs/guides/frontend-and-ui).
 
 For custom rules, see [Downstream customization](/en-US/docs/guides/downstream-customization) and [Data scope](/en-US/docs/platform/rbac-and-data-scope).

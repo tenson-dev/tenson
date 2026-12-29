@@ -41,7 +41,7 @@ icon: Component
 import { PERMISSIONS } from "@tenson/shared";
 import { Button } from "@tenson/ui/components/button";
 import { useTranslations } from "use-intl";
-import { Can } from "@/components/can";
+import { Can } from "@/components/auth/can";
 
 export function ViewPhone({ onView }: { onView: () => void }) {
   const t = useTranslations("system");
@@ -68,5 +68,31 @@ export function ViewPhone({ onView }: { onView: () => void }) {
 - `createActionsColumn` で操作列を作成し、`useHasPermission` で項目の表示を制御します。
 - チェックボックスの `id` を一意にし、外部ラベルの `htmlFor` と合わせます。
 - ボタンや進捗バーだけのセルには `aria-label` を付けます。画面遷移にはボタン風のリンクを使い、操作要素の入れ子を避けます。
+
+## Agent-Ready UI と開発時の WebMCP
+
+`createActionsColumn` の `rowLabel` に `({ original }) => String(original.id)` のようにレコードを識別できる関数を渡します。行内ボタンとメニューのアクセシブルな名前に識別子が入ります。`@tenson/ui` の入力欄にラベルを関連付け、同じグループ内で名前が重複しないようにします。
+
+平文の認証情報や復号した個人情報の表示部分には `data-agent-hidden` を付けます。パスワード欄以外で秘密情報を受け取る場合は `data-agent-secret` を付けます。削除などの最終確認ボタンには `data-agent-confirm` で実行後の影響を明記します。`ConfirmActionDialog` では標準で有効です。
+
+リポジトリ直下の `.env.development.local` に `VITE_ENABLE_WEBMCP=true` を設定し、`pnpm dev` を再起動します。ローカルの管理画面にログインし、[生成したプロジェクト一覧](/ja-JP/docs/guides/scaffolding)を開きます。コンソールで名前を確認して検索を試します。
+
+```js
+const agent = window.__tensonAgent;
+const controls = agent.snapshot().filter((entry) => !entry.offPage);
+console.table(
+  controls.map(({ ref, label, section, actions }) => ({ ref, label, section, actions })),
+);
+const matches = controls.filter((entry) => entry.label === "プロジェクトを検索");
+if (matches.length !== 1) throw new Error("プロジェクトの検索欄を一つに特定できません");
+const [{ ref }] = matches;
+await agent.act({ steps: [{ ref, action: "setValue", args: ["sample"] }] });
+```
+
+`query()` と `act()` は単語単位で名前を照合します。`Status` には `Sort by Status` も一致します。ラベル全体と `section` を確認し、現在のスナップショットから対象を一つに絞って `ref` を使います。同じグループ内で名前が重複した場合は先に修正します。
+
+`ok` と一覧のリクエスト引数を確認します。キーボードのフォーカス順、ライト・ダーク両テーマのレイアウトと文字のコントラストも確認します。`document.modelContext.registerTool` に対応したブラウザーでは上記の三つの WebMCP ツールが登録されます。バージョンによっては試験運用機能の有効化が必要です。この API がなくても開発用の `window.__tensonAgent` は使えます。
+
+開発用ハンドルと WebMCP は確認が必要な操作を拒否します。確認は手動で行ってください。通常のフォーム送信はデータを書き込むため、テスト環境を使います。本番ビルドにブリッジは含まれません。本番のエージェントはサーバー側の `defineAgentTool` を通じて権限とデータ範囲に従って操作します。
 
 日付と数値は[国際化とタイムゾーン](/ja-JP/docs/guides/i18n-and-timezone)を参照してください。

@@ -1,0 +1,144 @@
+// @vitest-environment happy-dom
+import type { ApiComponents } from "@tenson/api-client";
+import { PERMISSIONS } from "@tenson/shared";
+import { screen, waitFor } from "@testing-library/react";
+import { beforeEach, expect, it, vi } from "vitest";
+
+import labels from "@/i18n/messages/zh-CN/{{kebabPlural}}";
+import { Route } from "@/routes/_dashboard/{{group}}/{{kebabPlural}}";
+
+import { confirmAgentAction, performAgentAction } from "../../support/agent-confirmation";
+import { {{#if hasFilterableField}}chooseAgentFilter,{{/if}} expectNamedControls, renderAgentRoute } from "../../support/agent-route-harness";
+
+const { api, server, calls } = await vi.hoisted(() => import("../../support/api-server"));
+
+const values = {
+  {{#each fields}}
+  {{name}}: {{#if (eq kind "enum")}}"{{firstEnumValue}}"{{else if (eq kind "boolean")}}true{{else if (eq kind "dept")}}1{{else if (eq kind "number")}}42{{else if (eq kind "datetime")}}"2026-01-01T00:00:00.000Z"{{else if (eq kind "dict")}}"active"{{else}}"sample-{{name}}"{{/if}},
+  {{/each}}
+} as const;
+
+const first: ApiComponents["schemas"]["{{pascalSingular}}Item"] = {
+  id: {{#if idIsText}}"101"{{else}}101{{/if}},
+  ...values,
+  {{#each departmentFields}}
+  {{departmentName}}: "HQ",
+  {{/each}}
+  {{#if hasDeptId}}
+  deptId: 1,
+  deptName: "HQ",
+  {{/if}}
+  {{#if hasCreatedBy}}
+  createdBy: "operator",
+  createdByName: "Operator",
+  {{/if}}
+  {{#if hasCreatedAt}}
+  createdAt: "2026-01-01T00:00:00.000Z",
+  {{/if}}
+  {{#if hasUpdatedAt}}
+  updatedAt: "2026-01-01T00:00:00.000Z",
+  {{/if}}
+};
+
+beforeEach(async () => {
+  server.use(
+    api.get("{{apiBasePath}}", ({ response }) =>
+      response(200).json({
+        items: [first, { ...first, id: {{#if idIsText}}"102"{{else}}102{{/if}} }],
+        total: 2, page: 1, pageSize: 20,
+      }),
+    ),
+  );
+  await renderAgentRoute(Route, "{{routePath}}", [
+    PERMISSIONS.{{permissionConstBase}}_LIST,
+    PERMISSIONS.{{permissionConstBase}}_CREATE,
+    PERMISSIONS.{{permissionConstBase}}_UPDATE,
+    PERMISSIONS.{{permissionConstBase}}_DELETE,
+    {{#if withExport}}
+    PERMISSIONS.{{permissionConstBase}}_EXPORT,
+    {{/if}}
+    {{#if withImport}}
+    PERMISSIONS.{{permissionConstBase}}_IMPORT,
+    {{/if}}
+  ]);
+  await screen.findByRole("button", { name: "#102 的操作" });
+});
+
+it("names all visible controls and distinguishes each record's actions", () => {
+  expectNamedControls([labels.create, {{#if hasSearchableField}}labels.search,{{/if}} {{#each filterableFields}}labels.fields.{{name}},{{/each}} `${labels.edit} #101`, `${labels.edit} #102`, "#101 的操作", "#102 的操作"]);
+});
+
+function expectListQuery(key: string, value: string) {
+  return waitFor(() => {
+    const list = calls.findLast((request) => request.method === "GET" && new URL(request.url).pathname === "{{apiBasePath}}");
+    expect(new URL(list!.url).searchParams.get(key)).toBe(value);
+  });
+}
+
+{{#if hasSearchableField}}
+it("sends the search term to the list API", async () => {
+  await performAgentAction({ ref: labels.search, action: "setValue", args: ["sample"] });
+  await expectListQuery("keyword", "sample");
+});
+{{/if}}
+{{#with filterableFields.[0]}}
+it("applies a filter to the list API", async () => {
+  await chooseAgentFilter(labels.fields.{{name}}, {{#if (eq kind "dept")}}"HQ"{{else if (eq kind "boolean")}}labels.yes{{else if (eq kind "dict")}}"启用"{{else}}labels.options.{{name}}["{{firstEnumValue}}"]{{/if}}, String(values.{{name}}));
+  await expectListQuery("{{name}}", String(values.{{name}}));
+});
+{{else if enableDataScope}}
+it("filters by Department", async () => {
+  await performAgentAction({ ref: "选择 HQ", action: "press" });
+  await expectListQuery("deptId", "1");
+});
+{{else unless hasSearchableField}}
+it("changes the page size of the list", async () => {
+  await performAgentAction({ ref: "每页条数", action: "setValue", args: ["50"] });
+  await expectListQuery("pageSize", "50");
+});
+{{/with}}
+
+it("submits the create form through the agent", async () => {
+  const saved: ApiComponents["schemas"]["Create{{pascalSingular}}Request"][] = [];
+  server.use(api.post("{{apiBasePath}}", async ({ request, response }) => {
+    saved.push(await request.json());
+    return response(201).json({ ...first, id: {{#if idIsText}}"103"{{else}}103{{/if}} });
+  }));
+  await performAgentAction({ ref: labels.create, action: "press" });
+  await screen.findByRole("dialog", { name: labels.create });
+  const formControlRef = expectNamedControls([labels.save], "form");
+  {{#each fields}}
+  {{#if (eq kind "dept")}}
+  await performAgentAction({ ref: formControlRef("选择 HQ", labels.fields.{{name}}), action: "press" });
+  {{else if (and (eq kind "boolean") required)}}
+  await performAgentAction({ ref: formControlRef(labels.fields.{{name}}), action: "setChecked", args: [true] });
+  {{else}}
+  await performAgentAction({ ref: formControlRef(labels.fields.{{name}}), action: "setValue", args: [{{#if (eq kind "datetime")}}"2026-01-01T00:00:00"{{else if (eq kind "boolean")}}labels.yes{{else}}values.{{name}}{{/if}}] });
+  {{/if}}
+  {{/each}}
+  await performAgentAction({ ref: formControlRef(labels.save), action: "press" });
+  await waitFor(() => expect(saved).toEqual([{
+    {{#if enableDataScope}}
+    deptId: 1,
+    {{/if}}
+    ...values,
+    {{#each attachmentFields}}
+    {{this}}: [],
+    {{/each}}
+  }]));
+});
+
+it("refuses deletion before approval and deletes only the chosen record after approval", async () => {
+  server.use(api.delete("{{apiBasePath}}/{id}", ({ response }) =>
+    response(200).json({ deleted: true, id: {{#if idIsText}}"102"{{else}}102{{/if}} }),
+  ));
+  const deletedPaths = () => calls.filter((request) => request.method === "DELETE").map((request) => new URL(request.url).pathname);
+  await performAgentAction({ ref: "#102 的操作", action: "press", args: [labels.remove] });
+  await screen.findByRole("alertdialog", { name: labels.remove });
+  await confirmAgentAction(
+    { ref: labels.remove, action: "press", args: [labels.confirmDelete] },
+    "#102",
+    () => expect(deletedPaths()).toEqual([]),
+  );
+  await waitFor(() => expect(deletedPaths()).toEqual(["{{apiBasePath}}/102"]));
+});
