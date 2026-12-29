@@ -4,6 +4,7 @@ export default {
   history: "版本历史",
   publish: "发布",
   saveDraft: "保存草稿",
+  confirmDiscard: "确认丢弃",
   discard: "丢弃草稿",
   discardHint: "将删除未发布的行为配置，已生效的基本信息和角色设置保持不变。",
   releaseNote: "发布说明",

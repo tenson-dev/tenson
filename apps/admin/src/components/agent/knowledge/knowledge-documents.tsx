@@ -159,14 +159,15 @@ export function KnowledgeDocuments({
           <div className="flex min-w-0 items-center gap-2.5">
             <FileTypeIcon fileName={doc.name} size={18} />
             {previewable ? (
-              <button
-                aria-label={documentRowLabel(doc)}
-                type="button"
-                className="truncate text-left font-medium text-foreground transition-colors hover:text-primary hover:underline focus-visible:underline focus-visible:outline-none"
+              <Button
+                aria-label={t("openChunks", { name: documentRowLabel(doc) })}
+                variant={null}
+                size={null}
+                className="block min-w-0 shrink truncate rounded-none border-0 text-left font-medium text-foreground transition-colors hover:text-primary hover:underline focus-visible:underline focus-visible:[box-shadow:none]! focus-visible:outline-none active:not-aria-[haspopup]:translate-y-0"
                 onClick={() => setPreview({ doc })}
               >
                 {doc.name}
-              </button>
+              </Button>
             ) : (
               <span className="truncate font-medium text-foreground">{doc.name}</span>
             )}
@@ -461,7 +462,9 @@ export function KnowledgeDocuments({
               ? t("rebuildHint", { name: base.name })
               : t("deleteFile", { name: target.name })
           }
-          confirmText={(target) => (target === "rebuild" ? t("rebuild") : common("deleteConfirm"))}
+          confirmText={(target) =>
+            target === "rebuild" ? t("confirmRebuild") : common("deleteConfirm")
+          }
           onConfirm={(target, run) =>
             target === "rebuild"
               ? run(

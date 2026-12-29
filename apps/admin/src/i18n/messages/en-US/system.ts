@@ -559,6 +559,7 @@ export default {
     saveDraft: "Save as draft",
     edit: "Edit notice",
     draft: "Draft notice",
+    preview: "Preview {name}",
     titleField: "Title",
     titleExample: "E.g. Scheduled maintenance on Saturday",
     type: "Notice type",

@@ -16,7 +16,9 @@ import { agent, confirmAgentAction } from "../../support/agent-confirmation";
 import { catalogs } from "../../support/locales";
 import { bindTestRegionalPreferences } from "../../support/regional-preferences";
 
-const { api, server, calls } = await vi.hoisted(() => import("../../support/api-server"));
+const { api, server, calls, requestPaths } = await vi.hoisted(
+  () => import("../../support/api-server"),
+);
 let unbind: () => void;
 beforeEach(() => {
   unbind = bindTestRegionalPreferences();
@@ -85,11 +87,7 @@ describe("Access and sign-in settings", () => {
       await confirmAgentAction(confirm, item.name, () => {
         expect(calls.some(({ method }) => method === "DELETE")).toBe(false);
       });
-      await waitFor(() =>
-        expect(
-          calls.filter(({ method }) => method === "DELETE").map(({ url }) => new URL(url).pathname),
-        ).toEqual([`/api/me/api-keys/${item.id}`]),
-      );
+      await waitFor(() => expect(requestPaths("DELETE")).toEqual([`/api/me/api-keys/${item.id}`]));
       expect(await screen.findByText(credentials.revoked)).toBeTruthy();
     },
   );
@@ -370,9 +368,10 @@ describe("Access and sign-in settings", () => {
       await confirmAgentAction(
         { ref: dialog!.ref, action: "press", args: [name] },
         consequence,
-        () => expect(calls.some((request) => request.method === "POST")).toBe(false),
+        () => expect(requestPaths("POST")).toEqual([]),
       );
-      await waitFor(() => expect(calls.find((r) => r.method === "POST")?.url).toContain(path));
+      await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+      expect(requestPaths("POST")).toEqual([path]);
     },
   );
 
@@ -405,9 +404,10 @@ describe("Access and sign-in settings", () => {
     await confirmAgentAction(
       { ref: dialog!.ref, action: "press", args: [regenerate.name] },
       en.account.mfaRegenerateRecoveryPrompt,
-      () => expect(calls.some((request) => request.method === "POST")).toBe(false),
+      () => expect(requestPaths("POST")).toEqual([]),
     );
     const copy = await screen.findByRole("button", { name: en.account.mfaCopyAllCodes });
+    expect(requestPaths("POST")).toEqual(["/api/me/mfa/recovery-codes/regenerate"]);
     const snapshot = JSON.stringify(agent.snapshot());
     expect(snapshot).not.toContain("first");
     expect(snapshot).not.toContain("second");
@@ -420,6 +420,7 @@ describe("Access and sign-in settings", () => {
 
   it("requires confirmation before unlinking an Identity Provider after password verification", async () => {
     const id = "a32d3778-aae8-4d14-94b1-96da86a24122";
+    const passwords: unknown[] = [];
     server.use(
       api.get("/api/me/identities", ({ response }) =>
         response(200).json({
@@ -431,9 +432,10 @@ describe("Access and sign-in settings", () => {
           ],
         }),
       ),
-      api.post("/api/me/identities/{identityId}/unlink", ({ response }) =>
-        response(200).json({ unlinked: true }),
-      ),
+      api.post("/api/me/identities/{identityId}/unlink", async ({ request, response }) => {
+        passwords.push(await request.json());
+        return response(200).json({ unlinked: true });
+      }),
     );
     renderSettings(<ExternalIdentitiesPanel />);
     fireEvent.click(await screen.findByRole("button", { name: en.credentials.unlink }));
@@ -442,15 +444,13 @@ describe("Access and sign-in settings", () => {
     });
     const dialog = agent.snapshot().find((entry) => entry.component === "dialog" && entry.open);
     await confirmAgentAction(
-      { ref: dialog!.ref, action: "press", args: [en.credentials.unlink] },
+      { ref: dialog!.ref, action: "press", args: ["Confirm unlink"] },
       "can no longer sign in with this identity",
-      () => expect(calls.some((request) => request.method === "POST")).toBe(false),
+      () => expect(requestPaths("POST")).toEqual([]),
     );
-    await waitFor(() =>
-      expect(calls.find((r) => r.method === "POST")?.url).toContain(
-        `/api/me/identities/${id}/unlink`,
-      ),
-    );
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(requestPaths("POST")).toEqual([`/api/me/identities/${id}/unlink`]);
+    expect(passwords).toEqual([{ currentPassword: "current" }]);
   });
 
   it("disables unlinking the final enabled Identity Provider without a local password", async () => {

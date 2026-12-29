@@ -4,6 +4,7 @@ export default {
   history: "バージョン履歴",
   publish: "公開",
   saveDraft: "下書き保存",
+  confirmDiscard: "破棄を確定",
   discard: "下書きを破棄",
   discardHint: "未公開の設定を削除します。基本情報とロールの設定は維持されます。",
   releaseNote: "リリースノート",

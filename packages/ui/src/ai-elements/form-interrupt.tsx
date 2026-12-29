@@ -25,6 +25,8 @@ export interface FormInterruptProps {
   children: ReactNode;
   submitLabel: string;
   cancelLabel: string;
+  // An approval's secondary action records a rejection. An ordinary form only cancels.
+  agentConfirm?: { submit: string; cancel: string };
   disabled?: boolean;
   invalid?: boolean;
   icon?: ReactNode;
@@ -39,6 +41,7 @@ export function FormInterrupt({
   children,
   submitLabel,
   cancelLabel,
+  agentConfirm,
   disabled,
   invalid,
   icon,
@@ -72,13 +75,20 @@ export function FormInterrupt({
       </div>
       {children}
       <div className="flex flex-wrap justify-end gap-2 pt-1">
-        <Button type="button" variant="outline" size="sm" disabled={disabled} onClick={onCancel}>
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          disabled={disabled}
+          data-agent-confirm={agentConfirm?.cancel}
+          onClick={onCancel}
+        >
           {cancelLabel}
         </Button>
         <Button
           type="button"
           size="sm"
-          data-agent-confirm=""
+          data-agent-confirm={agentConfirm?.submit ?? title}
           disabled={disabled || invalid}
           onClick={onSubmit}
         >

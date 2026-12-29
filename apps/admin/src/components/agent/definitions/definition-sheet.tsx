@@ -561,7 +561,7 @@ export function DefinitionSheet({
         controller={discard}
         title={t("discard")}
         description={t("discardHint")}
-        confirmText={t("discard")}
+        confirmText={t("confirmDiscard")}
         onConfirm={(slug, run) =>
           run(
             (api) =>

@@ -10,7 +10,7 @@ import { HugeiconsIcon } from "@hugeicons/react";
 import { PERMISSIONS } from "@tenson/shared";
 import { createDataTableLabels } from "@tenson/ui/blocks/data-table";
 import { Badge } from "@tenson/ui/components/badge";
-import { Button } from "@tenson/ui/components/button";
+import { Button, buttonVariants } from "@tenson/ui/components/button";
 import {
   Collapsible,
   CollapsibleContent,
@@ -69,6 +69,8 @@ function NextRun({ rule, className }: { rule: Automation; className?: string }) 
   );
 }
 
+const ruleLabel = (rule: Automation) => `${rule.name} (#${rule.id})`;
+
 type RuleActions = {
   rule: Automation;
   pending: boolean;
@@ -82,7 +84,7 @@ function Toggle({ rule, pending, onToggle }: Pick<RuleActions, "rule" | "pending
   return (
     <Switch
       className="relative z-10 shrink-0"
-      aria-label={t("toggle", { name: rule.name })}
+      aria-label={t("toggle", { name: ruleLabel(rule) })}
       checked={rule.status === "enabled"}
       onCheckedChange={onToggle}
       disabled={!canUpdate || pending}
@@ -112,7 +114,7 @@ export function RuleCard({
           size={null}
           variant={null}
           type="button"
-          aria-label={rowAction(t("view"), rule.name)}
+          aria-label={rowAction(t("view"), ruleLabel(rule))}
           onClick={onSelect}
           className="block min-w-0 flex-1 cursor-pointer truncate rounded-none border-0 text-start text-sm font-semibold transition-none after:absolute after:inset-0 after:rounded-xl focus-visible:[box-shadow:none]! focus-visible:outline-none focus-visible:after:ring-2 focus-visible:after:ring-ring active:not-aria-[haspopup]:translate-none"
         >
@@ -130,7 +132,7 @@ export function RuleCard({
               <Button
                 size="icon-xs"
                 variant="ghost"
-                aria-label={rowAction(t(kind), rule.name)}
+                aria-label={rowAction(t(kind), ruleLabel(rule))}
                 title={t(kind)}
                 onClick={() => (kind === "edit" ? onEdit() : onAction({ kind, rule }))}
               >
@@ -176,6 +178,7 @@ export function RuleCard({
 }
 function Grants({ id }: { id: number }) {
   const t = useTranslations("agent.automations");
+  const { rowAction } = createDataTableLabels(useLocale());
   const action = useApiAction();
   const params = { path: { id } };
   const query = $api.useQuery(
@@ -191,7 +194,10 @@ function Grants({ id }: { id: number }) {
   };
   return (
     <Popover>
-      <PopoverTrigger render={<Button size="sm" variant="outline" />}>
+      <PopoverTrigger
+        aria-label={count ? `${t("grants")} ${count}` : t("grants")}
+        className={cn(buttonVariants({ size: "sm", variant: "outline" }))}
+      >
         {t("grants")}
         {count > 0 && (
           <span className="rounded-full bg-destructive px-1.5 text-xs text-white">{count}</span>
@@ -226,9 +232,11 @@ function Grants({ id }: { id: number }) {
                     <Button
                       size="xs"
                       variant="outline"
-                      data-agent-confirm={
-                        "id" in item ? t("revokeConsequence", { tool: item.toolName }) : undefined
-                      }
+                      aria-label={rowAction(t("id" in item ? "revoke" : "grant"), item.toolName)}
+                      data-agent-confirm={t(
+                        "id" in item ? "revokeConsequence" : "grantConsequence",
+                        { tool: item.toolName },
+                      )}
                       disabled={action.pending}
                       onClick={() => {
                         if ("id" in item && typeof item.id === "number") {
@@ -339,14 +347,11 @@ export function AutomationDetailSheet({
                 <Can permission={PERMISSIONS.AGENT_AUTOMATION_DELETE}>
                   <DropdownMenu>
                     <DropdownMenuTrigger
-                      render={
-                        <Button
-                          size="icon-sm"
-                          variant="ghost"
-                          aria-label={t("moreActions")}
-                          className="text-muted-foreground"
-                        />
-                      }
+                      aria-label={t("moreActions")}
+                      className={cn(
+                        buttonVariants({ size: "icon-sm", variant: "ghost" }),
+                        "text-muted-foreground",
+                      )}
                     >
                       <HugeiconsIcon aria-hidden icon={MoreHorizontalIcon} />
                     </DropdownMenuTrigger>

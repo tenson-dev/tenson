@@ -38,8 +38,7 @@ export function TreeTableCell<TData extends RowData>({
   const isExpanded = row.getIsExpanded();
   const name = canExpand ? resolveRowLabel(rowLabel, row) : undefined;
   const locale = useUiLocale();
-  // 独立单元格未设置行名时保留原有的英文操作名。
-  const labels = ctx?.labels ?? DATA_TABLE_LABELS[name ? uiLanguage(locale) : "en"];
+  const labels = ctx?.labels ?? DATA_TABLE_LABELS[uiLanguage(locale)];
   const resolvedExpandLabel =
     expandLabel ?? (name ? labels.expandNamedRow(name) : labels.expandRow);
   const resolvedCollapseLabel =

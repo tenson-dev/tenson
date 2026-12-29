@@ -549,6 +549,7 @@ export default {
     saveDraft: "下書きとして保存",
     edit: "お知らせを編集",
     draft: "お知らせを作成",
+    preview: "{name} をプレビュー",
     titleField: "タイトル",
     titleExample: "例：土曜日の定期メンテナンス",
     type: "お知らせの種類",

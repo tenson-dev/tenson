@@ -386,6 +386,7 @@ export function DateTimePicker({
     [currentLocale, showSeconds, resolvedHourCycle],
   );
   const text = { ...dateTimeLabels[uiLanguage(currentLocale)], ...labels };
+  const openLabel = props["aria-label"] ? `${text.open} ${props["aria-label"]}` : text.open;
   const invalid = entry.text !== "" && (!parsed || !isWithinBounds(parsed, minBound, maxBound));
   const error = invalid ? text.invalid(placeholder) : "";
   const interactionDisabled = disabled || readOnly;
@@ -522,7 +523,7 @@ export function DateTimePicker({
               inputGroupButtonVariants({ size: "icon-xs" }),
             )}
             data-size="icon-xs"
-            aria-label={fieldLabelId ? undefined : text.open}
+            aria-label={fieldLabelId ? undefined : openLabel}
             aria-labelledby={openLabelledBy}
             disabled={interactionDisabled}
           >
@@ -545,7 +546,7 @@ export function DateTimePicker({
         initialFocus='[data-slot="calendar-day"][tabindex="0"]'
       >
         {/* SDK 打开后优先按标题命名。已关联字段时，让弹层沿用触发器的完整名称。 */}
-        {!fieldLabelId && <PopoverTitle className="sr-only">{text.open}</PopoverTitle>}
+        {!fieldLabelId && <PopoverTitle className="sr-only">{openLabel}</PopoverTitle>}
         <div className="flex flex-col sm:flex-row">
           <Calendar
             mode="single"

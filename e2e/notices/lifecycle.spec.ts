@@ -80,7 +80,7 @@ test("公告更正前先撤回，重发后原读者须重新确认", async ({ br
       return timestamp;
     };
     await expect(row.getByText("草稿", { exact: true })).toBeVisible();
-    await button(rowLabel).click();
+    await action("预览").click();
     await expect(preview.getByText(original)).toBeVisible();
     await expect(preview).toContainText("创建人：" + author);
     await page.keyboard.press("Escape");
@@ -137,7 +137,7 @@ test("公告更正前先撤回，重发后原读者须重新确认", async ({ br
     await editor.getByRole("button", { name: "保存修改" }).click();
     await expect(editor).toBeHidden();
     await expect(row.getByText("已撤回", { exact: true })).toBeVisible();
-    await button(rowLabel).click();
+    await action("预览").click();
     await expect(preview.getByText(correction)).toBeVisible();
     await expect(preview).toContainText("发布时间：" + firstPublishedAt);
     await expect(preview).toContainText("撤回人：" + author);

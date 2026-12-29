@@ -449,13 +449,10 @@ const ColumnHeaderMenu = <TData extends RowData, TValue extends CellData>({
     >
       <DropdownMenu>
         <DropdownMenuTrigger
-          render={
-            <Button
-              className="-mx-2 h-7 gap-1 px-2 text-xs font-medium"
-              size="sm"
-              variant="ghost"
-            />
-          }
+          className={cn(
+            buttonVariants({ size: "sm", variant: "ghost" }),
+            "-mx-2 h-7 gap-1 px-2 text-xs font-medium",
+          )}
         >
           <span>{title}</span>
           {canSort ? renderSortIcon(sorted) : null}

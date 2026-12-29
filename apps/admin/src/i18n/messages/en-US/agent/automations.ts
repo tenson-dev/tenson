@@ -28,6 +28,7 @@ export default {
   write: "Write",
   destructive: "Destructive",
   noGrants: "Tools appear here after you approve their use.",
+  grantConsequence: "Allow this automation to use {tool} without further approval.",
   revokeConsequence:
     "Revoke ongoing access to {tool}. Future calls follow this automation’s approval policy.",
   revoke: "Revoke",

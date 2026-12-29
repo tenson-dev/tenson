@@ -60,6 +60,7 @@ export default {
   verifyWith: "Verify with {name}",
   bindWith: "Link {name}",
   bind: "Link identity",
+  confirmUnlink: "Confirm unlink",
   unlink: "Unlink identity",
   unlinkPrompt: "Once unlinked, you can no longer sign in with this identity.",
   confirmIdentityChange: "Confirm your identity before making this change.",

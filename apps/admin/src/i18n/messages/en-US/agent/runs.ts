@@ -87,6 +87,7 @@ export default {
   colInterrupts: "Approvals",
   colActions: "Actions",
   archivedUser: "Archived",
+  openRun: "Open run {name}",
   viewDetail: "View details",
   inProgress: "In progress",
   interruptTotal: "{count, plural, one {# interrupt} other {# interrupts}}",

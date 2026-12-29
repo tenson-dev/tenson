@@ -17,13 +17,14 @@ const { api, server } = await vi.hoisted(() => import("../../support/api-server"
 afterEach(cleanup);
 
 async function showKeys() {
-  const items: CacheKeyItem[] = ["ref:first", "ref:second"].map((key) => ({
+  const keyItem = (key: string): CacheKeyItem => ({
     key,
     displayKey: "[REDACTED]",
     namespace: "agent",
     type: "string",
     ttlSeconds: 300,
-  }));
+  });
+  let items = ["ref:first", "ref:second"].map(keyItem);
   server.use(
     api.get("/api/monitor/cache/keys", ({ request, response }) =>
       response(200).json({
@@ -75,7 +76,17 @@ async function showKeys() {
     </QueryClientProvider>,
   );
   await screen.findAllByText("[REDACTED]");
-  return { agent: createAgent(), inspected, copied };
+  return {
+    agent: createAgent(),
+    inspected,
+    copied,
+    refresh: async (keys: string[]) => {
+      items = keys.map(keyItem);
+      await act(async () => {
+        await client.refetchQueries();
+      });
+    },
+  };
 }
 
 it("selects one of two redacted keys without disclosing an operation handle in the snapshot or copy", async () => {
@@ -106,6 +117,25 @@ it("selects one of two redacted keys without disclosing an operation handle in t
   expect(copied).toMatchObject([{ key: "ref:second", displayKey: "[REDACTED]" }]);
   expect(document.body.textContent).not.toContain("ref:");
   expect(JSON.stringify(agent.snapshot())).not.toContain("ref:");
+});
+
+it("opens the selected key from a fresh snapshot without disclosing its new handle", async () => {
+  const { agent, inspected, refresh } = await showKeys();
+  await refresh(["ref:third", "ref:fourth", "ref:fifth"]);
+  await screen.findByRole("button", { name: "Cache key [REDACTED] (#3)" });
+  const snapshot = agent.snapshot();
+  expect(JSON.stringify(snapshot)).not.toContain("ref:");
+  const actions = snapshot.filter(
+    (entry) => !entry.offPage && entry.label?.startsWith("Cache key "),
+  );
+  expect(actions.map((entry) => entry.label)).toEqual([
+    "Cache key [REDACTED] (#1)",
+    "Cache key [REDACTED] (#2)",
+    "Cache key [REDACTED] (#3)",
+  ]);
+  const result = await agent.act({ steps: [{ ref: actions[1]!.ref, action: "press" }] });
+  expect(result.ok, result.error?.message).toBe(true);
+  expect(inspected).toEqual(["ref:fourth"]);
 });
 
 it("clears the key filter from an empty scan without confusing the search and results controls", async () => {

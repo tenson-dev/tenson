@@ -11,6 +11,7 @@ import { AgentDefinitionsConsole } from "@/components/agent/definitions/definiti
 import en from "@/i18n/messages/en-US";
 import { type AuthzMe, AuthzProvider } from "@/lib/auth/authz";
 
+import { confirmAgentAction } from "../../../support/agent-confirmation";
 import { bindTestRegionalPreferences } from "../../../support/regional-preferences";
 
 const { api, server } = await vi.hoisted(() => import("../../../support/api-server"));
@@ -495,6 +496,31 @@ const emptyOptions: ApiComponents["schemas"]["AgentDefinitionOptions"] = {
   sandboxEnabled: false,
   departmentAuditSkill: false,
 };
+
+it("discards only the selected Agent draft after confirmation", async () => {
+  const published = { ...builtin, slug: "ops", name: "Operations", isBuiltin: false };
+  let current: Definition = { ...published, draft: builtin.publishedVersion!.config };
+  const discarded: string[] = [];
+  server.use(
+    api.get("/api/agents/definitions", ({ response }) => response(200).json([builtin, current])),
+    api.get("/api/agents/definitions/options", ({ response }) => response(200).json(emptyOptions)),
+    api.delete("/api/agents/definitions/{slug}/draft", ({ params, response }) => {
+      discarded.push(params.slug);
+      current = published;
+      return response(200).json(current);
+    }),
+  );
+  renderConsole();
+  fireEvent.click(await screen.findByRole("button", { name: "Edit Operations (ops)" }));
+  fireEvent.click(await screen.findByRole("button", { name: en.agent.definitions.discard }));
+  const confirm = within(await screen.findByRole("alertdialog"));
+  expect(confirm.getByRole("button", { name: "Confirm discard" })).toBeDefined();
+  await confirmAgentAction("Confirm discard", en.agent.definitions.discardHint, () =>
+    expect(discarded).toEqual([]),
+  );
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  expect(discarded).toEqual(["ops"]);
+});
 
 it("distinguishes a draft-only agent’s disabled card from its status on first publication", async () => {
   const draft = {

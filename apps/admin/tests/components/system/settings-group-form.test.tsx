@@ -319,6 +319,7 @@ describe("System Settings group form", () => {
       );
       await vi.waitFor(() => expect(view.invalidate).toHaveBeenCalledOnce());
 
+      expect(calls).toHaveLength(1);
       const request = calls[0]!;
       expect(request.method).toBe("POST");
       expect(new URL(request.url).pathname).toBe("/api/settings/general/reset");

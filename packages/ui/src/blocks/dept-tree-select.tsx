@@ -256,13 +256,15 @@ export function DeptTreeSelect(props: DeptTreeSelectProps) {
       const checkboxId = `${instanceId}-dept-${node.id}`;
       const labelId = `${instanceId}-label-${node.id}`;
       const statusId = node.status === "disabled" ? `${labelId}-status` : undefined;
-      const selectLabel = text.select(
-        node.status === "disabled" ? `${node.name} ${text.disabled}` : node.name,
-      );
+      // 同名节点可能在搜索或折叠时暂时消失，操作名称始终绑定节点本身。
+      const identifier = `(#${node.id})`;
+      const nodeLabel = `${node.name} ${identifier}`;
+      const selectLabel = text.select(statusId ? `${nodeLabel} ${text.disabled}` : nodeLabel);
       const label = (
         <>
           <span className="truncate" id={labelId}>
             {node.name}
+            <span className="sr-only"> {identifier}</span>
           </span>
           {statusId ? (
             <span id={statusId} className="rounded bg-muted px-1 text-[10px] text-muted-foreground">
@@ -316,7 +318,7 @@ export function DeptTreeSelect(props: DeptTreeSelectProps) {
                 size={null}
                 variant={null}
                 aria-expanded={!isCollapsed}
-                aria-label={`${isCollapsed ? text.expand : text.collapse} (${node.name})`}
+                aria-label={`${isCollapsed ? text.expand : text.collapse} ${nodeLabel}`}
                 className="flex size-4 items-center justify-center rounded border-0 text-xs text-muted-foreground transition-none hover:bg-muted-foreground/15 active:not-aria-[haspopup]:translate-y-0"
                 onClick={(event) => {
                   event.stopPropagation();

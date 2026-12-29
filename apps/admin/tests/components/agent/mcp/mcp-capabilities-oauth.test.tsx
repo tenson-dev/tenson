@@ -16,9 +16,8 @@ import { confirmAgentAction } from "../../../support/agent-confirmation";
 import { catalogs } from "../../../support/locales";
 import { bindTestRegionalPreferences } from "../../../support/regional-preferences";
 
-const { api, server, agentCapabilities, agentAttachmentCapabilities } = await vi.hoisted(
-  () => import("../../../support/api-server"),
-);
+const { api, server, requestPaths, agentCapabilities, agentAttachmentCapabilities } =
+  await vi.hoisted(() => import("../../../support/api-server"));
 
 function makeAuthz(overrides: Partial<AuthzMe> = {}): AuthzMe {
   return {
@@ -213,8 +212,12 @@ describe("Personal MCP connections", () => {
       expect(screen.getByRole("button", { name: t.authorize })).toBeDefined();
       fireEvent.click(screen.getByRole("button", { name: t.revokeName.replace("{name}", "Docs") }));
       await screen.findByRole("alertdialog");
-      await confirmAgentAction(confirm, t.accountHelp, () => expect(authorized).toBe(true));
+      await confirmAgentAction(confirm, t.accountHelp, () => {
+        expect(requestPaths("DELETE")).toEqual([]);
+        expect(authorized).toBe(true);
+      });
       expect(await screen.findByText(t.unauthorized)).toBeDefined();
+      expect(requestPaths("DELETE")).toEqual(["/api/me/mcp-authorizations/docs"]);
       expect(screen.getByText(t.expired)).toBeDefined();
     },
   );

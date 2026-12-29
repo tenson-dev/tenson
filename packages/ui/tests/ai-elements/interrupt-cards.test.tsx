@@ -13,6 +13,7 @@ const actions = {
   onSubmit: vi.fn(),
   onCancel: vi.fn(),
 };
+const decision = { submit: "Allow creation.", cancel: "Prevent creation." };
 const items = [
   { value: "one", label: "One" },
   { value: "all", label: "All" },
@@ -26,6 +27,7 @@ it("renders only edited fields in the approval diff and keeps controls named on 
   const html = renderToStaticMarkup(
     <Confirmation
       {...actions}
+      agentConfirm={decision}
       changes={[
         { label: "Count", before: "1", after: "3" },
         { label: "Unchanged", before: "2", after: "2" },
@@ -57,7 +59,7 @@ it("requires human confirmation for an automated approval", async () => {
   const agent = createAgent();
   const onSubmit = vi.fn();
   render(
-    <Confirmation {...actions} onSubmit={onSubmit} changes={[]}>
+    <Confirmation {...actions} agentConfirm={decision} onSubmit={onSubmit} changes={[]}>
       <FormInterruptChoice label="Scope" items={items} value="one" onChange={vi.fn()} segmented />
     </Confirmation>,
   );
@@ -65,7 +67,21 @@ it("requires human confirmation for an automated approval", async () => {
     expect.arrayContaining(["Scope", "Approve", "Reject"]),
   );
   expect((await agent.act({ steps: [{ ref: "Approve", action: "press" }] })).ok).toBe(false);
+  expect((await agent.act({ steps: [{ ref: "Reject", action: "press" }] })).ok).toBe(false);
+  expect(actions.onCancel).not.toHaveBeenCalled();
   expect(onSubmit).not.toHaveBeenCalled();
   fireEvent.click(screen.getByRole("button", { name: "Approve" }));
   expect(onSubmit).toHaveBeenCalledOnce();
+});
+
+it("lets the agent cancel a form without deciding an approval", async () => {
+  const agent = createAgent();
+  render(
+    <FormInterrupt {...actions} cancelLabel="Cancel">
+      Choose scope
+    </FormInterrupt>,
+  );
+  expect((await agent.act({ steps: [{ ref: "Cancel", action: "press" }] })).ok).toBe(true);
+  expect(actions.onCancel).toHaveBeenCalledOnce();
+  expect(actions.onSubmit).not.toHaveBeenCalled();
 });

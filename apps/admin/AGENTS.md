@@ -14,7 +14,7 @@
 
 ## Agent-Ready UI
 
-- `src` 禁止直接写 `<input>`、`<textarea>`、`<select>`。使用 `@tenson/ui` 和绑定字段，按原语契约处理 `onValueChange`。控件名与可见文字一致，同一分组内可唯一定位。表格的 `createActionsColumn` 必须提供 `rowLabel` 或 `triggerLabel`，有内联操作时用 `rowLabel` 一并区分行。重名记录加稳定的记录标识，树节点和展开按钮也要区分。
+- `src` 禁止直接写 `<input>`、`<textarea>`、`<select>`。使用 `@tenson/ui` 和绑定字段，按原语契约处理 `onValueChange`。控件名与可见文字一致，同一分组内可唯一定位。表格的 `createActionsColumn` 必须提供 `rowLabel` 或 `triggerLabel`，有内联操作时用 `rowLabel` 一并区分行。重名或名称相近的记录使用可公开的稳定标识，树节点和展开按钮也要区分。会话标识、操作句柄不得暴露，用同屏行号区分，刷新后重新获取快照。
 - 明文凭证、一次性秘密和审计解密后的个人信息展示区加 `data-agent-hidden`。接收秘密的非密码输入加 `data-agent-secret`。高影响操作在实际执行的控件上用 `data-agent-confirm` 描述与按钮文字不同的本地化后果。`ConfirmActionDialog` 和 `ConfirmDialog` 默认启用 `agentConfirm`，普通样式也适用。保持服务端 **Permission** 与 **Data Scope** 检查。
 - 按 [admin-ui-verify](../../.agents/skills/admin-ui-verify/SKILL.md) 依次验证快照、动作和浏览器表现。仅开发模式的客户端且 `VITE_ENABLE_WEBMCP=true` 时允许加载 `window.__tensonAgent` 和 WebMCP，二者均拒绝带确认标记的动作。生产业务操作由服务端 `defineAgentTool` 处理，禁止在页面另建桥接。
 

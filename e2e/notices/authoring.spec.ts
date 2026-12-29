@@ -35,7 +35,7 @@ test("通知公告草稿在重新打开列表后仍能预览保存的正文", as
   try {
     await expect(editor).toBeHidden();
     await page.reload();
-    await page.getByRole("button", { name: `${title} (#${id})`, exact: true }).click();
+    await page.getByRole("button", { name: `预览 ${title} (#${id})`, exact: true }).click();
     await expect(page.getByRole("dialog", { name: title }).getByText(body)).toBeVisible();
   } finally {
     await expect(
@@ -109,7 +109,7 @@ test("公告起草人只看到可用操作，过期编辑会提示并刷新列�
     await expect(page.getByText(/通知公告已更改/).first()).toBeVisible();
     await editor.getByRole("button", { name: "取消" }).click();
     await expect(
-      row.getByRole("button", { name: `${title} (#${noticeId})`, exact: true }),
+      row.getByRole("button", { name: `预览 ${title} (#${noticeId})`, exact: true }),
     ).toBeVisible();
 
     const publish = await request.post(path + "/publish", {

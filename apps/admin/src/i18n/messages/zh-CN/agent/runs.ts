@@ -86,6 +86,7 @@ export default {
   colInterrupts: "审批摘要",
   colActions: "操作",
   archivedUser: "已归档",
+  openRun: "打开运行记录 {name}",
   viewDetail: "查看详情",
   inProgress: "进行中",
   interruptTotal: "{count, plural, other {# 次中断}}",

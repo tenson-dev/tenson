@@ -7,7 +7,6 @@ import {
   PERMISSIONS,
   scheduledJobRunResultMetadataSchema,
 } from "@tenson/shared";
-import { Confirmation } from "@tenson/ui/ai-elements/confirmation";
 import { Badge } from "@tenson/ui/components/badge";
 import { Field, FieldLabel, FieldTitle } from "@tenson/ui/components/field";
 import { Input } from "@tenson/ui/components/input";
@@ -22,6 +21,7 @@ import { useFormatter, useTranslations } from "use-intl";
 
 import type { copilotClient } from "../../../lib/agent/client";
 import { useHasPermission } from "../../../lib/auth/authz";
+import { ToolConfirmation } from "../approvals/tool-confirmation";
 
 type CopilotOptions = ReturnType<typeof copilotClient>;
 
@@ -56,10 +56,9 @@ export function ScheduledJobRunApproval({
   const trimmedReject = rejectReason.trim();
 
   return (
-    <Confirmation
+    <ToolConfirmation
+      toolName={interrupt.toolName}
       title={t("jobRun.review")}
-      submitLabel={t("approve")}
-      cancelLabel={t("reject")}
       disabled={disabled}
       changes={[{ label: t("jobRun.note"), before: original.reason ?? "", after: trimmedNote }]}
       onCancel={() =>
@@ -121,7 +120,7 @@ export function ScheduledJobRunApproval({
       <p className="text-xs wrap-anywhere text-muted-foreground select-all">
         {t("approvalId", { id: interrupt.id })}
       </p>
-    </Confirmation>
+    </ToolConfirmation>
   );
 }
 
@@ -193,11 +192,10 @@ export function NoticeDraftApproval(props: NoticeDraftApprovalProps) {
     );
 
   return (
-    <Confirmation
+    <ToolConfirmation
+      toolName={interrupt.toolName}
       title={t(mode === "create" ? "noticeDraft.createReview" : "noticeDraft.updateReview")}
       badge={<Badge variant="secondary">{t("noticeDraft.draftBadge")}</Badge>}
-      submitLabel={t("approve")}
-      cancelLabel={t("reject")}
       disabled={disabled}
       invalid={invalid}
       changes={[
@@ -324,7 +322,7 @@ export function NoticeDraftApproval(props: NoticeDraftApprovalProps) {
       <p className="text-xs wrap-anywhere text-muted-foreground select-all">
         {t("approvalId", { id: interrupt.id })}
       </p>
-    </Confirmation>
+    </ToolConfirmation>
   );
 }
 

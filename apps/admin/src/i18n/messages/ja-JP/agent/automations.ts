@@ -28,6 +28,7 @@ export default {
   write: "書き込み",
   destructive: "破壊的な操作",
   noGrants: "一度承認したツールがここに表示されます。",
+  grantConsequence: "この自動化で今後「{tool}」を個別の承認なしに実行できるようにします。",
   revokeConsequence:
     "「{tool}」の継続的な許可を取り消します。今後の呼び出しにはこの自動化の承認ルールが適用されます。",
   revoke: "取り消す",

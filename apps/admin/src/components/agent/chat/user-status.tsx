@@ -1,7 +1,6 @@
 import { Link } from "@tanstack/react-router";
 import type { InterruptProps, ToolProps } from "@tenson/agent/ui";
 import { PERMISSIONS } from "@tenson/shared";
-import { Confirmation } from "@tenson/ui/ai-elements/confirmation";
 import { FormInterrupt, FormInterruptChoice } from "@tenson/ui/ai-elements/form-interrupt";
 import { Field, FieldLabel } from "@tenson/ui/components/field";
 import { Input } from "@tenson/ui/components/input";
@@ -10,6 +9,7 @@ import { useTranslations } from "use-intl";
 
 import type { copilotClient } from "../../../lib/agent/client";
 import { useHasPermission } from "../../../lib/auth/authz";
+import { ToolConfirmation } from "../approvals/tool-confirmation";
 
 type CopilotOptions = ReturnType<typeof copilotClient>;
 
@@ -82,10 +82,9 @@ export function UserStatusApproval({
   const banReason = banned ? reason.trim() : "";
   const changed = banned !== original.banned || banReason !== (original.banReason ?? "");
   return (
-    <Confirmation
+    <ToolConfirmation
+      toolName={interrupt.toolName}
       title={t("review")}
-      submitLabel={t("approve")}
-      cancelLabel={t("reject")}
       disabled={disabled}
       changes={[
         {
@@ -123,7 +122,7 @@ export function UserStatusApproval({
       <p className="text-xs wrap-anywhere text-muted-foreground select-all">
         {t("approvalId", { id: interrupt.id })}
       </p>
-    </Confirmation>
+    </ToolConfirmation>
   );
 }
 

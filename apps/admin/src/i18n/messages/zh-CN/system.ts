@@ -524,6 +524,7 @@ export default {
     saveDraft: "保存为草稿",
     edit: "编辑通知公告",
     draft: "起草通知公告",
+    preview: "预览 {name}",
     titleField: "标题",
     titleExample: "例如：系统本周六凌晨例行维护通知",
     type: "公告类型",

@@ -28,6 +28,7 @@ export default {
   write: "写入",
   destructive: "破坏性操作",
   noGrants: "批准一次工具调用后，即可在这里授权。",
+  grantConsequence: "允许此自动化后续调用「{tool}」时免于逐次审批。",
   revokeConsequence: "撤销「{tool}」的持续授权，后续调用将遵循此自动化的审批规则。",
   revoke: "撤销",
   grant: "授权",

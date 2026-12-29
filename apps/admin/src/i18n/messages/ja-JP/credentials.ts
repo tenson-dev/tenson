@@ -60,6 +60,7 @@ export default {
   verifyWith: "{name} で再認証",
   bindWith: "{name} を連携",
   bind: "外部 ID を連携",
+  confirmUnlink: "連携解除を確定",
   unlink: "外部 ID の連携を解除",
   unlinkPrompt: "連携を解除すると、この外部 ID ではログインできなくなります。",
   confirmIdentityChange: "変更する前に本人確認を行ってください。",

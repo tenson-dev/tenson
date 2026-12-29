@@ -10,6 +10,7 @@ export function Confirmation({
   children,
   ...props
 }: FormInterruptProps & {
+  agentConfirm: NonNullable<FormInterruptProps["agentConfirm"]>;
   changes: readonly { label: string; before: string; after: string }[];
 }) {
   return (

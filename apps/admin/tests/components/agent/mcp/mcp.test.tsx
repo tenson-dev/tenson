@@ -12,6 +12,8 @@ import type { PermissionCatalogItem } from "@/components/agent/shared/permission
 import en from "@/i18n/messages/en-US";
 import { type AuthzMe, AuthzProvider } from "@/lib/auth/authz";
 
+import { confirmAgentAction } from "../../../support/agent-confirmation";
+import { catalogs } from "../../../support/locales";
 import { bindTestRegionalPreferences } from "../../../support/regional-preferences";
 
 const { api, server } = await vi.hoisted(() => import("../../../support/api-server"));
@@ -486,6 +488,37 @@ describe("MCP Tool Sources Console (/agent/mcp)", () => {
     );
     await waitFor(() => {
       expect(deletedSlug).toBe("helpdesk");
+    });
+  });
+
+  it.each([
+    ["en-US", "reject", "Prevent mcp__helpdesk__archiveTicket from running for this request."],
+    ["en-US", "approve", "Allow mcp__helpdesk__archiveTicket to run."],
+    ["zh-CN", "reject", "拒绝本次工具「mcp__helpdesk__archiveTicket」的执行请求。"],
+    ["zh-CN", "approve", "允许执行工具「mcp__helpdesk__archiveTicket」。"],
+    ["ja-JP", "reject", "今回のツール「mcp__helpdesk__archiveTicket」の実行要求を却下します。"],
+    ["ja-JP", "approve", "ツール「mcp__helpdesk__archiveTicket」の実行を許可します。"],
+  ] as const)("guards the %s chat approval decision %s", async (locale, decision, consequence) => {
+    const resolveInterrupt = vi.fn();
+    render(
+      <IntlProvider locale={locale} messages={catalogs[locale]} timeZone="UTC">
+        <GenericMcpApproval
+          interrupt={{
+            id: "int_mcp_1",
+            toolName: "mcp__helpdesk__archiveTicket",
+            status: "pending",
+            canResolve: true,
+            originalArgs: { ticketId: "TK-42" },
+            resolveInterrupt,
+          }}
+        />
+      </IntlProvider>,
+    );
+    await confirmAgentAction(catalogs[locale].shell.copilot[decision], consequence, () => {
+      expect(resolveInterrupt).not.toHaveBeenCalled();
+    });
+    expect(resolveInterrupt).toHaveBeenCalledExactlyOnceWith(decision === "approve", {
+      payload: {},
     });
   });
 

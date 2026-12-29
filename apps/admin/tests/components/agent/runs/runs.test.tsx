@@ -21,7 +21,9 @@ import {
 import { bindTestRegionalPreferences } from "../../../support/regional-preferences";
 import { SAMPLE_RUN_ITEM, SAMPLE_RUN_DETAIL } from "./run-fixtures";
 
-const { api, server } = await vi.hoisted(() => import("../../../support/api-server"));
+const { api, server, calls, requestPaths } = await vi.hoisted(
+  () => import("../../../support/api-server"),
+);
 
 vi.mock("@tanstack/react-router", async () => {
   const actual = await vi.importActual<Record<string, unknown>>("@tanstack/react-router");
@@ -144,12 +146,14 @@ describe("Agent Runs & Approvals Console (/agent/runs)", () => {
     expect(screen.getByText("1 interrupt")).toBeDefined();
     expect(screen.getByText("1 approved")).toBeDefined();
 
-    // Open detail sheet by clicking the thread title.
-    fireEvent.click(
-      screen.getByRole("button", {
-        name: `${SAMPLE_RUN_ITEM.threadId} (#${SAMPLE_RUN_ITEM.runId})`,
-      }),
-    );
+    const thread = "Open run thread_01 (#run_01)";
+    const names = uiAgent
+      .snapshot()
+      .filter((entry) => !entry.offPage)
+      .map((entry) => entry.label);
+    expect(names).toEqual(expect.arrayContaining([thread, "View details run_01"]));
+    expect(screen.getByRole("button", { name: thread }).textContent).toBe(SAMPLE_RUN_ITEM.threadId);
+    await performAgentAction({ ref: thread, action: "press" });
 
     const dialog = await screen.findByRole("dialog");
     expect(await within(dialog).findByText("trace-abc-123")).toBeDefined();
@@ -224,7 +228,7 @@ describe("Agent Runs & Approvals Console (/agent/runs)", () => {
     render(<ConsoleHarness />);
     fireEvent.click(
       await screen.findByRole("button", {
-        name: `${SAMPLE_RUN_ITEM.threadId} (#${SAMPLE_RUN_ITEM.runId})`,
+        name: `Open run ${SAMPLE_RUN_ITEM.threadId} (#${SAMPLE_RUN_ITEM.runId})`,
       }),
     );
     const sheet = within(await screen.findByRole("dialog"));
@@ -260,7 +264,7 @@ describe("Agent Runs & Approvals Console (/agent/runs)", () => {
     expect(await screen.findByText(SAMPLE_RUN_ITEM.threadId)).toBeDefined();
     fireEvent.click(
       screen.getByRole("button", {
-        name: `${SAMPLE_RUN_ITEM.threadId} (#${SAMPLE_RUN_ITEM.runId})`,
+        name: `Open run ${SAMPLE_RUN_ITEM.threadId} (#${SAMPLE_RUN_ITEM.runId})`,
       }),
     );
 
@@ -647,17 +651,13 @@ function mockInbox() {
       });
     }),
     api.get("/api/agents/approvals/{interruptId}", ({ response }) => response(200).json(approval)),
+    api.post("/api/agents/approvals/{interruptId}/decide", ({ response }) =>
+      response(202).json({ accepted: true }),
+    ),
   );
 }
 it("filters approvals and sends reviewed arguments and a reason from the drawer", async () => {
   mockInbox();
-  let body: unknown;
-  server.use(
-    api.post("/api/agents/approvals/{interruptId}/decide", async ({ request, response }) => {
-      body = await request.json();
-      return response(202).json({ accepted: true });
-    }),
-  );
   render(<ConsoleHarness />);
   fireEvent.click(await screen.findByRole("tab", { name: /Approval inbox.*1/ }));
   expect(await screen.findByText("createNoticeDraft")).toBeTruthy();
@@ -672,35 +672,29 @@ it("filters approvals and sends reviewed arguments and a reason from the drawer"
   expect(drawer.getByText("Draft")).toBeTruthy();
   fireEvent.input(drawer.getByLabelText("Reason"), { target: { value: "Verified" } });
   await confirmAgentAction("Approve", "Allow createNoticeDraft to run", () =>
-    expect(body).toBeUndefined(),
-  );
-  await waitFor(() =>
-    expect(body).toEqual({
-      decision: "approve",
-      editedArgs: { title: "Edited" },
-      reason: "Verified",
-    }),
+    expect(requestPaths("POST")).toEqual([]),
   );
   await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  expect(requestPaths("POST")).toEqual(["/api/agents/approvals/write-1/decide"]);
+  expect(await calls.find((r) => r.method === "POST")!.json()).toEqual({
+    decision: "approve",
+    editedArgs: { title: "Edited" },
+    reason: "Verified",
+  });
 });
 
 it("requires confirmation before rejecting the tool in the approval inbox", async () => {
   mockInbox();
-  let body: unknown;
-  server.use(
-    api.post("/api/agents/approvals/{interruptId}/decide", async ({ request, response }) => {
-      body = await request.json();
-      return response(202).json({ accepted: true });
-    }),
-  );
   render(<ConsoleHarness />);
   fireEvent.click(await screen.findByRole("tab", { name: /Approval inbox.*1/ }));
   fireEvent.click(await screen.findByText("createNoticeDraft"));
   await screen.findByRole("button", { name: "Reject" });
   await confirmAgentAction("Reject", "Prevent createNoticeDraft from running", () =>
-    expect(body).toBeUndefined(),
+    expect(requestPaths("POST")).toEqual([]),
   );
-  await waitFor(() => expect(body).toEqual({ decision: "reject" }));
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  expect(requestPaths("POST")).toEqual(["/api/agents/approvals/write-1/decide"]);
+  expect(await calls.find((r) => r.method === "POST")!.json()).toEqual({ decision: "reject" });
 });
 
 it("blocks the console before mounting any queries during Impersonation", async () => {
@@ -821,7 +815,9 @@ it("reviews ordered Run Evidence, follows a resume and downloads the selected ch
   );
   await screen.findByText(labels.deleted);
   expect(screen.getByText("v4")).toBeTruthy();
-  fireEvent.click(screen.getByRole("button", { name: `${item.threadId} (#${item.runId})` }));
+  fireEvent.click(
+    screen.getByRole("button", { name: `Open run ${item.threadId} (#${item.runId})` }),
+  );
   const sheet = within(await screen.findByRole("dialog"));
   await sheet.findByText(labels.snapshot);
   for (const label of [

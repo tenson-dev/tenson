@@ -88,6 +88,7 @@ export default {
   colInterrupts: "承認サマリー",
   colActions: "操作",
   archivedUser: "アーカイブ済み",
+  openRun: "{name} の実行記録を開く",
   viewDetail: "詳細を見る",
   inProgress: "実行中",
   interruptTotal: "{count, plural, other {# 件の割り込み}}",

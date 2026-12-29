@@ -1,13 +1,16 @@
 // @vitest-environment happy-dom
+import { useTable } from "@tanstack/react-table";
 import {
   createActionsColumn,
   createExpandColumn,
   DataTable,
   DataTableContent,
+  dataTableFeatures,
   DataTableColumnHeader,
   DataTableRowActions,
 } from "@tenson/ui/blocks/data-table";
-import { createTreeColumn } from "@tenson/ui/blocks/tree-table";
+import { createTreeColumn, TreeTableCell } from "@tenson/ui/blocks/tree-table";
+import { UiLocaleProvider } from "@tenson/ui/lib/locale";
 import { cleanup, render, screen } from "@testing-library/react";
 import { createAgent } from "@ui-sdk/react/agent";
 import { afterEach, expect, it, vi } from "vitest";
@@ -94,6 +97,33 @@ it("uses the table Locale and row when a column supplies a naming function", asy
   const result = await agent.act({ steps: [{ ref: "Edit Alpha", action: "press" }] });
   expect(result.ok, result.error?.message).toBe(true);
   expect(edit).toHaveBeenCalledExactlyOnceWith("Alpha");
+});
+
+it("exposes one menu per column and applies the selected sort direction", async () => {
+  render(
+    <DataTable
+      locale="en-US"
+      columns={[
+        {
+          accessorKey: "name",
+          header: ({ column }) => (
+            <DataTableColumnHeader column={column} mode="menu" title="Name" />
+          ),
+        },
+      ]}
+      data={rows}
+      enablePagination={false}
+      enableSorting
+    >
+      <DataTableContent />
+    </DataTable>,
+  );
+  expectLabels(["Name"]);
+  const result = await agent.act({
+    steps: [{ ref: "Name", action: "press", args: ["Sort descending"] }],
+  });
+  expect(result.ok, result.error?.message).toBe(true);
+  expect(screen.getAllByRole("cell").map((cell) => cell.textContent)).toEqual(["Beta", "Alpha"]);
 });
 
 it("lets an agent reverse sorting by pressing the named toggle header", async () => {
@@ -233,3 +263,31 @@ it("keeps the original menu name without a row label and prioritizes a caller's 
   expect(result.ok, result.error?.message).toBe(true);
   expect(copy).toHaveBeenCalledExactlyOnceWith(rows[0]);
 });
+
+it.each([
+  ["zh-CN", "展开行", "收起行"],
+  ["en-US", "Expand row", "Collapse row"],
+  ["ja-JP", "行を展開", "行を折りたたむ"],
+])(
+  "uses the page locale for an independent tree cell without a row label in %s",
+  async (locale, expand, collapse) => {
+    function Tree() {
+      const table = useTable({
+        features: dataTableFeatures,
+        columns: [{ accessorKey: "name" }],
+        data: rows,
+        getRowCanExpand: () => true,
+      });
+      return <TreeTableCell row={table.getRowModel().rows[0]!}>Alpha</TreeTableCell>;
+    }
+    render(
+      <UiLocaleProvider locale={locale}>
+        <Tree />
+      </UiLocaleProvider>,
+    );
+    expectLabels([expand]);
+    const result = await agent.act({ steps: [{ ref: expand, action: "press" }] });
+    expect(result.ok, result.error?.message).toBe(true);
+    expectLabels([collapse]);
+  },
+);

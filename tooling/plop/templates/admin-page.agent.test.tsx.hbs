@@ -2,15 +2,15 @@
 import type { ApiComponents } from "@tenson/api-client";
 import { PERMISSIONS } from "@tenson/shared";
 import { screen, waitFor } from "@testing-library/react";
-import { beforeEach, expect, it, vi } from "vitest";
+import { expect, it, vi } from "vitest";
 
 import labels from "@/i18n/messages/zh-CN/{{kebabPlural}}";
 import { Route } from "@/routes/_dashboard/{{group}}/{{kebabPlural}}";
 
 import { confirmAgentAction, performAgentAction } from "../../support/agent-confirmation";
-import { {{#if hasFilterableField}}chooseAgentFilter,{{/if}} expectNamedControls, renderAgentRoute } from "../../support/agent-route-harness";
+import { {{#if hasFilterableField}}chooseAgentFilter,{{/if}} expectNamedControls, openAgentForm, renderAgentRoute } from "../../support/agent-route-harness";
 
-const { api, server, calls } = await vi.hoisted(() => import("../../support/api-server"));
+const { api, server, calls, requestPaths } = await vi.hoisted(() => import("../../support/api-server"));
 
 const values = {
   {{#each fields}}
@@ -18,8 +18,9 @@ const values = {
   {{/each}}
 } as const;
 
-const first: ApiComponents["schemas"]["{{pascalSingular}}Item"] = {
-  id: {{#if idIsText}}"101"{{else}}101{{/if}},
+type Item = ApiComponents["schemas"]["{{pascalSingular}}Item"];
+const sample: Item = {
+  id: {{#if idIsText}}"102"{{else}}102{{/if}},
   ...values,
   {{#each departmentFields}}
   {{departmentName}}: "HQ",
@@ -40,12 +41,29 @@ const first: ApiComponents["schemas"]["{{pascalSingular}}Item"] = {
   {{/if}}
 };
 
-beforeEach(async () => {
+// 为新建保留 sample 的唯一字段值。必填唯一枚举只有一个选项时，不能预置另一条记录。
+const existing: Item[] = [
+  {{#unless singleRecordOnly}}
+  {
+    ...sample,
+    id: {{#if idIsText}}"101"{{else}}101{{/if}},
+    {{#each uniqueFields}}
+    {{name}}: {{#if (eq kind "enum")}}{{#if enumValues.[1]}}"{{enumValues.[1]}}"{{else}}null{{/if}}{{else if (eq kind "boolean")}}false{{else if (eq kind "dept")}}2{{else if (eq kind "number")}}43{{else if (eq kind "datetime")}}"2026-01-02T00:00:00.000Z"{{else if (eq kind "dict")}}"inactive"{{else}}"second-{{name}}"{{/if}},
+    {{#if (eq kind "dept")}}
+    {{departmentName}}: "Branch",
+    {{/if}}
+    {{/each}}
+  },
+  {{/unless}}
+];
+const records = [...existing, sample];
+
+async function openPage(items = records) {
   server.use(
     api.get("{{apiBasePath}}", ({ response }) =>
       response(200).json({
-        items: [first, { ...first, id: {{#if idIsText}}"102"{{else}}102{{/if}} }],
-        total: 2, page: 1, pageSize: 20,
+        items,
+        total: items.length, page: 1, pageSize: 20,
       }),
     ),
   );
@@ -61,11 +79,16 @@ beforeEach(async () => {
     PERMISSIONS.{{permissionConstBase}}_IMPORT,
     {{/if}}
   ]);
-  await screen.findByRole("button", { name: "#102 的操作" });
-});
+  if (items.length) await screen.findByRole("button", { name: `#${items.at(-1)!.id} 的操作` });
+  else await screen.findByText("暂无数据");
+}
 
-it("names all visible controls and distinguishes each record's actions", () => {
-  expectNamedControls([labels.create, {{#if hasSearchableField}}labels.search,{{/if}} {{#each filterableFields}}labels.fields.{{name}},{{/each}} `${labels.edit} #101`, `${labels.edit} #102`, "#101 的操作", "#102 的操作"]);
+it("names all visible controls and distinguishes each record's actions", async () => {
+  await openPage();
+  {{#each uniqueFields}}
+  expect(new Set(records.map((item) => item.{{name}})).size).toBe(records.length);
+  {{/each}}
+  expectNamedControls([labels.create, {{#if hasSearchableField}}labels.search,{{/if}} {{#each filterableFields}}labels.fields.{{name}},{{/each}} {{#unless singleRecordOnly}}`${labels.edit} #101`, "#101 的操作",{{/unless}} `${labels.edit} #102`, "#102 的操作"]);
 });
 
 function expectListQuery(key: string, value: string) {
@@ -77,39 +100,42 @@ function expectListQuery(key: string, value: string) {
 
 {{#if hasSearchableField}}
 it("sends the search term to the list API", async () => {
+  await openPage();
   await performAgentAction({ ref: labels.search, action: "setValue", args: ["sample"] });
   await expectListQuery("keyword", "sample");
 });
 {{/if}}
 {{#with filterableFields.[0]}}
 it("applies a filter to the list API", async () => {
+  await openPage();
   await chooseAgentFilter(labels.fields.{{name}}, {{#if (eq kind "dept")}}"HQ"{{else if (eq kind "boolean")}}labels.yes{{else if (eq kind "dict")}}"启用"{{else}}labels.options.{{name}}["{{firstEnumValue}}"]{{/if}}, String(values.{{name}}));
   await expectListQuery("{{name}}", String(values.{{name}}));
 });
 {{else if enableDataScope}}
 it("filters by Department", async () => {
-  await performAgentAction({ ref: "选择 HQ", action: "press" });
+  await openPage();
+  await performAgentAction({ ref: "选择 HQ (#1)", action: "press" });
   await expectListQuery("deptId", "1");
 });
 {{else unless hasSearchableField}}
 it("changes the page size of the list", async () => {
+  await openPage();
   await performAgentAction({ ref: "每页条数", action: "setValue", args: ["50"] });
   await expectListQuery("pageSize", "50");
 });
 {{/with}}
 
 it("submits the create form through the agent", async () => {
+  await openPage(existing);
   const saved: ApiComponents["schemas"]["Create{{pascalSingular}}Request"][] = [];
   server.use(api.post("{{apiBasePath}}", async ({ request, response }) => {
     saved.push(await request.json());
-    return response(201).json({ ...first, id: {{#if idIsText}}"103"{{else}}103{{/if}} });
+    return response(201).json({ ...sample, id: {{#if idIsText}}"103"{{else}}103{{/if}} });
   }));
-  await performAgentAction({ ref: labels.create, action: "press" });
-  await screen.findByRole("dialog", { name: labels.create });
-  const formControlRef = expectNamedControls([labels.save], "form");
+  const formControlRef = await openAgentForm(labels.create, [labels.save]);
   {{#each fields}}
   {{#if (eq kind "dept")}}
-  await performAgentAction({ ref: formControlRef("选择 HQ", labels.fields.{{name}}), action: "press" });
+  await performAgentAction({ ref: formControlRef("选择 HQ (#1)", labels.fields.{{name}}), action: "press" });
   {{else if (and (eq kind "boolean") required)}}
   await performAgentAction({ ref: formControlRef(labels.fields.{{name}}), action: "setChecked", args: [true] });
   {{else}}
@@ -126,19 +152,24 @@ it("submits the create form through the agent", async () => {
     {{this}}: [],
     {{/each}}
   }]));
+  await waitFor(() => expect(screen.queryByRole("dialog", { name: labels.create })).toBeNull());
+  expect(requestPaths("POST")).toEqual(["{{apiBasePath}}"]);
+  {{#each uniqueFields}}
+  expect(existing.map((item) => item.{{name}})).not.toContain(saved[0]!.{{name}});
+  {{/each}}
 });
 
 it("refuses deletion before approval and deletes only the chosen record after approval", async () => {
+  await openPage();
   server.use(api.delete("{{apiBasePath}}/{id}", ({ response }) =>
     response(200).json({ deleted: true, id: {{#if idIsText}}"102"{{else}}102{{/if}} }),
   ));
-  const deletedPaths = () => calls.filter((request) => request.method === "DELETE").map((request) => new URL(request.url).pathname);
   await performAgentAction({ ref: "#102 的操作", action: "press", args: [labels.remove] });
   await screen.findByRole("alertdialog", { name: labels.remove });
   await confirmAgentAction(
     { ref: labels.remove, action: "press", args: [labels.confirmDelete] },
     "#102",
-    () => expect(deletedPaths()).toEqual([]),
+    () => expect(requestPaths("DELETE")).toEqual([]),
   );
-  await waitFor(() => expect(deletedPaths()).toEqual(["{{apiBasePath}}/102"]));
+  await waitFor(() => expect(requestPaths("DELETE")).toEqual(["{{apiBasePath}}/102"]));
 });

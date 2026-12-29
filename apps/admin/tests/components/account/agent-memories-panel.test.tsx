@@ -15,7 +15,9 @@ import { confirmAgentAction } from "../../support/agent-confirmation";
 import { catalogs } from "../../support/locales";
 import { bindTestRegionalPreferences } from "../../support/regional-preferences";
 
-const { api, server, calls } = await vi.hoisted(() => import("../../support/api-server"));
+const { api, server, calls, requestPaths } = await vi.hoisted(
+  () => import("../../support/api-server"),
+);
 const permissionState = vi.hoisted(() => ({ permitted: true }));
 
 vi.mock("@/lib/auth/authz", () => ({
@@ -193,7 +195,7 @@ describe("Agent memories in Account Center", () => {
     async (locale, count) => {
       const { account, system } = catalogs[locale];
       const memory = { id: crypto.randomUUID(), text: "Previously saved preference" };
-      let deleted = "";
+      let memories = [memory];
       server.use(
         api.get("/api/agents/{agentId}/capabilities", ({ response }) =>
           response(200).json({
@@ -205,11 +207,9 @@ describe("Agent memories in Account Center", () => {
             transcriptionEnabled: false,
           }),
         ),
-        api.get("/api/agents/memories", ({ response }) =>
-          response(200).json(deleted ? [] : [memory]),
-        ),
+        api.get("/api/agents/memories", ({ response }) => response(200).json(memories)),
         api.delete("/api/agents/memories", ({ query, response }) => {
-          deleted = query.get("id") ?? "";
+          memories = memories.filter((item) => item.id !== query.get("id"));
           return response(200).json({ deleted: true });
         }),
       );
@@ -223,10 +223,10 @@ describe("Agent memories in Account Center", () => {
       );
       await screen.findByRole("alertdialog");
       await confirmAgentAction(system.common.deleteConfirm, account.forgetTitle, () =>
-        expect(deleted).toBe(""),
+        expect(requestPaths("DELETE")).toEqual([]),
       );
       expect(await screen.findByText(account.noMemories)).toBeDefined();
-      expect(deleted).toBe(memory.id);
+      expect(requestPaths("DELETE")).toEqual([`/api/agents/memories?id=${memory.id}`]);
       expect(screen.getByText(account.memoriesDisabledNotice)).toBeDefined();
     },
   );

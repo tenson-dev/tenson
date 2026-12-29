@@ -29,7 +29,9 @@ import { type AuthzMe, AuthzProvider } from "@/lib/auth/authz";
 import { confirmAgentAction, performAgentAction } from "../../../support/agent-confirmation";
 import { bindTestRegionalPreferences } from "../../../support/regional-preferences";
 
-const { api, server, calls } = await vi.hoisted(() => import("../../../support/api-server"));
+const { api, server, calls, requestPaths } = await vi.hoisted(
+  () => import("../../../support/api-server"),
+);
 const labels = en.agent.settings.scenes;
 const common = en.system.common;
 const writer = [PERMISSIONS.AGENT_SETTING_READ, PERMISSIONS.AGENT_SETTING_UPDATE];
@@ -232,14 +234,18 @@ describe("Agent Settings (/agent/settings)", () => {
     const toggle = await screen.findByRole("switch", { name: chat });
     await performAgentAction({ ref: chat, action: "setChecked", args: [false] });
     expect(toggle.getAttribute("aria-checked")).toBe("false");
-    const reset = () => calls.find((r) => r.method === "POST");
     await confirmAgentAction(
       `Restore the default for ${label}`,
       `Remove the saved value for ${label}`,
-      () => expect(reset()).toBeUndefined(),
+      () => expect(requestPaths("POST")).toEqual([]),
     );
-    await waitFor(() => expect(reset()?.url).toContain("/api/agents/settings/agent/reset"));
-    expect(await reset()!.clone().json()).toEqual({ keys: [key] });
+    await waitFor(() => expect(requestPaths("POST")).toEqual(["/api/agents/settings/agent/reset"]));
+    expect(
+      await calls
+        .find((r) => r.method === "POST")!
+        .clone()
+        .json(),
+    ).toEqual({ keys: [key] });
   });
 
   it("keeps readers read-only even with System Setting update permission", async () => {

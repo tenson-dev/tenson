@@ -4,6 +4,7 @@ export default {
   history: "Version history",
   publish: "Publish",
   saveDraft: "Save draft",
+  confirmDiscard: "Confirm discard",
   discard: "Discard draft",
   discardHint:
     "Unpublished settings will be deleted. Basic information and role visibility will stay in effect.",

@@ -17,6 +17,7 @@ import { KnowledgeConsole } from "@/components/agent/knowledge/knowledge-console
 import en from "@/i18n/messages/en-US";
 import { type AuthzMe, AuthzProvider } from "@/lib/auth/authz";
 
+import { agent, confirmAgentAction, performAgentAction } from "../../../support/agent-confirmation";
 import { bindTestRegionalPreferences } from "../../../support/regional-preferences";
 
 const { api, server, presignedUpload } = await vi.hoisted(
@@ -682,7 +683,16 @@ it("keeps a single page when a Knowledge Document has no published chunks", asyn
   );
   renderConsole();
   fireEvent.click(await screen.findByRole("button", { name: openCardLabel(base.name, base.id) }));
-  fireEvent.click(await screen.findByRole("button", { name: "guide.pdf (#4)" }));
+  await screen.findByText("guide.pdf");
+  const documentName = "Open chunks for guide.pdf (#4)";
+  expect(
+    agent
+      .snapshot()
+      .filter((entry) => !entry.offPage)
+      .map((entry) => entry.label),
+  ).toEqual(expect.arrayContaining([documentName, "Preview chunks guide.pdf (#4)"]));
+  expect(screen.getByRole("button", { name: documentName }).textContent).toBe("guide.pdf");
+  await performAgentAction({ ref: documentName, action: "press" });
   const preview = within(await screen.findByRole("dialog"));
   expect(await preview.findByText("1 / 1")).toBeDefined();
   for (const name of [t.prev, t.next])
@@ -709,7 +719,7 @@ it("hides mutations from read-only users and flags stale indexes", async () => {
 it("imports confirmed Standalone Files and requests a rebuild only after confirmation", async () => {
   let source: unknown;
   let selection: unknown;
-  let rebuilt = false;
+  const rebuilds: number[] = [];
   server.use(
     api.get(docs, ({ response }) => response(200).json([])),
     api.post("/api/files/presign-upload", async ({ request, response }) => {
@@ -738,8 +748,8 @@ it("imports confirmed Standalone Files and requests a rebuild only after confirm
       selection = await request.json();
       return response(202).json({ accepted: 1 });
     }),
-    api.post("/api/agents/knowledge/{id}/rebuild", ({ response }) => {
-      rebuilt = true;
+    api.post("/api/agents/knowledge/{id}/rebuild", ({ params, response }) => {
+      rebuilds.push(Number(params.id));
       return response(202).json({ accepted: 1 });
     }),
   );
@@ -756,10 +766,10 @@ it("imports confirmed Standalone Files and requests a rebuild only after confirm
   await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
   fireEvent.click(screen.getByRole("button", { name: t.rebuild }));
   const confirm = await screen.findByRole("alertdialog");
-  expect(rebuilt).toBe(false);
-  fireEvent.click(within(confirm).getByRole("button", { name: t.rebuild }));
-  await waitFor(() => expect(rebuilt).toBe(true));
+  expect(within(confirm).getByRole("button", { name: "Confirm rebuild" })).toBeDefined();
+  await confirmAgentAction("Confirm rebuild", base.name, () => expect(rebuilds).toEqual([]));
   await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+  expect(rebuilds).toEqual([base.id]);
 });
 
 it("tests recall in the retrieval tab with scores, degraded state, and chunk jump", async () => {

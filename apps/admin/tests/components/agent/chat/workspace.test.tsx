@@ -15,9 +15,8 @@ import { confirmAgentAction } from "../../../support/agent-confirmation";
 import { catalogs } from "../../../support/locales";
 import { bindTestRegionalPreferences } from "../../../support/regional-preferences";
 
-const { agentAttachmentCapabilities, agentCapabilities, api, server, calls } = await vi.hoisted(
-  () => import("../../../support/api-server"),
-);
+const { agentAttachmentCapabilities, agentCapabilities, api, server, calls, requestPaths } =
+  await vi.hoisted(() => import("../../../support/api-server"));
 const navigate = vi.hoisted(() => vi.fn());
 
 vi.mock("@tanstack/react-router", async (importOriginal) => ({
@@ -453,7 +452,6 @@ describe("Full-page Agent Workspace (/agent/chat)", () => {
         },
       ];
       let patchBody: unknown = null;
-      let deletedId = "";
 
       server.use(
         api.get("/api/agents/{agentId}/threads", ({ response }) => response(200).json(threads)),
@@ -470,7 +468,6 @@ describe("Full-page Agent Workspace (/agent/chat)", () => {
           },
         ),
         api.delete("/api/agents/{agentId}/threads/{threadId}", ({ params, response }) => {
-          deletedId = params.threadId;
           threads = threads.filter((item) => item.id !== params.threadId);
           return response(200).json({ deleted: true });
         }),
@@ -529,13 +526,13 @@ describe("Full-page Agent Workspace (/agent/chat)", () => {
 
       await screen.findByRole("alertdialog");
       await confirmAgentAction(system.common.deleteConfirm, "Renamed audit", () =>
-        expect(deletedId).toBe(""),
+        expect(requestPaths("DELETE")).toEqual([]),
       );
 
-      await waitFor(() => expect(deletedId).toBe("t-1"));
       await waitFor(() => expect(within(nav).queryByText("Renamed audit")).toBeNull());
       // Active thread falls back cleanly to remaining thread t-2.
       expect(await screen.findByText("Body t-2")).toBeDefined();
+      expect(requestPaths("DELETE")).toEqual(["/api/agents/copilot/threads/t-1"]);
     },
   );
 

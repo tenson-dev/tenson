@@ -58,6 +58,7 @@ export default {
   verifyWith: "通过 {name} 重新认证",
   bindWith: "绑定 {name}",
   bind: "绑定外部身份",
+  confirmUnlink: "确认解绑",
   unlink: "解绑外部身份",
   unlinkPrompt: "解绑后，你将无法再使用该外部身份登录。",
   confirmIdentityChange: "请确认身份后再进行此操作。",
