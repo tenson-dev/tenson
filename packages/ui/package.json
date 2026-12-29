@@ -1,6 +1,6 @@
 {
   "name": "@tenson/ui",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "description": "Shared shadcn/ui, @ui-sdk/react, and Tiptap 3 design system for Tenson",
   "keywords": [

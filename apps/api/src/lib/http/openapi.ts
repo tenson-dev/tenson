@@ -119,7 +119,7 @@ export const OPENAPI_DOCUMENT_CONFIG = {
   openapi: "3.1.0",
   info: {
     title: "Tenson API",
-    version: "0.1.0",
+    version: "0.2.0",
     description: "Standalone Hono OpenAPI 3.1 contract for the Tenson platform.",
   },
 } as const;

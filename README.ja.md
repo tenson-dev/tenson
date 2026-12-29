@@ -91,7 +91,7 @@ flowchart TB
 本番環境では Caddy がリクエストを振り分け、専用の Worker が BullMQ のジョブを処理します。ローカル開発では Vite のプロキシを使い、既定では API プロセス内で Worker を実行します。破線は任意の外部連携を示します。
 
 - [同一オリジンでの API アクセス · ADR-0001](./docs/adr/0001-standalone-api-and-admin-boundary.md) — ブラウザーは同一オリジンのパスから API を呼び出します。管理画面のサーバーサイドレンダリングでも、HTTP 経由で API からデータを取得します。
-- [シングルテナント優先 · ADR-0006](./docs/adr/0006-single-tenant-first-with-multi-tenant-edition.md) — v0.1.0 ではシングルテナント構成を採用し、データの読み書きに共通のデータ範囲チェックを適用します。
+- [シングルテナント優先 · ADR-0006](./docs/adr/0006-single-tenant-first-with-multi-tenant-edition.md) — v0.2.0 ではシングルテナント構成を採用し、データの読み書きに共通のデータ範囲チェックを適用します。
 - [業務に依存しない共通基盤 · ADR-0028](./docs/adr/0028-business-agnostic-foundation-boundary.md) — コアは共通機能と宣言的な拡張ポイントを提供します。業種固有の処理や外部チャネルとの連携は、利用側のモジュールに実装します。
 
 ## ワークスペース構成
@@ -172,10 +172,10 @@ pnpm openapi:check      # SDK を再生成して差分を検査
 
 ## 本番環境へのデプロイ
 
-GHCR から v0.1.0 の公開イメージを取得します。`linux/amd64` と `linux/arm64` に対応しています。Worker とデータベースのマイグレーションにも API イメージを使用します。
+GHCR から v0.2.0 の公開イメージを取得します。`linux/amd64` と `linux/arm64` に対応しています。Worker とデータベースのマイグレーションにも API イメージを使用します。
 
-- `ghcr.io/tenson-dev/tenson-api:0.1.0`
-- `ghcr.io/tenson-dev/tenson-admin:0.1.0`
+- `ghcr.io/tenson-dev/tenson-api:0.2.0`
+- `ghcr.io/tenson-dev/tenson-admin:0.2.0`
 
 新規にデプロイする場合は、リポジトリのルートで設定テンプレートをコピーします。既存の環境を更新する場合は、先に[アップグレードと移行](https://tenson.dev/ja-JP/docs/deployment/operations)（[リポジトリ版](./apps/web/content/docs/deployment/operations.ja-JP.mdx)）を確認してください。
 
@@ -206,7 +206,7 @@ pnpm prod:up
 - [ドメイン用語集](./GLOSSARY.md) · [デザインシステム](./DESIGN.md)
 
 <details>
-<summary>アーキテクチャ決定記録（ADR-0001 ～ ADR-0038、全 37 件）</summary>
+<summary>アーキテクチャ決定記録（ADR-0001 ～ ADR-0040、全 39 件）</summary>
 
 - [ADR-0001](./docs/adr/0001-standalone-api-and-admin-boundary.md) · 管理画面と独立した API の同一オリジン構成
 - [ADR-0002](./docs/adr/0002-openapi-static-codegen-over-rpc.md) · RPC に代わる OpenAPI からの静的コード生成
@@ -245,6 +245,8 @@ pnpm prod:up
 - [ADR-0036](./docs/adr/0036-native-queue-ops-and-storage-prefix-ownership.md) · 秘匿化されたネイティブ BullMQ キュー運用と宣言的ストレージプレフィックス所有権
 - [ADR-0037](./docs/adr/0037-squash-merge-conventional-commits-and-changelog.md) · Squash Merge 専用マージ方針、Conventional Commits、変更履歴生成フロー
 - [ADR-0038](./docs/adr/0038-public-docs-ia-and-writing-standards.md) · 公開ドキュメントの情報設計と執筆基準
+- [ADR-0039](./docs/adr/0039-access-diagnosis-and-role-matrix-boundaries.md) · アクセス診断とロール・部門の可視性境界の統一
+- [ADR-0040](./docs/adr/0040-agent-definition-versioning-and-run-evidence.md) · エージェント定義のバージョン管理、統合機能バインディング、コンプライアンス実行証跡チェーン
 
 </details>
 
