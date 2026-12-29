@@ -50,6 +50,7 @@ export default {
   processing: "索引作成中",
   failed: "索引作成失敗",
   revoked: "無効",
+  confirmRebuild: "再構築を確定",
   rebuild: "索引を再構築",
   rebuildHint:
     "「{name}」の利用可能なドキュメントを再処理しますか？既存のチャンクが消去され、モデルの利用枠を消費します。",
@@ -58,6 +59,7 @@ export default {
     "新規ファイルをアップロードするか、既存のファイルを選択してください。アップロードしたファイルはファイル管理に残り、検査後に索引が作成されます。",
   retry: "再試行",
   reindex: "再索引",
+  openChunks: "{name} のチャンクを開く",
   preview: "チャンクを表示",
   chunks: "チャンク数",
   chunk: "チャンク {number}",

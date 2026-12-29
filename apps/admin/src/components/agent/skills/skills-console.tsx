@@ -110,6 +110,7 @@ export function AgentSkillsConsole({ impersonated = false }: { impersonated?: bo
   });
 
   function skillCard(item: Skill) {
+    const rowLabel = `${item.name} (${item.slug})`;
     const active = item.status === "active";
     return (
       <article
@@ -126,7 +127,7 @@ export function AgentSkillsConsole({ impersonated = false }: { impersonated?: bo
               <Switch
                 checked={active}
                 disabled={toggle.pending}
-                aria-label={controls(active ? "disable" : "enable", { name: item.name })}
+                aria-label={controls(active ? "disable" : "enable", { name: rowLabel })}
                 onCheckedChange={(checked) =>
                   void toggle.run(
                     (api) =>
@@ -155,7 +156,7 @@ export function AgentSkillsConsole({ impersonated = false }: { impersonated?: bo
           </div>
           <DataTableRowActions<Skill, Skill>
             row={item}
-            triggerLabel={controls("actions", { name: item.name })}
+            rowLabel={rowLabel}
             maxInline={2}
             actions={[
               { id: "files", label: t("viewFiles"), onSelect: setViewing },

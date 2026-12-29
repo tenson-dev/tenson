@@ -10,6 +10,7 @@ import { useEffect } from "react";
 import { useTranslations } from "use-intl";
 
 import { ApiHttpError } from "./lib/api/api-error";
+import "./lib/runtime/dev-tools";
 import { captureAdminException, initAdminSentry } from "./lib/runtime/sentry";
 import { routeTree } from "./routeTree.gen";
 

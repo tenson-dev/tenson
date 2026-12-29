@@ -2,6 +2,7 @@ import { execFileSync } from "node:child_process";
 import {
   existsSync,
   globSync,
+  mkdtempDisposableSync,
   mkdtempSync,
   readFileSync,
   readdirSync,
@@ -14,9 +15,15 @@ import { resolve } from "node:path";
 
 import { SUPPORTED_LOCALES } from "@tenson/shared/i18n";
 import { aroundAll, describe, expect, it } from "vitest";
+import type { JsonTestResults } from "vitest/node";
 
 const REPO_ROOT = resolve(import.meta.dirname, "../../..");
 const BIN_PATH = resolve(import.meta.dirname, "../bin.mjs");
+
+const ADMIN_AGENT_TESTS = [
+  "apps/admin/tests/components/biz/scaffold-orders.agent.test.tsx",
+  "apps/admin/tests/components/system/scaffold-files.agent.test.tsx",
+] as const;
 
 const WIRED_FILES = [
   "packages/db/src/schema/index.ts",
@@ -70,6 +77,7 @@ describe("Plop full-repo scaffold E2E", () => {
     }
 
     const createdPaths = [
+      ...ADMIN_AGENT_TESTS,
       "packages/db/src/schema/scaffold-orders.ts",
       "packages/shared/src/permissions/scaffold-orders.ts",
       "packages/shared/src/exports/scaffold-orders.ts",
@@ -99,6 +107,7 @@ describe("Plop full-repo scaffold E2E", () => {
     const newDirectories = [
       "apps/admin/src/routes/_dashboard/biz",
       "apps/admin/src/components/biz",
+      "apps/admin/tests/components/biz",
       "apps/admin/.tanstack/tmp",
       "apps/admin/.tanstack",
       "apps/api/dist",
@@ -141,7 +150,7 @@ describe("Plop full-repo scaffold E2E", () => {
         "--schemaSource",
         "new",
         "--fields",
-        "title:string:required:unique:translatable,ownerDeptId:dept:required:filterable,priority:dict(sys_common_status):required,orderSeq:number:required:unique:label=订单序号,unitPrice:numeric:required,status:enum(draft|approved):required,amount:number,isUrgent:boolean,isArchived:boolean:optional,remark:text:translatable:searchable,dueAt:datetime",
+        "title:string:required:unique:translatable,ownerDeptId:dept:required:filterable,priority:dict(sys_common_status):required,orderSeq:number:required:unique:label=订单序号,unitPrice:numeric:required,status:enum(draft|approved):required:sortable,amount:number,isUrgent:boolean,isArchived:boolean:optional,remark:text:translatable:searchable,dueAt:datetime,completedAt:datetime",
         "--attachments",
         "body,supplements",
         "--with-export",
@@ -301,8 +310,26 @@ describe("Plop full-repo scaffold E2E", () => {
     runCmd("pnpm", ["--filter", "@tenson/shared", "test"]);
   });
 
-  it("passes the Admin tests with both generated modules", () => {
-    runCmd("pnpm", ["--filter", "@tenson/admin", "test"]);
+  it("runs both generated agent contracts in the Admin suite", () => {
+    using report = mkdtempDisposableSync(resolve(REPO_ROOT, "node_modules/.plop-admin-"));
+    const file = resolve(report.path, "results.json");
+    runCmd("pnpm", [
+      "--filter",
+      "@tenson/admin",
+      "test",
+      "--maxWorkers=4",
+      "--reporter=default",
+      "--reporter=json",
+      `--outputFile.json=${file}`,
+    ]);
+    // 整套测试成功仍可能漏掉新文件，或只执行其中一部分。
+    const { testResults } = JSON.parse(readFileSync(file, "utf8")) as JsonTestResults;
+    for (const path of ADMIN_AGENT_TESTS) {
+      const suite = testResults.find((result) => result.name === resolve(REPO_ROOT, path));
+      const statuses = suite?.assertionResults.map(({ status }) => status);
+      expect(statuses?.length, path).toBeGreaterThanOrEqual(5);
+      expect(new Set(statuses), path).toEqual(new Set(["passed"]));
+    }
   });
 
   it("respects workspace architecture boundaries with both generated modules", () => {

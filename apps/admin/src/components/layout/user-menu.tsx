@@ -270,6 +270,7 @@ export function UserMenu({
           {/* 保留菜单以显示退出进度，失败后可以直接重试。 */}
           <DropdownMenuItem
             closeOnSelect={false}
+            data-agent-confirm={t("signOutConsequence")}
             disabled={signingOut}
             onSelect={onSignOut}
             variant="destructive"

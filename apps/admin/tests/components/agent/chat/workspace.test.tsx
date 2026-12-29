@@ -11,11 +11,12 @@ import { MessageAttachments } from "@/components/agent/attachments/message-attac
 import { AgentWorkspace } from "@/components/agent/chat/workspace";
 import en from "@/i18n/messages/en-US";
 
+import { confirmAgentAction } from "../../../support/agent-confirmation";
+import { catalogs } from "../../../support/locales";
 import { bindTestRegionalPreferences } from "../../../support/regional-preferences";
 
-const { agentAttachmentCapabilities, agentCapabilities, api, server, calls } = await vi.hoisted(
-  () => import("../../../support/api-server"),
-);
+const { agentAttachmentCapabilities, agentCapabilities, api, server, calls, requestPaths } =
+  await vi.hoisted(() => import("../../../support/api-server"));
 const navigate = vi.hoisted(() => vi.fn());
 
 vi.mock("@tanstack/react-router", async (importOriginal) => ({
@@ -51,13 +52,17 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-function renderWithProviders(node: ReactNode, client?: QueryClient) {
+function renderWithProviders(
+  node: ReactNode,
+  client?: QueryClient,
+  locale: keyof typeof catalogs = "en-US",
+) {
   const queryClient = client ?? new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return {
     queryClient,
     ...render(
       <QueryClientProvider client={queryClient}>
-        <IntlProvider locale="en-US" messages={en} timeZone="UTC">
+        <IntlProvider locale={locale} messages={catalogs[locale]} timeZone="UTC">
           {node}
         </IntlProvider>
       </QueryClientProvider>,
@@ -421,96 +426,115 @@ describe("Full-page Agent Workspace (/agent/chat)", () => {
     expect(await within(nav).findByText("Brand new analysis")).toBeDefined();
   });
 
-  it("renames a thread via FormDialog and deletes a thread only after ConfirmActionDialog", async () => {
-    const path = location.origin + "/api/agents/copilot/chat";
-    let threads = [
-      {
-        id: "t-1",
-        title: "Old title",
-        updatedAt: "2026-12-18T01:00:00.000Z",
-        pinnedAt: null,
-        archivedAt: null,
-      },
-      {
-        id: "t-2",
-        title: "Backup thread",
-        updatedAt: "2026-12-17T22:00:00.000Z",
-        pinnedAt: null,
-        archivedAt: null,
-      },
-    ];
-    let patchBody: unknown = null;
-    let deletedId = "";
-
-    server.use(
-      api.get("/api/agents/{agentId}/threads", ({ response }) => response(200).json(threads)),
-      api.patch(
-        "/api/agents/{agentId}/threads/{threadId}",
-        async ({ params, request, response }) => {
-          patchBody = await request.json();
-          const nextTitle = (patchBody as { title: string }).title;
-          threads = threads.map((item) =>
-            item.id === params.threadId ? { ...item, title: nextTitle } : item,
-          );
-          const updated = threads.find((item) => item.id === params.threadId)!;
-          return response(200).json(updated);
+  it.each(["zh-CN", "en-US", "ja-JP"] as const)(
+    "renames a thread via FormDialog and deletes a thread only after confirmation in %s",
+    async (locale) => {
+      const {
+        agent: { workspace },
+        system,
+        validation,
+      } = catalogs[locale];
+      const path = location.origin + "/api/agents/copilot/chat";
+      let threads = [
+        {
+          id: "t-1",
+          title: "Old title",
+          updatedAt: "2026-12-18T01:00:00.000Z",
+          pinnedAt: null,
+          archivedAt: null,
         },
-      ),
-      api.delete("/api/agents/{agentId}/threads/{threadId}", ({ params, response }) => {
-        deletedId = params.threadId;
-        threads = threads.filter((item) => item.id !== params.threadId);
-        return response(200).json({ deleted: true });
-      }),
-      api.untyped.get(path, ({ request }) => {
-        const id = new URL(request.url).searchParams.get("threadId");
-        return Response.json({
-          messages: [
-            { role: "assistant", id: `m-${id}`, parts: [{ type: "text", content: `Body ${id}` }] },
-          ],
-          activeRun: null,
-          interrupts: null,
-        });
-      }),
-    );
+        {
+          id: "t-2",
+          title: "Backup thread",
+          updatedAt: "2026-12-17T22:00:00.000Z",
+          pinnedAt: null,
+          archivedAt: null,
+        },
+      ];
+      let patchBody: unknown = null;
 
-    renderWithProviders(<AgentWorkspace />);
+      server.use(
+        api.get("/api/agents/{agentId}/threads", ({ response }) => response(200).json(threads)),
+        api.patch(
+          "/api/agents/{agentId}/threads/{threadId}",
+          async ({ params, request, response }) => {
+            patchBody = await request.json();
+            const nextTitle = (patchBody as { title: string }).title;
+            threads = threads.map((item) =>
+              item.id === params.threadId ? { ...item, title: nextTitle } : item,
+            );
+            const updated = threads.find((item) => item.id === params.threadId)!;
+            return response(200).json(updated);
+          },
+        ),
+        api.delete("/api/agents/{agentId}/threads/{threadId}", ({ params, response }) => {
+          threads = threads.filter((item) => item.id !== params.threadId);
+          return response(200).json({ deleted: true });
+        }),
+        api.untyped.get(path, ({ request }) => {
+          const id = new URL(request.url).searchParams.get("threadId");
+          return Response.json({
+            messages: [
+              {
+                role: "assistant",
+                id: `m-${id}`,
+                parts: [{ type: "text", content: `Body ${id}` }],
+              },
+            ],
+            activeRun: null,
+            interrupts: null,
+          });
+        }),
+      );
 
-    expect(await screen.findByText("Body t-1")).toBeDefined();
+      renderWithProviders(<AgentWorkspace />, undefined, locale);
 
-    // Rename t-1
-    fireEvent.click(screen.getByRole("button", { name: "Actions for Old title" }));
-    fireEvent.click(await screen.findByRole("menuitem", { name: workspaceLabels.rename }));
+      expect(await screen.findByText("Body t-1")).toBeDefined();
 
-    const dialog = await screen.findByRole("dialog", { name: workspaceLabels.renameTitle });
-    const titleInput = within(dialog).getByRole("textbox", { name: workspaceLabels.titleLabel });
+      // Rename t-1
+      fireEvent.click(
+        screen.getByRole("button", {
+          name: workspace.threadActions.replace("{title}", "Old title"),
+        }),
+      );
+      fireEvent.click(await screen.findByRole("menuitem", { name: workspace.rename }));
 
-    // Reject empty title client-side
-    fireEvent.change(titleInput, { target: { value: "   " } });
-    fireEvent.click(within(dialog).getByRole("button", { name: en.system.common.save }));
-    expect(await within(dialog).findByText(en.validation.agentThreadTitleRequired)).toBeDefined();
-    expect(patchBody).toBeNull();
+      const dialog = await screen.findByRole("dialog", { name: workspace.renameTitle });
+      const titleInput = within(dialog).getByRole("textbox", { name: workspace.titleLabel });
 
-    // Submit valid renamed title
-    fireEvent.change(titleInput, { target: { value: "Renamed audit" } });
-    fireEvent.click(within(dialog).getByRole("button", { name: en.system.common.save }));
+      // Reject empty title client-side
+      fireEvent.input(titleInput, { target: { value: "   " } });
+      fireEvent.click(within(dialog).getByRole("button", { name: system.common.save }));
+      expect(await within(dialog).findByText(validation.agentThreadTitleRequired)).toBeDefined();
+      expect(patchBody).toBeNull();
 
-    const nav = screen.getByRole("navigation", { name: workspaceLabels.threadsTitle });
-    expect(await within(nav).findByText("Renamed audit")).toBeDefined();
-    expect(patchBody).toEqual({ title: "Renamed audit" });
+      // Submit valid renamed title
+      fireEvent.input(titleInput, { target: { value: "Renamed audit" } });
+      fireEvent.click(within(dialog).getByRole("button", { name: system.common.save }));
 
-    // Delete t-1 with confirmation
-    fireEvent.click(screen.getByRole("button", { name: "Actions for Renamed audit" }));
-    fireEvent.click(await screen.findByRole("menuitem", { name: en.system.common.delete }));
+      const nav = screen.getByRole("navigation", { name: workspace.threadsTitle });
+      expect(await within(nav).findByText("Renamed audit")).toBeDefined();
+      expect(patchBody).toEqual({ title: "Renamed audit" });
 
-    const confirm = await screen.findByRole("alertdialog");
-    expect(deletedId).toBe("");
-    fireEvent.click(within(confirm).getByRole("button", { name: en.system.common.delete }));
+      // Delete t-1 with confirmation
+      fireEvent.click(
+        screen.getByRole("button", {
+          name: workspace.threadActions.replace("{title}", "Renamed audit"),
+        }),
+      );
+      fireEvent.click(await screen.findByRole("menuitem", { name: system.common.delete }));
 
-    await waitFor(() => expect(deletedId).toBe("t-1"));
-    await waitFor(() => expect(within(nav).queryByText("Renamed audit")).toBeNull());
-    // Active thread falls back cleanly to remaining thread t-2.
-    expect(await screen.findByText("Body t-2")).toBeDefined();
-  });
+      await screen.findByRole("alertdialog");
+      await confirmAgentAction(system.common.deleteConfirm, "Renamed audit", () =>
+        expect(requestPaths("DELETE")).toEqual([]),
+      );
+
+      await waitFor(() => expect(within(nav).queryByText("Renamed audit")).toBeNull());
+      // Active thread falls back cleanly to remaining thread t-2.
+      expect(await screen.findByText("Body t-2")).toBeDefined();
+      expect(requestPaths("DELETE")).toEqual(["/api/agents/copilot/threads/t-1"]);
+    },
+  );
 
   it("retries failed thread list fetches cleanly", async () => {
     const path = location.origin + "/api/agents/copilot/chat";

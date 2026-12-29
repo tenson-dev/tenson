@@ -35,7 +35,7 @@ test("通知公告草稿在重新打开列表后仍能预览保存的正文", as
   try {
     await expect(editor).toBeHidden();
     await page.reload();
-    await page.getByRole("button", { name: title, exact: true }).click();
+    await page.getByRole("button", { name: `预览 ${title} (#${id})`, exact: true }).click();
     await expect(page.getByRole("dialog", { name: title }).getByText(body)).toBeVisible();
   } finally {
     await expect(
@@ -86,9 +86,10 @@ test("公告起草人只看到可用操作，过期编辑会提示并刷新列�
     await page.goto("/system/notices?keyword=" + ns.prefix);
     await connected;
     const row = page.getByRole("row").filter({ hasText: ns.prefix });
-    const stateActions = row.getByRole("button", { name: /^(发布|撤回|重新发布|删除)$/ });
-    const menu = row.getByRole("button", { name: "行操作" });
-    const edit = row.getByRole("button", { name: "编辑", exact: true });
+    const stateActions = row.getByRole("button", { name: /^(发布|撤回|重新发布|删除)(?: |$)/ });
+    const menu = row.locator('button[aria-haspopup="menu"]');
+    const edit = row.getByRole("button", { name: /^编辑(?: |$)/ });
+    await expect(edit).toHaveAccessibleName(`编辑 ${ns.prefix} 初稿 (#${noticeId})`);
     await expect(edit).toBeVisible();
     await expect(stateActions).toHaveCount(0);
     await expect(menu).toHaveCount(0);
@@ -107,14 +108,18 @@ test("公告起草人只看到可用操作，过期编辑会提示并刷新列�
     await editor.getByRole("button", { name: "保存修改" }).click();
     await expect(page.getByText(/通知公告已更改/).first()).toBeVisible();
     await editor.getByRole("button", { name: "取消" }).click();
-    await expect(row.getByRole("button", { name: title })).toBeVisible();
+    await expect(
+      row.getByRole("button", { name: `预览 ${title} (#${noticeId})`, exact: true }),
+    ).toBeVisible();
 
     const publish = await request.post(path + "/publish", {
       params: { expectedUpdatedAt: edited.updatedAt },
     });
     await expect(publish).toBeOK();
     const published = (await publish.json()) as { updatedAt: string };
-    await expect(row.getByRole("button", { name: "查看", exact: true })).toBeVisible();
+    await expect(
+      row.getByRole("button", { name: `查看 ${title} (#${noticeId})`, exact: true }),
+    ).toBeVisible();
     await expect(edit).toHaveCount(0);
     await expect(stateActions).toHaveCount(0);
 
@@ -122,6 +127,7 @@ test("公告起草人只看到可用操作，过期编辑会提示并刷新列�
       await request.post(path + "/revoke", { params: { expectedUpdatedAt: published.updatedAt } }),
     ).toBeOK();
     await expect(row.getByText("已撤回", { exact: true })).toBeVisible();
+    await expect(edit).toHaveAccessibleName(`编辑 ${title} (#${noticeId})`);
     await expect(edit).toBeVisible();
     await expect(stateActions).toHaveCount(0);
     await expect(menu).toHaveCount(0);

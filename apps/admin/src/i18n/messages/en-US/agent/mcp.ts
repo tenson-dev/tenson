@@ -24,6 +24,7 @@ export default {
   emptyAccount: "No MCP connections available",
   oauthFailed: "Could not complete the authorization request",
   authorize: "Authorize",
+  revokeConfirm: "Confirm revocation",
   revoke: "Revoke",
   revokeName: "Revoke {name}",
   expiresAt: "Expires {date}",

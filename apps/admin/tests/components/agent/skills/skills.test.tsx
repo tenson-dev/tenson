@@ -177,7 +177,7 @@ describe("Agent Skills Management Console (/agent/skills)", () => {
     const readOnly = within(await screen.findByRole("article", { name: builtin.name }));
     expect(readOnly.getByText("Built-in · Read only")).toBeDefined();
     expect(readOnly.queryByRole("switch")).toBeNull();
-    expect(readOnly.queryByRole("button", { name: commonLabels.edit })).toBeNull();
+    expect(readOnly.queryByRole("button", { name: /^Edit(?: |$)/ })).toBeNull();
     const card = within(screen.getByRole("article", { name: item.name }));
     expect(card.getByText("1.2")).toBeDefined();
     expect(await card.findByText(labels.archivedScripts)).toBeDefined();
@@ -187,7 +187,7 @@ describe("Agent Skills Management Console (/agent/skills)", () => {
     fireEvent.change(search, { target: { value: "unrelated" } });
     expect(screen.queryByText(item.name)).toBeNull();
     fireEvent.change(search, { target: { value: "check reports" } });
-    fireEvent.click(screen.getByRole("switch"));
+    fireEvent.click(screen.getByRole("switch", { name: "Enable Weekly review (weekly)" }));
     await waitFor(() => expect(patch).toEqual({ status: "active" }));
     await waitFor(() => expect(screen.queryByText(item.name)).toBeNull());
   });
@@ -207,7 +207,7 @@ describe("Agent Skills Management Console (/agent/skills)", () => {
       }),
     );
     renderConsole();
-    fireEvent.click(await screen.findByRole("button", { name: commonLabels.edit }));
+    fireEvent.click(await screen.findByRole("button", { name: "Edit Weekly review (weekly)" }));
     const sheet = within(await screen.findByRole("dialog"));
     expect(sheet.queryByRole("checkbox", { name: "Copilot" })).toBeNull();
 
@@ -303,7 +303,7 @@ describe("Agent Skills Management Console (/agent/skills)", () => {
     server.use(api.get("/api/agents/skills", ({ response }) => response(200).json([installed])));
     renderConsole({ authz: makeAuthz({ permissions: [PERMISSIONS.AGENT_SKILL_LIST] }) });
     const card = within(await screen.findByRole("article"));
-    expect(card.queryByRole("button", { name: commonLabels.edit })).toBeNull();
+    expect(card.queryByRole("button", { name: /^Edit(?: |$)/ })).toBeNull();
     expect(card.queryByRole("switch")).toBeNull();
     expect(screen.queryByRole("button", { name: labels.create })).toBeNull();
     cleanup();
@@ -323,7 +323,9 @@ describe("Agent Skills Management Console (/agent/skills)", () => {
       }),
     );
     renderConsole();
-    fireEvent.click(await screen.findByRole("button", { name: /Actions for Weekly review/ }));
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Actions for Weekly review (weekly)" }),
+    );
     fireEvent.click(await screen.findByRole("menuitem", { name: commonLabels.delete }));
     const confirmation = within(await screen.findByRole("alertdialog"));
     expect(items).toHaveLength(1);

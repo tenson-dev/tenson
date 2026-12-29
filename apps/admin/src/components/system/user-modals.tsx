@@ -488,6 +488,7 @@ function ResetPasswordDialogBody({
           if (!nextOpen) onClose();
         }}
         open
+        agentConfirm={tSystem("users.resetPasswordConsequence", { name: target.name })}
         submitLabel={tSystem("users.resetConfirm")}
         submitPendingLabel={tSystem("common.submitting")}
         title={tSystem("users.resetTitle", { name: target.name })}
@@ -555,7 +556,7 @@ export function RevealPhoneDialog({
       }}
       open={Boolean(target)}
     >
-      <DialogContent className="flex max-h-dvh flex-col sm:max-w-md">
+      <DialogContent className="flex max-h-dvh flex-col sm:max-w-md" data-agent-hidden>
         <DialogHeader>
           <DialogTitle>
             {tSystem("users.revealPhoneTitle", { name: target?.name ?? "" })}

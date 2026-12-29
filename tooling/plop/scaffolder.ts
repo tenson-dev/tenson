@@ -111,6 +111,7 @@ export interface ModuleContext extends WiringContext {
   readonly needsFormatDateTime: boolean;
   readonly uniqueFields: readonly EnrichedFieldDescriptor[];
   readonly hasUniqueField: boolean;
+  readonly singleRecordOnly: boolean;
   readonly sortableBusinessFields: readonly EnrichedFieldDescriptor[];
   readonly sortableFieldNames: readonly string[];
   readonly defaultSortBy: string;
@@ -449,6 +450,9 @@ export function buildModuleContext(input: ModuleScaffoldInput, repoRoot: string)
     needsFormatDateTime: hasCreatedAt || hasUpdatedAt || fields.some((f) => f.kind === "datetime"),
     uniqueFields,
     hasUniqueField: uniqueFields.length > 0,
+    singleRecordOnly: uniqueFields.some(
+      (field) => field.kind === "enum" && field.required && field.enumValues.length === 1,
+    ),
     sortableBusinessFields,
     sortableFieldNames,
     defaultSortBy,
@@ -556,6 +560,10 @@ export function planModuleScaffold(
       outputPath: resolve(targetRoot, output),
     });
   }
+  add(
+    "admin-page.agent.test.tsx",
+    `apps/admin/tests/components/${context.group}/${context.kebabPlural}.agent.test.tsx`,
+  );
   if (context.hasAttachments || context.withExport || context.withImport)
     add("api-messages.ts", `${apiDir}/messages.ts`);
   if (context.hasAttachments) {

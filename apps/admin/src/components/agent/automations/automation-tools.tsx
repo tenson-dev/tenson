@@ -1,12 +1,12 @@
 import { Link } from "@tanstack/react-router";
 import type { InterruptProps, ToolProps } from "@tenson/agent/ui";
 import { automationToolResultMetadataSchema, PERMISSIONS } from "@tenson/shared";
-import { Confirmation } from "@tenson/ui/ai-elements/confirmation";
 import { Badge } from "@tenson/ui/components/badge";
 import { useTranslations } from "use-intl";
 
 import type { copilotClient } from "../../../lib/agent/client";
 import { Can } from "../../auth/can";
+import { ToolConfirmation } from "../approvals/tool-confirmation";
 import { Schedule } from "./automation-schedule";
 
 type Client = ReturnType<typeof copilotClient>;
@@ -16,15 +16,13 @@ export function AutomationApproval({
   | InterruptProps<Client, "createMyAutomation">
   | InterruptProps<Client, "updateMyAutomationStatus">) {
   const t = useTranslations("agent.automations");
-  const chat = useTranslations("shell.copilot");
   const args = interrupt.originalArgs;
   return (
-    <Confirmation
+    <ToolConfirmation
+      toolName={interrupt.toolName}
       title={t("name" in args ? "create" : "reviewStatus")}
       changes={[]}
       disabled={!interrupt.canResolve || !["pending", "error"].includes(interrupt.status)}
-      submitLabel={chat("approve")}
-      cancelLabel={chat("reject")}
       onSubmit={() => interrupt.resolveInterrupt(true, { payload: {} })}
       onCancel={() => interrupt.resolveInterrupt(false, { payload: {} })}
     >
@@ -72,7 +70,7 @@ export function AutomationApproval({
           </div>
         )}
       </div>
-    </Confirmation>
+    </ToolConfirmation>
   );
 }
 export function AutomationResult({

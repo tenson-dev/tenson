@@ -4,7 +4,7 @@ import { PERMISSIONS } from "@tenson/shared";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { IntlProvider } from "use-intl";
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { AutomationEditorDialog } from "@/components/agent/automations/automation-form";
 import {
@@ -19,6 +19,12 @@ import en from "@/i18n/messages/en-US";
 import { AuthzProvider } from "@/lib/auth/authz";
 import { AutomationWorkspace } from "@/routes/_dashboard/agent/automations";
 
+import {
+  agent as uiAgent,
+  confirmAgentAction,
+  performAgentAction,
+} from "../../../support/agent-confirmation";
+import { catalogs } from "../../../support/locales";
 import { bindTestRegionalPreferences } from "../../../support/regional-preferences";
 
 const { api, server, calls } = await vi.hoisted(() => import("../../../support/api-server"));
@@ -109,11 +115,11 @@ afterEach(() => {
   cleanup();
   unbind();
 });
-function show(children: ReactNode) {
+function show(children: ReactNode, locale: keyof typeof catalogs = "en-US") {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryClientProvider client={client}>
-      <IntlProvider locale="en-US" messages={en} timeZone="UTC">
+      <IntlProvider locale={locale} messages={catalogs[locale]} timeZone="UTC">
         <AuthzProvider
           initialAuthz={{
             userId: "user",
@@ -192,14 +198,14 @@ it("creates a daily automation with personal settings only", async () => {
   );
   const close = vi.fn();
   show(<AutomationEditorDialog editing={null} options={options} onClose={close} />);
-  fireEvent.change(screen.getByRole("textbox", { name: /^Name/ }), {
+  fireEvent.input(screen.getByRole("textbox", { name: /^Name/ }), {
     target: { value: rule.name },
   });
   for (const [name, option] of [[/Agent/, "Copilot"]] as const) {
     fireEvent.keyDown(screen.getByRole("combobox", { name }), { key: "ArrowDown" });
     fireEvent.click(await screen.findByRole("option", { name: option }));
   }
-  fireEvent.change(screen.getByRole("textbox", { name: /Instructions/ }), {
+  fireEvent.input(screen.getByRole("textbox", { name: /Instructions/ }), {
     target: { value: rule.prompt },
   });
   await screen.findByText(/9:00:00 AM/);
@@ -227,13 +233,13 @@ it("creates a daily automation with personal settings only", async () => {
 it("carries the visual time into custom Cron and previews the edited expression", async () => {
   show(<AutomationEditorDialog editing={rule} options={options} onClose={vi.fn()} />);
   fireEvent.click(screen.getByRole("tab", { name: "Schedule" }));
-  fireEvent.change(screen.getByLabelText(/^Time\b(?! zone)/), { target: { value: "13:45" } });
+  fireEvent.input(screen.getByLabelText(/^Time\b(?! zone)/), { target: { value: "13:45" } });
   const frequency = screen.getByRole("combobox", { name: /Frequency/ });
   fireEvent.keyDown(frequency, { key: "ArrowDown" });
   fireEvent.click(await screen.findByRole("option", { name: "Custom Cron" }));
   const cron = await screen.findByRole<HTMLInputElement>("textbox", { name: /Cron expression/ });
   expect(cron.value).toBe("45 13 * * *");
-  fireEvent.change(cron, { target: { value: "15 6 * * 1-5" } });
+  fireEvent.input(cron, { target: { value: "15 6 * * 1-5" } });
   await waitFor(() =>
     expect(new URL(calls.at(-1)!.url).searchParams.get("expression")).toBe("15 6 * * 1-5"),
   );
@@ -312,6 +318,44 @@ it("saves only enabled personal channels without recipients", async () => {
   expect(body).toEqual({ delivery: { notice: { enabled: true } } });
 });
 
+it("targets a shorter automation name without matching its backup or guarding a normal switch", async () => {
+  const backup = { ...rule, id: 43, name: "Daily report backup" };
+  let current = rule;
+  const updates: unknown[] = [];
+  server.use(
+    api.get("/api/agent/automations/options", ({ response }) => response(200).json(options)),
+    api.get("/api/agent/automations", ({ response }) =>
+      response(200).json({ items: [backup, current], total: 2, page: 1, pageSize: 20 }),
+    ),
+    api.get("/api/agent/automations/{id}/runs", ({ response }) =>
+      response(200).json({ items: [], total: 0, page: 1, pageSize: 10 }),
+    ),
+    api.patch("/api/agent/automations/{id}/status", async ({ params, request, response }) => {
+      const body = await request.json();
+      updates.push({ id: Number(params.id), body });
+      current = { ...rule, ...body };
+      return response(200).json(current);
+    }),
+  );
+  show(<AutomationWorkspace />);
+  await screen.findByText(backup.name);
+  await performAgentAction({
+    ref: "Enable Daily report (#42)",
+    action: "setChecked",
+    args: [false],
+  });
+  await waitFor(() =>
+    expect(
+      screen
+        .getByRole("switch", { name: "Enable Daily report (#42)" })
+        .getAttribute("aria-checked"),
+    ).toBe("false"),
+  );
+  expect(updates).toEqual([{ id: 42, body: { status: "paused" } }]);
+  await performAgentAction({ ref: "View automation Daily report (#42)", action: "press" });
+  await screen.findByRole("dialog", { name: "Daily report" });
+});
+
 it("opens personal briefings, links the exact Thread and switches the selected automation", async () => {
   const second = {
     ...rule,
@@ -375,21 +419,89 @@ it("opens personal briefings, links the exact Thread and switches the selected a
     "true",
   );
   fireEvent.keyDown(document.activeElement!, { key: "Escape" });
-  fireEvent.click(await screen.findByRole("button", { name: second.name }));
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  const labels = uiAgent
+    .snapshot()
+    .filter((item) => !item.offPage)
+    .map((item) => item.label);
+  for (const name of ["Daily report (#42)", "Weekly report (#43)"]) {
+    for (const action of ["View automation", "Run now", "Edit", "Delete", "Enable"]) {
+      const label = `${action} ${name}`;
+      expect(
+        labels.filter((value) => value === label),
+        label,
+      ).toHaveLength(1);
+    }
+  }
+  await performAgentAction({ ref: "View automation Weekly report (#43)", action: "press" });
   fireEvent.click(await screen.findByRole("button", { name: "Try a test run" }));
   expect(trigger).toBeUndefined();
-  const buttons = await screen.findAllByRole("button", { name: "Test run" });
-  fireEvent.click(buttons.at(-1)!);
+  const confirmation = await screen.findByRole("alertdialog");
+  fireEvent.click(within(confirmation).getByRole("button", { name: "Confirm test run" }));
   await waitFor(() => expect(trigger).toEqual({ skipDelivery: true }));
   await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
   fireEvent.keyDown(document.activeElement!, { key: "Escape" });
   fireEvent.click(await screen.findByRole("radio", { name: "Paused" }));
-  await waitFor(() => expect(screen.queryByRole("button", { name: rule.name })).toBeNull());
+  await waitFor(() =>
+    expect(screen.queryByRole("button", { name: "View automation Daily report (#42)" })).toBeNull(),
+  );
   fireEvent.change(screen.getByRole("searchbox"), { target: { value: "Weekly" } });
   await waitFor(() =>
     expect(calls.some((c) => new URL(c.url).searchParams.get("keyword") === "Weekly")).toBe(true),
   );
   expect(calls.some((c) => c.url.includes("/api/agent/runs"))).toBe(false);
+});
+
+describe.each([
+  ["zh-CN", "确认运行", "确认试跑"],
+  ["en-US", "Confirm run", "Confirm test run"],
+  ["ja-JP", "実行を確定", "テスト実行を確定"],
+] as const)("automation actions in %s", (locale, run, test) => {
+  it.each(["run", "test", "delete"] as const)(
+    "confirms the automation %s before sending it",
+    async (kind) => {
+      const {
+        agent: { automations: t },
+        system,
+      } = catalogs[locale];
+      const labels = { run, test, delete: system.common.deleteConfirm };
+      const actions: unknown[] = [];
+      server.use(
+        api.get("/api/agent/automations/options", ({ response }) => response(200).json(options)),
+        api.get("/api/agent/automations", ({ response }) =>
+          response(200).json({ items: [rule], total: 1, page: 1, pageSize: 20 }),
+        ),
+        api.get("/api/agent/automations/{id}/runs", ({ response }) =>
+          response(200).json({ items: [], total: 0, page: 1, pageSize: 10 }),
+        ),
+        api.post("/api/agent/automations/{id}/run", async ({ params, request, response }) => {
+          actions.push({ id: Number(params.id), body: await request.json() });
+          return response(202).json({ accepted: true });
+        }),
+        api.delete("/api/agent/automations/{id}", ({ params, response }) => {
+          actions.push({ id: Number(params.id) });
+          return response(200).json({ deleted: true });
+        }),
+      );
+      show(<AutomationWorkspace automationId={rule.id} />, locale);
+      const sheet = within(await screen.findByRole("dialog", { name: rule.name }));
+      if (kind === "delete") {
+        fireEvent.click(sheet.getByRole("button", { name: t.moreActions }));
+        fireEvent.click(await screen.findByRole("menuitem", { name: t.delete }));
+      } else {
+        fireEvent.click(sheet.getByRole("button", { name: t[kind] }));
+      }
+      await screen.findByRole("alertdialog");
+      await confirmAgentAction(labels[kind], rule.name, () => expect(actions).toEqual([]));
+      await waitFor(() =>
+        expect(actions).toEqual([
+          kind === "delete"
+            ? { id: rule.id }
+            : { id: rule.id, body: { skipDelivery: kind === "test" } },
+        ]),
+      );
+    },
+  );
 });
 
 it("never requests private options, rules or history during Impersonation", () => {
@@ -447,39 +559,90 @@ it("opens the AI guide and submits a schedule in the browser time zone", async (
   );
   expect(start).toHaveBeenCalledWith(expect.stringContaining("Daily at noon"));
 });
-it("grants and revokes an approved tool from a linked automation", async () => {
-  let granted = false;
-  const candidate = { toolName: "createNoticeDraft", riskLevel: "write" as const };
-  const grant = { ...candidate, id: 12, createdAt: at };
-  server.use(
-    api.get("/api/agent/automations/options", ({ response }) => response(200).json(options)),
-    api.get("/api/agent/automations", ({ response }) =>
-      response(200).json({ items: [rule], total: 1, page: 1, pageSize: 20 }),
-    ),
-    api.get("/api/agent/automations/{id}/runs", ({ response }) =>
-      response(200).json({ items: [], total: 0, page: 1, pageSize: 10 }),
-    ),
-    api.get("/api/agent/automations/{id}/grants", ({ response }) =>
-      response(200).json({
-        grants: granted ? [grant] : [],
-        candidates: granted ? [] : [candidate],
+it.each([
+  [
+    "en-US",
+    "Grant createNoticeDraft",
+    "Revoke createNoticeDraft",
+    "Allow this automation to use createNoticeDraft without further approval.",
+    "Revoke ongoing access to createNoticeDraft",
+  ],
+  [
+    "zh-CN",
+    "授权 createNoticeDraft",
+    "撤销 createNoticeDraft",
+    "允许此自动化后续调用「createNoticeDraft」时免于逐次审批。",
+    "撤销「createNoticeDraft」的持续授权",
+  ],
+  [
+    "ja-JP",
+    "createNoticeDraft を許可",
+    "createNoticeDraft を取り消す",
+    "この自動化で今後「createNoticeDraft」を個別の承認なしに実行できるようにします。",
+    "「createNoticeDraft」の継続的な許可を取り消します。",
+  ],
+] as const)(
+  "grants and revokes the selected tool in %s",
+  async (locale, createName, revokeName, createEffect, revokeEffect) => {
+    const writes: unknown[] = [];
+    let granted = false;
+    const candidate = { toolName: "createNoticeDraft", riskLevel: "write" as const };
+    const grant = { ...candidate, id: 12, createdAt: at };
+    const otherGrant = { ...grant, toolName: "updateNoticeDraft", id: 11 };
+    const otherCandidate = { ...candidate, toolName: "triggerScheduledJobRun" };
+    server.use(
+      api.get("/api/agent/automations/options", ({ response }) => response(200).json(options)),
+      api.get("/api/agent/automations", ({ response }) =>
+        response(200).json({ items: [rule], total: 1, page: 1, pageSize: 20 }),
+      ),
+      api.get("/api/agent/automations/{id}/runs", ({ response }) =>
+        response(200).json({ items: [], total: 0, page: 1, pageSize: 10 }),
+      ),
+      api.get("/api/agent/automations/{id}/grants", ({ response }) =>
+        response(200).json({
+          grants: granted ? [otherGrant, grant] : [otherGrant],
+          candidates: granted ? [otherCandidate] : [otherCandidate, candidate],
+        }),
+      ),
+      api.post("/api/agent/automations/{id}/grants", async ({ params, request, response }) => {
+        writes.push({ id: Number(params.id), body: await request.json() });
+        granted = true;
+        return response(201).json(grant);
       }),
-    ),
-    api.post("/api/agent/automations/{id}/grants", ({ response }) => {
-      granted = true;
-      return response(201).json(grant);
-    }),
-    api.delete("/api/agent/automations/{id}/grants/{grantId}", ({ response }) => {
-      granted = false;
-      return response(200).json({ deleted: true });
-    }),
-  );
-  show(<AutomationWorkspace automationId={42} />);
-  fireEvent.click(await screen.findByRole("button", { name: /Ongoing access.*1/ }));
-  fireEvent.click(await screen.findByRole("button", { name: "Grant" }));
-  fireEvent.click(await screen.findByRole("button", { name: "Revoke" }));
-  await waitFor(() => expect(granted).toBe(false));
-});
+      api.delete("/api/agent/automations/{id}/grants/{grantId}", ({ params, response }) => {
+        writes.push({ id: Number(params.id), grantId: Number(params.grantId) });
+        granted = false;
+        return response(200).json({ deleted: true });
+      }),
+    );
+    show(<AutomationWorkspace automationId={42} />, locale);
+    const t = catalogs[locale].agent.automations;
+    await screen.findByRole("button", { name: new RegExp(t.grants + ".*2") });
+    const controls = uiAgent.snapshot().filter((entry) => !entry.offPage);
+    for (const label of [t.moreActions, t.grants]) {
+      expect
+        .soft(
+          controls.filter((entry) => entry.label?.startsWith(label)),
+          label,
+        )
+        .toHaveLength(1);
+    }
+    await performAgentAction({ ref: t.grants, action: "setOpen", args: [true] });
+    await screen.findByRole("button", { name: createName });
+    const creation = { id: 42, body: { toolName: "createNoticeDraft" } };
+    await confirmAgentAction(createName, createEffect, () => {
+      expect(writes).toEqual([]);
+    });
+    await screen.findByRole("button", { name: revokeName });
+    await confirmAgentAction(revokeName, revokeEffect, () => {
+      expect(writes).toEqual([creation]);
+      expect(calls.some((r) => r.method === "DELETE")).toBe(false);
+    });
+    await screen.findByRole("button", { name: createName });
+    expect(granted).toBe(false);
+    expect(writes).toEqual([creation, { id: 42, grantId: 12 }]);
+  },
+);
 it("combines pending approvals with unread notices and follows a marked briefing", async () => {
   const actionUrl = "/agent/automations?automationId=42&runId=r42";
   let read = false;

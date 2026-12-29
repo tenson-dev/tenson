@@ -188,7 +188,7 @@ it.each(["up", "down"] as const)(
     fireEvent.click(await screen.findByText(labels.open));
     fireEvent.click(await screen.findByRole("button", { name: labels.feedback.down }));
     fireEvent.click(screen.getByRole("checkbox", { name: labels.feedback.incorrect }));
-    fireEvent.change(screen.getByRole("textbox", { name: labels.feedback.comment }), {
+    fireEvent.input(screen.getByRole("textbox", { name: labels.feedback.comment }), {
       target: { value: "About the date" },
     });
     if (rating === "up") {

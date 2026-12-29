@@ -50,6 +50,7 @@ export default {
   processing: "Indexing",
   failed: "Failed",
   revoked: "Revoked",
+  confirmRebuild: "Confirm rebuild",
   rebuild: "Rebuild index",
   rebuildHint:
     "Rebuild all available documents in “{name}”? This clears existing chunks and consumes model quota.",
@@ -58,6 +59,7 @@ export default {
     "Upload or select existing files. Uploads remain in Files and must pass checks before indexing.",
   retry: "Retry",
   reindex: "Reindex",
+  openChunks: "Open chunks for {name}",
   preview: "Preview chunks",
   sectionContext: "Knowledge Section context",
   chunks: "Chunks",

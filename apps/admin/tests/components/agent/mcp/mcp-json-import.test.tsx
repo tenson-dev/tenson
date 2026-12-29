@@ -3,7 +3,8 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { ApiComponents } from "@tenson/api-client";
 import { PERMISSIONS } from "@tenson/shared";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import type { ReactNode } from "react";
+import { createAgent } from "@ui-sdk/react/agent";
+import { act, type ReactNode } from "react";
 import { IntlProvider } from "use-intl";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -142,6 +143,8 @@ function renderMcp(children: ReactNode) {
   return unbind;
 }
 
+const agent = createAgent();
+
 afterEach(() => {
   cleanup();
   vi.restoreAllMocks();
@@ -158,19 +161,27 @@ it("fills Step 1 for review, identifies the first server and never submits the J
   fireEvent.click(toggle);
   const input = await screen.findByRole("textbox", { name: "MCP JSON" });
   expect(input.getAttribute("placeholder")).toContain("mcpServers");
-  fireEvent.change(input, {
-    target: {
-      value: JSON.stringify({
-        mcpServers: {
-          "Team Gateway": {
-            url: "https://example.com/sse",
-            headers: { "X-API-Key": "private", "X-Team": "north" },
-          },
-          Other: { url: "https://other.test" },
-        },
-      }),
+  fireEvent.input(input, { target: { value: '{"ApiKey":"temporary-key"}' } });
+  expect(agent.snapshot().find((entry) => entry.label === "MCP JSON")?.value).toBe("[redacted]");
+  const configText = JSON.stringify({
+    mcpServers: {
+      "Team Gateway": {
+        url: "https://example.com/sse",
+        headers: { "X-API-Key": "private", "X-Team": "north" },
+      },
+      Other: { url: "https://other.test" },
     },
   });
+  await act(async () => {
+    const result = await agent.act({
+      steps: [{ ref: "MCP JSON", action: "setValue", args: [configText] }],
+    });
+    expect(result.ok, result.error?.message).toBe(true);
+  });
+  expect(input).toMatchObject({ value: configText });
+  const snapshot = agent.snapshot();
+  expect(snapshot.find((entry) => entry.label === "MCP JSON")?.value).toBe("[redacted]");
+  expect(JSON.stringify(snapshot)).not.toContain("private");
   fireEvent.click(screen.getByRole("button", { name: "Parse & Fill" }));
   expect(await screen.findByText(/Only .*Team Gateway.* imported/)).toBeDefined();
   expect(input).toMatchObject({ value: "" });
@@ -236,11 +247,11 @@ it("warns on edit, blocks stdio without changes, then replaces credentials witho
   expect(await screen.findByText(/overwrite/i)).toBeDefined();
   const input = screen.getByRole("textbox", { name: "MCP JSON" });
   const fill = screen.getByRole("button", { name: "Parse & Fill" });
-  fireEvent.change(input, { target: { value: '{"command":"node"}' } });
+  fireEvent.input(input, { target: { value: '{"command":"node"}' } });
   fireEvent.click(fill);
   expect((await screen.findByRole("alert")).textContent).toContain("stdio");
   expect(screen.getByDisplayValue(config.url)).toBeDefined();
-  fireEvent.change(input, {
+  fireEvent.input(input, {
     target: {
       value: JSON.stringify({
         name: "New name",

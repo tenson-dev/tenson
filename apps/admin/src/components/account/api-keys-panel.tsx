@@ -235,7 +235,7 @@ export function ApiKeysPanel({ userId }: { userId?: string }) {
             ? t("confirmRevokeWithMemories", { name: key.name })
             : t("confirmRevoke", { name: key.name })
         }
-        confirmText={t("revoke")}
+        confirmText={t("revokeConfirm")}
         variant="destructive"
         onConfirm={(key, run) =>
           run(
@@ -254,7 +254,7 @@ export function ApiKeysPanel({ userId }: { userId?: string }) {
         }
       />
       <Dialog open={revealed !== null} onOpenChange={(open) => !open && setRevealed(null)}>
-        <DialogContent className="flex max-h-dvh flex-col">
+        <DialogContent className="flex max-h-dvh flex-col" data-agent-hidden>
           <DialogHeader>
             <DialogTitle>{t("keyCreated")}</DialogTitle>
             <DialogDescription>{t("copyNow")}</DialogDescription>

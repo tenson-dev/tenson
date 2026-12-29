@@ -16,6 +16,6 @@ export interface KeyActionProps {
   activeNamespaceSpec: CacheNamespaceDescriptor | null;
   canDeleteCache: boolean;
   copiedKey: string | null;
-  handleCopyKey: (displayKey: string) => Promise<void>;
+  handleCopyKey: (item: CacheKeyItem) => Promise<void>;
   deleteConfirm: UseConfirmActionResult<CacheConfirmAction>;
 }

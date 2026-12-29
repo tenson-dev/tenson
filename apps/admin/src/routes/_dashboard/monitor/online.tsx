@@ -163,6 +163,8 @@ function OnlineSessionsPage() {
       ),
     },
     createActionsColumn<OnlineSessionItem>({
+      // 同一用户可有多个会话，用页内序号区分，避免把会话标识写进可访问名称。
+      rowLabel: ({ original, index }) => `${original.username} (#${index + 1})`,
       header: t("actions"),
       maxInline: 1,
       emptyContent: (row) => {

@@ -31,6 +31,7 @@ async function createUserViaUI(
     readonly email: string;
     readonly password: string;
     readonly deptName: string;
+    readonly deptId: number;
     readonly roleName: string;
   },
 ): Promise<{ id: string; username: string }> {
@@ -43,7 +44,9 @@ async function createUserViaUI(
   await dialog.locator("#user-create-email").fill(input.email);
   await dialog.locator("#user-create-password").fill(input.password);
   await expect(dialog.getByRole("textbox", { name: "手机号（可选）", exact: true })).toBeEditable();
-  await dialog.getByRole("button", { name: input.deptName, exact: true }).click();
+  await dialog
+    .getByRole("button", { name: `选择 ${input.deptName} (#${input.deptId})`, exact: true })
+    .click();
   await dialog.locator("label", { hasText: input.roleName }).click();
 
   const createResponsePromise = page.waitForResponse(
@@ -153,6 +156,7 @@ test.describe.serial("Core E2E Regression Suite", () => {
       await expect(adminPage.getByRole("heading", { name: "部门管理" })).toBeVisible();
       await expect(adminPage.locator("tbody tr").first()).toBeVisible();
 
+      const departmentIds = new Map<string, number>();
       for (const deptName of [ns.deptAName, ns.deptBName]) {
         await adminPage.getByRole("button", { name: "新增部门", exact: true }).click();
         const deptDialog = adminPage.getByRole("dialog", { name: "新增部门" });
@@ -173,6 +177,7 @@ test.describe.serial("Core E2E Regression Suite", () => {
           path: string;
         };
         fixtures.trackDepartment(createdDept);
+        departmentIds.set(deptName, createdDept.id);
         await expect(deptDialog).toBeHidden();
         await adminPage.getByRole("button", { name: "全部展开", exact: true }).click();
         await expect(adminPage.locator("tbody")).toContainText(deptName);
@@ -248,6 +253,7 @@ test.describe.serial("Core E2E Regression Suite", () => {
         email: ns.userAEmail,
         password: ns.userPassword,
         deptName: ns.deptAName,
+        deptId: departmentIds.get(ns.deptAName)!,
         roleName: ns.roleName,
       });
 
@@ -257,6 +263,7 @@ test.describe.serial("Core E2E Regression Suite", () => {
         email: ns.userBEmail,
         password: ns.userPassword,
         deptName: ns.deptBName,
+        deptId: departmentIds.get(ns.deptBName)!,
         roleName: ns.roleName,
       });
     } finally {
@@ -547,7 +554,9 @@ test.describe.serial("Core E2E Regression Suite", () => {
 
       const targetRow = adminPage.locator("tbody tr", { hasText: `@${ns.userAUsername}` }).first();
       await expect(targetRow).toBeVisible();
-      await targetRow.getByRole("button", { name: "强退会话" }).click();
+      await targetRow
+        .getByRole("button", { name: new RegExp(`^强退会话 ${ns.userAUsername} \\(#\\d+\\)$`) })
+        .click();
 
       const confirmDialog = adminPage.getByRole("alertdialog");
       await expect(confirmDialog).toBeVisible();

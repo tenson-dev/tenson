@@ -139,7 +139,10 @@ export function TotpCard({
                 <span>{t("mfaTotpStep1")}</span>
               </div>
               <p className="ps-7 text-xs text-muted-foreground">{t("mfaScanQrHint")}</p>
-              <div className="flex flex-col gap-4 ps-7 sm:flex-row sm:items-center">
+              <div
+                className="flex flex-col gap-4 ps-7 sm:flex-row sm:items-center"
+                data-agent-hidden
+              >
                 {pendingTotp.qrDataUrl ? (
                   <img
                     alt={t("mfaTotpTitle")}
@@ -232,7 +235,7 @@ export function TotpCard({
               ? t("mfaPasswordConfirmPrompt")
               : credentials("confirmIdentityChange")
         }
-        confirmLabel={t(disabling ? "mfaDisableTotp" : "mfaConfirmAction")}
+        confirmLabel={t(disabling ? "mfaConfirmDisableTotp" : "mfaConfirmAction")}
         cancelLabel={t("mfaCancelSetup")}
         destructive={disabling}
         pending={action.pending}

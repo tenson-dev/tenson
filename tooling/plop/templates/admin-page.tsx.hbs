@@ -187,7 +187,18 @@ function {{pascalPlural}}Page() {
       accessorKey: "{{name}}",
       {{/if}}
       {{#if sortable}}
+      {{#if filterable}}
+      header: ({ column }) => (
+        <DataTableColumnHeader column={column} title={
+          <>
+            <span aria-hidden>{t("fields.{{name}}")}</span>
+            <span className="sr-only">{t("sortBy", { field: t("fields.{{name}}") })}</span>
+          </>
+        } />
+      ),
+      {{else}}
       header: ({ column }) => <DataTableColumnHeader column={column} title={t("fields.{{name}}")} />,
+      {{/if}}
       meta: { label: t("fields.{{name}}") },
       {{else}}
       header: t("fields.{{name}}"),
@@ -282,6 +293,7 @@ function {{pascalPlural}}Page() {
     createActionsColumn<{{pascalSingular}}Item>({
       header: t("actions"),
       maxInline: 1,
+      rowLabel: ({ original }) => `#${original.id}`,
       actions: [
         {
           id: "edit",

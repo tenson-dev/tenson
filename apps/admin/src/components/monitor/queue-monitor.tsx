@@ -38,9 +38,11 @@ const counts = ["waiting", "active", "delayed", "failed", "paused", "completed"]
 
 export function RelatedConsole({
   route,
+  queueName,
   appearance = "link",
 }: {
   route: string;
+  queueName: string;
   appearance?: "link" | "button";
 }) {
   const t = useTranslations("queues");
@@ -55,6 +57,7 @@ export function RelatedConsole({
   return (
     <Can permission={required}>
       <Link
+        aria-label={`${t("console")} · ${queueName}`}
         to={to}
         hash={hash.slice(1)}
         search={search}
@@ -97,7 +100,7 @@ export function QueueMonitor({
         notice={error}
         relatedConsole={
           queue.relatedRoute ? (
-            <RelatedConsole appearance="button" route={queue.relatedRoute} />
+            <RelatedConsole queueName={queue.name} appearance="button" route={queue.relatedRoute} />
           ) : undefined
         }
       />
@@ -115,7 +118,9 @@ export function QueueMonitor({
       cell: ({ row: { original } }) => (
         <div className="flex flex-col gap-1">
           <span className="font-mono text-xs font-medium">{original.name}</span>
-          {original.relatedRoute && <RelatedConsole route={original.relatedRoute} />}
+          {original.relatedRoute && (
+            <RelatedConsole queueName={original.name} route={original.relatedRoute} />
+          )}
         </div>
       ),
     },
@@ -161,6 +166,7 @@ export function QueueMonitor({
       },
     })),
     createActionsColumn<Queue>({
+      rowLabel: ({ original }) => original.name,
       header: t("actions"),
       maxInline: 1,
       actions: [
@@ -214,7 +220,7 @@ export function QueueMonitor({
         controller={confirm}
         title={(item) => t(item.paused ? "resumeTitle" : "pauseTitle", { name: item.name })}
         description={(item) => t(item.paused ? "resumeHint" : "pauseHint")}
-        confirmText={(item) => t(item.paused ? "resume" : "pause")}
+        confirmText={(item) => t(item.paused ? "confirmResume" : "confirmPause")}
         variant={(item) => (item.paused ? "default" : "destructive")}
         onConfirm={(item, run) =>
           run(

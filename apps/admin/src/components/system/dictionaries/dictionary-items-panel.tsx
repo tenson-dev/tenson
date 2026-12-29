@@ -158,9 +158,11 @@ export function DictionaryItemsPanel({
                   <Tooltip>
                     <TooltipTrigger
                       render={
-                        <button
+                        <Button
+                          size={null}
+                          variant={null}
                           aria-label={tSystem("dictionaries.copyCode")}
-                          className="inline-flex items-center gap-1.5 rounded-md border border-border/70 bg-muted/50 px-2 py-0.5 font-mono text-xs text-muted-foreground transition-colors hover:border-border hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+                          className="inline-flex items-center gap-1.5 rounded-md border border-border/70 bg-muted/50 px-2 py-0.5 font-mono text-xs font-normal text-muted-foreground transition-colors hover:border-border hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none active:not-aria-[haspopup]:translate-y-0"
                           onClick={() => {
                             void handleCopy(
                               `code:${selectedType.code}`,
@@ -342,9 +344,13 @@ export function DictionaryItemsPanel({
                               </DictBadge>
                             </TableCell>
                             <TableCell className="px-3.5 py-2.5">
-                              <button
-                                aria-label={tSystem("dictionaries.copyValue")}
-                                className="group/copy -mx-1.5 inline-flex items-center gap-1.5 rounded px-1.5 py-0.5 font-mono text-xs text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+                              <Button
+                                size={null}
+                                variant={null}
+                                aria-label={tSystem("dictionaries.copyItemValue", {
+                                  value: item.value,
+                                })}
+                                className="group/copy -mx-1.5 inline-flex items-center gap-1.5 rounded border-0 px-1.5 py-0.5 font-mono text-xs font-normal text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none active:not-aria-[haspopup]:translate-y-0"
                                 onClick={() => {
                                   void handleCopy(
                                     valueToken,
@@ -367,7 +373,7 @@ export function DictionaryItemsPanel({
                                   icon={isValueCopied ? Tick02Icon : Copy01Icon}
                                   strokeWidth={1.8}
                                 />
-                              </button>
+                              </Button>
                             </TableCell>
                             <TableCell className="px-3.5 py-2.5 text-xs text-muted-foreground tabular-nums">
                               {item.sortOrder}
@@ -424,6 +430,7 @@ export function DictionaryItemsPanel({
                                 ]}
                                 maxInline={1}
                                 row={item}
+                                rowLabel={item.value}
                               />
                             </TableCell>
                           </TableRow>

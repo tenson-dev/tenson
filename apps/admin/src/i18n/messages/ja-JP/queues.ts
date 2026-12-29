@@ -18,6 +18,8 @@ export default {
   console: "関連画面",
   actions: "操作",
   inspect: "ジョブを確認",
+  confirmPause: "一時停止を確定",
+  confirmResume: "再開を確定",
   pause: "一時停止",
   resume: "再開",
   pauseTitle: "{name} を一時停止しますか？",

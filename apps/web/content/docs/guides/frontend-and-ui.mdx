@@ -41,7 +41,7 @@ icon: Component
 import { PERMISSIONS } from "@tenson/shared";
 import { Button } from "@tenson/ui/components/button";
 import { useTranslations } from "use-intl";
-import { Can } from "@/components/can";
+import { Can } from "@/components/auth/can";
 
 export function ViewPhone({ onView }: { onView: () => void }) {
   const t = useTranslations("system");
@@ -68,5 +68,31 @@ export function ViewPhone({ onView }: { onView: () => void }) {
 - 操作列使用 `createActionsColumn`，以 `useHasPermission` 控制条目是否隐藏。
 - 给复选框指定唯一 `id`，并为外部标签设置匹配的 `htmlFor`。
 - 只有按钮或进度条的单元格需提供 `aria-label`。导航使用带按钮样式的链接，避免嵌套可交互元素。
+
+## Agent-Ready UI 与开发期 WebMCP
+
+给 `createActionsColumn` 传入能区分记录的 `rowLabel`，例如 `({ original }) => String(original.id)`。行内按钮和菜单会带上记录标识。用 `@tenson/ui` 的输入控件并关联字段标签，确保名称在同一分组内唯一。
+
+明文凭证和解密后的个人信息用 `data-agent-hidden` 隐藏，接收秘密的非密码输入用 `data-agent-secret` 标记。涉及删除等操作时，在最终确认控件上用 `data-agent-confirm` 说明具体后果。`ConfirmActionDialog` 默认启用此保护。
+
+在仓库根目录的 `.env.development.local` 中设置 `VITE_ENABLE_WEBMCP=true`，重启 `pnpm dev`。登录本地管理后台，打开[脚手架生成的项目列表](/docs/guides/scaffolding)，在控制台检查可访问名称并尝试搜索。
+
+```js
+const agent = window.__tensonAgent;
+const controls = agent.snapshot().filter((entry) => !entry.offPage);
+console.table(
+  controls.map(({ ref, label, section, actions }) => ({ ref, label, section, actions })),
+);
+const matches = controls.filter((entry) => entry.label === "搜索项目");
+if (matches.length !== 1) throw new Error("应当只有一个项目搜索框");
+const [{ ref }] = matches;
+await agent.act({ steps: [{ ref, action: "setValue", args: ["sample"] }] });
+```
+
+`query()` 和 `act()` 都会按单词匹配名称。例如 `Status` 也会命中 `Sort by Status`。核对完整标签和所属分组 `section`，只用当前快照中唯一目标的 `ref`。同一分组内重名时先修正控件名称。
+
+核对返回的 `ok` 和列表请求参数，再用键盘检查焦点顺序，并在明暗主题下检查布局与文字对比度。浏览器提供 `document.modelContext.registerTool` 时，Admin 会注册 `snapshot`、`query` 和 `act` 三个 WebMCP 工具。部分浏览器版本需要开启实验功能，缺少该 API 时开发句柄仍可用。
+
+开发句柄和 WebMCP 都拒绝带确认标记的动作，请手动确认。普通表单提交仍可写入数据，请使用测试环境。生产构建不含桥接，智能体通过服务端 `defineAgentTool` 在权限与数据范围内执行操作。
 
 日期和数字的显示规则见[国际化与时区](/docs/guides/i18n-and-timezone)。

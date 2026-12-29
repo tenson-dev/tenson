@@ -4,6 +4,13 @@ import { uiLanguage, type UiLanguage } from "../../lib/locale";
 
 export type DataTableLocale = string;
 
+export type RowLabel<TRow> = string | ((row: TRow) => string);
+
+export function resolveRowLabel<TRow>(rowLabel: RowLabel<TRow> | undefined, row: TRow) {
+  const label = typeof rowLabel === "function" ? rowLabel(row) : rowLabel;
+  return label?.trim() || undefined;
+}
+
 export interface DataTableLabels {
   /** Placeholder text for `DataTableSearch`. */
   searchPlaceholder: string;
@@ -72,6 +79,8 @@ export interface DataTableLabels {
   expandRow: string;
   /** Collapse single row button aria-label. */
   collapseRow: string;
+  expandNamedRow: (name: string) => string;
+  collapseNamedRow: (name: string) => string;
   /** Column header menu actions. */
   sortAsc: string;
   sortDesc: string;
@@ -88,6 +97,8 @@ export interface DataTableLabels {
   actionsColumn: string;
   /** Default aria-label for the overflow row actions menu trigger. */
   rowActions: string;
+  rowActionsFor: (name: string) => string;
+  rowAction: (action: string, name: string) => string;
 }
 
 function buildDataTableLabels(language: UiLanguage, locale: string): DataTableLabels {
@@ -103,6 +114,8 @@ function buildDataTableLabels(language: UiLanguage, locale: string): DataTableLa
       clearSort: "Clear sort",
       collapseAllRows: "Collapse all rows",
       collapseRow: "Collapse row",
+      expandNamedRow: (name) => `Expand ${name}`,
+      collapseNamedRow: (name) => `Collapse ${name}`,
       customizedView: "Custom view applied",
       announceColumnReorder: reorderMessage,
       columnReorderHint:
@@ -132,6 +145,8 @@ function buildDataTableLabels(language: UiLanguage, locale: string): DataTableLa
       resetView: "Reset view",
       resizeColumn: (columnLabel) => `Resize ${columnLabel} column`,
       rowActions: "Row actions",
+      rowActionsFor: (name) => `Actions for ${name}`,
+      rowAction: (action, name) => `${action} ${name}`,
       rowDensity: "Row density",
       rowsPerPage: "Rows per page",
       searchLabel: "Search table",
@@ -165,6 +180,8 @@ function buildDataTableLabels(language: UiLanguage, locale: string): DataTableLa
       clearSort: "並べ替えを解除",
       collapseAllRows: "すべての行を折りたたむ",
       collapseRow: "行を折りたたむ",
+      expandNamedRow: (name) => `${name} を展開`,
+      collapseNamedRow: (name) => `${name} を折りたたむ`,
       customizedView: "カスタム表示を適用中",
       announceColumnReorder: ({ label, position, total, type }) =>
         `「${label}」列を${{ grab: "選択しました", move: "移動中", drop: "移動しました", cancel: "元に戻しました" }[type]}。${formatNumber(total)} 列中 ${formatNumber(position)} 番目です。`,
@@ -195,6 +212,8 @@ function buildDataTableLabels(language: UiLanguage, locale: string): DataTableLa
       resetView: "表示をリセット",
       resizeColumn: (columnLabel) => `「${columnLabel}」列の幅を調整`,
       rowActions: "行の操作",
+      rowActionsFor: (name) => `${name} の操作`,
+      rowAction: (action, name) => `${name} を${action}`,
       rowDensity: "行の間隔",
       rowsPerPage: "ページあたりの行数",
       searchLabel: "テーブルを検索",
@@ -227,6 +246,8 @@ function buildDataTableLabels(language: UiLanguage, locale: string): DataTableLa
     clearSort: "清除排序",
     collapseAllRows: "收起所有行",
     collapseRow: "收起行",
+    expandNamedRow: (name) => `展开 ${name}`,
+    collapseNamedRow: (name) => `折叠 ${name}`,
     customizedView: "已应用自定义视图",
     announceColumnReorder: ({ label, position, total, type }) =>
       `${{ grab: "已选中", move: "正在移动", drop: "已移动", cancel: "已还原" }[type]}「${label}」列，目前位于第 ${formatNumber(position)} 列，共 ${formatNumber(total)} 列。`,
@@ -256,6 +277,8 @@ function buildDataTableLabels(language: UiLanguage, locale: string): DataTableLa
     resetView: "重置视图",
     resizeColumn: (columnLabel) => `调整「${columnLabel}」列宽`,
     rowActions: "行操作",
+    rowActionsFor: (name) => `${name} 的操作`,
+    rowAction: (action, name) => `${action} ${name}`,
     rowDensity: "行密度",
     rowsPerPage: "每页条数",
     searchLabel: "搜索表格",

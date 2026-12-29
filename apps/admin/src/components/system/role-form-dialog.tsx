@@ -395,7 +395,7 @@ function RoleFormDialogBody({
           variant="default"
           title={tSystem("roles.review")}
           description={(target) => target.description}
-          confirmText={tSystem("roles.save")}
+          confirmText={tSystem("roles.confirmSave")}
           onConfirm={({ body }, run) =>
             run(
               (api) =>

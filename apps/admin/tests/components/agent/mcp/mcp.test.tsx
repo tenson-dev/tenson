@@ -12,6 +12,8 @@ import type { PermissionCatalogItem } from "@/components/agent/shared/permission
 import en from "@/i18n/messages/en-US";
 import { type AuthzMe, AuthzProvider } from "@/lib/auth/authz";
 
+import { confirmAgentAction } from "../../../support/agent-confirmation";
+import { catalogs } from "../../../support/locales";
 import { bindTestRegionalPreferences } from "../../../support/regional-preferences";
 
 const { api, server } = await vi.hoisted(() => import("../../../support/api-server"));
@@ -153,7 +155,7 @@ describe("MCP Tool Sources Console (/agent/mcp)", () => {
     expect(card.getByText("Authorization")).toBeDefined();
     expect(card.getByText("x-tenant-key")).toBeDefined();
     expect(card.getByText(labels.testPassed)).toBeDefined();
-    fireEvent.click(card.getByRole("switch"));
+    fireEvent.click(card.getByRole("switch", { name: "Disable Helpdesk Gateway (helpdesk)" }));
     await waitFor(() => expect(toggle).toHaveBeenCalledWith({ status: "disabled" }));
     await waitFor(() =>
       expect(screen.getByRole("article").hasAttribute("data-disabled")).toBe(true),
@@ -168,7 +170,9 @@ describe("MCP Tool Sources Console (/agent/mcp)", () => {
     expect(screen.queryByRole("article")).toBeNull();
     fireEvent.change(screen.getByRole("searchbox"), { target: { value: "helpdesk" } });
     expect(
-      within(screen.getByRole("article")).getByRole("button", { name: /1 \/ 2/ }),
+      within(screen.getByRole("article")).getByRole("button", {
+        name: "1 / 2 tools enabled Helpdesk Gateway (helpdesk)",
+      }),
     ).toBeDefined();
   });
 
@@ -180,9 +184,11 @@ describe("MCP Tool Sources Console (/agent/mcp)", () => {
       ),
     );
     renderConsole();
-    fireEvent.click(await screen.findByRole("button", { name: commonLabels.edit }));
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Edit Helpdesk Gateway (helpdesk)" }),
+    );
     const ui = within(await screen.findByRole("dialog"));
-    fireEvent.change(await ui.findByDisplayValue(gateway.name), { target: { value: "Draft" } });
+    fireEvent.input(await ui.findByDisplayValue(gateway.name), { target: { value: "Draft" } });
     fireEvent.click(ui.getByRole("button", { name: copilotLabels.cancel }));
     fireEvent.click(await screen.findByRole("button", { name: "Keep editing" }));
     expect(ui.getByDisplayValue("Draft")).toBeDefined();
@@ -227,7 +233,11 @@ describe("MCP Tool Sources Console (/agent/mcp)", () => {
       }),
     );
     renderConsole();
-    fireEvent.click(await screen.findByRole("button", { name: /1 \/ 2/ }));
+    fireEvent.click(
+      await screen.findByRole("button", {
+        name: "1 / 2 tools enabled Helpdesk Gateway (helpdesk)",
+      }),
+    );
     const ui = within(await screen.findByRole("dialog"));
     fireEvent.click(ui.getByRole("button", { name: labels.runTest }));
     expect(await ui.findByText("Gateway unavailable")).toBeDefined();
@@ -358,16 +368,16 @@ describe("MCP Tool Sources Console (/agent/mcp)", () => {
     expect(ui.getByRole("radio", { name: labels.transportHttp })).toBeDefined();
     expect(ui.getByRole("radio", { name: labels.transportSse })).toBeDefined();
     expect(ui.queryByRole("radio", { name: /stdio/i })).toBeNull();
-    fireEvent.change(ui.getByLabelText(labels.name, { exact: false }), {
+    fireEvent.input(ui.getByLabelText(labels.name, { exact: false }), {
       target: { value: "Helpdesk Gateway" },
     });
     const slug = ui.getByLabelText<HTMLInputElement>(labels.slug, { exact: false });
     expect(slug.value).toBe("helpdesk-gateway");
-    fireEvent.change(slug, { target: { value: "helpdesk" } });
-    fireEvent.change(ui.getByLabelText(labels.name, { exact: false }), {
+    fireEvent.input(slug, { target: { value: "helpdesk" } });
+    fireEvent.input(ui.getByLabelText(labels.name, { exact: false }), {
       target: { value: "Helpdesk API" },
     });
-    fireEvent.change(ui.getByLabelText(labels.url, { exact: false }), {
+    fireEvent.input(ui.getByLabelText(labels.url, { exact: false }), {
       target: { value: "https://mcp.example.test/mcp" },
     });
     expect(ui.queryByRole("checkbox", { name: "Support Agent" })).toBeNull();
@@ -447,7 +457,9 @@ describe("MCP Tool Sources Console (/agent/mcp)", () => {
     });
 
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-    fireEvent.click(screen.getByRole("button", { name: /1 \/ 2/ }));
+    fireEvent.click(
+      screen.getByRole("button", { name: "1 / 2 tools enabled Helpdesk API (helpdesk)" }),
+    );
     const tools = within(await screen.findByRole("dialog"));
     expect(tools.getByRole("checkbox", { name: /readTicket/ }).getAttribute("aria-checked")).toBe(
       "true",
@@ -455,7 +467,7 @@ describe("MCP Tool Sources Console (/agent/mcp)", () => {
     fireEvent.click(tools.getByRole("button", { name: copilotLabels.cancel }));
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
 
-    fireEvent.click(screen.getByRole("button", { name: commonLabels.edit }));
+    fireEvent.click(screen.getByRole("button", { name: "Edit Helpdesk API (helpdesk)" }));
     const editDialog = await screen.findByRole("dialog");
     expect(within(editDialog).queryByDisplayValue("Bearer top-secret")).toBeNull();
     fireEvent.click(within(editDialog).getByRole("radio", { name: labels.authHeadersModeClear }));
@@ -468,7 +480,7 @@ describe("MCP Tool Sources Console (/agent/mcp)", () => {
     fireEvent.click(await within(editDialog).findByRole("button", { name: copilotLabels.cancel }));
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
 
-    fireEvent.click(screen.getByRole("button", { name: /Actions for Helpdesk API/i }));
+    fireEvent.click(screen.getByRole("button", { name: "Actions for Helpdesk API (helpdesk)" }));
     fireEvent.click(await screen.findByRole("menuitem", { name: commonLabels.delete }));
     const confirmDialog = await screen.findByRole("alertdialog");
     fireEvent.click(
@@ -476,6 +488,37 @@ describe("MCP Tool Sources Console (/agent/mcp)", () => {
     );
     await waitFor(() => {
       expect(deletedSlug).toBe("helpdesk");
+    });
+  });
+
+  it.each([
+    ["en-US", "reject", "Prevent mcp__helpdesk__archiveTicket from running for this request."],
+    ["en-US", "approve", "Allow mcp__helpdesk__archiveTicket to run."],
+    ["zh-CN", "reject", "拒绝本次工具「mcp__helpdesk__archiveTicket」的执行请求。"],
+    ["zh-CN", "approve", "允许执行工具「mcp__helpdesk__archiveTicket」。"],
+    ["ja-JP", "reject", "今回のツール「mcp__helpdesk__archiveTicket」の実行要求を却下します。"],
+    ["ja-JP", "approve", "ツール「mcp__helpdesk__archiveTicket」の実行を許可します。"],
+  ] as const)("guards the %s chat approval decision %s", async (locale, decision, consequence) => {
+    const resolveInterrupt = vi.fn();
+    render(
+      <IntlProvider locale={locale} messages={catalogs[locale]} timeZone="UTC">
+        <GenericMcpApproval
+          interrupt={{
+            id: "int_mcp_1",
+            toolName: "mcp__helpdesk__archiveTicket",
+            status: "pending",
+            canResolve: true,
+            originalArgs: { ticketId: "TK-42" },
+            resolveInterrupt,
+          }}
+        />
+      </IntlProvider>,
+    );
+    await confirmAgentAction(catalogs[locale].shell.copilot[decision], consequence, () => {
+      expect(resolveInterrupt).not.toHaveBeenCalled();
+    });
+    expect(resolveInterrupt).toHaveBeenCalledExactlyOnceWith(decision === "approve", {
+      payload: {},
     });
   });
 

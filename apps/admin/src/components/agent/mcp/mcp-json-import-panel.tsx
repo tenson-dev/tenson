@@ -66,13 +66,14 @@ export function McpJsonImportPanel({
           aria-invalid={!!error}
           aria-describedby={error ? errorId : undefined}
           autoComplete="off"
+          data-agent-secret
           spellCheck={false}
           placeholder={example}
           value={text}
-          onChange={(event) => {
+          onValueChange={(value) => {
             setError(undefined);
             setFirst(undefined);
-            setText(event.target.value);
+            setText(value);
           }}
         />
         {error && (

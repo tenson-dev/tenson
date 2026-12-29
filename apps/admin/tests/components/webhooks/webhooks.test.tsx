@@ -21,6 +21,7 @@ import { type AuthzMe, AuthzProvider } from "@/lib/auth/authz";
 import { Route as SettingsRoute } from "@/routes/_dashboard/system/settings";
 import { Route } from "@/routes/_dashboard/system/webhooks";
 
+import { agent, confirmAgentAction } from "../../support/agent-confirmation";
 import { bindTestRegionalPreferences } from "../../support/regional-preferences";
 
 const { api, server, calls } = await vi.hoisted(() => import("../../support/api-server"));
@@ -195,7 +196,7 @@ const lastQuery = () =>
 async function edit() {
   await show("/system/webhooks", [PERMISSIONS.SYSTEM_WEBHOOK_UPDATE]);
   const row = (await screen.findByText("Unregistered events")).closest("tr")!;
-  fireEvent.click(within(row).getByRole("button", { name: "Edit" }));
+  fireEvent.click(within(row).getByRole("button", { name: "Edit Operations (#7)" }));
   return within(await screen.findByRole("dialog"));
 }
 
@@ -214,13 +215,49 @@ it("shows sliding health and 24h counts, warning even when an unregistered event
   );
 });
 
+it("requires confirmation before rotating a signing secret and hides the replacement", async () => {
+  server.use(
+    api.post("/api/webhooks/{id}/rotate-secret", ({ response }) =>
+      response(200).json({
+        id: subscription.id,
+        secretPrefix: "whsec_new",
+        signingSecret: "rotated-signing-secret",
+      }),
+    ),
+  );
+  const { operations } = await show("/system/webhooks", [
+    PERMISSIONS.SYSTEM_WEBHOOK_UPDATE,
+    PERMISSIONS.SYSTEM_WEBHOOK_TEST,
+  ]);
+  const row = (await screen.findByText("Unregistered events")).closest("tr")!;
+  fireEvent.click(within(row).getByRole("button", { name: "Actions for Operations (#7)" }));
+  fireEvent.click(await screen.findByText(operations.webhooksRotateSecret));
+  await screen.findByRole("alertdialog");
+  await confirmAgentAction(
+    {
+      ref: operations.webhooksRotateSecret,
+      action: "press",
+      args: [operations.webhooksRotateSecret],
+    },
+    "The previous secret will stop working immediately.",
+    () => {
+      expect(calls.some((r) => r.method === "POST")).toBe(false);
+    },
+  );
+  await screen.findByText("rotated-signing-secret");
+  expect(calls.filter((r) => r.method === "POST").map((r) => new URL(r.url).pathname)).toEqual([
+    "/api/webhooks/7/rotate-secret",
+  ]);
+  expect(JSON.stringify(agent.snapshot())).not.toContain("rotated-signing-secret");
+});
+
 it("creates a subscription with event IDs from the active catalog", async () => {
   server.use(
     api.post("/api/webhooks", ({ response }) =>
       response(201).json({ ...subscription, signingSecret: "test-signing-secret" }),
     ),
   );
-  await show("/system/webhooks", [PERMISSIONS.SYSTEM_WEBHOOK_CREATE]);
+  const { operations } = await show("/system/webhooks", [PERMISSIONS.SYSTEM_WEBHOOK_CREATE]);
   await screen.findByText("Unregistered events");
   fireEvent.click(button("New subscription"));
   const dialog = within(await screen.findByRole("dialog"));
@@ -233,6 +270,10 @@ it("creates a subscription with event IDs from the active catalog", async () => 
   fireEvent.click(dialog.getByRole("checkbox", { name: /User added/ }));
   fireEvent.click(dialog.getByRole("button", { name: "New subscription" }));
   await screen.findByText("test-signing-secret");
+  const snapshot = JSON.stringify(agent.snapshot());
+  expect(snapshot).not.toContain("test-signing-secret");
+  expect(snapshot).not.toContain(operations.webhooksCopySecret);
+  expect(snapshot).not.toContain(operations.webhooksSecretDialogTitle);
   expect(
     await calls
       .find((r) => r.method === "POST")!

@@ -9,6 +9,7 @@ import {
 import { DictBadge } from "@tenson/ui/blocks/dict-badge";
 import { Alert, AlertDescription } from "@tenson/ui/components/alert";
 import { Badge } from "@tenson/ui/components/badge";
+import { Button } from "@tenson/ui/components/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@tenson/ui/components/tabs";
 import { useTranslations } from "use-intl";
 
@@ -170,14 +171,17 @@ function RunList({ rawSearch, onNavigate }: ConsoleProps) {
         const item = row.original;
         return (
           <div className="space-y-1">
-            <button
-              className="block max-w-full truncate text-left font-mono text-xs text-foreground hover:underline"
+            <Button
+              size={null}
+              variant={null}
+              aria-label={t("openRun", { name: `${item.threadId} (#${item.runId})` })}
+              className="block max-w-full truncate rounded-none border-0 text-left font-mono text-xs font-normal text-foreground transition-none hover:underline focus-visible:[box-shadow:none]! focus-visible:[outline-style:revert] active:not-aria-[haspopup]:translate-y-0"
               onClick={() => openRunDetail(item.runId)}
               title={item.threadId}
               type="button"
             >
               {item.threadId}
-            </button>
+            </Button>
             <code className="block font-mono text-[11px] wrap-anywhere whitespace-normal text-muted-foreground">
               {item.runId}
             </code>
@@ -281,6 +285,7 @@ function RunList({ rawSearch, onNavigate }: ConsoleProps) {
       },
     },
     createActionsColumn<AgentRunItem>({
+      rowLabel: ({ original }) => original.runId,
       header: t("colActions"),
       size: 100,
       maxInline: 1,

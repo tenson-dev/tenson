@@ -28,6 +28,9 @@ export default {
   write: "Write",
   destructive: "Destructive",
   noGrants: "Tools appear here after you approve their use.",
+  grantConsequence: "Allow this automation to use {tool} without further approval.",
+  revokeConsequence:
+    "Revoke ongoing access to {tool}. Future calls follow this automation’s approval policy.",
   revoke: "Revoke",
   grant: "Grant",
   grantHint: "A grant lets this automation use the tool without further approval.",
@@ -149,6 +152,8 @@ export default {
   next: "Next run",
   edit: "Edit",
   delete: "Delete",
+  runConfirm: "Confirm run",
+  testConfirm: "Confirm test run",
   run: "Run now",
   test: "Test run",
   runHint: "Run {name} now and deliver the results as configured.",

@@ -41,7 +41,7 @@ This button reveals a phone number for an existing user row. Its label comes fro
 import { PERMISSIONS } from "@tenson/shared";
 import { Button } from "@tenson/ui/components/button";
 import { useTranslations } from "use-intl";
-import { Can } from "@/components/can";
+import { Can } from "@/components/auth/can";
 
 export function ViewPhone({ onView }: { onView: () => void }) {
   const t = useTranslations("system");
@@ -68,5 +68,31 @@ export function ViewPhone({ onView }: { onView: () => void }) {
 - Build action columns with `createActionsColumn` and hide entries based on `useHasPermission`.
 - Give each checkbox a unique `id` and its external label a matching `htmlFor`.
 - Give button-only and progress-only cells an `aria-label`. Style links as buttons for navigation to avoid nesting interactive elements.
+
+## Agent-ready UI and WebMCP in development
+
+Give `createActionsColumn` a `rowLabel` that identifies the record, such as `({ original }) => String(original.id)`. Inline actions and menus include that identifier in their accessible names. Associate each `@tenson/ui` input with its field label and keep names unique within a group.
+
+Use `data-agent-hidden` for revealed credentials and decrypted personal data. Mark non-password fields that accept secrets with `data-agent-secret`. On the final confirmation control, describe the consequence of actions such as deletion with `data-agent-confirm`. `ConfirmActionDialog` enables this protection by default.
+
+Set `VITE_ENABLE_WEBMCP=true` in `.env.development.local` at the repository root and restart `pnpm dev`. Sign in to the local Admin app, open the [generated project list](/en-US/docs/guides/scaffolding) and run these commands in the console to inspect names and try a search.
+
+```js
+const agent = window.__tensonAgent;
+const controls = agent.snapshot().filter((entry) => !entry.offPage);
+console.table(
+  controls.map(({ ref, label, section, actions }) => ({ ref, label, section, actions })),
+);
+const matches = controls.filter((entry) => entry.label === "Search Project");
+if (matches.length !== 1) throw new Error("Expected one project search field");
+const [{ ref }] = matches;
+await agent.act({ steps: [{ ref, action: "setValue", args: ["sample"] }] });
+```
+
+Both `query()` and `act()` match whole words. A search for `Status` also matches `Sort by Status`. Check the full label and `section`, then use the unique target’s `ref` from the current snapshot. Fix duplicate names within a section before continuing.
+
+Check `ok` and the list request parameters. Verify keyboard focus order, layout and text contrast in light and dark themes. When the browser exposes `document.modelContext.registerTool`, Admin registers three WebMCP tools named `snapshot`, `query`, and `act`. Some versions require experimental features. The development handle also works in browsers without this API.
+
+Both the handle and WebMCP reject marked steps, leaving confirmation to a person. Use test data because ordinary forms can still submit writes. Production builds omit the bridge. Production agents use server-side `defineAgentTool` with permission and data scope checks.
 
 For dates and numbers, see [Internationalization and time zones](/en-US/docs/guides/i18n-and-timezone).

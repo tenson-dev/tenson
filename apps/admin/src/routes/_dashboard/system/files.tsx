@@ -49,6 +49,8 @@ import {
 
 type FileRow = ApiComponents["schemas"]["FileListItem"] & { downloadPending: boolean };
 
+const fileRowLabel = (file: FileRow) => `${file.originalName} (#${file.id})`;
+
 const filesTableSearch = defineTableSearch({
   defaultPageSize: 10,
   sortBy: ["createdAt"],
@@ -124,6 +126,7 @@ function FilesPage() {
   const actions = useMemo(
     () =>
       createActionsColumn<FileRow>({
+        rowLabel: ({ original }) => fileRowLabel(original),
         maxInline: 2,
         size: 124,
         actions: [
@@ -166,7 +169,11 @@ function FilesPage() {
           <FileTypeIcon fileName={file.originalName} size={32} />
           <div className="min-w-0">
             {preview.canPreview(file.id) ? (
-              <PreviewName name={file.originalName} onClick={() => preview.open(file.id)} />
+              <PreviewName
+                name={file.originalName}
+                rowLabel={fileRowLabel(file)}
+                onClick={() => preview.open(file.id)}
+              />
             ) : (
               <div className="truncate font-medium" title={file.originalName}>
                 {file.originalName}

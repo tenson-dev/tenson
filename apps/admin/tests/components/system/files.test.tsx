@@ -258,8 +258,10 @@ it("requests the original only when Download is pressed on an authorized linked 
   );
   await waitFor(() => expect(host.querySelector("tbody")?.textContent).toContain("draft.pdf"));
   expect(paths()).toEqual(["/api/files"]);
-  const downloads = agent.snapshot().filter((item) => !item.offPage && item.label === "Download");
-  expect(downloads).toHaveLength(1);
+  const downloads = agent
+    .snapshot()
+    .filter((item) => !item.offPage && /^Download(?: |$)/.test(item.label ?? ""));
+  expect(downloads.map((item) => item.label)).toEqual(["Download 设备报价单.xlsx (#7)"]);
   await act(async () => {
     const result = await agent.act({ steps: [{ ref: downloads[0]!.ref, action: "press" }] });
     expect(result.ok, result.error?.message).toBe(true);
@@ -594,7 +596,7 @@ it("refreshes the selected file search after standalone upload and keeps the ori
     fileType: ".txt",
     associationStatus: "unlinked",
   });
-  await press("详情");
+  await press("详情 guide.txt (#7)");
   await waitFor(() => expect(dialog()?.textContent).toContain("长期保留"));
   expect(dialog()?.textContent).toContain("下载文件");
   expect(dialog()?.textContent).not.toContain("暂存");
@@ -610,7 +612,7 @@ it("shows a linked standalone file without a record count or link when no refere
   );
   await renderFiles([PERMISSIONS.SYSTEM_FILE_LIST, PERMISSIONS.SYSTEM_FILE_DOWNLOAD]);
   await waitFor(() => expect(host.querySelector("tbody")?.textContent).toContain("已关联"));
-  await press("详情");
+  await press("详情 设备报价单.xlsx (#7)");
   await waitFor(() => expect(dialog()?.textContent).toContain("已关联"));
   expect(dialog()?.textContent).toContain("文件来源独立上传");
   expect(dialog()?.textContent).toContain("文件仍在使用，解除所有关联后才能删除");
@@ -635,7 +637,7 @@ it("reauthorizes both the visible list and open Sheet when only Data Scope chang
     dataScopes: [{ ...role, dataScope: "ALL" }],
   });
   await waitFor(() => expect(host.textContent).toContain("HT-2026-0186"));
-  await press("详情");
+  await press("详情 设备报价单.xlsx (#7)");
   await waitFor(() => expect(dialog()?.textContent).toContain("HT-2026-0186"));
   narrowed = true;
   refresh({ dataScopes: [{ ...role, dataScope: "SELF" }] });
@@ -657,7 +659,9 @@ it("opens the selected file in a Sheet with the file Department and the User’s
     expect(host.querySelector("tbody")?.textContent).toContain(example.originalName),
   );
   expect(paths()).toEqual(["/api/files"]);
-  const button = agent.snapshot().find((item) => !item.offPage && item.label === "详情");
+  const button = agent
+    .snapshot()
+    .find((item) => !item.offPage && item.label === "详情 设备报价单.xlsx (#7)");
   expect(button).toBeDefined();
   await act(async () => {
     const result = await agent.act({ steps: [{ ref: button!.ref, action: "press" }] });
@@ -704,7 +708,7 @@ it.each(["123", "1e3"])(
     await waitFor(() =>
       expect(host.querySelector("tbody")?.textContent).toContain(example.originalName),
     );
-    await press("详情");
+    await press("详情 设备报价单.xlsx (#7)");
     await waitFor(() => expect(dialog()?.textContent).toContain("关联记录1"));
     expect(dialog()?.textContent).toContain("补充材料");
     expect(dialog()?.textContent).toContain("原业务记录");
@@ -788,9 +792,21 @@ it("requests a download only from the authorized Sheet action and restores row f
 });
 
 it.each([
-  ["zh-CN", "America/New_York", "详情", "业务附件", "2026-12-12 19:33"],
-  ["en-US", "America/Los_Angeles", "Details", "Business attachment", "Dec 12, 2026, 4:33 PM"],
-  ["ja-JP", "Asia/Tokyo", "詳細", "業務添付ファイル", "2026年12月13日 09:33"],
+  ["zh-CN", "America/New_York", "详情 设备报价单.xlsx (#7)", "业务附件", "2026-12-12 19:33"],
+  [
+    "en-US",
+    "America/Los_Angeles",
+    "Details 设备报价单.xlsx (#7)",
+    "Business attachment",
+    "Dec 12, 2026, 4:33 PM",
+  ],
+  [
+    "ja-JP",
+    "Asia/Tokyo",
+    "设备报价单.xlsx (#7) を詳細",
+    "業務添付ファイル",
+    "2026年12月13日 09:33",
+  ],
 ] as const)(
   "displays the temporary attachment deadline in %s and the selected Time Zone",
   async (locale, timezone, label, source, deadline) => {
@@ -836,7 +852,7 @@ it("explains an unlinked Business Attachment without a record link or download",
   await waitFor(() =>
     expect(host.querySelector("tbody")?.textContent).toContain(example.originalName),
   );
-  await press("详情");
+  await press("详情 设备报价单.xlsx (#7)");
   await waitFor(() => expect(dialog()?.textContent).toContain("尚未关联"));
   expect(dialog()?.textContent).toContain("关联记录0");
   expect(dialog()?.querySelector("a")).toBeNull();
@@ -868,10 +884,10 @@ it.each([
     await waitFor(() =>
       expect(host.querySelector("tbody")?.textContent).toContain(example.originalName),
     );
-    await press("详情");
+    await press("详情 设备报价单.xlsx (#7)");
     await waitFor(() => expect(dialog()?.textContent).toContain("下载文件"));
     await press("关闭");
-    await press("详情");
+    await press("详情 设备报价单.xlsx (#7)");
     expect(dialog()?.textContent).not.toContain("HT-2026-0186");
     expect(dialog()?.textContent).not.toContain("下载文件");
     next.resolve(Response.json({ code, message }, { status }));
@@ -927,6 +943,37 @@ const standalone = {
   canDelete: true,
 } as const;
 
+it("lets an agent choose the second of two identically named Files by its row action", async () => {
+  server.use(
+    api.get("/api/files", () => list([standalone, { ...standalone, id: 8 }])),
+    api.get(filePath, ({ response }) => response(200).json({ ...details, ...standalone, id: 8 })),
+  );
+  await renderFiles([PERMISSIONS.SYSTEM_FILE_LIST, PERMISSIONS.SYSTEM_FILE_DELETE]);
+  await screen.findAllByText(standalone.originalName);
+  const labels = agent
+    .snapshot()
+    .filter((item) => !item.offPage)
+    .map((item) => item.label);
+  for (const label of [
+    "详情 设备报价单.xlsx (#7)",
+    "详情 设备报价单.xlsx (#8)",
+    "设备报价单.xlsx (#7) 的操作",
+    "设备报价单.xlsx (#8) 的操作",
+  ]) {
+    expect(
+      labels.filter((value) => value === label),
+      label,
+    ).toHaveLength(1);
+  }
+  await act(async () => {
+    const result = await agent.act({
+      steps: [{ ref: "详情 设备报价单.xlsx (#8)", action: "press" }],
+    });
+    expect(result.ok, result.error?.message).toBe(true);
+  });
+  await waitFor(() => expect(paths()).toEqual(["/api/files", "/api/files/8"]));
+});
+
 it("keeps deletion in the row menu without download Permission and retires only the confirmed file", async () => {
   const pending = Promise.withResolvers<Response>();
   const requests: Request[] = [];
@@ -964,7 +1011,7 @@ it("keeps deletion in the row menu without download Permission and retires only 
     expect(document.querySelector('[role="menuitem"]')?.textContent).toBe("删除");
     const menu = agent
       .snapshot()
-      .find((entry) => entry.component === "menu" && entry.label === "行操作");
+      .find((entry) => entry.component === "menu" && entry.label === "设备报价单.xlsx (#7) 的操作");
     await act(async () => {
       const result = await agent.act({
         steps: [{ ref: menu!.ref, action: "press", args: ["删除"] }],
@@ -1077,7 +1124,7 @@ it("opens a preview only on demand and requests a new URL after an error, withou
     ),
   );
   await renderFiles([PERMISSIONS.SYSTEM_FILE_LIST, PERMISSIONS.SYSTEM_FILE_DOWNLOAD]);
-  const open = await screen.findByRole("button", { name: "预览 note.txt" });
+  const open = await screen.findByRole("button", { name: "预览 note.txt (#7)" });
   expect(paths()).toEqual(["/api/files"]);
   await user.click(open);
   await screen.findByText("当前账号无法读取这个文件");
@@ -1100,9 +1147,9 @@ it("does not request image bytes when file details are readable but download is 
     api.get(filePath, () => Response.json({ ...details, ...image })),
   );
   await renderFiles([PERMISSIONS.SYSTEM_FILE_LIST]);
-  await user.click(await screen.findByRole("button", { name: "详情" }));
+  await user.click(await screen.findByRole("button", { name: "详情 photo.png (#7)" }));
   await waitFor(() => expect(dialog()?.textContent).toContain("供应链部"));
-  expect(screen.queryByRole("button", { name: "预览 photo.png" })).toBeNull();
+  expect(screen.queryByRole("button", { name: /^预览 photo\.png/ })).toBeNull();
   expect(paths()).toEqual(["/api/files", "/api/files/7"]);
 });
 
@@ -1123,8 +1170,18 @@ it("ignores late responses from a different file with the same name and closes w
     PERMISSIONS.SYSTEM_FILE_LIST,
     PERMISSIONS.SYSTEM_FILE_DOWNLOAD,
   ]);
-  const buttons = await screen.findAllByRole("button", { name: "预览 same.txt" });
-  await user.click(buttons[0]!);
+  await screen.findAllByText("same.txt");
+  const previews = agent
+    .snapshot()
+    .filter((item) => !item.offPage && item.label?.startsWith("预览 "));
+  expect(previews).toHaveLength(2);
+  expect(previews.map((item) => item.label)).toEqual(
+    expect.arrayContaining(["预览 same.txt (#7)", "预览 same.txt (#8)"]),
+  );
+  await act(async () => {
+    const result = await agent.act({ steps: [{ ref: "预览 same.txt (#7)", action: "press" }] });
+    expect(result.ok, result.error?.message).toBe(true);
+  });
   await waitFor(() => expect(paths()).toContain("/7"));
   await press("下一个文件");
   await screen.findByText("selected file");
@@ -1133,5 +1190,5 @@ it("ignores late responses from a different file with the same name and closes w
   expect(screen.getByText("selected file")).toBeTruthy();
   refresh({ permissions: [PERMISSIONS.SYSTEM_FILE_LIST] });
   await waitFor(() => expect(screen.queryByText("selected file")).toBeNull());
-  expect(screen.queryByRole("button", { name: "预览 same.txt" })).toBeNull();
+  expect(screen.queryAllByRole("button", { name: /^预览 same\.txt/ })).toHaveLength(0);
 });

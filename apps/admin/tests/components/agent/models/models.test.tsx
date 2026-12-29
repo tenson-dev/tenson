@@ -224,7 +224,7 @@ describe("Agent Models (/agent/models)", () => {
   it("ends editing if the selected provider disappears during a refresh", async () => {
     const client = new QueryClient();
     const user = renderConsole([PERMISSIONS.AGENT_MODEL_UPDATE], false, client);
-    await user.click(await screen.findByRole("button", { name: "Edit Support" }));
+    await user.click(await screen.findByRole("button", { name: "Edit Support (#a)" }));
     await settingsSheet(labels.edit);
     server.use(
       api.get("/api/agents/models", ({ response }) =>
@@ -261,7 +261,11 @@ describe("Agent Models (/agent/models)", () => {
     await screen.findByText("Support");
     expect(screen.queryByRole("link", { name: labels.openSettings })).toBeNull();
     expect(screen.queryByRole("button", { name: en.agent.settings.scenes.title })).toBeNull();
-    await user.click(within(screen.getByRole("article", { name: "Support" })).getByRole("switch"));
+    await user.click(
+      within(screen.getByRole("article", { name: "Support" })).getByRole("switch", {
+        name: "Disable Support (#a)",
+      }),
+    );
     await waitFor(() => expect(client.getQueryState(key)?.isInvalidated).toBe(true));
   });
 
@@ -751,7 +755,7 @@ describe("Agent Models (/agent/models)", () => {
     const user = renderConsole([PERMISSIONS.AGENT_MODEL_UPDATE]);
     await user.click(
       within(await screen.findByRole("article", { name: /Assistant/ })).getByRole("button", {
-        name: /model actions/i,
+        name: "Model actions for Assistant (#c)",
       }),
     );
     await user.click(await screen.findByRole("menuitem", { name: labels.editConnection }));
@@ -784,7 +788,7 @@ describe("Agent Models (/agent/models)", () => {
     const user = renderConsole([PERMISSIONS.AGENT_MODEL_UPDATE]);
     await user.click(
       within(await screen.findByRole("article", { name: /Assistant/ })).getByRole("button", {
-        name: "Edit Assistant",
+        name: "Edit Assistant (#c)",
       }),
     );
     const sheet = await settingsSheet(labels.edit);
@@ -837,8 +841,8 @@ describe("Agent Models (/agent/models)", () => {
     );
     const user = renderConsole([PERMISSIONS.AGENT_MODEL_TEST]);
     const row = within(await screen.findByRole("article", { name: /Knowledge/ }));
-    expect(row.queryByRole("button", { name: "Edit Knowledge" })).toBeNull();
-    await user.click(row.getByRole("button", { name: "Test" }));
+    expect(row.queryByRole("button", { name: /^Edit Knowledge(?: |$)/ })).toBeNull();
+    await user.click(row.getByRole("button", { name: "Test Knowledge (#b)" }));
     const sheet = await settingsSheet("Model test");
     expect(requests).toHaveLength(0);
     const run = sheet.getByRole<HTMLButtonElement>("button", { name: "Run test" });
@@ -866,7 +870,7 @@ describe("Agent Models (/agent/models)", () => {
     );
     const user = renderConsole([PERMISSIONS.AGENT_MODEL_DELETE]);
     const row = within(await screen.findByRole("article", { name: /Assistant/ }));
-    await user.click(row.getByRole("button", { name: /model actions/i }));
+    await user.click(row.getByRole("button", { name: "Model actions for Assistant (#c)" }));
     await user.click(await screen.findByRole("menuitem", { name: common.delete }));
     const confirm = within(await screen.findByRole("alertdialog"));
     expect(confirm.getByText(/Sales/)).toBeDefined();
@@ -892,7 +896,7 @@ describe("Agent Models (/agent/models)", () => {
     const user = renderConsole([PERMISSIONS.AGENT_MODEL_UPDATE]);
     await user.click(
       within(await screen.findByRole("article", { name: /Support/ })).getByRole("button", {
-        name: /model actions/i,
+        name: "Model actions for Support (#a)",
       }),
     );
     await user.click(await screen.findByRole("menuitem", { name: labels.editConnection }));
@@ -949,7 +953,7 @@ describe("Agent Models (/agent/models)", () => {
       }),
     );
     const user = renderConsole([PERMISSIONS.AGENT_MODEL_UPDATE]);
-    await user.click(await screen.findByRole("button", { name: "Edit Support" }));
+    await user.click(await screen.findByRole("button", { name: "Edit Support (#a)" }));
     const sheet = await settingsSheet(labels.edit);
     await user.clear(sheet.getByRole("textbox", { name: "Context window (tokens)" }));
     const input = sheet.getByRole("textbox", { name: "Input price" });
@@ -982,7 +986,7 @@ describe("Agent Models (/agent/models)", () => {
     );
     const user = renderConsole([PERMISSIONS.AGENT_MODEL_UPDATE]);
     const row = within(await screen.findByRole("article", { name: /Support/ }));
-    await user.click(row.getByRole("button", { name: "Edit Support" }));
+    await user.click(row.getByRole("button", { name: "Edit Support (#a)" }));
     const sheet = await settingsSheet(labels.edit);
     expect(sheet.getByDisplayValue("team-chat")).toBeDefined();
     expect(sheet.queryByLabelText(labels.apiKey, { exact: false })).toBeNull();
@@ -1004,14 +1008,16 @@ describe("Agent Models (/agent/models)", () => {
     };
     expect(await screen.findByText("Support assistant")).toBeDefined();
     expect(updates).toEqual([["a", renamed]]);
-    await user.click(screen.getByRole("switch", { name: /Disable Support assistant/ }));
+    await user.click(screen.getByRole("switch", { name: "Disable Support assistant (#a)" }));
     await waitFor(() =>
       expect(updates).toEqual([
         ["a", renamed],
         ["a", { ...renamed, enabled: false }],
       ]),
     );
-    expect(await screen.findByRole("switch", { name: /Enable Support assistant/ })).toBeDefined();
+    expect(
+      await screen.findByRole("switch", { name: "Enable Support assistant (#a)" }),
+    ).toBeDefined();
   });
 
   it("offers only installed Ollama models and discards API connection fields on source change", async () => {
@@ -1292,7 +1298,7 @@ describe("Interactive model tests", () => {
     const prompt = sheet.getByRole("textbox", { name: /Prompt/ });
     await user.type(sheet.getByRole("textbox", { name: "System prompt" }), "concise");
     for (let i = 1; i <= 7; i++) {
-      fireEvent.change(prompt, { target: { value: "question-" + i } });
+      fireEvent.input(prompt, { target: { value: "question-" + i } });
       await user.click(sheet.getByRole("button", { name: "Run test" }));
       expect(await sheet.findByText(new RegExp("answer-" + i))).toBeDefined();
     }
@@ -1337,17 +1343,17 @@ describe("Interactive model tests", () => {
     const user = renderConsole([PERMISSIONS.AGENT_MODEL_TEST]);
     await user.click(
       within(await screen.findByRole("article", { name: "Knowledge" })).getByRole("button", {
-        name: "Test",
+        name: "Test Knowledge (#b)",
       }),
     );
     const sheet = await settingsSheet("Model test");
     await user.click(sheet.getByText("Similarity"));
     await user.type(sheet.getByRole("textbox", { name: /Query/ }), "fruit");
     const candidates = sheet.getByRole("textbox", { name: /Candidate texts/ });
-    fireEvent.change(candidates, { target: { value: "chair\n\n apple " } });
+    fireEvent.input(candidates, { target: { value: "chair\n\n apple " } });
     await user.click(sheet.getByRole("button", { name: "Run test" }));
     expect(await sheet.findByText("apple")).toBeDefined();
-    fireEvent.change(candidates, { target: { value: "changed" } });
+    fireEvent.input(candidates, { target: { value: "changed" } });
     expect(sheet.getAllByRole("listitem")[0]!.textContent).toContain("apple");
     expect(sent).toEqual([{ type: "embedding", input: "fruit", documents: ["chair", "apple"] }]);
   });
@@ -1431,7 +1437,7 @@ describe("Interactive model tests", () => {
     const user = renderConsole([PERMISSIONS.AGENT_MODEL_TEST]);
     await user.click(
       within(await screen.findByRole("article", { name: "Assistant" })).getByRole("button", {
-        name: "Test",
+        name: "Test Assistant (#c)",
       }),
     );
     const sheet = await settingsSheet("Model test");
@@ -1482,7 +1488,7 @@ it("renders live reasoning, Markdown and metrics, replaying only completed text 
   await user.click(screen.getByRole("button", { name: "Model test" }));
   const sheet = await settingsSheet("Model test");
   const send = async (value: string) => {
-    fireEvent.change(sheet.getByRole("textbox", { name: /Prompt/ }), { target: { value } });
+    fireEvent.input(sheet.getByRole("textbox", { name: /Prompt/ }), { target: { value } });
     await user.click(sheet.getByRole("button", { name: "Send" }));
   };
   await user.type(sheet.getByRole("textbox", { name: "System prompt" }), "Brief");
@@ -1551,7 +1557,7 @@ it("compares two live models with independent histories, cancellation and clear 
   const sheet = await settingsSheet("Model test");
   await user.click(sheet.getByText("A/B comparison"));
   const send = async (value: string) => {
-    fireEvent.change(sheet.getByRole("textbox", { name: /Prompt/ }), { target: { value } });
+    fireEvent.input(sheet.getByRole("textbox", { name: /Prompt/ }), { target: { value } });
     await user.click(sheet.getByRole("button", { name: "Send" }));
   };
   await user.click(sheet.getByRole("combobox", { name: "API protocol B" }));
@@ -1618,7 +1624,7 @@ it("keeps metrics with their model after swapping sides and isolates a failed co
   await user.click(sheet.getByRole("combobox", { name: "Model A" }));
   await user.click(await screen.findByRole("option", { name: /Assistant/ }));
   const send = async () => {
-    fireEvent.change(sheet.getByRole("textbox", { name: /Prompt/ }), { target: { value: "go" } });
+    fireEvent.input(sheet.getByRole("textbox", { name: /Prompt/ }), { target: { value: "go" } });
     await user.click(sheet.getByRole("button", { name: "Send" }));
   };
   await send();

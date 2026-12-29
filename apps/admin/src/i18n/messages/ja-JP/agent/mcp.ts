@@ -25,6 +25,7 @@ export default {
   emptyAccount: "利用可能な MCP 接続はありません",
   oauthFailed: "認可操作を完了できませんでした",
   authorize: "認可する",
+  revokeConfirm: "取り消しを確定",
   revoke: "取り消す",
   revokeName: "{name} の認可を取り消す",
   expiresAt: "有効期限 {date}",

@@ -104,6 +104,11 @@ export function AgentMcpConsole({ impersonated = false }: { impersonated?: boole
   });
 
   function serverCard(item: AgentMcpServerItem) {
+    const rowLabel = `${item.name} (${item.slug})`;
+    const toolsCount = t("toolsCount", {
+      enabled: item.toolPolicy.filter((tool) => tool.enabled).length,
+      total: item.toolPolicy.length,
+    });
     const active = item.status === "active";
     return (
       <article
@@ -127,7 +132,7 @@ export function AgentMcpConsole({ impersonated = false }: { impersonated?: boole
               <Switch
                 checked={active}
                 disabled={toggle.pending}
-                aria-label={controls(active ? "disable" : "enable", { name: item.name })}
+                aria-label={controls(active ? "disable" : "enable", { name: rowLabel })}
                 onCheckedChange={(checked) =>
                   void toggle.run(
                     (api) =>
@@ -191,18 +196,16 @@ export function AgentMcpConsole({ impersonated = false }: { impersonated?: boole
           <Button
             variant="secondary"
             size="sm"
+            aria-label={`${toolsCount} ${rowLabel}`}
             disabled={!canUpdate && !canTest}
             onClick={() => setSheet({ server: item, step: 2 })}
             className="h-7 rounded-full text-xs tabular-nums"
           >
-            {t("toolsCount", {
-              enabled: item.toolPolicy.filter((tool) => tool.enabled).length,
-              total: item.toolPolicy.length,
-            })}
+            {toolsCount}
           </Button>
           <DataTableRowActions<AgentMcpServerItem, AgentMcpServerItem>
             row={item}
-            triggerLabel={controls("actions", { name: item.name })}
+            rowLabel={rowLabel}
             maxInline={1}
             actions={[
               {

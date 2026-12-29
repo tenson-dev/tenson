@@ -215,7 +215,7 @@ describe("useAdminForm extended enterprise field primitives", () => {
 
     // Submit empty -> validation marks Due date, Active window inputs, Scheduled time, and Attachments invalid
     fireEvent.click(screen.getByRole("button", { name: "Submit" }));
-    const scheduleInput = screen.getByLabelText(/Scheduled time/);
+    const scheduleInput = screen.getByRole("textbox", { name: "Scheduled time" });
     await waitFor(() => {
       expect(dueDateInput.getAttribute("aria-invalid")).toBe("true");
       expect(rangeStartInput.getAttribute("aria-invalid")).toBe("true");

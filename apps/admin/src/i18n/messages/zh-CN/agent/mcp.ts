@@ -21,6 +21,7 @@ export default {
   emptyAccount: "暂无可用的 MCP 连接",
   oauthFailed: "无法完成授权操作",
   authorize: "授权",
+  revokeConfirm: "确认撤销",
   revoke: "撤销",
   revokeName: "撤销 {name} 的授权",
   expiresAt: "到期时间 {date}",

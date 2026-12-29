@@ -10,11 +10,14 @@ test("用户状态字典和字典项保留编辑入口，隐藏删除入口", as
     "sys_user_status",
   );
   await expect(page.getByRole("button", { name: "编辑字典", exact: true })).toBeEnabled();
-  await expect(page.getByRole("button", { name: "删除", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /^删除(?: |$)/ })).toHaveCount(0);
   for (const value of ["active", "disabled"]) {
     const row = page.getByRole("row").filter({ hasText: value });
-    await expect(row.getByRole("button", { name: "编辑", exact: true })).toBeEnabled();
-    await expect(row.getByRole("button", { name: "行操作" })).toHaveCount(0);
+    await expect(row.getByRole("button", { name: `编辑 ${value}`, exact: true })).toBeEnabled();
+    await expect(
+      row.getByRole("button", { name: `复制字典值 ${value}`, exact: true }),
+    ).toBeEnabled();
+    await expect(row.locator('button[aria-haspopup="menu"]')).toHaveCount(0);
   }
 });
 
@@ -62,7 +65,7 @@ test("指定第二页的字典时只加载该字典，并在编辑时使用同�
   ).toBeVisible();
   await expect(page.getByRole("heading", { name: target.name, exact: true })).toBeVisible();
   const item = page.getByRole("row").filter({ hasText: "announcement" });
-  await item.getByRole("button", { name: "编辑", exact: true }).click();
+  await item.getByRole("button", { name: "编辑 announcement", exact: true }).click();
   await expect(page.locator("#dict-item-value")).toHaveValue("announcement");
   await expect(page.locator("#dict-item-value")).toBeDisabled();
   expect(new Set(requests)).toEqual(new Set(["/api/dictionaries/" + target.id + "/items"]));

@@ -17,7 +17,9 @@ test("部门搜索自动展示命中路径，并允许折叠、展开和恢复�
 
     const child = page.getByRole("row").filter({ hasText: ns.deptAName });
     const collapse = page.getByRole("button", { name: "全部折叠" });
-    await expect(page.getByRole("button", { name: /^(展开|折叠)子部门$/ }).first()).toBeVisible();
+    const branch = (action: "展开" | "折叠") =>
+      page.getByRole("button", { name: new RegExp(`^${action} .+ \\(#${parentId}\\)$`) });
+    await expect(branch("折叠")).toHaveAttribute("aria-expanded", "true");
     await page.getByRole("button", { name: "全部展开" }).click();
     await expect(child).toBeVisible();
     await collapse.click();
@@ -29,7 +31,8 @@ test("部门搜索自动展示命中路径，并允许折叠、展开和恢复�
     await expect(child).toHaveCount(0);
     await page.getByRole("button", { name: "全部展开" }).click();
     await expect(child).toBeVisible();
-    await page.getByRole("button", { name: "折叠子部门", exact: true }).first().click();
+    await branch("折叠").click();
+    await expect(branch("展开")).toHaveAttribute("aria-expanded", "false");
     await expect(child).toHaveCount(0);
     await page.getByRole("button", { name: "全部展开" }).click();
     await expect(child).toBeVisible();

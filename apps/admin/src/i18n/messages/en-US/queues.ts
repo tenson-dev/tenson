@@ -17,6 +17,8 @@ export default {
   console: "Related console",
   actions: "Actions",
   inspect: "Inspect jobs",
+  confirmPause: "Confirm pause",
+  confirmResume: "Confirm resume",
   pause: "Pause",
   resume: "Resume",
   pauseTitle: "Pause {name}?",

@@ -27,6 +27,7 @@ export default {
   neverUsed: "从未使用",
   noKeys: "暂无 API Key。",
   revoked: "已吊销",
+  revokeConfirm: "确认吊销",
   revoke: "吊销令牌",
   confirmRevoke: "吊销 {name} 后，使用它的请求将立即失效。",
   confirmRevokeWithMemories:
@@ -57,7 +58,9 @@ export default {
   verifyWith: "通过 {name} 重新认证",
   bindWith: "绑定 {name}",
   bind: "绑定外部身份",
+  confirmUnlink: "确认解绑",
   unlink: "解绑外部身份",
+  unlinkPrompt: "解绑后，你将无法再使用该外部身份登录。",
   confirmIdentityChange: "请确认身份后再进行此操作。",
   password: "当前密码",
   continue: "继续",

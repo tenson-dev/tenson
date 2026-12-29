@@ -1,9 +1,10 @@
 import { parsePartialJSON } from "@tenson/agent/client";
-import { Confirmation } from "@tenson/ui/ai-elements/confirmation";
 import { ToolCallTrace } from "@tenson/ui/ai-elements/tool-call";
 import { Badge } from "@tenson/ui/components/badge";
 import { ScrollArea } from "@tenson/ui/components/scroll-area";
 import { useTranslations } from "use-intl";
+
+import { ToolConfirmation } from "../approvals/tool-confirmation";
 
 export function isMcpToolName(name: string): boolean {
   return name.startsWith("mcp__");
@@ -63,13 +64,12 @@ export function GenericMcpApproval({ interrupt }: { interrupt: GenericMcpInterru
   const formattedArgs = formatJsonPreview(interrupt.originalArgs);
 
   return (
-    <Confirmation
-      cancelLabel={t("reject")}
+    <ToolConfirmation
+      toolName={interrupt.toolName}
       changes={[]}
       disabled={disabled}
       onCancel={() => interrupt.resolveInterrupt(false, { payload: {} })}
       onSubmit={() => interrupt.resolveInterrupt(true, { payload: {} })}
-      submitLabel={t("approve")}
       title={t("mcpApprovalTitle")}
     >
       <div className="space-y-1">
@@ -102,7 +102,7 @@ export function GenericMcpApproval({ interrupt }: { interrupt: GenericMcpInterru
       <p className="text-xs wrap-anywhere text-muted-foreground select-all">
         {t("approvalId", { id: interrupt.id })}
       </p>
-    </Confirmation>
+    </ToolConfirmation>
   );
 }
 

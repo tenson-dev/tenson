@@ -37,6 +37,9 @@ export default {
   cacheActivity: "Active clients {clients} · {ops, number} ops/s",
   cacheBatchNumber: "Batch #{batch, number}",
   cacheClearFilter: "Clear filter",
+  cacheClearSearch: "Clear key search",
+  cacheClearKeyFilter: "Clear filter for cache keys",
+  cacheClearShowAll: "Clear filter to show all keys",
   cacheCopyKey: "Copy key",
   cacheCopyValue: "Copy value",
   cacheDescription:

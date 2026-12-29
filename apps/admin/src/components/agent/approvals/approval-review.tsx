@@ -236,11 +236,17 @@ export function Review({
             type="button"
             variant="outline"
             disabled={disabled}
+            data-agent-confirm={t("rejectConsequence", { tool: item.toolName })}
             onClick={() => decide("reject")}
           >
             {t("reject")}
           </Button>
-          <Button type="button" disabled={disabled} onClick={() => decide("approve")}>
+          <Button
+            type="button"
+            data-agent-confirm={t("approveConsequence", { tool: item.toolName })}
+            disabled={disabled}
+            onClick={() => decide("approve")}
+          >
             {t("approve")}
           </Button>
         </SheetFooter>

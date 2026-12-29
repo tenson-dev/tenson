@@ -37,7 +37,7 @@ test("新增和编辑用户都能选择第 101 个角色，保存后重新打开
     const edit = page
       .getByRole("row")
       .filter({ hasText: ns.userAUsername })
-      .getByRole("button", { name: "编辑" });
+      .getByRole("button", { name: `编辑 ${ns.userAUsername}`, exact: true });
     await expect(edit).toBeVisible();
     await page.getByRole("button", { name: "新增用户", exact: true }).click();
     const dialog = page.getByRole("dialog");

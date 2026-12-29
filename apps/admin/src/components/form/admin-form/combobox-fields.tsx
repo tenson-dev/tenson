@@ -47,8 +47,9 @@ export function Department({
   const field = useFieldContext<number | null>();
   return (
     <Control {...presentation} group>
-      {() => (
+      {(attrs) => (
         <DeptTreeSelect
+          {...attrs}
           allowClear={allowClear}
           className={className}
           disabledIds={disabledIds}

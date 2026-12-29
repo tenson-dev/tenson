@@ -210,6 +210,11 @@ export function PasskeysCard({
                   </div>
                   <div className="flex items-center gap-1.5">
                     <Button
+                      aria-label={t("mfaPasskeyAction", {
+                        action: t("mfaPasskeyRename"),
+                        name: passkey.name,
+                        id: passkey.id,
+                      })}
                       disabled={action.pending}
                       onClick={() => setRenameTarget(passkey)}
                       size="sm"
@@ -224,6 +229,11 @@ export function PasskeysCard({
                       {t("mfaPasskeyRename")}
                     </Button>
                     <Button
+                      aria-label={t("mfaPasskeyAction", {
+                        action: t("mfaPasskeyDelete"),
+                        name: passkey.name,
+                        id: passkey.id,
+                      })}
                       className="text-destructive hover:bg-destructive/10 hover:text-destructive"
                       disabled={action.pending}
                       onClick={() => setStepUp(passkey)}
@@ -256,7 +266,7 @@ export function PasskeysCard({
               ? t("mfaPasswordConfirmPrompt")
               : credentials("confirmIdentityChange")
         }
-        confirmLabel={t(deleting ? "mfaPasskeyDelete" : "mfaConfirmAction")}
+        confirmLabel={t(deleting ? "mfaConfirmPasskeyDelete" : "mfaConfirmAction")}
         cancelLabel={t("mfaCancelSetup")}
         destructive={deleting}
         pending={action.pending}

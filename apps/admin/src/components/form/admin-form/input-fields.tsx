@@ -41,7 +41,7 @@ export function Text({
             disabled={disabled}
             maxLength={maxLength}
             name={field.name}
-            onChange={(event) => field.handleChange(event.target.value)}
+            onValueChange={field.handleChange}
             placeholder={placeholder}
             required={presentation.required}
             type={type}
@@ -76,7 +76,7 @@ export function TextArea({
           disabled={disabled}
           maxLength={maxLength}
           name={field.name}
-          onChange={(event) => field.handleChange(event.target.value)}
+          onValueChange={field.handleChange}
           placeholder={placeholder}
           required={presentation.required}
           rows={rows}

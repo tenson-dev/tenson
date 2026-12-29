@@ -11,6 +11,7 @@ import { AgentDefinitionsConsole } from "@/components/agent/definitions/definiti
 import en from "@/i18n/messages/en-US";
 import { type AuthzMe, AuthzProvider } from "@/lib/auth/authz";
 
+import { confirmAgentAction } from "../../../support/agent-confirmation";
 import { bindTestRegionalPreferences } from "../../../support/regional-preferences";
 
 const { api, server } = await vi.hoisted(() => import("../../../support/api-server"));
@@ -190,11 +191,11 @@ it("creates an Agent with scoped resources, disables it and confirms deletion wh
   const copilotCard = await screen.findByRole("article", { name: "Copilot" });
   expect(within(copilotCard).getByText(en.agent.definitions.noResources)).toBeTruthy();
   expect(within(copilotCard).queryByRole("switch")).toBeNull();
-  expect(screen.queryByRole("button", { name: "Edit Copilot" })).toBeNull();
+  expect(screen.queryByRole("button", { name: /^Edit Copilot(?: |$)/ })).toBeNull();
   fireEvent.click(screen.getByRole("button", { name: "Create agent" }));
   const sheet = within(await screen.findByRole("dialog"));
-  fireEvent.change(sheet.getByLabelText(/Slug/), { target: { value: "ops" } });
-  fireEvent.change(sheet.getByLabelText(/Agent name/), { target: { value: "Operations" } });
+  fireEvent.input(sheet.getByLabelText(/Slug/), { target: { value: "ops" } });
+  fireEvent.input(sheet.getByLabelText(/Agent name/), { target: { value: "Operations" } });
   fireEvent.click(sheet.getByRole("combobox", { name: en.agent.definitions.model }));
   fireEvent.click(await screen.findByRole("option", { name: "Assistant" }));
   fireEvent.click(sheet.getByRole("combobox", { name: en.agent.models.debug.effort }));
@@ -236,7 +237,7 @@ it("creates an Agent with scoped resources, disables it and confirms deletion wh
   expect(opsCard.textContent).toContain("Skills 1");
   expect(opsCard.textContent).toContain("MCP 1");
   expect(opsCard.textContent).toContain("Subagents 1");
-  fireEvent.click(within(opsCard).getByRole("button", { name: "Edit Operations" }));
+  fireEvent.click(within(opsCard).getByRole("button", { name: "Edit Operations (ops)" }));
   const edit = within(await screen.findByRole("dialog"));
   fireEvent.click(edit.getByRole("tab", { name: en.agent.definitions.tabBasics }));
   expect(edit.getByLabelText<HTMLInputElement>(/Slug/).disabled).toBe(true);
@@ -248,7 +249,7 @@ it("creates an Agent with scoped resources, disables it and confirms deletion wh
       true,
     ),
   );
-  fireEvent.click(screen.getByRole("button", { name: "Actions for Operations" }));
+  fireEvent.click(screen.getByRole("button", { name: "Actions for Operations (ops)" }));
   fireEvent.click(await screen.findByRole("menuitem", { name: common.delete }));
   const confirmation = await screen.findByRole("alertdialog");
   expect(rows).toHaveLength(2);
@@ -296,7 +297,7 @@ it("preserves the ordered fallback models and timeout when promoting a backup to
     }),
   );
   renderConsole({ authz: makeAuthz({ isSuperAdmin: true }) });
-  await user.click(await screen.findByRole("button", { name: "Edit Copilot" }));
+  await user.click(await screen.findByRole("button", { name: "Edit Copilot (copilot)" }));
   const sheet = within(await screen.findByRole("dialog"));
   const select = async (name: string, option: string) => {
     await user.click(sheet.getByRole("combobox", { name }));
@@ -364,9 +365,9 @@ it("keeps a list-only operator in read-only mode", async () => {
   await screen.findByRole("article", { name: "Copilot" });
   expect(screen.queryByRole("button", { name: "Create agent" })).toBeNull();
   expect(screen.queryByRole("button", { name: "New agent" })).toBeNull();
-  expect(screen.queryByRole("button", { name: "Edit Copilot" })).toBeNull();
+  expect(screen.queryByRole("button", { name: /^Edit Copilot(?: |$)/ })).toBeNull();
   expect(screen.queryByRole("switch")).toBeNull();
-  expect(screen.queryByRole("button", { name: "Edit Copilot" })).toBeNull();
+  expect(screen.queryByRole("button", { name: /^Edit Copilot(?: |$)/ })).toBeNull();
 });
 
 it("toggles a custom agent status from the card and filters by status tab and search", async () => {
@@ -414,7 +415,7 @@ it("toggles a custom agent status from the card and filters by status tab and se
   renderConsole();
   const opsCard = await screen.findByRole("article", { name: "Operations" });
   expect(opsCard.hasAttribute("data-disabled")).toBe(false);
-  await user.click(within(opsCard).getByRole("switch", { name: "Disable Operations" }));
+  await user.click(within(opsCard).getByRole("switch", { name: "Disable Operations (ops)" }));
   await waitFor(() => expect(updates).toEqual([{ slug: "ops", status: "disabled" }]));
   await waitFor(() =>
     expect(screen.getByRole("article", { name: "Operations" }).hasAttribute("data-disabled")).toBe(
@@ -467,7 +468,7 @@ it("edits Copilot delegation without selecting itself or silently discarding an 
     }),
   );
   renderConsole({ authz: makeAuthz({ isSuperAdmin: true }) });
-  fireEvent.click(await screen.findByRole("button", { name: "Edit Copilot" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Edit Copilot (copilot)" }));
   const sheet = within(await screen.findByRole("dialog"));
   expect(sheet.queryByRole("checkbox", { name: "Copilot" })).toBeNull();
   const submit = sheet.getByRole<HTMLButtonElement>("button", {
@@ -496,6 +497,31 @@ const emptyOptions: ApiComponents["schemas"]["AgentDefinitionOptions"] = {
   departmentAuditSkill: false,
 };
 
+it("discards only the selected Agent draft after confirmation", async () => {
+  const published = { ...builtin, slug: "ops", name: "Operations", isBuiltin: false };
+  let current: Definition = { ...published, draft: builtin.publishedVersion!.config };
+  const discarded: string[] = [];
+  server.use(
+    api.get("/api/agents/definitions", ({ response }) => response(200).json([builtin, current])),
+    api.get("/api/agents/definitions/options", ({ response }) => response(200).json(emptyOptions)),
+    api.delete("/api/agents/definitions/{slug}/draft", ({ params, response }) => {
+      discarded.push(params.slug);
+      current = published;
+      return response(200).json(current);
+    }),
+  );
+  renderConsole();
+  fireEvent.click(await screen.findByRole("button", { name: "Edit Operations (ops)" }));
+  fireEvent.click(await screen.findByRole("button", { name: en.agent.definitions.discard }));
+  const confirm = within(await screen.findByRole("alertdialog"));
+  expect(confirm.getByRole("button", { name: "Confirm discard" })).toBeDefined();
+  await confirmAgentAction("Confirm discard", en.agent.definitions.discardHint, () =>
+    expect(discarded).toEqual([]),
+  );
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  expect(discarded).toEqual(["ops"]);
+});
+
 it("distinguishes a draft-only agent’s disabled card from its status on first publication", async () => {
   const draft = {
     ...builtin,
@@ -512,7 +538,7 @@ it("distinguishes a draft-only agent’s disabled card from its status on first 
   renderConsole();
   const card = within(await screen.findByRole("article", { name: "Operations" }));
   expect(card.getByRole("switch", { checked: false }).hasAttribute("disabled")).toBe(true);
-  fireEvent.click(await card.findByRole("button", { name: "Edit Operations" }));
+  fireEvent.click(await card.findByRole("button", { name: "Edit Operations (ops)" }));
   const sheet = within(await screen.findByRole("dialog"));
   expect(sheet.getByText(/stays disabled until first publication/)).toBeTruthy();
   fireEvent.click(sheet.getByRole("tab", { name: en.agent.definitions.tabBasics }));
@@ -553,7 +579,7 @@ it("marks the new version as published while the open history refreshes after a 
     }),
   );
   renderConsole({ authz: makeAuthz({ isSuperAdmin: true }) });
-  fireEvent.click(await screen.findByRole("button", { name: "Actions for Copilot" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Actions for Copilot (copilot)" }));
   fireEvent.click(await screen.findByRole("menuitem", { name: "Version history" }));
   const sheet = within(await screen.findByRole("dialog"));
   expect(await sheet.findByPlaceholderText("Reason for rollback (optional)")).toBeTruthy();
@@ -571,7 +597,7 @@ it("marks the new version as published while the open history refreshes after a 
   await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
 });
 
-it("shows a historical binding and prompt diff, then opens the intact draft after rollback drift", async () => {
+async function openRollbackDrift(hasDraft: boolean) {
   const v1 = builtin.publishedVersion!;
   const v2 = { ...v1, versionNumber: 2, releaseNote: "Retire checklist" };
   const draft = {
@@ -580,7 +606,12 @@ it("shows a historical binding and prompt diff, then opens the intact draft afte
     skillIds: [7],
     bindingSnapshots: { ...v1.config.bindingSnapshots, skills: { 7: "Checklist" } },
   };
-  let current = { ...builtin, publishedVersion: v2 };
+  let current: Definition = {
+    ...builtin,
+    publishedVersion: v2,
+    draft: hasDraft ? v2.config : null,
+  };
+  const loaded: unknown[] = [];
   server.use(
     api.get("/api/agents/definitions", ({ response }) => response(200).json([current])),
     api.get("/api/agents/definitions/options", ({ response }) => response(200).json(emptyOptions)),
@@ -604,19 +635,38 @@ it("shows a historical binding and prompt diff, then opens the intact draft afte
       });
     }),
     api.post("/api/agents/definitions/{slug}/draft/load", async ({ request, response }) => {
-      expect(await request.json()).toEqual({ versionNumber: 1 });
+      loaded.push(await request.json());
       current = { ...current, draft };
       return response(200).json(current);
     }),
   );
   renderConsole({ authz: makeAuthz({ isSuperAdmin: true }) });
-  fireEvent.click(await screen.findByRole("button", { name: "Actions for Copilot" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Actions for Copilot (copilot)" }));
   fireEvent.click(await screen.findByRole("menuitem", { name: "Version history" }));
   expect(await screen.findByText("Checklist")).toBeTruthy();
   expect(await screen.findByText("- Follow the checklist")).toBeTruthy();
   fireEvent.click(screen.getByRole("button", { name: "Roll back to v1" }));
   expect(await screen.findByText(/Skill removed/)).toBeTruthy();
+  return { draft, loaded };
+}
+
+it("shows a historical binding and prompt diff, then opens the intact draft after rollback drift", async () => {
+  const { draft, loaded } = await openRollbackDrift(false);
   fireEvent.click(screen.getByRole("button", { name: "Load draft to repair" }));
   expect(await screen.findByDisplayValue(draft.systemPrompt)).toBeTruthy();
+  expect(loaded).toEqual([{ versionNumber: 1 }]);
   expect(screen.getByText(/Checklist/)).toBeTruthy();
+});
+
+it("requires confirmation before replacing the existing draft after rollback drift", async () => {
+  const { draft, loaded } = await openRollbackDrift(true);
+  fireEvent.click(screen.getByRole("button", { name: "Replace draft and repair" }));
+  within(await screen.findByRole("alertdialog")).getByRole("button", {
+    name: "Confirm replacement",
+  });
+  await confirmAgentAction("Confirm replacement", en.agent.definitions.discardHint, () =>
+    expect(loaded).toEqual([]),
+  );
+  expect(await screen.findByDisplayValue(draft.systemPrompt)).toBeTruthy();
+  expect(loaded).toEqual([{ versionNumber: 1 }]);
 });

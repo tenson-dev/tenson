@@ -179,6 +179,7 @@ function LoginLogsPage() {
       ),
     },
     createActionsColumn<LoginLogItem>({
+      rowLabel: ({ original }) => `${original.username} (#${original.id})`,
       header: t("actions"),
       maxInline: 1,
       actions: [

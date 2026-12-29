@@ -35,6 +35,9 @@ export default {
   cacheActivity: "活跃客户端 {clients} · {ops, number} 次/秒",
   cacheBatchNumber: "第 {batch, number} 批",
   cacheClearFilter: "清除筛选",
+  cacheClearSearch: "清空键名搜索",
+  cacheClearKeyFilter: "清除筛选（缓存键）",
+  cacheClearShowAll: "清除筛选以显示所有键",
   cacheCopyKey: "复制键名",
   cacheCopyValue: "复制值",
   cacheDescription:

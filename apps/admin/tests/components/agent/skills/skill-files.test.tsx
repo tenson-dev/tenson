@@ -125,15 +125,15 @@ function renderConsole(runtime = { sandboxEnabled: false }) {
   return client;
 }
 
-async function openFiles(name: string) {
-  const card = within(await screen.findByRole("article", { name }));
-  fireEvent.click(card.getByRole("button", { name: "View files" }));
+async function openFiles(item: Skill) {
+  const card = within(await screen.findByRole("article", { name: item.name }));
+  fireEvent.click(card.getByRole("button", { name: `View files ${item.name} (${item.slug})` }));
   return within(await screen.findByRole("dialog"));
 }
 
 it("opens SKILL.md and switches between grouped references, archived scripts, binary assets and other files", async () => {
   renderConsole();
-  const sheet = await openFiles(installed.name);
+  const sheet = await openFiles(installed);
   expect(await sheet.findByText("Read the reports")).toBeDefined();
   expect(sheet.getAllByRole("heading", { level: 3 }).map((el) => el.textContent)).toEqual([
     "references/",
@@ -171,13 +171,13 @@ it("lets a reader preview the built-in Skill and download either Skill from the 
   renderConsole();
   for (const item of [installed, builtin]) {
     const card = within(await screen.findByRole("article", { name: item.name }));
-    fireEvent.click(card.getByRole("button", { name: /Actions for/ }));
+    fireEvent.click(card.getByRole("button", { name: `Actions for ${item.name} (${item.slug})` }));
     const menu = within(await screen.findByRole("menu"));
     expect(menu.queryByRole("menuitem", { name: "Delete" })).toBeNull();
     fireEvent.click(menu.getByRole("menuitem", { name: "Export .zip" }));
     await waitFor(() => expect(downloads).toContain(item.slug + ".zip"));
   }
-  const sheet = await openFiles(builtin.name);
+  const sheet = await openFiles(builtin);
   expect(await sheet.findByText("Audit instructions")).toBeDefined();
   expect(sheet.getByText("Built-in · Read only")).toBeDefined();
   fireEvent.click(sheet.getByRole("button", { name: "Export .zip" }));
@@ -198,7 +198,7 @@ it("refreshes a reader's Skill card and open script preview when sandbox setting
   const ready = "Sandbox ready · Scripts executable";
   const pending = "Pending sandbox · Scripts archived";
   expect(await card.findByText(ready)).toBeDefined();
-  const sheet = await openFiles(installed.name);
+  const sheet = await openFiles(installed);
   fireEvent.click(await sheet.findByRole("button", { name: "scripts/run.py" }));
   expect(await sheet.findByText(ready)).toBeDefined();
   runtime.sandboxEnabled = false;

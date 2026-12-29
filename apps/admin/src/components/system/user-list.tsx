@@ -171,6 +171,7 @@ export const UserList = memo(function UserList({
             <span className="font-mono text-xs">{masked}</span>
             <Can permission={PERMISSIONS.SYSTEM_USER_VIEW_PHONE}>
               <Button
+                aria-label={tSystem("users.revealPhoneTitle", { name: row.original.username })}
                 onClick={() => onRevealPhone(row.original)}
                 size="xs"
                 type="button"
@@ -237,6 +238,7 @@ export const UserList = memo(function UserList({
       ),
     },
     createActionsColumn<UserItem>({
+      rowLabel: ({ original }) => original.username,
       header: tSystem("common.actions"),
       maxInline: 1,
       emptyContent: (row) => {

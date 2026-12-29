@@ -4,6 +4,7 @@ export default {
   history: "バージョン履歴",
   publish: "公開",
   saveDraft: "下書き保存",
+  confirmDiscard: "破棄を確定",
   discard: "下書きを破棄",
   discardHint: "未公開の設定を削除します。基本情報とロールの設定は維持されます。",
   releaseNote: "リリースノート",
@@ -21,6 +22,7 @@ export default {
   restored: "v{number} から復元",
   repair: "下書きに読み込んで修正",
   replaceDraft: "下書きを置き換えて修正",
+  confirmReplaceDraft: "置き換えを確定",
   identical: "設定に変更はありません。",
   codeMode: "コードモード",
 

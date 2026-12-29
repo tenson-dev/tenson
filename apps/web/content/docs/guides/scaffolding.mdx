@@ -64,6 +64,7 @@ pnpm gen:module \
   <Folder name="apps" defaultOpen>
     <File name="api/src/modules/projects/" />
     <File name="admin/src/routes/" />
+    <File name="admin/tests/components/system/projects.agent.test.tsx" />
   </Folder>
 </Files>
 
@@ -84,5 +85,15 @@ pnpm i18n:check
 
 </Step>
 </Steps>
+
+## 验证生成的 Agent-Ready UI
+
+每个模块都生成行级 `rowLabel` 和独立的 `createAgent()` 测试。`--with-agent-tools` 只控制服务端工具。同步客户端后，可单独运行项目列表的测试，无需启动浏览器或启用 WebMCP。
+
+```bash
+pnpm --filter @tenson/admin test tests/components/system/projects.agent.test.tsx
+```
+
+测试用 `snapshot()` 检查控件名称和重名，用 `act()` 验证已配置的搜索、筛选和新建表单。删除先被拒绝，测试显式批准后仅向模拟接口提交一次指定记录的删除请求。若要在浏览器中检查页面，按[前端工程与共享组件](/docs/guides/frontend-and-ui)的说明在开发模式开启 `VITE_ENABLE_WEBMCP=true`。
 
 需要增加自定义规则时，继续阅读[下游定制](/docs/guides/downstream-customization)与[数据范围](/docs/platform/rbac-and-data-scope)。

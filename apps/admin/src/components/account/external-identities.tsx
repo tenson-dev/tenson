@@ -142,8 +142,8 @@ export function ExternalIdentitiesPanel() {
           open={selected !== null}
           onOpenChange={(open) => !open && setSelected(null)}
           title={selected?.kind === "unlink" ? t("unlink") : t("bind")}
-          description={t("confirmIdentityChange")}
-          confirmLabel={selected?.kind === "unlink" ? t("unlink") : t("continue")}
+          description={t(selected?.kind === "unlink" ? "unlinkPrompt" : "confirmIdentityChange")}
+          confirmLabel={selected?.kind === "unlink" ? t("confirmUnlink") : t("continue")}
           cancelLabel={t("cancel")}
           destructive={selected?.kind === "unlink"}
           pending={action.pending}

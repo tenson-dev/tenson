@@ -12,11 +12,12 @@ import type { AgentMcpServerItem } from "@/components/agent/mcp/mcp-types";
 import en from "@/i18n/messages/en-US";
 import { type AuthzMe, AuthzProvider } from "@/lib/auth/authz";
 
+import { confirmAgentAction } from "../../../support/agent-confirmation";
+import { catalogs } from "../../../support/locales";
 import { bindTestRegionalPreferences } from "../../../support/regional-preferences";
 
-const { api, server, agentCapabilities, agentAttachmentCapabilities } = await vi.hoisted(
-  () => import("../../../support/api-server"),
-);
+const { api, server, requestPaths, agentCapabilities, agentAttachmentCapabilities } =
+  await vi.hoisted(() => import("../../../support/api-server"));
 
 function makeAuthz(overrides: Partial<AuthzMe> = {}): AuthzMe {
   return {
@@ -53,12 +54,12 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-function mount(element: React.ReactNode) {
+function mount(element: React.ReactNode, locale: keyof typeof catalogs = "en-US") {
   return render(
     <QueryClientProvider
       client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
     >
-      <IntlProvider locale="en-US" messages={en} timeZone="UTC">
+      <IntlProvider locale={locale} messages={catalogs[locale]} timeZone="UTC">
         <AuthzProvider initialAuthz={makeAuthz()}>{element}</AuthzProvider>
       </IntlProvider>
     </QueryClientProvider>,
@@ -174,39 +175,52 @@ describe("Personal MCP connections", () => {
       ),
     );
   });
-  it("shows personal connection status and revokes only the selected authorization", async () => {
-    let authorized = true;
-    server.use(
-      api.get("/api/me/mcp-authorizations", ({ response }) =>
-        response(200).json([
-          {
-            slug: "docs",
-            name: "Docs",
-            status: authorized ? "authorized" : "unauthorized",
-            expiresAt: null,
-          },
-          {
-            slug: "calendar",
-            name: "Calendar",
-            status: "expired",
-            expiresAt: "2025-01-01T00:00:00Z",
-          },
-        ]),
-      ),
-      api.delete("/api/me/mcp-authorizations/{slug}", ({ params, response }) => {
-        if (params.slug === "docs") authorized = false;
-        return response(200).json({ deleted: true });
-      }),
-    );
-    mount(<McpAuthorizationsPanel />);
-    expect(await screen.findByText("Authorized")).toBeDefined();
-    expect(screen.getByText("Expired")).toBeDefined();
-    expect(screen.getByRole("button", { name: "Authorize" })).toBeDefined();
-    fireEvent.click(screen.getByRole("button", { name: "Revoke Docs" }));
-    fireEvent.click(await screen.findByRole("button", { name: "Revoke" }));
-    expect(await screen.findByText("Not authorized")).toBeDefined();
-    expect(screen.getByText("Expired")).toBeDefined();
-  });
+  it.each([
+    ["zh-CN", "确认撤销"],
+    ["en-US", "Confirm revocation"],
+    ["ja-JP", "取り消しを確定"],
+  ] as const)(
+    "shows personal connection status and revokes only the selected authorization in %s",
+    async (locale, confirm) => {
+      const t = catalogs[locale].agent.mcp;
+      let authorized = true;
+      server.use(
+        api.get("/api/me/mcp-authorizations", ({ response }) =>
+          response(200).json([
+            {
+              slug: "docs",
+              name: "Docs",
+              status: authorized ? "authorized" : "unauthorized",
+              expiresAt: null,
+            },
+            {
+              slug: "calendar",
+              name: "Calendar",
+              status: "expired",
+              expiresAt: "2025-01-01T00:00:00Z",
+            },
+          ]),
+        ),
+        api.delete("/api/me/mcp-authorizations/{slug}", ({ params, response }) => {
+          if (params.slug === "docs") authorized = false;
+          return response(200).json({ deleted: true });
+        }),
+      );
+      mount(<McpAuthorizationsPanel />, locale);
+      expect(await screen.findByText(t.authorized)).toBeDefined();
+      expect(screen.getByText(t.expired)).toBeDefined();
+      expect(screen.getByRole("button", { name: t.authorize })).toBeDefined();
+      fireEvent.click(screen.getByRole("button", { name: t.revokeName.replace("{name}", "Docs") }));
+      await screen.findByRole("alertdialog");
+      await confirmAgentAction(confirm, t.accountHelp, () => {
+        expect(requestPaths("DELETE")).toEqual([]);
+        expect(authorized).toBe(true);
+      });
+      expect(await screen.findByText(t.unauthorized)).toBeDefined();
+      expect(requestPaths("DELETE")).toEqual(["/api/me/mcp-authorizations/docs"]);
+      expect(screen.getByText(t.expired)).toBeDefined();
+    },
+  );
   it("inserts an approved prompt as editable text and links to missing authorizations", async () => {
     server.use(
       agentCapabilities(),

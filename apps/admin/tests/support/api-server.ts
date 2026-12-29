@@ -23,6 +23,15 @@ export const server = setupServer(
 );
 export const calls: Request[] = [];
 
+export function requestPaths(method: string) {
+  return calls
+    .filter((call) => call.method === method)
+    .map(({ url }) => {
+      const { pathname, search } = new URL(url);
+      return pathname + search;
+    });
+}
+
 // openapi-fetch captures fetch when the Admin client is imported.
 server.listen({ onUnhandledFrame: "error" });
 server.events.on("request:start", ({ request }) => {

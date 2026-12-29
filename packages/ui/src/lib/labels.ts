@@ -43,6 +43,7 @@ const english = {
   },
   departmentTree: {
     treeLabel: "Departments",
+    select: (name: string) => `Select ${name}`,
     search: "Search departments...",
     expand: "Expand subdepartments",
     collapse: "Collapse subdepartments",
@@ -202,6 +203,7 @@ const labelsByLanguage: Record<UiLanguage, UiLabels> = {
     confirm: { confirm: "確認", cancel: "キャンセル", pending: "処理中..." },
     departmentTree: {
       treeLabel: "部署一覧",
+      select: (name) => `${name} を選択`,
       search: "部署を検索...",
       expand: "子部署を展開",
       collapse: "子部署を折りたたむ",
@@ -331,6 +333,7 @@ const labelsByLanguage: Record<UiLanguage, UiLabels> = {
     confirm: { confirm: "确认", cancel: "取消", pending: "处理中..." },
     departmentTree: {
       treeLabel: "部门列表",
+      select: (name) => `选择 ${name}`,
       search: "搜索部门名称...",
       expand: "展开子部门",
       collapse: "折叠子部门",

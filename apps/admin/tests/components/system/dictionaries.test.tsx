@@ -10,7 +10,8 @@ import {
 import { PERMISSIONS } from "@tenson/shared";
 import { publicSettingsDefaults } from "@tenson/shared/settings";
 import { Toaster } from "@tenson/ui/components/toast";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { createAgent } from "@ui-sdk/react/agent";
 import { IntlProvider } from "use-intl";
 import { afterEach, expect, it, onTestFinished, vi } from "vitest";
 
@@ -22,6 +23,8 @@ import { Route } from "@/routes/_dashboard/system/dictionaries";
 import { bindTestRegionalPreferences } from "../../support/regional-preferences";
 
 const { api, server } = await vi.hoisted(() => import("../../support/api-server"));
+const agent = createAgent();
+
 afterEach(cleanup);
 
 it.each([
@@ -78,14 +81,81 @@ it.each([
   expect(router.state.location.search).toMatchObject({ typeId: created.id });
 });
 
-function renderDictionaries(search: string) {
+it("distinguishes Dictionary Items by value even when their labels are identical", async () => {
+  const common = {
+    translations: {},
+    status: "active" as const,
+    remark: null,
+    createdAt: "2026-01-01",
+    updatedAt: "2026-01-01",
+  };
+  server.use(
+    api.get("/api/dictionaries", ({ response }) =>
+      response(200).json({
+        items: [{ ...common, id: 1, code: "region", name: "Region", itemCount: 2 }],
+        page: 1,
+        pageSize: 100,
+        total: 1,
+      }),
+    ),
+    api.get("/api/dictionaries/{typeId}/items", ({ response }) =>
+      response(200).json({
+        items: ["north", "south"].map((value, index) => ({
+          ...common,
+          id: index + 1,
+          dictTypeId: 1,
+          label: "Office",
+          value,
+          tagVariant: "default" as const,
+          sortOrder: index,
+          isDefault: false,
+        })),
+      }),
+    ),
+    api.get("/api/dictionaries/by-code/{code}", ({ params, response }) =>
+      response(200).json({ code: String(params.code), items: [] }),
+    ),
+  );
+  const write = vi.spyOn(navigator.clipboard, "writeText").mockResolvedValue(undefined);
+  onTestFinished(() => write.mockRestore());
+  renderDictionaries("typeId=1", [PERMISSIONS.SYSTEM_DICT_UPDATE, PERMISSIONS.SYSTEM_DICT_DELETE]);
+  await screen.findByText("south");
+  const controls = agent.snapshot().filter((entry) => !entry.offPage);
+  const labels = controls.map((entry) => entry.label);
+  expect(
+    controls.filter(
+      (entry) => entry.component === "button" && entry.label === "Copy dictionary code",
+    ),
+  ).toHaveLength(1);
+  for (const value of ["north", "south"]) {
+    for (const action of ["Copy value", "Edit", "Actions for"]) {
+      const label = `${action} ${value}`;
+      expect(
+        labels.filter((name) => name === label),
+        label,
+      ).toHaveLength(1);
+    }
+  }
+  await act(async () => {
+    const result = await agent.act({
+      steps: [
+        { ref: "Copy dictionary code", action: "press" },
+        { ref: "Copy value south", action: "press" },
+      ],
+    });
+    expect(result.ok, result.error?.message).toBe(true);
+  });
+  expect(write.mock.calls).toEqual([["region"], ["south"]]);
+});
+
+function renderDictionaries(search: string, extra: AuthzMe["permissions"] = []) {
   const authz: AuthzMe = {
     userId: "editor",
     deptId: 1,
     deptName: "HQ",
     deptPath: "1",
     roleCodes: [],
-    permissions: [PERMISSIONS.SYSTEM_DICT_LIST, PERMISSIONS.SYSTEM_DICT_CREATE],
+    permissions: [PERMISSIONS.SYSTEM_DICT_LIST, PERMISSIONS.SYSTEM_DICT_CREATE, ...extra],
     dataScopes: [],
     isSuperAdmin: false,
   };

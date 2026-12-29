@@ -218,6 +218,8 @@ export function JobLogsPanel({
       ),
     },
     createActionsColumn<JobLogItem>({
+      rowLabel: ({ original }) =>
+        `${original.jobName ?? t("jobId", { id: original.jobId })} (#${original.id})`,
       header: t("actions"),
       maxInline: 1,
       actions: [

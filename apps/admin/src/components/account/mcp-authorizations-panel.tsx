@@ -94,7 +94,7 @@ export function McpAuthorizationsPanel() {
           controller={revoke}
           title={(item) => t("revokeName", { name: item.name })}
           description={t("accountHelp")}
-          confirmText={t("revoke")}
+          confirmText={t("revokeConfirm")}
           onConfirm={({ slug }, run) =>
             run(
               (api) =>

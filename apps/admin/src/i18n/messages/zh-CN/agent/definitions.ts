@@ -4,6 +4,7 @@ export default {
   history: "版本历史",
   publish: "发布",
   saveDraft: "保存草稿",
+  confirmDiscard: "确认丢弃",
   discard: "丢弃草稿",
   discardHint: "将删除未发布的行为配置，已生效的基本信息和角色设置保持不变。",
   releaseNote: "发布说明",
@@ -19,6 +20,7 @@ export default {
   restored: "源自 v{number}",
   repair: "载入草稿修复",
   replaceDraft: "替换现有草稿并修复",
+  confirmReplaceDraft: "确认替换",
   identical: "两个版本的行为配置相同。",
   codeMode: "代码模式",
 

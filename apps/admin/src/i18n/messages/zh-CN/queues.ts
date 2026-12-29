@@ -17,6 +17,8 @@ export default {
   console: "关联控制台",
   actions: "操作",
   inspect: "查看任务",
+  confirmPause: "确认暂停",
+  confirmResume: "确认恢复",
   pause: "暂停",
   resume: "恢复",
   pauseTitle: "暂停队列「{name}」？",

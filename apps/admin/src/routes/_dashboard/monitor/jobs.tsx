@@ -332,6 +332,7 @@ function ScheduledJobsPage() {
       ),
     },
     createActionsColumn<ScheduledJobItem>({
+      rowLabel: ({ original }) => `${original.name} (#${original.id})`,
       header: t("actions"),
       maxInline: 2,
       actions: [

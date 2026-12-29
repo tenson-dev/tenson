@@ -19,6 +19,7 @@ export interface ConfirmDialogProps extends UiLabelProps<"confirm"> {
   title: string;
   description?: string;
   confirmText?: string;
+  agentConfirm?: string | boolean;
   cancelText?: string;
   variant?: "default" | "destructive";
   loading?: boolean;
@@ -35,6 +36,7 @@ export function ConfirmDialog({
   title,
   description,
   confirmText,
+  agentConfirm = true,
   cancelText,
   locale,
   labels,
@@ -43,6 +45,7 @@ export function ConfirmDialog({
   onConfirm,
 }: ConfirmDialogProps) {
   const text = useUiLabels("confirm", { locale, labels });
+  const consequence = typeof agentConfirm === "string" ? agentConfirm : description;
   return (
     <AlertDialog
       pendingAnnouncement={text.pending}
@@ -67,7 +70,7 @@ export function ConfirmDialog({
         <AlertDialogFooter>
           <AlertDialogCancel disabled={loading}>{cancelText ?? text.cancel}</AlertDialogCancel>
           <AlertDialogAction
-            data-agent-confirm={variant === "destructive" ? (description ?? title) : undefined}
+            data-agent-confirm={agentConfirm === false ? undefined : consequence?.trim() || title}
             disabled={loading}
             onClick={() => {
               void onConfirm();

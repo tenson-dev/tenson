@@ -5,14 +5,22 @@ import { HugeiconsIcon } from "@hugeicons/react";
 import { clampDate, isISODate, todayDate } from "@ui-sdk/react/date";
 import { Listbox, ListboxItem } from "@ui-sdk/react/listbox";
 import { cn } from "cn";
-import { type ComponentProps, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
+import {
+  type ComponentProps,
+  useEffect,
+  useEffectEvent,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 
-import { Button } from "../components/button";
+import { Button, buttonVariants } from "../components/button";
 import { Calendar } from "../components/calendar";
 import {
   InputGroup,
   InputGroupAddon,
-  InputGroupButton,
+  inputGroupButtonVariants,
   InputGroupInput,
 } from "../components/input-group";
 import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from "../components/popover";
@@ -345,6 +353,9 @@ export function DateTimePicker({
     null,
   );
   const inputRef = useRef<HTMLInputElement>(null);
+  const openLabelId = useId();
+  const fieldLabelId = props["aria-labelledby"];
+  const openLabelledBy = fieldLabelId ? `${openLabelId} ${fieldLabelId}` : undefined;
 
   if (value !== undefined) {
     const nextEntry = getInitialEntry(value, showSeconds, currentLocale, resolvedHourCycle);
@@ -375,6 +386,7 @@ export function DateTimePicker({
     [currentLocale, showSeconds, resolvedHourCycle],
   );
   const text = { ...dateTimeLabels[uiLanguage(currentLocale)], ...labels };
+  const openLabel = props["aria-label"] ? `${text.open} ${props["aria-label"]}` : text.open;
   const invalid = entry.text !== "" && (!parsed || !isWithinBounds(parsed, minBound, maxBound));
   const error = invalid ? text.invalid(placeholder) : "";
   const interactionDisabled = disabled || readOnly;
@@ -506,10 +518,20 @@ export function DateTimePicker({
         />
         <InputGroupAddon align="inline-end">
           <PopoverTrigger
-            render={<InputGroupButton size="icon-xs" />}
-            aria-label={text.open}
+            className={cn(
+              buttonVariants({ variant: "ghost" }),
+              inputGroupButtonVariants({ size: "icon-xs" }),
+            )}
+            data-size="icon-xs"
+            aria-label={fieldLabelId ? undefined : openLabel}
+            aria-labelledby={openLabelledBy}
             disabled={interactionDisabled}
           >
+            {fieldLabelId && (
+              <span className="sr-only" id={openLabelId}>
+                {text.open}
+              </span>
+            )}
             <HugeiconsIcon icon={Calendar03Icon} aria-hidden="true" />
           </PopoverTrigger>
         </InputGroupAddon>
@@ -518,11 +540,13 @@ export function DateTimePicker({
         )}
       </InputGroup>
       <PopoverContent
+        aria-labelledby={openLabelledBy}
         align="end"
         className="w-auto gap-0 overflow-hidden p-0"
         initialFocus='[data-slot="calendar-day"][tabindex="0"]'
       >
-        <PopoverTitle className="sr-only">{text.open}</PopoverTitle>
+        {/* SDK 打开后优先按标题命名。已关联字段时，让弹层沿用触发器的完整名称。 */}
+        {!fieldLabelId && <PopoverTitle className="sr-only">{openLabel}</PopoverTitle>}
         <div className="flex flex-col sm:flex-row">
           <Calendar
             mode="single"

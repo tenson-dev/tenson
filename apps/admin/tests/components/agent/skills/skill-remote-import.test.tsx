@@ -158,10 +158,10 @@ it("syncs from the card and settings without discarding unsaved governance", asy
   );
   renderConsole();
   const card = within(await screen.findByRole("article"));
-  fireEvent.click(card.getByRole("button", { name: /Actions for Weekly/ }));
+  fireEvent.click(card.getByRole("button", { name: "Actions for Weekly review (weekly)" }));
   fireEvent.click(await screen.findByRole("menuitem", { name: "Sync from source" }));
   expect(await card.findByText("2.0")).toBeDefined();
-  fireEvent.click(card.getByRole("button", { name: "Edit" }));
+  fireEvent.click(card.getByRole("button", { name: "Edit Weekly review (weekly)" }));
   const dialog = within(await screen.findByRole("dialog"));
   expect(dialog.getByText(installed.sourceRef!)).toBeDefined();
 
@@ -188,8 +188,8 @@ it("shows upload progress and reports a conflict without offering overwrite to c
     }),
   });
   const card = within(await screen.findByRole("article"));
-  expect(card.getByRole("button", { name: labels.viewFiles })).toBeDefined();
-  expect(card.queryByRole("button", { name: en.system.common.edit })).toBeNull();
+  expect(card.getByRole("button", { name: "View files Weekly review (weekly)" })).toBeDefined();
+  expect(card.queryByRole("button", { name: /^Edit(?: |$)/ })).toBeNull();
   expect(card.queryByRole("switch")).toBeNull();
   fireEvent.click(screen.getByRole("button", { name: labels.addCard }));
   const zone = await screen.findByRole("button", { name: labels.choose });

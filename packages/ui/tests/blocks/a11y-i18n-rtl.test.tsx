@@ -194,7 +194,7 @@ describe("DeptTreeSelect WAI-ARIA tree semantics, keyboard navigation, and logic
     expect(items[0]?.getAttribute("aria-expanded")).toBe("true");
     expect(items[1]?.getAttribute("aria-level")).toBe("2");
     // Parent treeitem accessible name is bound to its own label, not concatenated with descendants
-    expect(screen.getByRole("treeitem", { name: "HQ" })).toBe(items[0]);
+    expect(screen.getByRole("treeitem", { name: "HQ (#1)" })).toBe(items[0]);
 
     // Uses logical paddingInlineStart, never physical paddingLeft
     const html = container.innerHTML;
@@ -260,7 +260,7 @@ describe("DateTimePicker locale, 12/24-hour clock, and timeZone formatting", () 
         value="2026-06-15T14:30"
       />,
     );
-    fireEvent.click(screen.getByRole("button", { name: "Open date and time picker" }));
+    fireEvent.click(screen.getByRole("button", { name: "Open date and time picker Schedule" }));
     expect(screen.getByText("Asia/Tokyo")).toBeTruthy();
     expect(screen.getByText(/^2\s*PM$/i)).toBeTruthy();
   });

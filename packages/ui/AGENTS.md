@@ -16,6 +16,13 @@
 - **表格操作列规范**：`<DataTable>` 页面统一使用 `createActionsColumn`（含条件占位文本时传入 `emptyContent`），独立 `<Table>` 页面使用 `DataTableRowActions`（无 `DataTableProvider` 时继承页面 Locale）；高频操作外露（`maxInline` 1–2），次要/危险操作（`destructive: true`）折叠进 `⋯` 下拉菜单，不在操作列平铺多颗独立 `<Button>`。
 - **无障碍绑定**：每个 `Checkbox` 显式传入 `id` 并与外层 `<label htmlFor>` 配对；仅含按钮或进度条的 `TableCell` 保留 `aria-label`；导航样式按钮使用 `<Link className={buttonVariants(...)}>`，不嵌套 `<Link><Button>`。
 
+## Agent-Ready UI
+
+- `createActionsColumn` 需传 `rowLabel` 或 `triggerLabel`。优先给 `createActionsColumn` 和 `DataTableRowActions` 传能唯一标识记录的 `rowLabel`，由原语按 **Locale** 组合内联动作与菜单名。`triggerLabel` 仅指定菜单名。`createExpandColumn`、`createTreeColumn` 与 `TreeTableCell` 同样通过 `rowLabel` 区分展开和折叠目标。
+- 可操作控件用 `@ui-sdk` 支持的原语，按公开契约保留 `onValueChange`、可访问名称、焦点和禁用状态。每个目标只注册一次。`DropdownMenuTrigger` 和 `PopoverTrigger` 已可操作，按钮外观复用 `buttonVariants`，避免嵌套注册第二个 `Button`。复合控件里的图标按钮要能区分所属字段。名称须包含可见文字，同一分组内不得重名。
+- 将 `data-agent-hidden`、`data-agent-secret` 和 `data-agent-confirm` 透传至对应的展示区、输入框和执行控件。`ConfirmDialog` 的 `agentConfirm` 默认开启，普通和危险样式均使用本地化后果。敏感数据分类与业务后果由消费端提供。
+- 按 [admin-ui-verify](../../.agents/skills/admin-ui-verify/SKILL.md) 在消费页复查快照、操作、明暗主题与键盘路径。开发期 WebMCP 由 Admin 负责，组件库不注册全局工具。
+
 ## 组件库开发边界（修改 `packages/ui` 时必读）
 
 - **领域无关** 组件接收通用数据，业务校验、数据转换和接口调用由消费端负责。

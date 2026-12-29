@@ -116,7 +116,9 @@ test("synchronizes Impersonation start, stop and logout between browser tabs", a
     await connected;
 
     const actions = page.getByRole("row").filter({ hasText: namespace.userAUsername });
-    await openMenu(actions.getByRole("button", { name: "行操作" }));
+    await openMenu(
+      actions.getByRole("button", { name: `${namespace.userAUsername} 的操作`, exact: true }),
+    );
     await page.getByRole("menuitem", { name: "模拟登录", exact: true }).click();
     await page
       .getByRole("alertdialog")

@@ -43,6 +43,8 @@ import { useAdminDateTime } from "../../../lib/i18n/date";
 import { noticeWriteParams, useNoticeWriteOptions } from "../../../lib/notices/write";
 import { defineTableSearch, enumFilter, stringFilter } from "../../../lib/table/table-search";
 
+const noticeRowLabel = (notice: NoticeItem) => `${notice.title} (#${notice.id})`;
+
 const noticeTypeFilter = enumFilter(NOTICE_TYPE_VALUES);
 const noticeStatusFilter = enumFilter(NOTICE_STATUS_VALUES);
 
@@ -123,8 +125,11 @@ function NoticesPage() {
       meta: { label: tSystem("notices.titleField") },
       cell: ({ row }) => (
         <div className="grid justify-items-start gap-0.5">
-          <button
-            className="max-w-md truncate text-left font-medium text-foreground hover:text-primary hover:underline"
+          <Button
+            size={null}
+            variant={null}
+            aria-label={tSystem("notices.preview", { name: noticeRowLabel(row.original) })}
+            className="block max-w-md truncate rounded-none border-0 text-left font-medium text-foreground transition-none hover:text-primary hover:underline focus-visible:[box-shadow:none]! focus-visible:[outline-style:revert] active:not-aria-[haspopup]:translate-y-0"
             onClick={() => preview(row.original)}
             onFocus={preloadNoticePreview}
             onPointerEnter={preloadNoticePreview}
@@ -132,7 +137,7 @@ function NoticesPage() {
             type="button"
           >
             {row.original.title}
-          </button>
+          </Button>
           <span className="inline-flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
             <span>
               {tNotice("createdBy", { name: row.original.createdByName ?? tNotice("noRecord") })}
@@ -171,6 +176,7 @@ function NoticesPage() {
           "—"
         ) : (
           <Button
+            aria-label={`${readerCount(row.original.readCount)} · ${noticeRowLabel(row.original)}`}
             className="px-0"
             onClick={() => setReadersTarget(row.original)}
             size="sm"
@@ -237,6 +243,7 @@ function NoticesPage() {
       ),
     },
     createActionsColumn<NoticeItem>({
+      rowLabel: ({ original }) => noticeRowLabel(original),
       header: tSystem("common.actions"),
       maxInline: 2,
       actions: (targetRow) => {

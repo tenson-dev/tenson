@@ -12,14 +12,14 @@ import { PERMISSIONS, type PermissionCode } from "@tenson/shared";
 import { publicSettingsDefaults } from "@tenson/shared/settings";
 import { UiLocaleProvider } from "@tenson/ui/lib/locale";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { createAgent } from "@ui-sdk/react/agent";
 import { IntlProvider } from "use-intl";
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import en from "@/i18n/messages/en-US";
 import { type AuthzMe, AuthzProvider } from "@/lib/auth/authz";
 import { Route } from "@/routes/_dashboard/monitor/queues";
 
+import { agent, confirmAgentAction } from "../../support/agent-confirmation";
+import { catalogs } from "../../support/locales";
 import { bindTestRegionalPreferences } from "../../support/regional-preferences";
 
 const { api, server, calls } = await vi.hoisted(() => import("../../support/api-server"));
@@ -99,7 +99,11 @@ const queues = Route.update({
 } as Parameters<typeof Route.update>[0]);
 const routeTree = root.addChildren([dashboard.addChildren([queues])]);
 
-async function show(...permissions: PermissionCode[]) {
+function show(...permissions: PermissionCode[]) {
+  return showQueues("en-US", ...permissions);
+}
+
+async function showQueues(locale: keyof typeof catalogs, ...permissions: PermissionCode[]) {
   const authz: AuthzMe = {
     userId: "operator",
     deptId: 1,
@@ -114,7 +118,7 @@ async function show(...permissions: PermissionCode[]) {
     history: createMemoryHistory({ initialEntries: ["/monitor/queues"] }),
     context: {
       authz,
-      regional: { locale: "en-US", timezone: "UTC", messages: en },
+      regional: { locale, timezone: "UTC", messages: catalogs[locale] },
       publicSettings: publicSettingsDefaults,
     },
     routeTree,
@@ -123,8 +127,8 @@ async function show(...permissions: PermissionCode[]) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
     <QueryClientProvider client={client}>
-      <IntlProvider locale="en-US" messages={en} timeZone="UTC">
-        <UiLocaleProvider locale="en-US">
+      <IntlProvider locale={locale} messages={catalogs[locale]} timeZone="UTC">
+        <UiLocaleProvider locale={locale}>
           <AuthzProvider initialAuthz={authz}>
             <RouterProvider router={router} />
           </AuthzProvider>
@@ -136,7 +140,7 @@ async function show(...permissions: PermissionCode[]) {
 
 async function inspect(name: string) {
   const row = (await screen.findByText(name)).closest("tr")!;
-  fireEvent.click(within(row).getByRole("button", { name: "Inspect jobs" }));
+  fireEvent.click(within(row).getByRole("button", { name: `Inspect jobs ${name}` }));
   await screen.findAllByText(job.failedReason!);
 }
 
@@ -145,13 +149,13 @@ it("lets a read-only viewer inspect safe job details without mutation controls",
   await screen.findByText("mail");
   expect(
     screen
-      .getAllByRole("link", { name: "Related console" })
+      .getAllByRole("link", { name: /^Related console(?: |$)/ })
       .map((link) => link.getAttribute("href")),
   ).toEqual(["/monitor/queues#exports"]);
   expect(screen.queryByText("Pause")).toBeNull();
   await inspect("mail");
   expect(screen.getAllByText("81")).toHaveLength(2);
-  fireEvent.click(screen.getAllByRole("button", { name: "Redacted stack trace" })[0]!);
+  fireEvent.click(screen.getByRole("button", { name: "Redacted stack trace job-alert (j1)" }));
   await screen.findByText("at worker [REDACTED]");
   expect(screen.queryByRole("checkbox")).toBeNull();
   expect(screen.queryByRole("button", { name: /retry/i })).toBeNull();
@@ -164,9 +168,12 @@ it("links to the file and import consoles with the required domain permissions",
     PERMISSIONS.SYSTEM_USER_IMPORT,
   );
   await screen.findByText("file-scans");
+  for (const queueName of ["file-scans", "import-jobs", "export-jobs"]) {
+    expect(screen.getByRole("link", { name: `Related console · ${queueName}` })).toBeTruthy();
+  }
   expect(
     screen
-      .getAllByRole("link", { name: "Related console" })
+      .getAllByRole("link", { name: /^Related console(?: |$)/ })
       .map((link) => link.getAttribute("href")),
   ).toEqual(["/system/files", "/system/users#imports", "/monitor/queues#exports"]);
 });
@@ -189,7 +196,7 @@ it("confirms a single job and clears that job from the current selection after r
   fireEvent.click(screen.getByRole("checkbox", { name: "Select job j1" }));
   await screen.findByRole("button", { name: "Retry selected jobs" });
   expect(screen.queryByRole("button", { name: "Retry matching jobs" })).toBeNull();
-  fireEvent.click(screen.getAllByRole("button", { name: "Retry" })[0]!);
+  fireEvent.click(screen.getByRole("button", { name: "Retry job-alert (j1)" }));
   expect(calls.some((request) => request.method === "POST")).toBe(false);
   fireEvent.click(await screen.findByRole("button", { name: "Confirm retry" }));
   await screen.findByText("Requeued 1, skipped 0, failed to requeue 0.");
@@ -207,7 +214,6 @@ it("confirms an explicit selection, posts only the selected IDs and reports part
   );
   await show(PERMISSIONS.MONITOR_QUEUE_OPERATE);
   await inspect("mail");
-  const agent = createAgent();
   expect(agent.snapshot().map((entry) => entry.label)).toContain("Select job j1");
   for (const id of ["j1", "j2"]) {
     const input = screen.getByRole("checkbox", { name: "Select job " + id });
@@ -265,22 +271,40 @@ it("reuses list filters in the confirmed retry and hides actions outside the fai
   expect(screen.queryByText(/200-job limit/)).toBeNull();
 });
 
-it("waits for confirmation before pausing a queue", async () => {
-  server.use(
-    api.post("/api/monitor/queues/{queueName}/pause", ({ response }) =>
-      response(200).json({ paused: true }),
-    ),
-  );
-  await show(PERMISSIONS.MONITOR_QUEUE_OPERATE);
-  const row = (await screen.findByText("mail")).closest("tr")!;
-  fireEvent.click(row.querySelector('button[aria-haspopup="menu"]')!);
-  fireEvent.click(await screen.findByText("Pause"));
-  expect(calls.some((request) => request.method === "POST")).toBe(false);
-  const dialog = await screen.findByRole("alertdialog");
-  fireEvent.click(within(dialog).getByRole("button", { name: "Pause" }));
-  await waitFor(() =>
-    expect(
-      calls.some((request) => request.method === "POST" && request.url.endsWith("/mail/pause")),
-    ).toBe(true),
+describe.each([
+  ["zh-CN", "mail 的操作", "确认暂停", "确认恢复"],
+  ["en-US", "Actions for mail", "Confirm pause", "Confirm resume"],
+  ["ja-JP", "mail の操作", "一時停止を確定", "再開を確定"],
+] as const)("queue actions in %s", (locale, menu, confirmPause, confirmResume) => {
+  it.each(["pause", "resume"] as const)(
+    "requires confirmation to %s processing",
+    async (action) => {
+      const paused = action === "resume";
+      const t = catalogs[locale].queues;
+      server.use(
+        api.get("/api/monitor/queues", ({ response }) =>
+          response(200).json({ items: [{ ...queue, paused }] }),
+        ),
+        api.post("/api/monitor/queues/{queueName}/pause", ({ response }) =>
+          response(200).json({ paused: true }),
+        ),
+        api.post("/api/monitor/queues/{queueName}/resume", ({ response }) =>
+          response(200).json({ paused: false }),
+        ),
+      );
+      await showQueues(locale, PERMISSIONS.MONITOR_QUEUE_OPERATE);
+      const row = (await screen.findByText("mail")).closest("tr")!;
+      fireEvent.click(within(row).getByRole("button", { name: menu }));
+      fireEvent.click(await screen.findByText(t[action]));
+      await screen.findByRole("alertdialog");
+      const posts = () =>
+        calls.filter((r) => r.method === "POST").map((r) => new URL(r.url).pathname);
+      await confirmAgentAction(
+        paused ? confirmResume : confirmPause,
+        paused ? t.resumeHint : t.pauseHint,
+        () => expect(posts()).toEqual([]),
+      );
+      await waitFor(() => expect(posts()).toEqual([`/api/monitor/queues/mail/${action}`]));
+    },
   );
 });
