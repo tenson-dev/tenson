@@ -5,8 +5,8 @@ import { describe, expect, it } from "vitest";
 
 import { forbiddenAuthReference, listFiles } from "../support/architecture";
 
-describe("ADR-0001 & ADR-0011 architecture boundary for apps/admin", () => {
-  it("keeps server dependencies, provider secrets and AI DevTools out of client and SSR artifacts", () => {
+describe("ADR-0001, ADR-0011 & ADR-0041 architecture boundary for apps/admin", () => {
+  it("keeps server dependencies, provider secrets, AI DevTools and WebMCP out of client and SSR artifacts", () => {
     const distDir = resolve(import.meta.dirname, "../../dist");
     const clientDistDir = resolve(distDir, "client");
     expect(
@@ -22,6 +22,8 @@ describe("ADR-0001 & ADR-0011 architecture boundary for apps/admin", () => {
 
     const forbiddenBundleToken =
       /drizzle-orm|pg-pool|ioredis|@tenson\/(?:agent\/(?:server|testing|mcp)|metering)|AUTH_SECRET|FIELD_ENCRYPTION_KEY|BLIND_INDEX_KEY|apiKeyEncrypted|PHOENIX_API_KEY|LANGFUSE_SECRET_KEY|@tanstack\/(?:react-ai-devtools|ai-devtools-core|ai-openai|ai-mcp)|AiDevtoolsPanel|aiDevtoolsPlugin|tanstack-ai-devtools|tanstack\.ai\.devtools\.eventClient/;
+    const forbiddenWebMcpToken =
+      /\b(?:createAgent|registerTools|__tensonAgent)\b|document\.modelContext/;
     const secrets = [process.env.PHOENIX_API_KEY, process.env.LANGFUSE_SECRET_KEY];
     for (const filePath of listFiles(distDir, /\.(js|mjs|cjs|css|html|json|map)$/)) {
       const content = readFileSync(filePath, "utf8");
@@ -35,6 +37,9 @@ describe("ADR-0001 & ADR-0011 architecture boundary for apps/admin", () => {
         `Forbidden auth engine reference in bundle ${filePath}`,
       ).toBe(false);
       expect(forbiddenBundleToken.test(content), `Server-only code leaked into ${filePath}`).toBe(
+        false,
+      );
+      expect(forbiddenWebMcpToken.test(content), `Dev WebMCP bridge leaked into ${filePath}`).toBe(
         false,
       );
       expect(
