@@ -660,6 +660,9 @@ importers:
       fumadocs-mdx:
         specifier: 15.6.6
         version: 15.6.6(@oxc-project/types@0.164.0)(@types/mdast@4.0.4)(@types/mdx@2.0.14)(@types/react@19.3.4)(fumadocs-core@16.20.6(@mdx-js/mdx@3.1.1(supports-color@10.2.2))(@modelcontextprotocol/server@2.4.0)(@tanstack/react-router@1.172.1(@types/react@19.3.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(@types/estree-jsx@1.0.5)(@types/hast@3.0.5)(@types/mdast@4.0.4)(@types/react@19.3.4)(lucide-react@1.96.0(@types/react@19.3.4)(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(supports-color@10.2.2)(zod@4.6.7))(react@19.3.1)(rolldown@1.6.0)(supports-color@10.2.2)(vite@8.4.6(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.16)(yaml@2.9.1))
+      fumadocs-openapi:
+        specifier: 12.6.14
+        version: 12.6.14(79672fe18d287158735b2042e1025025)
       fumadocs-ui:
         specifier: npm:@fumadocs/base-ui@16.19.11
         version: '@fumadocs/base-ui@16.19.11(@date-fns/tz@1.5.0)(@types/mdx@2.0.14)(@types/react@19.3.4)(date-fns@4.4.0)(fumadocs-core@16.20.6(@mdx-js/mdx@3.1.1(supports-color@10.2.2))(@modelcontextprotocol/server@2.4.0)(@tanstack/react-router@1.172.1(@types/react@19.3.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(@types/estree-jsx@1.0.5)(@types/hast@3.0.5)(@types/mdast@4.0.4)(@types/react@19.3.4)(lucide-react@1.96.0(@types/react@19.3.4)(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(supports-color@10.2.2)(zod@4.6.7))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(tailwindcss@4.3.5)(takumi-js@2.22.1(csstype@3.2.3)(react@19.3.1))'
@@ -1954,6 +1957,17 @@ packages:
       takumi-js:
         optional: true
 
+  '@fumadocs/json-schema@0.3.14':
+    resolution: {integrity: sha512-EXVSIh0sbG2XSts0j44vXCpUiDPcwuP+jtQv8BKJgN13WTbHid+euOZNvA/Yom2HDRHrj8QgiWGUYmRiOjKIpQ==}
+    peerDependencies:
+      json-schema-typed: '*'
+      react: ^19.2.0
+    peerDependenciesMeta:
+      json-schema-typed:
+        optional: true
+      react:
+        optional: true
+
   '@fumadocs/tailwind@0.1.5':
     resolution: {integrity: sha512-ohzmuLTfNNRvP6B/Xx31lWJ58xu40NcmI+6mc/jivYeOoofnmdxBKu5gCErTgOE/mUqyVv4GvYeqd9FhoLHphg==}
     peerDependencies:
@@ -1965,12 +1979,30 @@ packages:
   '@fumari/image-size@0.1.1':
     resolution: {integrity: sha512-iaiV2wyzJ4mW358NX4CX3yGit+WjKYzpaQ+rldK9BjL/5jFpeV6ruWnZVq7MEyMn3Gd0DLi8g/79NZAAQaGscw==}
 
+  '@fumari/json-schema-ts@1.0.2':
+    resolution: {integrity: sha512-1NHGl8Oqg50mhpWMvbhqnwFRLBugkGCRubLSH/TrAzTAS99x4z0xFgOVcbJne+yfaZv94ZNdmRWobDvUiZswPg==}
+    peerDependencies:
+      json-schema-typed: '*'
+    peerDependenciesMeta:
+      json-schema-typed:
+        optional: true
+
   '@fumari/oxc-wasm@0.1.0':
     resolution: {integrity: sha512-ypWHoj4HlBPUtWHVbNTGJq05ttLuVhDg2CXOu3qeO7KLzFJLvbK6PLFrdvWdk7n0LO9cL50U7hd6gIGmbx0klg==}
     peerDependencies:
       '@oxc-project/types': '*'
     peerDependenciesMeta:
       '@oxc-project/types':
+        optional: true
+
+  '@fumari/stf@1.1.2':
+    resolution: {integrity: sha512-8PuvETmnMRJjof6BJLFNJBKq9at6Ar1oJWRkedSJ0K/GJ73QPHVSZqTkgXh3hb6uXkQhbbWkv+5WD0Fh50YUGA==}
+    peerDependencies:
+      '@types/react': '*'
+      react: ^19.2.0
+      react-dom: ^19.2.0
+    peerDependenciesMeta:
+      '@types/react':
         optional: true
 
   '@google/genai@2.32.0':
@@ -3324,6 +3356,18 @@ packages:
     engines: {node: '>=22'}
     peerDependencies:
       hono: ^4.12.5 || ^5.0.0
+
+  '@scalar/json-magic@0.24.7':
+    resolution: {integrity: sha512-AWmSpV2CNYk8SWAmYBfT35+N/SN8mvL8jg+KiJQaGOnH4s9neZPZ24W0TX7I9PeWPOvdGcE2A6oZVdJFANIUug==}
+    engines: {node: '>=22.19.0'}
+
+  '@scalar/openapi-types@0.9.10':
+    resolution: {integrity: sha512-rQVlvSLXvP3ljCY7BqKeJ07EjqtzJyaj1OTMVRVRBftmNmxupmmx1xNTnuLnaJIfGnrNEFLW7kyJofzH43wUPg==}
+    engines: {node: '>=22'}
+
+  '@scalar/openapi-upgrader@0.5.10':
+    resolution: {integrity: sha512-n1EfsQDyKCAHH76zG/i4fNk5Wxu7Sr6WKK/r6U4ksjNv1Y1+qFDqbk4mmeV3H+dYJkgzZMyaqFy+3rYvv61b8A==}
+    engines: {node: '>=22'}
 
   '@scalar/schemas@0.25.0':
     resolution: {integrity: sha512-JszcFZLq1K5S5TogXQOWl5JZVwJCCuIv1nADZ4/9ovoR+UVLW0JqgUaNJ4qtHiYvW9U+uXRyYFVlh3xMkMpq5w==}
@@ -5751,6 +5795,24 @@ packages:
       satteri:
         optional: true
       vite:
+        optional: true
+
+  fumadocs-openapi@12.6.14:
+    resolution: {integrity: sha512-UKbtkOcJDUKyouV+MRBd3nYX4QDi76xQ9FHCw09H/nzg8DGmBy/t2s9p6Wgg79wq/+DLIyS9PqtSmkQsb7fKPg==}
+    peerDependencies:
+      '@scalar/api-client-react': ^2.0.20
+      '@types/react': '*'
+      fumadocs-core: ^16.17.11
+      fumadocs-ui: ^16.17.8
+      json-schema-typed: '*'
+      react: ^19.2.0
+      react-dom: ^19.2.0
+    peerDependenciesMeta:
+      '@scalar/api-client-react':
+        optional: true
+      '@types/react':
+        optional: true
+      json-schema-typed:
         optional: true
 
   function-bind@1.1.2:
@@ -9283,15 +9345,37 @@ snapshots:
       - remix
       - tailwindcss
 
+  '@fumadocs/json-schema@0.3.14(@types/react@19.3.4)(json-schema-typed@7.0.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)':
+    dependencies:
+      '@fuma-translate/react': 1.0.2(@types/react@19.3.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      '@scalar/json-magic': 0.24.7
+    optionalDependencies:
+      json-schema-typed: 7.0.3
+      react: 19.3.1
+    transitivePeerDependencies:
+      - '@types/react'
+      - react-dom
+
   '@fumadocs/tailwind@0.1.5(tailwindcss@4.3.5)':
     optionalDependencies:
       tailwindcss: 4.3.5
 
   '@fumari/image-size@0.1.1': {}
 
+  '@fumari/json-schema-ts@1.0.2(json-schema-typed@7.0.3)':
+    optionalDependencies:
+      json-schema-typed: 7.0.3
+
   '@fumari/oxc-wasm@0.1.0(@oxc-project/types@0.164.0)':
     optionalDependencies:
       '@oxc-project/types': 0.164.0
+
+  '@fumari/stf@1.1.2(@types/react@19.3.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)':
+    dependencies:
+      react: 19.3.1
+      react-dom: 19.3.1(react@19.3.1)
+    optionalDependencies:
+      '@types/react': 19.3.4
 
   '@google/genai@2.32.0(supports-color@10.2.2)':
     dependencies:
@@ -10424,6 +10508,20 @@ snapshots:
     dependencies:
       '@scalar/client-side-rendering': 0.4.33
       hono: 4.13.28
+
+  '@scalar/json-magic@0.24.7':
+    dependencies:
+      '@scalar/helpers': 0.21.5
+      pathe: 2.0.3
+      undici: 8.14.1
+      yaml: 2.9.1
+
+  '@scalar/openapi-types@0.9.10': {}
+
+  '@scalar/openapi-upgrader@0.5.10':
+    dependencies:
+      '@scalar/helpers': 0.21.5
+      '@scalar/openapi-types': 0.9.10
 
   '@scalar/schemas@0.25.0':
     dependencies:
@@ -12813,6 +12911,37 @@ snapshots:
       vite: 8.4.6(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.16)(yaml@2.9.1)
     transitivePeerDependencies:
       - '@oxc-project/types'
+      - supports-color
+
+  fumadocs-openapi@12.6.14(79672fe18d287158735b2042e1025025):
+    dependencies:
+      '@base-ui/react': 1.9.0(@date-fns/tz@1.5.0)(@types/react@19.3.4)(date-fns@4.4.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      '@fuma-translate/react': 1.0.2(@types/react@19.3.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      '@fumadocs/json-schema': 0.3.14(@types/react@19.3.4)(json-schema-typed@7.0.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      '@fumari/json-schema-ts': 1.0.2(json-schema-typed@7.0.3)
+      '@fumari/stf': 1.1.2(@types/react@19.3.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      '@scalar/json-magic': 0.24.7
+      '@scalar/openapi-upgrader': 0.5.10
+      chokidar: 6.0.0
+      class-variance-authority: 0.7.1
+      cn: 0.5.2
+      fumadocs-core: 16.20.6(@mdx-js/mdx@3.1.1(supports-color@10.2.2))(@modelcontextprotocol/server@2.4.0)(@tanstack/react-router@1.172.1(@types/react@19.3.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(@types/estree-jsx@1.0.5)(@types/hast@3.0.5)(@types/mdast@4.0.4)(@types/react@19.3.4)(lucide-react@1.96.0(@types/react@19.3.4)(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(supports-color@10.2.2)(zod@4.6.7)
+      fumadocs-ui: '@fumadocs/base-ui@16.19.11(@date-fns/tz@1.5.0)(@types/mdx@2.0.14)(@types/react@19.3.4)(date-fns@4.4.0)(fumadocs-core@16.20.6(@mdx-js/mdx@3.1.1(supports-color@10.2.2))(@modelcontextprotocol/server@2.4.0)(@tanstack/react-router@1.172.1(@types/react@19.3.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(@types/estree-jsx@1.0.5)(@types/hast@3.0.5)(@types/mdast@4.0.4)(@types/react@19.3.4)(lucide-react@1.96.0(@types/react@19.3.4)(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(supports-color@10.2.2)(zod@4.6.7))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(tailwindcss@4.3.5)(takumi-js@2.22.1(csstype@3.2.3)(react@19.3.1))'
+      github-slugger: 2.0.0
+      react: 19.3.1
+      react-dom: 19.3.1(react@19.3.1)
+      remark-parse: 11.0.0(supports-color@10.2.2)
+      remark-rehype: 11.1.2
+      shiki: 4.8.2
+      undici: 8.14.1
+      unified: 11.0.5
+      yaml: 2.9.1
+    optionalDependencies:
+      '@types/react': 19.3.4
+      json-schema-typed: 7.0.3
+    transitivePeerDependencies:
+      - '@date-fns/tz'
+      - date-fns
       - supports-color
 
   function-bind@1.1.2: {}

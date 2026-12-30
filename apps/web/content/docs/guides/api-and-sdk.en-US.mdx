@@ -8,7 +8,7 @@ Tenson describes requests and responses with Hono and Zod. Admin consumes genera
 
 ## Inspect the API
 
-Run `pnpm dev` locally to access both endpoints.
+You can browse the version-pinned read-only [API reference](/en-US/api-reference) or download [openapi.json](/openapi.json) on the website without deploying a server. Run `pnpm dev` locally to access both live endpoints.
 
 | Endpoint                                  | Purpose                                                 |
 | ----------------------------------------- | ------------------------------------------------------- |
@@ -41,7 +41,7 @@ Run this from the repository root. Static export runs independently of PostgreSQ
 pnpm openapi:sync
 ```
 
-Review changes in `packages/api-client/src/generated/`. Import `ApiPaths` and `ApiComponents` from `@tenson/api-client` to extract endpoint types.
+Review changes in `packages/api-client/src/generated/` and `apps/web/public/openapi.json`. Import `ApiPaths` and `ApiComponents` from `@tenson/api-client` to extract endpoint types.
 
 </Step>
 <Step>

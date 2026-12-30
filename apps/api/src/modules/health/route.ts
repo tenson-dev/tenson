@@ -26,7 +26,8 @@ const liveRoute = createRoute({
   method: "get",
   path: "/livez",
   tags: ["System"],
-  summary: "Check whether the API process responds",
+  summary: "Check liveness",
+  description: "Check whether the API process responds",
   responses: {
     200: jsonResponse("Process is alive", livenessResponseSchema),
     ...errorResponses(429),
@@ -37,7 +38,8 @@ const readyRoute = createRoute({
   method: "get",
   path: "/readyz",
   tags: ["System"],
-  summary: "Check API readiness and dependency availability",
+  summary: "Check readiness",
+  description: "Check API readiness and dependency availability",
   responses: {
     200: jsonResponse("Service and dependencies are ready", healthResponseSchema),
     503: jsonResponse("Service is draining or a dependency is unavailable", healthResponseSchema),

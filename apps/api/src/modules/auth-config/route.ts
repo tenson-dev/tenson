@@ -18,7 +18,8 @@ const getAuthConfigRoute = createRoute({
   method: "get",
   path: "/api/auth-config",
   tags: ["Auth"],
-  summary: "Get public runtime authentication UI configuration",
+  summary: "Get auth config",
+  description: "Get public runtime authentication UI configuration",
   responses: {
     200: jsonResponse("Non-secret runtime authentication settings", authConfigResponseSchema),
   },

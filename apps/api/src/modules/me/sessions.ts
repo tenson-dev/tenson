@@ -14,7 +14,8 @@ const listSessions = createRoute({
   method: "get",
   path: "/api/me/sessions",
   tags: ["Auth"],
-  summary: "List the current User's active Sessions",
+  summary: "List active sessions",
+  description: "List the current User's active Sessions",
   responses: {
     200: jsonResponse(
       "Active Sessions, excluding Impersonation",
@@ -28,7 +29,8 @@ const revokeSession = createRoute({
   method: "delete",
   path: "/api/me/sessions/{sessionId}",
   tags: ["Auth"],
-  summary: "Revoke one other Session belonging to the current User",
+  summary: "Revoke session",
+  description: "Revoke one other Session belonging to the current User",
   request: { params: z.object({ sessionId: z.string().min(1) }) },
   responses: revokeSessionsResponses,
 });
@@ -37,7 +39,8 @@ const revokeOthers = createRoute({
   method: "post",
   path: "/api/me/sessions/revoke-others",
   tags: ["Auth"],
-  summary: "Revoke the current User's other login Sessions",
+  summary: "Revoke other sessions",
+  description: "Revoke the current User's other login Sessions",
   responses: revokeSessionsResponses,
 });
 

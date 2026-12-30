@@ -23,7 +23,8 @@ const listAgentRunsRoute = createRoute({
   method: "get",
   path: "/api/agent/runs",
   tags,
-  summary: "Paginated Agent Run operational search scoped by RBAC Data Scope",
+  summary: "List agent runs",
+  description: "Paginated Agent Run operational search scoped by RBAC Data Scope",
   request: { query: listAgentRunsQuerySchema },
   responses: {
     200: jsonResponse("Paginated Agent Runs", listAgentRunsResponseSchema),
@@ -35,7 +36,8 @@ const getAgentRunDetailRoute = createRoute({
   method: "get",
   path: "/api/agent/runs/{runId}",
   tags,
-  summary: "Get Run Evidence and the visible HITL chain for one Agent Run",
+  summary: "Get run evidence",
+  description: "Get Run Evidence and the visible HITL chain for one Agent Run",
   request: {
     params: agentRunIdParamSchema,
     query: listAgentRunsQuerySchema.pick({ automationId: true }),
@@ -50,7 +52,8 @@ const exportRunRoute = createRoute({
   method: "get",
   path: "/api/agent/runs/{runId}/export",
   tags,
-  summary: "Download redacted Run Evidence for a visible HITL chain",
+  summary: "Export run evidence",
+  description: "Download redacted Run Evidence for a visible HITL chain",
   request: {
     params: agentRunIdParamSchema,
     query: z.object({ format: z.enum(["json", "markdown"]) }),

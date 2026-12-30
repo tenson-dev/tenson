@@ -34,7 +34,8 @@ const listHandlersRoute = createRoute({
   method: "get",
   path: "/api/monitor/jobs/handlers",
   tags: ["Monitor"],
-  summary: "List allowlisted Scheduled Job handlers and payload schemas",
+  summary: "List job handlers",
+  description: "List allowlisted Scheduled Job handlers and payload schemas",
   responses: {
     200: jsonResponse("Allowlisted Scheduled Job handlers", listJobHandlersResponseSchema),
     ...errorResponses(401, 403),
@@ -45,7 +46,8 @@ const previewCronRoute = createRoute({
   method: "get",
   path: "/api/monitor/jobs/cron-preview",
   tags: ["Monitor"],
-  summary: "Validate a Cron expression and preview upcoming trigger times (UTC)",
+  summary: "Preview cron schedule",
+  description: "Validate a Cron expression and preview upcoming trigger times (UTC)",
   request: { query: cronPreviewQuerySchema },
   responses: {
     200: jsonResponse("Cron validation and upcoming schedule preview", cronPreviewResponseSchema),
@@ -57,7 +59,8 @@ const listScheduledJobOptionsRoute = createRoute({
   method: "get",
   path: "/api/monitor/jobs/options",
   tags: ["Monitor"],
-  summary: "List Scheduled Job options without pagination",
+  summary: "List job options",
+  description: "List Scheduled Job options without pagination",
   responses: {
     200: jsonResponse("Selectable items", scheduledJobOptionsResponseSchema),
     ...errorResponses(401, 403),
@@ -68,7 +71,8 @@ const listJobsRoute = createRoute({
   method: "get",
   path: "/api/monitor/jobs",
   tags: ["Monitor"],
-  summary: "List Scheduled Jobs with pagination, filtering, and next trigger times",
+  summary: "List jobs",
+  description: "List Scheduled Jobs with pagination, filtering, and next trigger times",
   request: { query: listScheduledJobsQuerySchema },
   responses: {
     200: jsonResponse("Paginated Scheduled Jobs", listScheduledJobsResponseSchema),
@@ -80,7 +84,8 @@ const createJobRoute = createRoute({
   method: "post",
   path: "/api/monitor/jobs",
   tags: ["Monitor"],
-  summary: "Create a Scheduled Job and sync it to BullMQ Job Scheduler",
+  summary: "Create job",
+  description: "Create a Scheduled Job and sync it to BullMQ Job Scheduler",
   request: {
     body: requiredJsonBody(createScheduledJobBodySchema),
   },
@@ -94,7 +99,8 @@ const updateJobRoute = createRoute({
   method: "patch",
   path: "/api/monitor/jobs/{id}",
   tags: ["Monitor"],
-  summary: "Update a Scheduled Job and sync changes to BullMQ Job Scheduler",
+  summary: "Update job",
+  description: "Update a Scheduled Job and sync changes to BullMQ Job Scheduler",
   request: {
     params: jobIdParamSchema,
     body: requiredJsonBody(updateScheduledJobBodySchema),
@@ -115,7 +121,8 @@ const toggleJobStatusRoute = createRoute({
   method: "patch",
   path: "/api/monitor/jobs/{id}/status",
   tags: ["Monitor"],
-  summary: "Pause or resume a Scheduled Job and sync BullMQ Job Scheduler immediately",
+  summary: "Toggle job status",
+  description: "Pause or resume a Scheduled Job and sync BullMQ Job Scheduler immediately",
   request: {
     params: jobIdParamSchema,
     body: requiredJsonBody(toggleScheduledJobStatusBodySchema),
@@ -130,7 +137,8 @@ const deleteJobRoute = createRoute({
   method: "delete",
   path: "/api/monitor/jobs/{id}",
   tags: ["Monitor"],
-  summary: "Delete a Scheduled Job and remove it from BullMQ Job Scheduler",
+  summary: "Delete job",
+  description: "Delete a Scheduled Job and remove it from BullMQ Job Scheduler",
   request: { params: jobIdParamSchema },
   responses: {
     200: jsonResponse("Deleted Scheduled Job", deleteScheduledJobResponseSchema),
@@ -142,7 +150,8 @@ const runJobNowRoute = createRoute({
   method: "post",
   path: "/api/monitor/jobs/{id}/run",
   tags: ["Monitor"],
-  summary: "Enqueue an immediate one-off MANUAL execution of a Scheduled Job",
+  summary: "Trigger job",
+  description: "Enqueue an immediate one-off MANUAL execution of a Scheduled Job",
   request: { params: jobIdParamSchema },
   responses: {
     202: jsonResponse("Manual execution job enqueued", triggerJobRunResponseSchema),
@@ -154,7 +163,8 @@ const listJobLogsRoute = createRoute({
   method: "get",
   path: "/api/monitor/job-logs",
   tags: ["Monitor"],
-  summary: "Paginated query of Scheduled Job execution logs",
+  summary: "List job logs",
+  description: "Paginated query of Scheduled Job execution logs",
   request: { query: listJobLogsQuerySchema },
   responses: {
     200: jsonResponse("Paginated Scheduled Job execution logs", listJobLogsResponseSchema),
@@ -166,7 +176,8 @@ const getJobLogDetailRoute = createRoute({
   method: "get",
   path: "/api/monitor/job-logs/{id}",
   tags: ["Monitor"],
-  summary: "Read a single Scheduled Job execution log including full error stack",
+  summary: "Get job log",
+  description: "Read a single Scheduled Job execution log including full error stack",
   request: { params: jobLogIdParamSchema },
   responses: {
     200: jsonResponse("Scheduled Job execution log detail", jobLogDetailSchema),

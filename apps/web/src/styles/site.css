@@ -97,6 +97,12 @@ button {
   align-items: center;
   gap: clamp(24px, 20vw - 210px, 62px);
 }
+@media (min-width: 731px) {
+  .site-header .bar {
+    width: min(90rem, 100%);
+    padding-inline: 24px;
+  }
+}
 .identity {
   display: inline-flex;
   align-items: center;
@@ -643,4 +649,72 @@ button {
       translate: 0 8px;
     }
   }
+}
+
+.api-ref-page {
+  flex: 1 0 auto;
+  display: flex;
+  flex-direction: column;
+  min-inline-size: 0;
+  background: var(--paper);
+}
+
+.api-ref-loading {
+  padding-block: 72px;
+  display: grid;
+  gap: 12px;
+  align-content: start;
+}
+
+.api-ref-eyebrow {
+  margin: 0;
+  font: 600 12px/1.4 var(--mono);
+  color: var(--vivid);
+}
+
+.api-ref-loading h1 {
+  margin: 0;
+  font-size: 26px;
+  font-weight: 650;
+  letter-spacing: -0.02em;
+  color: var(--ink);
+}
+
+.api-ref-loading p {
+  margin: 0;
+  color: var(--muted);
+  font-size: 14px;
+}
+
+.api-ref-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 18px;
+  margin-top: 8px;
+}
+
+.api-ref-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--ink);
+  font: 500 13px/1.4 var(--font-sans);
+  white-space: nowrap;
+  transition: color 0.16s;
+}
+
+.api-ref-link svg {
+  width: 14px;
+  height: 14px;
+  color: var(--muted);
+  flex-shrink: 0;
+}
+
+.api-ref-link:is(:hover, :focus-visible) {
+  color: var(--vivid);
+}
+
+.api-ref-link:is(:hover, :focus-visible) svg {
+  color: var(--vivid);
 }

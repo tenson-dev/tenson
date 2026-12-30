@@ -6,6 +6,7 @@ import { expect, it } from "vitest";
 
 import { i18n, normalizeBasePath, prefix } from "@/i18n/config";
 import { messages } from "@/i18n/messages";
+import { getApiReferenceSlugs } from "@/lib/openapi";
 
 import { docUrls, expectedGroups, useDocsSource, WEB_ROOT } from "../support/docs";
 
@@ -25,7 +26,12 @@ it("points every HTML and sitemap x-default to its English canonical while servi
     readOutput("sitemap.xml").matchAll(/<url>([\s\S]*?)<\/url>/g),
     ([, xml]) => xml!,
   );
-  const paths = ["", ...docUrls("zh-CN")];
+  const paths = [
+    "",
+    "/api-reference",
+    ...getApiReferenceSlugs().map((slug) => `/api-reference/${slug}`),
+    ...docUrls("zh-CN"),
+  ];
   expect(entries).toHaveLength(paths.length * i18n.languages.length);
 
   for (const relative of paths) {
@@ -104,7 +110,7 @@ it.each(i18n.languages)(
     const alternates = i18n.languages
       .filter((alternateLocale) => alternateLocale !== locale)
       .map((alternateLocale) => alternateLocale.replace("-", "_"));
-    for (const page of [prefix(locale), ...docUrls(locale)]) {
+    for (const page of [prefix(locale), `${prefix(locale)}/api-reference`, ...docUrls(locale)]) {
       const head = readOutput(page + "/index.html").split("</head>")[0]!;
       const meta = Object.fromEntries(
         Array.from(
@@ -219,6 +225,30 @@ it.each(i18n.languages)(
         ]);
       }
     }
+  },
+);
+
+it.each(i18n.languages)(
+  "publishes webpage and breadcrumb structured data on the %s API reference page",
+  (locale) => {
+    const home = site + (prefix(locale) || "/");
+    const url = site + prefix(locale) + "/api-reference";
+    const labels = messages[locale];
+    const { WebPage, BreadcrumbList } = readGraph(prefix(locale) + "/api-reference");
+    expect(WebPage).toMatchObject({
+      "@id": url + "#webpage",
+      name: `${labels.api} — Tenson`,
+      description: labels.apiRefDescription,
+      url,
+      inLanguage: locale,
+      publisher: { "@id": site + "/#organization" },
+      isPartOf: { "@id": home + "#website" },
+      about: { "@id": site + "/#software" },
+    });
+    expect(BreadcrumbList?.itemListElement).toEqual([
+      { "@type": "ListItem", position: 1, name: labels.home, item: home },
+      { "@type": "ListItem", position: 2, name: labels.api, item: url },
+    ]);
   },
 );
 

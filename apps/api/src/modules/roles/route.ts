@@ -45,7 +45,8 @@ const listPermissionsRoute = createRoute({
   method: "get",
   path: "/api/permissions",
   tags: ["Roles"],
-  summary: "List read-only code-owned Permission catalog tree items",
+  summary: "List permissions",
+  description: "List read-only code-owned Permission catalog tree items",
   responses: {
     200: jsonResponse("Permission catalog list", permissionListResponseSchema),
     ...errorResponses(401, 403),
@@ -56,7 +57,8 @@ const listRolesRoute = createRoute({
   method: "get",
   path: "/api/roles",
   tags: ["Roles"],
-  summary: "Paginated Role list with Permissions and Data Scope metadata",
+  summary: "List roles",
+  description: "Paginated Role list with Permissions and Data Scope metadata",
   request: { query: roleListQuerySchema },
   responses: {
     200: jsonResponse("Paginated Roles", roleListResponseSchema),
@@ -68,7 +70,8 @@ const listRoleOptionsRoute = createRoute({
   method: "get",
   path: "/api/roles/options",
   tags: ["Roles"],
-  summary: "List Role options without pagination",
+  summary: "List role options",
+  description: "List Role options without pagination",
   responses: {
     200: jsonResponse("Selectable items", roleOptionsResponseSchema),
     ...errorResponses(401, 403),
@@ -79,7 +82,7 @@ const getRoleRoute = createRoute({
   method: "get",
   path: "/api/roles/{id}",
   tags: ["Roles"],
-  summary: "Get Role detail by ID",
+  summary: "Get role",
   request: { params: roleIdParamSchema },
   responses: {
     200: jsonResponse("Role detail", roleItemSchema),
@@ -91,7 +94,8 @@ const createRoleRoute = createRoute({
   method: "post",
   path: "/api/roles",
   tags: ["Roles"],
-  summary: "Create a Role with Permissions and five-level Data Scope",
+  summary: "Create role",
+  description: "Create a Role with Permissions and five-level Data Scope",
   request: {
     body: requiredJsonBody(createRoleBodySchema),
   },
@@ -105,7 +109,8 @@ const updateRoleRoute = createRoute({
   method: "patch",
   path: "/api/roles/{id}",
   tags: ["Roles"],
-  summary: "Update a Role and immediately invalidate affected Users' Authorization Snapshots",
+  summary: "Update role",
+  description: "Update a Role and immediately invalidate affected Users' Authorization Snapshots",
   request: {
     params: roleIdParamSchema,
     body: requiredJsonBody(updateRoleBodySchema),
@@ -120,7 +125,8 @@ const deleteRoleRoute = createRoute({
   method: "delete",
   path: "/api/roles/{id}",
   tags: ["Roles"],
-  summary: "Delete an unassigned non-built-in Role",
+  summary: "Delete role",
+  description: "Delete an unassigned non-built-in Role",
   request: { params: roleIdParamSchema },
   responses: {
     200: jsonResponse("Deleted Role", deleteRoleResponseSchema),

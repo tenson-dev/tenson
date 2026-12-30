@@ -45,7 +45,8 @@ const list = createRoute({
   method: "get",
   path: "/api/metering/quotas",
   tags,
-  summary: "List quota policies in Data Scope",
+  summary: "List quota policies",
+  description: "List quota policies in Data Scope",
   request: { query: quotasQuerySchema },
   responses: { 200: jsonResponse("Quota policies", quotasResponseSchema), ...errors },
 });
@@ -53,7 +54,8 @@ const targets = createRoute({
   method: "get",
   path: "/api/metering/targets",
   tags,
-  summary: "Find up to 50 quota targets in Data Scope",
+  summary: "List quota targets",
+  description: "Find up to 50 quota targets in Data Scope",
   request: {
     query: z.object({
       scopeType: z.enum(["dept", "user"]),
@@ -69,7 +71,7 @@ const create = createRoute({
   method: "post",
   path: "/api/metering/quotas",
   tags,
-  summary: "Create a quota policy",
+  summary: "Create quota policy",
   request: { body: requiredJsonBody(createQuotaSchema) },
   responses: {
     201: jsonResponse("Created policy", quotaSchema),
@@ -81,7 +83,8 @@ const update = createRoute({
   method: "patch",
   path: "/api/metering/quotas/{id}",
   tags,
-  summary: "Change a quota limit without resetting consumption",
+  summary: "Update quota limit",
+  description: "Change a quota limit without resetting consumption",
   request: { params: quotaParamSchema, body: requiredJsonBody(updateQuotaSchema) },
   responses: {
     200: jsonResponse("Updated policy", quotaSchema),
@@ -93,7 +96,7 @@ const remove = createRoute({
   method: "delete",
   path: "/api/metering/quotas/{id}",
   tags,
-  summary: "Delete a quota policy",
+  summary: "Delete quota policy",
   request: { params: quotaParamSchema },
   responses: {
     200: jsonResponse("Deleted policy", z.object({ deleted: z.literal(true) })),
@@ -105,7 +108,8 @@ const usage = createRoute({
   method: "get",
   path: "/api/metering/usage",
   tags,
-  summary: "Usage totals by Department for the last N UTC days including today",
+  summary: "Get usage summary",
+  description: "Usage totals by Department for the last N UTC days including today",
   request: { query: usageQuerySchema },
   responses: { 200: jsonResponse("Scoped usage", usageResponseSchema), ...errors },
 });
@@ -120,7 +124,8 @@ const getEnforcementMode = createRoute({
   method: "get",
   path: "/api/metering/enforcement-mode",
   tags,
-  summary: "Read current AI Metering enforcement mode",
+  summary: "Get enforcement mode",
+  description: "Read current AI Metering enforcement mode",
   responses: { 200: jsonResponse("Enforcement mode", enforcementModeSchema), ...errors },
 });
 
@@ -128,7 +133,8 @@ const updateEnforcementMode = createRoute({
   method: "patch",
   path: "/api/metering/enforcement-mode",
   tags,
-  summary: "Update AI Metering enforcement mode",
+  summary: "Update enforcement mode",
+  description: "Update AI Metering enforcement mode",
   request: { body: requiredJsonBody(enforcementModeSchema) },
   responses: { 200: jsonResponse("Updated enforcement mode", enforcementModeSchema), ...errors },
 });

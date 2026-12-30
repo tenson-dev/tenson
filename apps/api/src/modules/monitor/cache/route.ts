@@ -20,7 +20,8 @@ const getCacheOverviewRoute = createRoute({
   method: "get",
   path: "/api/monitor/cache/overview",
   tags: ["Monitor"],
-  summary: "Read Redis runtime metrics (INFO/DBSIZE) and controlled cache namespace directory",
+  summary: "Get cache overview",
+  description: "Read Redis runtime metrics (INFO/DBSIZE) and controlled cache namespace directory",
   responses: {
     200: jsonResponse("Redis runtime overview", cacheOverviewResponseSchema),
     ...errorResponses(401, 403),
@@ -31,7 +32,8 @@ const listCacheKeysRoute = createRoute({
   method: "get",
   path: "/api/monitor/cache/keys",
   tags: ["Monitor"],
-  summary: "Non-blocking cursor-paginated Redis SCAN within an allowlisted namespace",
+  summary: "List cache keys",
+  description: "Non-blocking cursor-paginated Redis SCAN within an allowlisted namespace",
   request: { query: listCacheKeysQuerySchema },
   responses: {
     200: jsonResponse("Scanned cache keys with type and TTL", listCacheKeysResponseSchema),
@@ -43,7 +45,9 @@ const inspectCacheKeyRoute = createRoute({
   method: "get",
   path: "/api/monitor/cache/value",
   tags: ["Monitor"],
-  summary: "Inspect a single allowlisted Redis key with mandatory redaction for sensitive values",
+  summary: "Get cache value",
+  description:
+    "Inspect a single allowlisted Redis key with mandatory redaction for sensitive values",
   request: { query: cacheKeyQuerySchema },
   responses: {
     200: jsonResponse("Redacted cache key preview", cacheKeyValueResponseSchema),
@@ -55,7 +59,8 @@ const deleteCacheKeyRoute = createRoute({
   method: "delete",
   path: "/api/monitor/cache/key",
   tags: ["Monitor"],
-  summary: "Non-blocking UNLINK of a single allowlisted Redis cache key (audited)",
+  summary: "Delete cache key",
+  description: "Non-blocking UNLINK of a single allowlisted Redis cache key (audited)",
   request: { query: cacheKeyQuerySchema },
   responses: {
     200: jsonResponse("Cache key unlinked", deleteCacheKeyResponseSchema),
@@ -67,7 +72,8 @@ const clearCacheNamespaceRoute = createRoute({
   method: "delete",
   path: "/api/monitor/cache/namespace/{namespace}",
   tags: ["Monitor"],
-  summary: "Non-blocking SCAN + chunked UNLINK of all keys under an allowlisted namespace",
+  summary: "Clear cache namespace",
+  description: "Non-blocking SCAN + chunked UNLINK of all keys under an allowlisted namespace",
   request: { params: cacheNamespaceParamSchema },
   responses: {
     200: jsonResponse("Namespace cleared", clearCacheNamespaceResponseSchema),

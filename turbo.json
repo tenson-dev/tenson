@@ -34,6 +34,11 @@
       "inputs": ["../../apps/api/dist/openapi.json", "package.json"],
       "outputs": ["src/generated/**"]
     },
+    "@tenson/web#openapi:sync": {
+      "dependsOn": ["@tenson/api#openapi:export"],
+      "inputs": ["../../apps/api/dist/openapi.json", "package.json"],
+      "outputs": ["public/openapi.json"]
+    },
     "@tenson/api-client#typecheck": {
       "dependsOn": ["generate", "^build"],
       "outputs": []

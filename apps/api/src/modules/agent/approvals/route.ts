@@ -36,7 +36,7 @@ const detail = createRoute({
   method: "get",
   path: "/api/agents/approvals/{interruptId}",
   tags,
-  summary: "Inspect a write approval",
+  summary: "Inspect write approval",
   request: { params: approvalParams },
   responses: { 200: jsonResponse("Approval", approvalItem), ...errorResponses(400, 401, 403, 404) },
 });
@@ -44,7 +44,8 @@ const decide = createRoute({
   method: "post",
   path: "/api/agents/approvals/{interruptId}/decide",
   tags,
-  summary: "Decide a pending write approval",
+  summary: "Decide write approval",
+  description: "Decide a pending write approval",
   request: { params: approvalParams, body: requiredJsonBody(decisionBody) },
   responses: {
     202: jsonResponse("Decision accepted", accepted),

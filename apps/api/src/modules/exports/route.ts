@@ -26,7 +26,8 @@ export const getExportDownloadUrlRoute = createRoute({
   method: "get",
   path: "/api/exports/{id}/download-url",
   tags: ["Exports"],
-  summary: "Issue a fresh short-lived presigned GET URL for an owned completed Export Job",
+  summary: "Download export",
+  description: "Issue a fresh short-lived presigned GET URL for an owned completed Export Job",
   request: { params: exportJobIdParamSchema },
   responses: {
     200: jsonResponse(
@@ -50,7 +51,8 @@ export function createExportContracts(endpoints: readonly ExportEndpoint[]) {
       method: "post",
       path: endpoint.path,
       tags: [endpoint.tag],
-      summary: "Export authorized records as an Excel workbook",
+      summary: "Export to Excel",
+      description: "Export authorized records as an Excel workbook",
       request: { body: requiredJsonBody(endpoint.requestSchema) },
       responses: {
         200: {
@@ -71,7 +73,8 @@ export function createExportContracts(endpoints: readonly ExportEndpoint[]) {
     method: "get",
     path: "/api/exports",
     tags: ["Exports"],
-    summary: "List Export Jobs initiated by the current authenticated User",
+    summary: "List export jobs",
+    description: "List Export Jobs initiated by the current authenticated User",
     request: { query: listExportJobsQuerySchema },
     responses: {
       200: jsonResponse(

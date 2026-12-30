@@ -10,16 +10,22 @@ import { defineConfig, runnerImport } from "vite";
 
 import workspace from "../../package.json" with { type: "json" };
 import { i18n, normalizeBasePath, prefix, withBasePath } from "./src/i18n/config.ts";
+import type * as openapiModule from "./src/lib/openapi";
 import type * as sourceModule from "./src/lib/source";
 
 const basePath = normalizeBasePath(process.env.VITE_BASE_PATH);
 
-const { docsLlms, source } = (
-  await runnerImport<typeof sourceModule>("./src/lib/source.ts", {
+const [{ docsLlms, source }, { getApiReferenceSlugs }] = await Promise.all([
+  runnerImport<typeof sourceModule>("./src/lib/source.ts", {
     plugins: [fumadocsMdx()],
     resolve: { tsconfigPaths: true },
-  })
-).module;
+  }).then((m) => m.module),
+  runnerImport<typeof openapiModule>("./src/lib/openapi.ts", {
+    resolve: { tsconfigPaths: true },
+  }).then((m) => m.module),
+]);
+
+const apiSlugs = getApiReferenceSlugs();
 
 const nitroRoutes = [
   ...(
@@ -36,7 +42,11 @@ const nitroRoutes = [
 ];
 
 const prerenderPaths = [
-  ...i18n.languages.map((locale) => prefix(locale) || "/"),
+  ...i18n.languages.flatMap((locale) => [
+    prefix(locale) || "/",
+    `${prefix(locale)}/api-reference`,
+    ...apiSlugs.map((slug) => `${prefix(locale)}/api-reference/${slug}`),
+  ]),
   ...source.getPages().map(({ url }) => url),
   "/api/search",
 ];

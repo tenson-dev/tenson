@@ -17,6 +17,7 @@ import { Route as Char123LocaleChar125IndexRouteImport } from './routes/{-$local
 import { Route as Char123LocaleChar125DocsDotmdRouteImport } from './routes/{-$locale}/docs[.]md'
 import { Route as Char123LocaleChar125LlmsFullDottxtRouteImport } from './routes/{-$locale}/llms-full[.]txt'
 import { Route as Char123LocaleChar125LlmsDottxtRouteImport } from './routes/{-$locale}/llms[.]txt'
+import { Route as Char123LocaleChar125ApiReferenceSplatRouteImport } from './routes/{-$locale}/api-reference/$'
 import { Route as Char123LocaleChar125DocsSplatRouteImport } from './routes/{-$locale}/docs/$'
 import { Route as Char123LocaleChar125DocsChar123Char125DotmdRouteImport } from './routes/{-$locale}/docs/{$}[.]md'
 
@@ -64,6 +65,12 @@ const Char123LocaleChar125LlmsDottxtRoute =
     path: '/{-$locale}/llms.txt',
     getParentRoute: () => rootRouteImport,
   } as any)
+const Char123LocaleChar125ApiReferenceSplatRoute =
+  Char123LocaleChar125ApiReferenceSplatRouteImport.update({
+    id: '/{-$locale}/api-reference/$',
+    path: '/{-$locale}/api-reference/$',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 const Char123LocaleChar125DocsSplatRoute =
   Char123LocaleChar125DocsSplatRouteImport.update({
     id: '/{-$locale}/docs/$',
@@ -86,6 +93,7 @@ export interface FileRoutesByFullPath {
   '/{-$locale}/llms-full.txt': typeof Char123LocaleChar125LlmsFullDottxtRoute
   '/{-$locale}/llms.txt': typeof Char123LocaleChar125LlmsDottxtRoute
   '/{-$locale}/': typeof Char123LocaleChar125IndexRoute
+  '/{-$locale}/api-reference/$': typeof Char123LocaleChar125ApiReferenceSplatRoute
   '/{-$locale}/docs/$': typeof Char123LocaleChar125DocsSplatRoute
   '/{-$locale}/docs/{$}.md': typeof Char123LocaleChar125DocsChar123Char125DotmdRoute
 }
@@ -98,6 +106,7 @@ export interface FileRoutesByTo {
   '/{-$locale}/llms-full.txt': typeof Char123LocaleChar125LlmsFullDottxtRoute
   '/{-$locale}/llms.txt': typeof Char123LocaleChar125LlmsDottxtRoute
   '/{-$locale}': typeof Char123LocaleChar125IndexRoute
+  '/{-$locale}/api-reference/$': typeof Char123LocaleChar125ApiReferenceSplatRoute
   '/{-$locale}/docs/$': typeof Char123LocaleChar125DocsSplatRoute
   '/{-$locale}/docs/{$}.md': typeof Char123LocaleChar125DocsChar123Char125DotmdRoute
 }
@@ -111,6 +120,7 @@ export interface FileRoutesById {
   '/{-$locale}/llms-full.txt': typeof Char123LocaleChar125LlmsFullDottxtRoute
   '/{-$locale}/llms.txt': typeof Char123LocaleChar125LlmsDottxtRoute
   '/{-$locale}/': typeof Char123LocaleChar125IndexRoute
+  '/{-$locale}/api-reference/$': typeof Char123LocaleChar125ApiReferenceSplatRoute
   '/{-$locale}/docs/$': typeof Char123LocaleChar125DocsSplatRoute
   '/{-$locale}/docs/{$}.md': typeof Char123LocaleChar125DocsChar123Char125DotmdRoute
 }
@@ -125,6 +135,7 @@ export interface FileRouteTypes {
     | '/{-$locale}/llms-full.txt'
     | '/{-$locale}/llms.txt'
     | '/{-$locale}/'
+    | '/{-$locale}/api-reference/$'
     | '/{-$locale}/docs/$'
     | '/{-$locale}/docs/{$}.md'
   fileRoutesByTo: FileRoutesByTo
@@ -137,6 +148,7 @@ export interface FileRouteTypes {
     | '/{-$locale}/llms-full.txt'
     | '/{-$locale}/llms.txt'
     | '/{-$locale}'
+    | '/{-$locale}/api-reference/$'
     | '/{-$locale}/docs/$'
     | '/{-$locale}/docs/{$}.md'
   id:
@@ -149,6 +161,7 @@ export interface FileRouteTypes {
     | '/{-$locale}/llms-full.txt'
     | '/{-$locale}/llms.txt'
     | '/{-$locale}/'
+    | '/{-$locale}/api-reference/$'
     | '/{-$locale}/docs/$'
     | '/{-$locale}/docs/{$}.md'
   fileRoutesById: FileRoutesById
@@ -162,6 +175,7 @@ export interface RootRouteChildren {
   Char123LocaleChar125LlmsFullDottxtRoute: typeof Char123LocaleChar125LlmsFullDottxtRoute
   Char123LocaleChar125LlmsDottxtRoute: typeof Char123LocaleChar125LlmsDottxtRoute
   Char123LocaleChar125IndexRoute: typeof Char123LocaleChar125IndexRoute
+  Char123LocaleChar125ApiReferenceSplatRoute: typeof Char123LocaleChar125ApiReferenceSplatRoute
   Char123LocaleChar125DocsSplatRoute: typeof Char123LocaleChar125DocsSplatRoute
   Char123LocaleChar125DocsChar123Char125DotmdRoute: typeof Char123LocaleChar125DocsChar123Char125DotmdRoute
 }
@@ -224,6 +238,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof Char123LocaleChar125LlmsDottxtRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/{-$locale}/api-reference/$': {
+      id: '/{-$locale}/api-reference/$'
+      path: '/{-$locale}/api-reference/$'
+      fullPath: '/{-$locale}/api-reference/$'
+      preLoaderRoute: typeof Char123LocaleChar125ApiReferenceSplatRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/{-$locale}/docs/$': {
       id: '/{-$locale}/docs/$'
       path: '/{-$locale}/docs/$'
@@ -251,6 +272,8 @@ const rootRouteChildren: RootRouteChildren = {
     Char123LocaleChar125LlmsFullDottxtRoute,
   Char123LocaleChar125LlmsDottxtRoute: Char123LocaleChar125LlmsDottxtRoute,
   Char123LocaleChar125IndexRoute: Char123LocaleChar125IndexRoute,
+  Char123LocaleChar125ApiReferenceSplatRoute:
+    Char123LocaleChar125ApiReferenceSplatRoute,
   Char123LocaleChar125DocsSplatRoute: Char123LocaleChar125DocsSplatRoute,
   Char123LocaleChar125DocsChar123Char125DotmdRoute:
     Char123LocaleChar125DocsChar123Char125DotmdRoute,

@@ -111,7 +111,8 @@ const exportThread = createRoute({
   method: "get",
   path: "/api/agents/{agentId}/threads/{threadId}/export",
   tags,
-  summary: "Export my conversation as redacted Markdown",
+  summary: "Export conversation",
+  description: "Export my conversation as redacted Markdown",
   request: { params: threadParams },
   responses: {
     200: {
@@ -154,7 +155,8 @@ const feedback = createRoute({
   method: "post",
   path: "/api/agents/{agentId}/feedback",
   tags,
-  summary: "Rate an assistant reply in my conversation",
+  summary: "Rate assistant reply",
+  description: "Rate an assistant reply in my conversation",
   request: { params, body: requiredJsonBody(agentFeedbackSchema.clone().openapi("AgentFeedback")) },
   responses: {
     202: jsonResponse("Feedback accepted", z.object({ accepted: z.literal(true) })),
@@ -166,7 +168,8 @@ const capabilities = createRoute({
   path: "/api/agents/{agentId}/capabilities",
   operationId: "getAgentCapabilities",
   tags,
-  summary: "Get conversation readiness, available chat models and optional capability flags",
+  summary: "Get agent capabilities",
+  description: "Get conversation readiness, available chat models and optional capability flags",
   request: { params },
   responses: { 200: jsonResponse("Agent capabilities", agentCapabilities), ...errors },
 });
@@ -175,7 +178,8 @@ const transcribe = createRoute({
   path: "/api/agents/transcribe",
   operationId: "transcribeAgentAudio",
   tags,
-  summary: "Transcribe a short voice dictation audio clip into text",
+  summary: "Transcribe audio",
+  description: "Transcribe a short voice dictation audio clip into text",
   request: {
     query: z.object({ agentId: agentSlug.optional() }),
     body: {

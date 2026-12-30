@@ -31,7 +31,8 @@ const list = createRoute({
   path: "/api/agents/models",
   operationId: "listAgentModels",
   tags,
-  summary: "List models, shared connections and supported providers",
+  summary: "List models",
+  description: "List models, shared connections and supported providers",
   responses: {
     200: jsonResponse("Model catalog", modelList),
     ...errorResponses(401, 403, 429),
@@ -42,7 +43,8 @@ const status = createRoute({
   path: "/api/agents/models/ollama",
   operationId: "getOllamaStatus",
   tags,
-  summary: "Check Ollama and list installed models",
+  summary: "Get Ollama status",
+  description: "Check Ollama and list installed models",
   responses: {
     200: jsonResponse("Ollama status and installed models", ollamaStatus),
     ...errorResponses(401, 403, 429),
@@ -53,7 +55,8 @@ const pull = createRoute({
   path: "/api/agents/models/ollama/pull",
   operationId: "pullOllamaModel",
   tags,
-  summary: "Download a model on the configured Ollama server",
+  summary: "Pull Ollama model",
+  description: "Download a model on the configured Ollama server",
   request: { body: requiredJsonBody(pullBody) },
   responses: {
     200: {
@@ -68,7 +71,8 @@ const create = createRoute({
   path: "/api/agents/models",
   operationId: "createAgentModel",
   tags,
-  summary: "Create a model with a new or existing connection",
+  summary: "Create model",
+  description: "Create a model with a new or existing connection",
   request: { body: requiredJsonBody(modelBody) },
   responses: {
     201: jsonResponse("Created model", modelItem),
@@ -80,7 +84,8 @@ const discover = createRoute({
   path: "/api/agents/models/discover",
   operationId: "discoverAgentModels",
   tags,
-  summary: "List candidate models for a new or existing connection without saving it",
+  summary: "Discover models",
+  description: "List candidate models for a new or existing connection without saving it",
   request: { body: requiredJsonBody(discoveryBody) },
   responses: {
     200: jsonResponse("Model candidates", discoveryResult),
@@ -92,7 +97,8 @@ const addBatch = createRoute({
   path: "/api/agents/models/batch",
   operationId: "createAgentModelBatch",
   tags,
-  summary: "Add selected models on one connection in a single transaction",
+  summary: "Batch create models",
+  description: "Add selected models on one connection in a single transaction",
   request: { body: requiredJsonBody(batchBody) },
   responses: {
     201: jsonResponse("Created models", z.object({ items: z.array(modelItem) })),
@@ -104,7 +110,8 @@ const update = createRoute({
   path: "/api/agents/models/{id}",
   operationId: "updateAgentModel",
   tags,
-  summary: "Update a model or switch its connection",
+  summary: "Update model",
+  description: "Update a model or switch its connection",
   request: { params: modelIdParams, body: requiredJsonBody(modelBody) },
   responses: {
     200: jsonResponse("Updated model", modelItem),
@@ -116,7 +123,8 @@ const remove = createRoute({
   path: "/api/agents/models/{id}",
   operationId: "deleteAgentModel",
   tags,
-  summary: "Delete a model and release its connection when no longer used",
+  summary: "Delete model",
+  description: "Delete a model and release its connection when no longer used",
   request: { params: modelIdParams },
   responses: {
     200: jsonResponse("Deleted model", z.object({ deleted: z.literal(true) })),
@@ -128,7 +136,8 @@ const debug = createRoute({
   path: "/api/agents/models/{id}/debug",
   operationId: "debugAgentModel",
   tags,
-  summary: "Run one test with a saved model",
+  summary: "Debug model",
+  description: "Run one test with a saved model",
   request: { params: modelIdParams, body: requiredJsonBody(debugBody) },
   responses: {
     200: jsonResponse("Model test result", debugResult),
@@ -140,7 +149,8 @@ const debugStream = createRoute({
   path: "/api/agents/models/{id}/debug/stream",
   operationId: "streamAgentModelDebug",
   tags,
-  summary: "Stream a multi-turn test of a saved language model",
+  summary: "Stream model debug",
+  description: "Stream a multi-turn test of a saved language model",
   request: { params: modelIdParams, body: requiredJsonBody(streamDebugBody) },
   responses: {
     200: {
@@ -155,7 +165,8 @@ const test = createRoute({
   path: "/api/agents/models/test",
   operationId: "testAgentModel",
   tags,
-  summary: "Test model connectivity without saving the draft",
+  summary: "Test model",
+  description: "Test model connectivity without saving the draft",
   request: { body: requiredJsonBody(modelBody) },
   responses: {
     200: jsonResponse("Model responded", z.object({ ok: z.literal(true) })),
@@ -167,7 +178,8 @@ const updateConnection = createRoute({
   path: "/api/agents/models/connections/{id}",
   operationId: "updateAgentModelConnection",
   tags,
-  summary: "Edit a shared connection for every model using it",
+  summary: "Update model connection",
+  description: "Edit a shared connection for every model using it",
   request: { params: modelIdParams, body: requiredJsonBody(modelConnectionBody) },
   responses: {
     200: jsonResponse("Updated shared connection", modelConnection),

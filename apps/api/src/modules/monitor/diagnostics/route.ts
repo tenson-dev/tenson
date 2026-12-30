@@ -21,7 +21,8 @@ const health = createRoute({
   method: "get",
   path: "/api/monitor/diagnostics/health",
   tags: ["Monitor"],
-  summary: "Check live dependency health probes",
+  summary: "Check dependency health",
+  description: "Check live dependency health probes",
   responses: {
     200: jsonResponse("Dependency health probes", diagnosticHealthSchema),
     ...errorResponses(401, 403),
@@ -43,7 +44,8 @@ const trigger = createRoute({
   method: "post",
   path: "/api/monitor/diagnostics/storage-inspections",
   tags: ["Monitor"],
-  summary: "Queue a read-only storage inspection",
+  summary: "Trigger storage inspection",
+  description: "Queue a read-only storage inspection",
   responses: {
     202: jsonResponse("Pending inspection", inspectionSchema),
     ...errorResponses(401, 403, 409, 503),
@@ -53,7 +55,8 @@ const detail = createRoute({
   method: "get",
   path: "/api/monitor/diagnostics/storage-inspections/{id}",
   tags: ["Monitor"],
-  summary: "Read an inspection and its orphan sample",
+  summary: "Get storage inspection",
+  description: "Read an inspection and its orphan sample",
   request: { params: inspectionParams },
   responses: {
     200: jsonResponse("Inspection report", detailSchema),
@@ -64,7 +67,8 @@ const sample = createRoute({
   method: "get",
   path: "/api/monitor/diagnostics/storage-inspections/{id}/export",
   tags: ["Monitor"],
-  summary: "Download sampled orphan metadata",
+  summary: "Export orphan sample",
+  description: "Download sampled orphan metadata",
   request: {
     params: inspectionParams,
     query: z.object({ format: z.enum(["json", "csv"]).default("json") }),
@@ -84,7 +88,8 @@ const snapshot = createRoute({
   method: "post",
   path: "/api/monitor/diagnostics/snapshot",
   tags: ["Monitor"],
-  summary: "Download a redacted diagnostic snapshot",
+  summary: "Download diagnostic snapshot",
+  description: "Download a redacted diagnostic snapshot",
   responses: {
     200: jsonResponse("Diagnostic snapshot", snapshotSchema),
     ...errorResponses(401, 403, 503),

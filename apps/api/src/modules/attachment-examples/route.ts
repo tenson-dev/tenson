@@ -28,7 +28,8 @@ const listCandidatesRoute = createRoute({
   method: "get",
   path: "/api/attachment-examples/{field}/candidates",
   tags: ["Attachment examples"],
-  summary: "List eligible standalone files for creation or for editing the supplied recordNo",
+  summary: "List candidate files",
+  description: "List eligible standalone files for creation or for editing the supplied recordNo",
   request: { params: candidateParamSchema, query: exampleCandidateQuerySchema },
   responses: {
     200: jsonResponse("Files available for this field", fileCandidatesSchema),
@@ -40,7 +41,8 @@ const createExampleRoute = createRoute({
   method: "post",
   path: "/api/attachment-examples",
   tags: ["Attachment examples"],
-  summary: "Create an example record and save its attachments",
+  summary: "Create attachment example",
+  description: "Create an example record and save its attachments",
   request: { body: requiredJsonBody(createAttachmentExampleSchema) },
   responses: {
     201: jsonResponse("Example record", attachmentExampleSchema),
@@ -52,7 +54,8 @@ const getExampleRoute = createRoute({
   method: "get",
   path: "/api/attachment-examples/{recordNo}",
   tags: ["Attachment examples"],
-  summary: "Read an example record and its ordered attachments by record number",
+  summary: "Get attachment example",
+  description: "Read an example record and its ordered attachments by record number",
   request: { params: recordNoParamSchema },
   responses: {
     200: jsonResponse("Example record with attachments", attachmentExampleDetailSchema),
@@ -64,7 +67,8 @@ const updateExampleRoute = createRoute({
   method: "patch",
   path: "/api/attachment-examples/{recordNo}",
   tags: ["Attachment examples"],
-  summary:
+  summary: "Update attachment example",
+  description:
     "Replace submitted fields only if their ordered IDs still match expected. An empty array clears a field.",
   request: { params: recordNoParamSchema, body: requiredJsonBody(updateAttachmentExampleSchema) },
   responses: {
@@ -77,7 +81,8 @@ const deleteExampleRoute = createRoute({
   method: "delete",
   path: "/api/attachment-examples/{recordNo}",
   tags: ["Attachment examples"],
-  summary: "Delete an example record and detach all its files",
+  summary: "Delete attachment example",
+  description: "Delete an example record and detach all its files",
   request: { params: recordNoParamSchema },
   responses: {
     200: jsonResponse("Deleted example record", attachmentExampleSchema),
@@ -89,7 +94,8 @@ const downloadRoute = createRoute({
   method: "get",
   path: "/api/attachment-examples/{recordNo}/{field}/{fileId}/download-url",
   tags: ["Attachment examples"],
-  summary: "Download an attachment of a readable example record",
+  summary: "Get attachment download URL",
+  description: "Download an attachment of a readable example record",
   request: { params: attachmentDownloadParamSchema },
   responses: {
     200: jsonResponse("Controlled short-lived download URL", fileDownloadUrlResponseSchema),
@@ -101,7 +107,8 @@ const previewRoute = createRoute({
   method: "get",
   path: "/api/attachment-examples/{recordNo}/{field}/{fileId}/preview-url",
   tags: ["Attachment examples"],
-  summary: "Preview an attachment of a readable example record",
+  summary: "Get attachment preview URL",
+  description: "Preview an attachment of a readable example record",
   request: { params: attachmentDownloadParamSchema },
   responses: {
     200: jsonResponse("Controlled short-lived preview URL", filePreviewUrlResponseSchema),

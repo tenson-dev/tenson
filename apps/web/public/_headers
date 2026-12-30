@@ -2,6 +2,10 @@
   Content-Type: application/json; charset=utf-8
   X-Robots-Tag: noindex
 
+/openapi.json
+  Content-Type: application/json; charset=utf-8
+  X-Robots-Tag: noindex
+
 /__tsr/*
   X-Robots-Tag: noindex
 

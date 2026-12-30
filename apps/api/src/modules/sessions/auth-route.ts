@@ -95,7 +95,8 @@ const signInRoute = createRoute({
   method: "post",
   path: "/api/auth/sign-in",
   tags: ["Auth"],
-  summary: "Sign in a User with credentials and issue a Session Cookie",
+  summary: "Sign in",
+  description: "Sign in a User with credentials and issue a Session Cookie",
   request: {
     headers: captchaHeaderSchema,
     body: requiredJsonBody(signInBodySchema),
@@ -115,7 +116,8 @@ const signOutRoute = createRoute({
   method: "post",
   path: "/api/auth/sign-out",
   tags: ["Auth"],
-  summary: "Revoke the current Session and clear its Cookie",
+  summary: "Sign out",
+  description: "Revoke the current Session and clear its Cookie",
   responses: {
     200: {
       description: "Session revoked or already absent",
@@ -131,7 +133,8 @@ const forgotPasswordRoute = createRoute({
   method: "post",
   path: "/api/auth/forgot-password",
   tags: ["Auth"],
-  summary: "Request a password reset email",
+  summary: "Request password reset",
+  description: "Request a password reset email",
   request: {
     headers: captchaHeaderSchema,
     body: requiredJsonBody(
@@ -149,7 +152,8 @@ const resetPasswordRoute = createRoute({
   method: "post",
   path: "/api/auth/reset-password",
   tags: ["Auth"],
-  summary: "Consume a password reset credential and revoke existing Sessions",
+  summary: "Reset password",
+  description: "Consume a password reset credential and revoke existing Sessions",
   request: {
     body: requiredJsonBody(
       z.strictObject({
@@ -169,7 +173,8 @@ const altchaChallengeRoute = createRoute({
   method: "get",
   path: "/api/auth/altcha/challenge",
   tags: ["Auth"],
-  summary: "Issue a short-lived ALTCHA challenge",
+  summary: "Get ALTCHA challenge",
+  description: "Issue a short-lived ALTCHA challenge",
   responses: {
     200: jsonResponse("Signed proof-of-work challenge", altchaChallengeSchema),
     ...errorResponses(404, 429, 503),
@@ -180,7 +185,8 @@ const getMfaChallengeRoute = createRoute({
   method: "get",
   path: "/api/auth/mfa/challenge",
   tags: ["Auth"],
-  summary: "Inspect the current pending MFA login challenge",
+  summary: "Get MFA challenge",
+  description: "Inspect the current pending MFA login challenge",
   responses: {
     200: jsonResponse("Pending MFA login challenge metadata", mfaLoginChallengeResponseSchema),
     ...errorResponses(401, 429),
@@ -191,7 +197,8 @@ const mfaWebAuthnOptionsRoute = createRoute({
   method: "post",
   path: "/api/auth/mfa/webauthn/options",
   tags: ["Auth"],
-  summary: "Generate WebAuthn authentication options for a pending MFA login challenge",
+  summary: "Get WebAuthn login options",
+  description: "Generate WebAuthn authentication options for a pending MFA login challenge",
   responses: {
     200: jsonResponse("PublicKeyCredentialRequestOptions JSON", z.record(z.string(), z.unknown())),
     ...errorResponses(400, 401, 403, 429),
@@ -202,7 +209,8 @@ const verifyMfaLoginRoute = createRoute({
   method: "post",
   path: "/api/auth/mfa/verify",
   tags: ["Auth"],
-  summary: "Verify a second factor (TOTP, Passkey, or Recovery Code) to issue a Session",
+  summary: "Verify MFA login",
+  description: "Verify a second factor (TOTP, Passkey, or Recovery Code) to issue a Session",
   request: {
     body: requiredJsonBody(mfaLoginVerifyBodySchema),
   },

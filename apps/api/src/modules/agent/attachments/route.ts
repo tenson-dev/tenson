@@ -59,7 +59,8 @@ const candidates = createRoute({
   method: "get",
   path: "/api/agents/{agentId}/threads/{threadId}/attachments/candidates",
   tags,
-  summary: "Find readable originals available for a conversation",
+  summary: "List attachment candidates",
+  description: "Find readable originals available for a conversation",
   request: { params: threadParams, query: chatCandidateQuery.extend(attachmentModelQuery.shape) },
   responses: { 200: jsonResponse("Available files", chatCandidates), ...errors },
 });
@@ -78,7 +79,8 @@ const checkCandidates = createRoute({
   method: "post",
   path: "/api/agents/{agentId}/threads/{threadId}/attachments/candidates/check",
   tags,
-  summary: "Check selected originals without creating references",
+  summary: "Check attachment candidates",
+  description: "Check selected originals without creating references",
   request: selectionRequest,
   responses: {
     200: jsonResponse("Current availability in selection order", availability),
@@ -90,7 +92,8 @@ const batchStatus = createRoute({
   method: "post",
   path: "/api/agents/{agentId}/threads/{threadId}/attachments/status",
   tags,
-  summary: "Read selected files and draft status without starting inspections",
+  summary: "Get attachment statuses",
+  description: "Read selected files and draft status without starting inspections",
   request: selectionRequest,
   responses: {
     200: jsonResponse("Current availability in selection order", availability),
@@ -101,7 +104,8 @@ const candidatePreview = createRoute({
   method: "get",
   path: "/api/agents/{agentId}/threads/{threadId}/attachments/candidates/{fileId}/preview-url",
   tags,
-  summary: "Preview an available file before sending a message",
+  summary: "Preview candidate attachment",
+  description: "Preview an available file before sending a message",
   request: { params: attachmentParams },
   responses: {
     200: jsonResponse("Short-lived candidate preview", filePreviewUrlResponseSchema),
@@ -112,7 +116,8 @@ const capabilities = createRoute({
   method: "get",
   path: "/api/agents/{agentId}/threads/{threadId}/attachments/capabilities",
   tags,
-  summary: "Get attachment limits and formats for a conversation",
+  summary: "Get attachment capabilities",
+  description: "Get attachment limits and formats for a conversation",
   request: { params: threadParams, query: attachmentModelQuery },
   responses: {
     200: jsonResponse(
@@ -138,7 +143,8 @@ const presign = createRoute({
   method: "post",
   path: "/api/agents/{agentId}/threads/{threadId}/attachments/presign-upload",
   tags,
-  summary: "Reserve a private upload for one conversation",
+  summary: "Presign attachment upload",
+  description: "Reserve a private upload for one conversation",
   request: {
     params: threadParams,
     query: attachmentModelQuery,
@@ -155,7 +161,8 @@ const confirm = createRoute({
   method: "post",
   path: "/api/agents/{agentId}/threads/{threadId}/attachments/{fileId}/confirm",
   tags,
-  summary: "Check an uploaded conversation draft and request any required scan",
+  summary: "Confirm attachment upload",
+  description: "Check an uploaded conversation draft and request any required scan",
   request: { params: attachmentParams, query: attachmentModelQuery },
   responses: { 200: jsonResponse("Confirmed attachment", statusSchema), ...errors },
 });
@@ -163,7 +170,8 @@ const status = createRoute({
   method: "get",
   path: "/api/agents/{agentId}/threads/{threadId}/attachments/{fileId}/upload-status",
   tags,
-  summary: "Get the current status of a conversation draft",
+  summary: "Get attachment upload status",
+  description: "Get the current status of a conversation draft",
   request: { params: attachmentParams, query: attachmentModelQuery },
   responses: { 200: jsonResponse("Attachment availability", statusSchema), ...errors },
 });
@@ -173,7 +181,8 @@ const previews = createRoute({
   method: "post",
   path: "/api/agents/{agentId}/threads/{threadId}/attachments/previews",
   tags,
-  summary: "Request short-lived previews for the ordered files of one message",
+  summary: "Get attachment previews",
+  description: "Request short-lived previews for the ordered files of one message",
   request: {
     params: threadParams,
     body: requiredJsonBody(
@@ -202,7 +211,8 @@ const download = createRoute({
   method: "get",
   path: "/api/agents/{agentId}/threads/{threadId}/attachments/{fileId}/download-url",
   tags,
-  summary: "Download an original file through its message reference",
+  summary: "Download attachment",
+  description: "Download an original file through its message reference",
   request: { params: attachmentParams, query: messageTarget },
   responses: {
     200: jsonResponse("Short-lived original file URL", fileDownloadUrlResponseSchema),

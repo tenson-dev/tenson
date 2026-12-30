@@ -8,7 +8,7 @@ Tenson は Hono と Zod でリクエストとレスポンスを定義します�
 
 ## 現在の API を確認
 
-ローカルで `pnpm dev` を実行すると次の 2 つを利用できます。
+サーバーを起動しなくても、公式サイトの読み取り専用 [API リファレンス](/ja-JP/api-reference) や [openapi.json](/openapi.json) でバージョン固定の契約を確認できます。ローカルで `pnpm dev` を実行すると次の 2 つも利用できます。
 
 | アクセス先                                | 用途                         |
 | ----------------------------------------- | ---------------------------- |
@@ -41,7 +41,7 @@ Tenson は Hono と Zod でリクエストとレスポンスを定義します�
 pnpm openapi:sync
 ```
 
-`packages/api-client/src/generated/` の差分を確認します。`ApiPaths` と `ApiComponents` は `@tenson/api-client` からエクスポートされ、API の型を取り出せます。
+`packages/api-client/src/generated/` と `apps/web/public/openapi.json` の差分を確認します。`ApiPaths` と `ApiComponents` は `@tenson/api-client` からエクスポートされ、API の型を取り出せます。
 
 </Step>
 <Step>

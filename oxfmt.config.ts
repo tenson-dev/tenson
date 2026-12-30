@@ -23,6 +23,7 @@ export default defineConfig({
     "**/.claude/skills/**",
     "**/routeTree.gen.ts",
     "packages/api-client/src/generated/**",
+    "apps/web/public/openapi.json",
     "packages/db/drizzle/**",
     "tooling/plop/templates/**",
     "ops/helm/**/templates/**",

@@ -133,6 +133,14 @@ export const messages = {
     workerInfo:
       "生产环境用独立 Worker 处理异步导入导出、定时任务和智能体自动化。模型评估在 API 进程中运行。",
     queue: "后台任务",
+    apiRefDescription:
+      "Tenson 的离线只读 OpenAPI 3.1 接口契约参考。无需部署服务，即可查阅全部接口路径、认证方式、请求参数与响应结构。",
+    apiRefReadOnly: "只读契约快照",
+    apiRefSnapshotNote: "基于静态导出的版本固定契约，无需部署后端即可浏览。",
+    apiRefDownload: "下载 openapi.json",
+    apiRefLoading: "正在加载 OpenAPI 3.1 接口参考…",
+    apiRefError: "交互式接口文档加载失败，请直接下载 openapi.json 查看。",
+    apiRefFallbackNote: "启用 JavaScript 后可浏览完整接口参考，或直接下载 OpenAPI 3.1 JSON 文件。",
   },
   "en-US": {
     title: "Open-source RBAC admin platform and AI agents",
@@ -298,6 +306,16 @@ export const messages = {
     workerInfo:
       "A separate production worker processes imports, exports, scheduled jobs and agent automations. Model evaluations run in the API process.",
     queue: "Background jobs",
+    apiRefDescription:
+      "Read-only OpenAPI 3.1 contract reference for Tenson. Browse every endpoint, authentication rule, request schema, and response payload without deploying a server.",
+    apiRefReadOnly: "Read-only contract snapshot",
+    apiRefSnapshotNote: "Pinned static OpenAPI 3.1 export. No live server required.",
+    apiRefDownload: "Download openapi.json",
+    apiRefLoading: "Loading OpenAPI 3.1 reference…",
+    apiRefError:
+      "Unable to load the interactive reference. Download openapi.json directly instead.",
+    apiRefFallbackNote:
+      "Enable JavaScript to browse the interactive reference, or download the OpenAPI 3.1 JSON directly.",
   },
   "ja-JP": {
     title: "オープンソースの RBAC 管理基盤と AI エージェント",
@@ -459,5 +477,15 @@ export const messages = {
     workerInfo:
       "本番では独立した Worker が非同期の入出力、定期ジョブ、自動化を処理します。モデル評価は API プロセスで実行します。",
     queue: "バックグラウンド処理",
+    apiRefDescription:
+      "Tenson の読み取り専用 OpenAPI 3.1 契約リファレンス。サーバーを起動せずに、全エンドポイント、認証要件、リクエスト構造とレスポンス形式を確認できます。",
+    apiRefReadOnly: "読み取り専用スナップショット",
+    apiRefSnapshotNote: "バージョン固定の静的 OpenAPI 3.1 出力。サーバー起動不要で閲覧できます。",
+    apiRefDownload: "openapi.json をダウンロード",
+    apiRefLoading: "OpenAPI 3.1 リファレンスを読み込み中…",
+    apiRefError:
+      "リファレンスの読み込みに失敗しました。openapi.json を直接ダウンロードして確認してください。",
+    apiRefFallbackNote:
+      "JavaScript を有効にするとインタラクティブなリファレンスを閲覧できます。OpenAPI 3.1 JSON を直接ダウンロードすることも可能です。",
   },
 };

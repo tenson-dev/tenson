@@ -11,12 +11,12 @@ icon: Globe
 
 ## 1. 设置公开地址
 
-| 构建变量                 | 用途                             | 示例                                  |
-| ------------------------ | -------------------------------- | ------------------------------------- |
-| `VITE_SITE_URL`          | 规范链接与站点地图使用的站点来源 | `https://docs.example.com`            |
-| `VITE_BASE_PATH`         | 站点所在子路径，根路径部署时留空 | `/manual`                             |
-| `VITE_ADMIN_URL`         | 可选的管理后台外链               | `https://admin.example.com`           |
-| `VITE_API_REFERENCE_URL` | 可选的接口文档外链               | `https://admin.example.com/reference` |
+| 构建变量                 | 用途                                                              | 示例                                  |
+| ------------------------ | ----------------------------------------------------------------- | ------------------------------------- |
+| `VITE_SITE_URL`          | 规范链接与站点地图使用的站点来源                                  | `https://docs.example.com`            |
+| `VITE_BASE_PATH`         | 站点所在子路径，根路径部署时留空                                  | `/manual`                             |
+| `VITE_ADMIN_URL`         | 可选的管理后台外链                                                | `https://admin.example.com`           |
+| `VITE_API_REFERENCE_URL` | 可选的外部实时接口文档链接（留空则使用内置只读 `/api-reference`） | `https://admin.example.com/reference` |
 
 域名和子路径分开配置。修改公开地址后重新构建，让 HTML、Markdown、语言切换和重定向使用同一个前缀。
 
@@ -67,6 +67,7 @@ root /var/www/tenson-web;
 index index.html;
 location / { try_files $uri $uri/ =404; }
 location = /api/search { default_type application/json; add_header X-Robots-Tag noindex; }
+location = /openapi.json { default_type application/json; add_header X-Robots-Tag noindex; }
 location /__tsr/ { add_header X-Robots-Tag noindex; }
 location ~ \.md$ { types { text/markdown md; } add_header X-Robots-Tag noindex; }
 location ~ /llms(-full)?\.txt$ { types { text/plain txt; } add_header X-Robots-Tag noindex; }
@@ -84,7 +85,7 @@ Nginx 不读取 Pages 的 `_redirects`。按构建产物中的每条映射配置
 
 本地可用 `pnpm --filter @tenson/web start` 预览根路径构建。发布后在实际域名检查以下入口，子路径部署需加上前缀。
 
-- `/docs`、`/en-US/docs`、`/ja-JP/docs` 可直接加载，切换语言后仍在同一主题。
-- `/api/search` 返回静态搜索索引，`/llms.txt` 按六组列出 Markdown。
+- `/docs`、`/en-US/docs`、`/ja-JP/docs` 与 `/api-reference` 可直接加载，切换语言后仍在同一主题。
+- `/api/search` 返回静态搜索索引，`/openapi.json` 返回版本固定的 OpenAPI 3.1 契约，`/llms.txt` 按六组列出 Markdown。
 - `/docs/deployment/static-docs.md` 使用 `text/markdown`，`/llms-full.txt` 使用 `text/plain`。
 - 旧地址 `/docs/upgrade-and-migrations` 一次跳转到 `/docs/deployment/operations`。

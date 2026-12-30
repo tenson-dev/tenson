@@ -104,9 +104,14 @@ describe("apps/web localized docs, Markdown, search and navigation", () => {
       "Content-Type: application/json; charset=utf-8",
       noindex,
     ]);
+    expect(headers("/openapi.json")).toEqual([
+      "Content-Type: application/json; charset=utf-8",
+      noindex,
+    ]);
     expect(headers("/__tsr/staticServerFnCache/example.json")).toEqual([noindex]);
     for (const locale of i18n.languages) {
       expect(headers(prefix(locale) || "/")).toEqual([]);
+      expect(headers(prefix(locale) + "/api-reference")).toEqual([]);
       for (const file of ["/llms.txt", "/llms-full.txt"]) {
         expect(headers(prefix(locale) + file)).toEqual([
           "Content-Type: text/plain; charset=utf-8",
@@ -124,7 +129,7 @@ describe("apps/web localized docs, Markdown, search and navigation", () => {
   });
 
   it.each(i18n.languages)("links every equivalent Locale route in the %s header", (locale) => {
-    for (const route of ["", ...docUrls("zh-CN")]) {
+    for (const route of ["", "/api-reference", ...docUrls("zh-CN")]) {
       const file = prefix(locale) + route + "/index.html";
       const header = readOutput(file).match(/<header\b[^>]*>[\s\S]*?<\/header>/u)?.[0];
       const links = header?.match(/<a\b[^>]* hreflang="[^"]+"[^>]*>/giu);
@@ -173,9 +178,15 @@ describe("apps/web localized docs, Markdown, search and navigation", () => {
       expect(home).toContain(`href="${repositoryUrl}"`);
       const adminLink = adminUrl ? `href="${adminUrl}"` : 'href="http://localhost:3000';
       expect(home.includes(adminLink)).toBe(Boolean(adminUrl));
-      const apiLink =
-        apiReferenceUrl ?? withBasePath(base + "/docs/guides/api-and-sdk", configuredBasePath);
+      const apiLink = apiReferenceUrl ?? withBasePath(base + "/api-reference", configuredBasePath);
       expect(home).toContain(`href="${apiLink}"`);
+      const apiRefHtml = readOutput(base + "/api-reference/index.html");
+      expect(apiRefHtml).toContain(lang);
+      expect(apiRefHtml).toContain(messages[locale].apiRefReadOnly);
+      expect(apiRefHtml).toContain(`href="${withBasePath("/openapi.json", configuredBasePath)}"`);
+      expect(apiRefHtml).toContain(
+        `href="${withBasePath(base + "/docs/guides/api-and-sdk", configuredBasePath)}"`,
+      );
       expect(home).toContain(messages[locale].agentHeading);
       for (const slug of [
         "ai-agent",
@@ -236,7 +247,7 @@ describe("apps/web localized docs, Markdown, search and navigation", () => {
       const nav = html.match(/<nav class="selection-line"[^>]*>([\s\S]*?)<\/nav>/u)?.[1];
       const active = nav?.match(/<a\b[^>]*aria-current="page"[^>]*>/gu);
       expect(active).toHaveLength(1);
-      const target = withBasePath(`${base}/${slug.split("/")[0]}`, configuredBasePath);
+      const target = withBasePath(base, configuredBasePath);
       expect(active?.[0]).toContain(`href="${target}"`);
     }
   });
@@ -309,7 +320,11 @@ describe("apps/web localized docs, Markdown, search and navigation", () => {
   });
 
   it("resolves every root-relative asset and navigation URL against the configured base path", () => {
-    const pages = i18n.languages.flatMap((locale) => [prefix(locale), ...docUrls(locale)]);
+    const pages = i18n.languages.flatMap((locale) => [
+      prefix(locale),
+      `${prefix(locale)}/api-reference`,
+      ...docUrls(locale),
+    ]);
     for (const page of pages) {
       const htmlFile = page + "/index.html";
       const html = readOutput(htmlFile);

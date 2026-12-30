@@ -137,7 +137,12 @@ describe("apps/web localized docs, Markdown, search and navigation", () => {
       const expectedUrls = docUrls(locale);
       expect(pages.map((page) => page.url).sort()).toEqual(expectedUrls.toSorted());
       const images = readdirSync(path.join(WEB_ROOT, "public/docs")).map((name) => `/docs/${name}`);
-      const validUrlSet = new Set([...expectedUrls, ...images]);
+      const validUrlSet = new Set([
+        ...expectedUrls,
+        ...images,
+        `${prefix(locale)}/api-reference`,
+        "/openapi.json",
+      ]);
 
       for (const page of pages) {
         expect(page.data.title, `${page.url} missing title`).toBeTruthy();
@@ -452,5 +457,20 @@ describe("apps/web localized docs, Markdown, search and navigation", () => {
         expectedLocale,
       );
     }
+  });
+
+  it("ships a version-pinned OpenAPI 3.1 static snapshot matching the root workspace version", () => {
+    const { version } = JSON.parse(
+      readFileSync(path.join(WEB_ROOT, "../../package.json"), "utf8"),
+    ) as { version: string };
+    const spec = JSON.parse(readFileSync(path.join(WEB_ROOT, "public/openapi.json"), "utf8")) as {
+      openapi: string;
+      info: { title: string; version: string };
+      paths: Record<string, unknown>;
+    };
+    expect(spec.openapi).toBe("3.1.0");
+    expect(spec.info.title).toBe("Tenson API");
+    expect(spec.info.version).toBe(version);
+    expect(Object.keys(spec.paths).length).toBeGreaterThan(20);
   });
 });

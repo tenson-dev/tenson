@@ -64,7 +64,8 @@ const options = createRoute({
   method: "get",
   path: "/api/agents/knowledge/options",
   tags,
-  summary: "List Knowledge Base settings choices",
+  summary: "List knowledge options",
+  description: "List Knowledge Base settings choices",
   responses: {
     200: jsonResponse(
       "Choices",
@@ -89,7 +90,8 @@ const knowledgeRuntime = createRoute({
   method: "get",
   path: "/api/agents/settings/knowledge-runtime",
   tags,
-  summary: "Read Knowledge Base search and parser configuration",
+  summary: "Get knowledge runtime",
+  description: "Read Knowledge Base search and parser configuration",
   responses: {
     200: jsonResponse(
       "Knowledge runtime",
@@ -109,7 +111,7 @@ const create = createRoute({
   method: "post",
   path: "/api/agents/knowledge",
   tags,
-  summary: "Create a Knowledge Base",
+  summary: "Create knowledge base",
   request: { body },
   responses: { 201: saved, ...errors },
 });
@@ -117,7 +119,7 @@ const update = createRoute({
   method: "put",
   path: "/api/agents/knowledge/{id}",
   tags,
-  summary: "Update a Knowledge Base",
+  summary: "Update knowledge base",
   request: { params, body },
   responses: { 200: saved, ...errors },
 });
@@ -125,7 +127,7 @@ const remove = createRoute({
   method: "delete",
   path: "/api/agents/knowledge/{id}",
   tags,
-  summary: "Delete a Knowledge Base",
+  summary: "Delete knowledge base",
   request: { params },
   responses: { 200: deleted, ...errors },
 });
@@ -168,7 +170,7 @@ const rebuild = createRoute({
   method: "post",
   path: "/api/agents/knowledge/{id}/rebuild",
   tags,
-  summary: "Rebuild the Knowledge Base",
+  summary: "Rebuild knowledge base",
   request: { params },
   responses: { 202: accepted, ...errors },
 });
@@ -176,7 +178,7 @@ const retry = createRoute({
   method: "post",
   path: "/api/agents/knowledge/{id}/documents/{documentId}/retry",
   tags,
-  summary: "Reindex a document",
+  summary: "Reindex document",
   request: { params: docParams },
   responses: { 202: accepted, ...errors },
 });
@@ -184,7 +186,7 @@ const discard = createRoute({
   method: "delete",
   path: "/api/agents/knowledge/{id}/documents/{documentId}",
   tags,
-  summary: "Remove a document",
+  summary: "Remove document",
   request: { params: docParams },
   responses: { 200: deleted, ...errors },
 });

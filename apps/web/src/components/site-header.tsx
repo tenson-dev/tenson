@@ -119,8 +119,8 @@ export function ApiLink({ onClick }: { onClick?: () => void }) {
       <ArrowUpRight aria-hidden />
     </a>
   ) : (
-    <Link onClick={onClick} to={base + "/docs/guides/api-and-sdk"}>
-      {t.apiGuide}
+    <Link onClick={onClick} to={base + "/api-reference"}>
+      {t.api}
     </Link>
   );
 }
@@ -157,13 +157,12 @@ export function SiteHeader() {
   const links = [
     [base || "/", t.home],
     [base + "/docs", t.docs],
-    [base + "/docs/ai-agent", t.agents],
-    [base + "/docs/architecture", t.architecture],
-    [base + "/docs/deployment", t.deployment],
-    ...(!apiReferenceUrl ? [[base + "/docs/guides/api-and-sdk", t.apiGuide] as const] : []),
+    ...(!apiReferenceUrl ? [[base + "/api-reference", t.api] as const] : []),
   ] as const;
   const activeUrl = links.findLast(
-    ([url]) => path === url || (url.startsWith(base + "/docs") && path.startsWith(url + "/")),
+    ([url]) =>
+      path === url ||
+      ((url === base + "/docs" || url === base + "/api-reference") && path.startsWith(url + "/")),
   )?.[0];
   const nav = links.map(([url, title]) => (
     <Link

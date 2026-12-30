@@ -10,7 +10,9 @@ const getDashboardOverviewRoute = createRoute({
   method: "get",
   path: "/api/dashboard/overview",
   tags: ["Dashboard"],
-  summary: "Read permission- and Data Scope-aware operational overview metrics for the Dashboard",
+  summary: "Get dashboard overview",
+  description:
+    "Read permission- and Data Scope-aware operational overview metrics for the Dashboard",
   request: { query: dashboardOverviewQuerySchema },
   responses: {
     200: jsonResponse("Dashboard overview metrics", dashboardOverviewResponseSchema),

@@ -77,7 +77,8 @@ const available = createRoute({
   method: "get",
   path: "/api/agents/available",
   tags,
-  summary: "List visible agents for conversation",
+  summary: "List available agents",
+  description: "List visible agents for conversation",
   responses: { 200: jsonResponse("Available agents", z.array(summary)), ...errors },
 });
 const list = createRoute({
@@ -91,7 +92,7 @@ const remove = createRoute({
   method: "delete",
   path: "/api/agents/definitions/{slug}",
   tags,
-  summary: "Delete an Agent Definition",
+  summary: "Delete agent definition",
   request: { params },
   responses: { 200: jsonResponse("Deleted", z.object({ deleted: z.literal(true) })), ...errors },
 });
@@ -101,7 +102,8 @@ const options = createRoute({
   method: "get",
   path: "/api/agents/definitions/options",
   tags,
-  summary: "List permitted Agent Definition choices",
+  summary: "List definition options",
+  description: "List permitted Agent Definition choices",
   responses: {
     200: jsonResponse(
       "Options",
@@ -138,7 +140,7 @@ const create = createRoute({
   method: "post",
   path: "/api/agents/definitions",
   tags,
-  summary: "Create an Agent Definition",
+  summary: "Create agent definition",
   request: { body: requiredJsonBody(fields.extend({ slug: agentSlug })) },
   responses: { 201: jsonResponse("Created", definition), ...errors },
 });
@@ -146,7 +148,7 @@ const update = createRoute({
   method: "put",
   path: "/api/agents/definitions/{slug}",
   tags,
-  summary: "Update an Agent Definition",
+  summary: "Update agent definition",
   request: { params, body: requiredJsonBody(fields) },
   responses: { 200: jsonResponse("Updated", definition), ...errors },
 });
@@ -164,7 +166,7 @@ const publish = createRoute({
   method: "post",
   path: "/api/agents/definitions/{slug}/publish",
   tags,
-  summary: "Publish the saved draft",
+  summary: "Publish definition draft",
   request: { params, body: requiredJsonBody(z.strictObject({ releaseNote: note })) },
   responses: changed,
 });
@@ -172,7 +174,7 @@ const discard = createRoute({
   method: "delete",
   path: "/api/agents/definitions/{slug}/draft",
   tags,
-  summary: "Discard the working draft",
+  summary: "Discard definition draft",
   request: { params },
   responses: changed,
 });
@@ -188,7 +190,8 @@ const detail = createRoute({
   method: "get",
   path: "/api/agents/definitions/{slug}/versions/{version}",
   tags,
-  summary: "Read an immutable version",
+  summary: "Get definition version",
+  description: "Read an immutable version",
   request: { params: params.extend({ version: z.coerce.number().int().positive() }) },
   responses: { 200: jsonResponse("Version", version), ...errors },
 });
@@ -197,7 +200,8 @@ const diff = createRoute({
   method: "get",
   path: "/api/agents/definitions/{slug}/diff",
   tags,
-  summary: "Compare versions or a draft",
+  summary: "Diff definition versions",
+  description: "Compare versions or a draft",
   request: { params, query: z.object({ from: target, to: target }) },
   responses: {
     200: jsonResponse(
@@ -219,7 +223,8 @@ const rollback = createRoute({
   method: "post",
   path: "/api/agents/definitions/{slug}/rollback",
   tags,
-  summary: "Publish a historical configuration as a new version",
+  summary: "Rollback agent definition",
+  description: "Publish a historical configuration as a new version",
   request: { params, body: requiredJsonBody(source.extend({ releaseNote: note })) },
   responses: {
     ...changed,
@@ -241,7 +246,8 @@ const load = createRoute({
   method: "post",
   path: "/api/agents/definitions/{slug}/draft/load",
   tags,
-  summary: "Load a version into the working draft",
+  summary: "Load version into draft",
+  description: "Load a version into the working draft",
   request: { params, body: requiredJsonBody(source) },
   responses: changed,
 });

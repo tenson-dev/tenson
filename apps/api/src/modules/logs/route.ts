@@ -17,7 +17,9 @@ const listAuditLogsRoute = createRoute({
   method: "get",
   path: "/api/logs/audit",
   tags: ["Logs"],
-  summary: "Paginated Audit Log search with actor, Impersonation, action, and date range filters",
+  summary: "List audit logs",
+  description:
+    "Paginated Audit Log search with actor, Impersonation, action, and date range filters",
   request: { query: listAuditLogsQuerySchema },
   responses: {
     200: jsonResponse("Paginated Audit Logs", listAuditLogsResponseSchema),
@@ -29,7 +31,8 @@ const getAuditLogDetailRoute = createRoute({
   method: "get",
   path: "/api/logs/audit/{id}",
   tags: ["Logs"],
-  summary: "Get Audit Log detail including redacted request payload and before/after Diff",
+  summary: "Get audit log",
+  description: "Get Audit Log detail including redacted request payload and before/after Diff",
   request: { params: auditLogIdParamSchema },
   responses: {
     200: jsonResponse("Audit Log detail", auditLogDetailSchema),
@@ -41,7 +44,9 @@ const listLoginLogsRoute = createRoute({
   method: "get",
   path: "/api/logs/login",
   tags: ["Logs"],
-  summary: "Paginated Login Log search with username/IP keyword, status, and date range filters",
+  summary: "List login logs",
+  description:
+    "Paginated Login Log search with username/IP keyword, status, and date range filters",
   request: { query: listLoginLogsQuerySchema },
   responses: {
     200: jsonResponse("Paginated Login Logs", listLoginLogsResponseSchema),

@@ -11,12 +11,12 @@ icon: Globe
 
 ## 1. 公開 URL の設定
 
-| ビルド変数               | 用途                                   | 例                                    |
-| ------------------------ | -------------------------------------- | ------------------------------------- |
-| `VITE_SITE_URL`          | 正規 URL とサイトマップのオリジン      | `https://docs.example.com`            |
-| `VITE_BASE_PATH`         | サブパス。ルート配信なら空             | `/manual`                             |
-| `VITE_ADMIN_URL`         | 管理画面への外部リンク（任意）         | `https://admin.example.com`           |
-| `VITE_API_REFERENCE_URL` | API リファレンスへの外部リンク（任意） | `https://admin.example.com/reference` |
+| ビルド変数               | 用途                                                                             | 例                                    |
+| ------------------------ | -------------------------------------------------------------------------------- | ------------------------------------- |
+| `VITE_SITE_URL`          | 正規 URL とサイトマップのオリジン                                                | `https://docs.example.com`            |
+| `VITE_BASE_PATH`         | サブパス。ルート配信なら空                                                       | `/manual`                             |
+| `VITE_ADMIN_URL`         | 管理画面への外部リンク（任意）                                                   | `https://admin.example.com`           |
+| `VITE_API_REFERENCE_URL` | 外部のリアルタイム API リファレンス URL（未指定時は組み込みの `/api-reference`） | `https://admin.example.com/reference` |
 
 オリジンとサブパスを別々に設定します。変更後に再ビルドし、HTML、Markdown、言語切替、リダイレクトの接頭辞を揃えます。
 
@@ -67,6 +67,7 @@ root /var/www/tenson-web;
 index index.html;
 location / { try_files $uri $uri/ =404; }
 location = /api/search { default_type application/json; add_header X-Robots-Tag noindex; }
+location = /openapi.json { default_type application/json; add_header X-Robots-Tag noindex; }
 location /__tsr/ { add_header X-Robots-Tag noindex; }
 location ~ \.md$ { types { text/markdown md; } add_header X-Robots-Tag noindex; }
 location ~ /llms(-full)?\.txt$ { types { text/plain txt; } add_header X-Robots-Tag noindex; }
@@ -84,7 +85,7 @@ Nginx は Pages の `_redirects` を読みません。出力された対応表�
 
 ルート用ビルドは `pnpm --filter @tenson/web start` でプレビューできます。公開ドメインで次のパスを確認し、必要に応じてサブパスを付けます。
 
-- `/docs`、`/en-US/docs`、`/ja-JP/docs` を直接開け、言語を変えても同じトピックに留まります。
-- `/api/search` は静的検索索引を返し、`/llms.txt` は Markdown を 6 グループに分けて掲載します。
+- `/docs`、`/en-US/docs`、`/ja-JP/docs` と `/api-reference` を直接開け、言語を変えても同じトピックに留まります。
+- `/api/search` は静的検索索引、`/openapi.json` はバージョン固定の OpenAPI 3.1 契約を返し、`/llms.txt` は Markdown を 6 グループに分けて掲載します。
 - `/docs/deployment/static-docs.md` は `text/markdown`、`/llms-full.txt` は `text/plain` で配信します。
 - 旧 URL `/docs/upgrade-and-migrations` から `/docs/deployment/operations` へ 1 回で転送されます。

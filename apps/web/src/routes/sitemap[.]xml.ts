@@ -1,6 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 
 import { alternates, canonicalUrl, i18n, prefix } from "@/i18n/config";
+import { getApiReferenceSlugs } from "@/lib/openapi";
 import { source } from "@/lib/source";
 
 function escapeXml(value: string): string {
@@ -13,7 +14,12 @@ function escapeXml(value: string): string {
 }
 
 function buildSitemapXml(): string {
-  const relativePaths = ["", ...source.getPages(i18n.defaultLanguage).map((page) => page.url)];
+  const relativePaths = [
+    "",
+    "/api-reference",
+    ...getApiReferenceSlugs().map((slug) => `/api-reference/${slug}`),
+    ...source.getPages(i18n.defaultLanguage).map((page) => page.url),
+  ];
 
   const urls: string[] = [];
   for (const relativePath of relativePaths) {

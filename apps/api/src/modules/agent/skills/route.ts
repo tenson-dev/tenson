@@ -87,7 +87,8 @@ const options = createRoute({
   method: "get",
   path: "/api/agents/skills/options",
   tags,
-  summary: "List Permission choices for Skill editors",
+  summary: "List skill options",
+  description: "List Permission choices for Skill editors",
   responses: {
     200: jsonResponse(
       "Skill options",
@@ -104,7 +105,8 @@ const importFile = createRoute({
   method: "post",
   path: "/api/agents/skills/import-file",
   tags,
-  summary: "Install a local Agent Skill bundle",
+  summary: "Import skill file",
+  description: "Install a local Agent Skill bundle",
   request: {
     body: {
       required: true,
@@ -131,7 +133,8 @@ const importSource = createRoute({
   method: "post",
   path: "/api/agents/skills/import-source",
   tags,
-  summary: "Install an Agent Skill from a public source",
+  summary: "Import skill",
+  description: "Install an Agent Skill from a public source",
   request: {
     body: requiredJsonBody(
       z.strictObject({
@@ -154,7 +157,8 @@ const sync = createRoute({
   method: "post",
   path: "/api/agents/skills/{slug}/sync",
   tags,
-  summary: "Sync an Agent Skill from its stored source",
+  summary: "Sync skill",
+  description: "Sync an Agent Skill from its stored source",
   request: { params },
   responses: { 200: jsonResponse("Synced skill", skill), ...errors },
 });
@@ -162,7 +166,8 @@ const catalog = createRoute({
   method: "get",
   path: "/api/agents/{agentId}/skills",
   tags,
-  summary: "List procedures available to this User and assistant",
+  summary: "List agent skills",
+  description: "List procedures available to this User and assistant",
   request: { params: z.object({ agentId: agentSlug }) },
   responses: {
     200: jsonResponse(
@@ -176,14 +181,16 @@ const list = createRoute({
   method: "get",
   path: "/api/agents/skills",
   tags,
-  summary: "List visible built-in and installed Agent Skills",
+  summary: "List skills",
+  description: "List visible built-in and installed Agent Skills",
   responses: { 200: jsonResponse("Procedures", z.array(skill)), ...errors },
 });
 const detail = createRoute({
   method: "get",
   path: "/api/agents/skills/{slug}",
   tags,
-  summary: "Read an Agent Skill and its Agent Definition bindings",
+  summary: "Get skill",
+  description: "Read an Agent Skill and its Agent Definition bindings",
   request: { params: readParams },
   responses: { 200: jsonResponse("Agent Skill", skill), ...errors },
 });
@@ -191,7 +198,8 @@ const skillRuntime = createRoute({
   method: "get",
   path: "/api/agents/skills/runtime",
   tags,
-  summary: "Read platform sandbox status for Agent Skills",
+  summary: "Get skill runtime",
+  description: "Read platform sandbox status for Agent Skills",
   responses: {
     200: jsonResponse("Skill runtime", z.object({ sandboxEnabled: z.boolean() })),
     ...errors,
@@ -221,7 +229,7 @@ const fileContent = createRoute({
   method: "get",
   path: "/api/agents/skills/{slug}/files/content",
   tags,
-  summary: "Preview an Agent Skill file",
+  summary: "Preview skill file",
   request: { params: readParams, query: z.object({ path: z.string().min(1) }) },
   responses: {
     200: jsonResponse("Skill file preview", fileInfo.extend({ content: z.string().nullable() })),
@@ -232,7 +240,8 @@ const download = createRoute({
   method: "get",
   path: "/api/agents/skills/{slug}/export",
   tags,
-  summary: "Export a complete Agent Skill bundle",
+  summary: "Export skill",
+  description: "Export a complete Agent Skill bundle",
   request: { params: readParams },
   responses: {
     200: {
@@ -246,7 +255,7 @@ const create = createRoute({
   method: "post",
   path: "/api/agents/skills",
   tags,
-  summary: "Create a procedure",
+  summary: "Create skill",
   request: { body: requiredJsonBody(document) },
   responses: { 201: jsonResponse("Created procedure", inlineResponse), ...errors },
 });
@@ -254,7 +263,7 @@ const update = createRoute({
   method: "put",
   path: "/api/agents/skills/{slug}",
   tags,
-  summary: "Replace a procedure",
+  summary: "Replace skill",
   request: { params, body: requiredJsonBody(definition) },
   responses: { 200: jsonResponse("Updated procedure", inlineResponse), ...errors },
 });
@@ -281,7 +290,7 @@ const remove = createRoute({
   method: "delete",
   path: "/api/agents/skills/{slug}",
   tags,
-  summary: "Delete a procedure",
+  summary: "Delete skill",
   request: { params },
   responses: { 200: jsonResponse("Deleted", z.object({ deleted: z.literal(true) })), ...errors },
 });

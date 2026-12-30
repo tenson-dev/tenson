@@ -35,7 +35,8 @@ const listMcpServers = createRoute({
   method: "get",
   path: "/api/agents/mcp-servers",
   tags,
-  summary: "List configured MCP tool sources within the actor's Permission scope",
+  summary: "List MCP servers",
+  description: "List configured MCP tool sources within the actor's Permission scope",
   responses: {
     200: jsonResponse("Configured MCP tool sources", z.array(mcpServerItemSchema)),
     ...errorResponses(401, 403),
@@ -46,7 +47,8 @@ const getMcpServer = createRoute({
   method: "get",
   path: "/api/agents/mcp-servers/{slug}",
   tags,
-  summary: "Read an MCP tool source and its Agent Definition bindings",
+  summary: "Get MCP server",
+  description: "Read an MCP tool source and its Agent Definition bindings",
   request: { params: mcpServerSlugParamSchema },
   responses: {
     200: jsonResponse("Configured MCP tool source", mcpServerItemSchema),
@@ -58,7 +60,8 @@ const exportMcpServers = createRoute({
   method: "get",
   path: "/api/agents/mcp-servers/export",
   tags,
-  summary: "Export MCP tool source configuration without credentials",
+  summary: "Export MCP servers",
+  description: "Export MCP tool source configuration without credentials",
   request: { query: mcpServerSlugParamSchema.partial() },
   responses: {
     200: jsonResponse("Redacted MCP manifest", mcpExportSchema),
@@ -70,7 +73,8 @@ const mcpOptions = createRoute({
   method: "get",
   path: "/api/agents/mcp-servers/options",
   tags,
-  summary: "List Agent Definition and Permission choices for MCP editors",
+  summary: "List MCP options",
+  description: "List Agent Definition and Permission choices for MCP editors",
   responses: {
     200: jsonResponse(
       "MCP options",
@@ -88,7 +92,8 @@ const changeStatus = createRoute({
   method: "patch",
   path: "/api/agents/mcp-servers/{slug}/status",
   tags,
-  summary: "Enable or disable an MCP tool source",
+  summary: "Update MCP server status",
+  description: "Enable or disable an MCP tool source",
   request: {
     params: mcpServerSlugParamSchema,
     body: requiredJsonBody(z.strictObject({ status: mcpStatusSchema })),
@@ -103,7 +108,8 @@ const createMcpServer = createRoute({
   method: "post",
   path: "/api/agents/mcp-servers",
   tags,
-  summary: "Create a remote MCP tool source",
+  summary: "Create MCP server",
+  description: "Create a remote MCP tool source",
   request: {
     body: requiredJsonBody(createMcpServerBodySchema),
   },
@@ -117,7 +123,8 @@ const updateMcpServer = createRoute({
   method: "put",
   path: "/api/agents/mcp-servers/{slug}",
   tags,
-  summary: "Update an MCP tool source, credentials, and approved tool policy",
+  summary: "Update MCP server",
+  description: "Update an MCP tool source, credentials, and approved tool policy",
   request: {
     params: mcpServerSlugParamSchema,
     body: requiredJsonBody(updateMcpServerBodySchema),
@@ -132,7 +139,7 @@ const deleteMcpServer = createRoute({
   method: "delete",
   path: "/api/agents/mcp-servers/{slug}",
   tags,
-  summary: "Delete an MCP tool source",
+  summary: "Delete MCP server",
   request: {
     params: mcpServerSlugParamSchema,
   },
@@ -146,7 +153,8 @@ const testMcpServer = createRoute({
   method: "post",
   path: "/api/agents/mcp-servers/{slug}/test",
   tags,
-  summary: "Test connectivity to a remote MCP tool source and discover its tools",
+  summary: "Test MCP server",
+  description: "Test connectivity to a remote MCP tool source and discover its tools",
   request: {
     params: mcpServerSlugParamSchema,
   },
@@ -160,7 +168,8 @@ const listPrompts = createRoute({
   method: "get",
   path: "/api/agents/{agentId}/prompts",
   tags,
-  summary: "List approved MCP prompts and personal authorization requirements",
+  summary: "List MCP prompts",
+  description: "List approved MCP prompts and personal authorization requirements",
   request: { params: z.object({ agentId: agentSlug }) },
   responses: { 200: jsonResponse("MCP prompts", promptCatalog), ...errorResponses(401, 403, 404) },
 });
@@ -168,7 +177,8 @@ const resolvePrompt = createRoute({
   method: "post",
   path: "/api/agents/{agentId}/prompts/resolve",
   tags,
-  summary: "Render an approved MCP prompt for the draft",
+  summary: "Resolve MCP prompt",
+  description: "Render an approved MCP prompt for the draft",
   request: { params: z.object({ agentId: agentSlug }), body: requiredJsonBody(resolvePromptBody) },
   responses: {
     200: jsonResponse("Draft", z.object({ text: z.string() })),
@@ -190,7 +200,8 @@ const callback = createRoute({
   method: "get",
   path: callbackPath,
   tags,
-  summary: "Complete personal MCP authorization",
+  summary: "Complete MCP authorization",
+  description: "Complete personal MCP authorization",
   request: { query: z.object({ code: z.string().min(1), state: z.string().min(1) }) },
   responses: {
     302: { description: "Return to Account Center" },
@@ -211,7 +222,8 @@ const revoke = createRoute({
   method: "delete",
   path: "/api/me/mcp-authorizations/{slug}",
   tags,
-  summary: "Revoke personal MCP authorization",
+  summary: "Revoke MCP authorization",
+  description: "Revoke personal MCP authorization",
   request: { params: mcpServerSlugParamSchema },
   responses: {
     200: jsonResponse("Revoked", z.object({ deleted: z.literal(true) })),
