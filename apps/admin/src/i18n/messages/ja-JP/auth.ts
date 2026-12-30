@@ -31,6 +31,7 @@ export default {
 
   loginTitle: "管理画面にログイン",
   loginDescription: "管理者から割り当てられたユーザー名とパスワードを使用してください。",
+  ssoDivider: "または外部 ID で続行",
   username: "ユーザー名",
   usernamePlaceholder: "ユーザー名を入力",
   password: "パスワード",

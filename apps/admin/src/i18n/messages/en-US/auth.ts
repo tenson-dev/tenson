@@ -31,6 +31,7 @@ export default {
 
   loginTitle: "Sign in to Admin",
   loginDescription: "Use the username and password assigned by your administrator.",
+  ssoDivider: "Or continue with",
   username: "Username",
   usernamePlaceholder: "Enter your username",
   password: "Password",

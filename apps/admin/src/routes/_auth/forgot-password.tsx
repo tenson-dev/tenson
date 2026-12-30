@@ -60,13 +60,15 @@ function ForgotPasswordPage() {
 
   return (
     <>
-      <AuthPageHeading
-        title={t("forgotPasswordTitle")}
-        description={mailConfigured ? t("forgotPasswordDescription") : t("contactForReset")}
-      />
-      <section className="space-y-4 rounded-xl border bg-card p-6 shadow-xs">
+      <section className="space-y-6 px-7 pt-5 pb-6 sm:px-8 sm:pb-7">
+        <AuthPageHeading
+          title={t("forgotPasswordTitle")}
+          description={mailConfigured ? t("forgotPasswordDescription") : t("contactForReset")}
+        />
         {!mailConfigured ? null : submitted ? (
-          <output className="block text-sm text-muted-foreground">{t("recoverySubmitted")}</output>
+          <output className="block rounded-lg border border-border/80 bg-muted/40 px-4 py-3 text-sm leading-relaxed text-muted-foreground">
+            {t("recoverySubmitted")}
+          </output>
         ) : (
           <form.AppForm>
             <form.Form className="space-y-4" blocked={action.pending}>
@@ -98,19 +100,21 @@ function ForgotPasswordPage() {
                   )}
                 </form.AppField>
               )}
-              <Button className="w-full" disabled={action.pending} type="submit">
+              <Button className="h-10 w-full font-medium" disabled={action.pending} type="submit">
                 {action.pending ? t("sending") : t("sendReset")}
               </Button>
             </form.Form>
           </form.AppForm>
         )}
+      </section>
+      <div className="border-t border-border/70 bg-muted/35 px-7 py-3.5 text-center sm:px-8">
         <Link
-          className="block text-center text-sm font-medium text-primary hover:underline"
+          className="text-xs font-medium text-muted-foreground transition-colors hover:text-foreground hover:underline"
           to="/login"
         >
           {t("backToLogin")}
         </Link>
-      </section>
+      </div>
     </>
   );
 }

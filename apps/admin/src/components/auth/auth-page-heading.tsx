@@ -1,8 +1,22 @@
-export function AuthPageHeading({ title, description }: { title: string; description?: string }) {
+import { cn } from "@tenson/ui/lib/utils";
+
+export function AuthPageHeading({
+  title,
+  description,
+  align = "start",
+}: {
+  title: string;
+  description?: string;
+  align?: "start" | "center";
+}) {
   return (
-    <div className="space-y-1.5 text-center">
-      <h1 className="text-2xl font-semibold tracking-tight">{title}</h1>
-      {description && <p className="text-sm text-muted-foreground">{description}</p>}
+    <div className={cn("space-y-1", align === "center" && "text-center")}>
+      <h1 className="text-xl leading-snug font-semibold tracking-[-0.025em] text-foreground">
+        {title}
+      </h1>
+      {description ? (
+        <p className="text-[13px] leading-relaxed text-muted-foreground">{description}</p>
+      ) : null}
     </div>
   );
 }
