@@ -172,7 +172,7 @@ describe("Workspace source boundaries", () => {
       ),
     ).toHaveLength(1);
     expect(
-      checkSource("apps/web/src/page.ts", 'import("@tenson/ui/components/button")'),
+      checkSource("apps/api/src/probe.ts", 'import("@tenson/ui/components/button")'),
     ).toHaveLength(1);
     expect(
       checkSource("packages/shared/src/tool.ts", 'import "node:path"; import "zod"'),

@@ -125,12 +125,12 @@ jobs:
       - name: Install audio inspection and decoding tools
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg
 
-      - name: Build workspace artifacts and Fumadocs site
+      - name: Build workspace artifacts
         run: pnpm build
 
       # Turbo intentionally hides API credentials from builds. Exercise Vite directly with
       # synthetic values without allowing real provider secrets through the build DAG.
-      - name: Verify Admin production server, bundles and prerendered Web output
+      - name: Verify Admin production server and bundles
         env:
           PHOENIX_API_KEY: ci-phoenix-canary-do-not-ship-59162
           LANGFUSE_SECRET_KEY: ci-langfuse-canary-do-not-ship-71652
@@ -139,7 +139,7 @@ jobs:
           pnpm test:build --concurrency=1
 
       - name: Run workspace, repository and Testcontainers integration tests
-        # Cold MDX and generator compilation share the runner with Testcontainers.
+        # Generator compilation shares the runner with Testcontainers.
         run: pnpm test --concurrency=1
 
   e2e:

@@ -6,8 +6,6 @@ import adminZh from "../apps/admin/src/i18n/messages/zh-CN";
 import apiEn from "../apps/api/src/i18n/messages/en-US";
 import apiJa from "../apps/api/src/i18n/messages/ja-JP";
 import apiZh from "../apps/api/src/i18n/messages/zh-CN";
-import { messages as webMessages } from "../apps/web/src/i18n/messages";
-import { ui as webUi } from "../apps/web/src/i18n/ui";
 import {
   DEFAULT_LOCALE,
   type LocalizedCatalogs,
@@ -82,8 +80,6 @@ export function checkCatalogs(
 if (import.meta.main) {
   const problems = [
     ...checkCatalogs("shared", sharedMessages),
-    ...checkCatalogs("web", webMessages),
-    ...checkCatalogs("web-ui", webUi),
     ...checkCatalogs("admin", { "zh-CN": adminZh, "en-US": adminEn, "ja-JP": adminJa }),
     ...checkCatalogs("api", { "zh-CN": apiZh, "en-US": apiEn, "ja-JP": apiJa }),
   ];
@@ -92,7 +88,7 @@ if (import.meta.main) {
     process.exitCode = 1;
   } else {
     process.stdout.write(
-      "Shared, Admin, Web, and API catalogs have matching Locale keys and ICU arguments.\n",
+      "Shared, Admin, and API catalogs have matching Locale keys and ICU arguments.\n",
     );
   }
 }

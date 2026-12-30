@@ -14,7 +14,6 @@ body:
       options:
         - apps/admin (Admin Console)
         - apps/api (Hono OpenAPI Backend)
-        - apps/web (Docs Site)
         - packages/db (Drizzle Schema & Migrations)
         - packages/shared (Shared Schemas & Permissions)
         - packages/ui (UI Components)

@@ -38,7 +38,6 @@ export const allowedPackages: Record<string, readonly string[]> = {
   "packages/agent": ["@tenson/db", "@tenson/metering", "@tenson/shared"],
   "apps/api": ["@tenson/agent", "@tenson/db", "@tenson/metering", "@tenson/shared"],
   "packages/metering": [],
-  "apps/web": [],
   "packages/api-client": [],
   "packages/db": ["@tenson/shared"],
   "packages/shared": [],

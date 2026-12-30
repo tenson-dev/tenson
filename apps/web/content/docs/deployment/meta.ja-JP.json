@@ -1,5 +1,0 @@
-{
-  "title": "セルフホスティングと運用",
-  "defaultOpen": true,
-  "pages": ["index", "kubernetes", "operations", "observability", "static-docs"]
-}

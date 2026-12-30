@@ -125,15 +125,15 @@ describe("Open-source baseline and repository hygiene", () => {
     expect(
       findForbiddenTrackedFiles([
         ".remember/memory.md",
-        "apps/web/.remember/notes.md",
+        "apps/admin/.remember/notes.md",
         ".vercel/project.json",
-        "apps/web/.vercel/project.json",
+        "apps/admin/.vercel/project.json",
         ".claude/settings.local.json",
         "apps/admin/.claude/settings.local.json",
         ".env",
         ".env.local",
         "apps/admin/.env.local",
-        "apps/web/.env.production.local",
+        "apps/admin/.env.production.local",
         ".env.example",
         ".env.production.example",
         "apps/api/.env.example",
@@ -151,15 +151,15 @@ describe("Open-source baseline and repository hygiene", () => {
       ]),
     ).toEqual([
       ".remember/memory.md",
-      "apps/web/.remember/notes.md",
+      "apps/admin/.remember/notes.md",
       ".vercel/project.json",
-      "apps/web/.vercel/project.json",
+      "apps/admin/.vercel/project.json",
       ".claude/settings.local.json",
       "apps/admin/.claude/settings.local.json",
       ".env",
       ".env.local",
       "apps/admin/.env.local",
-      "apps/web/.env.production.local",
+      "apps/admin/.env.production.local",
       "coverage/summary.json",
       "apps/api/coverage/lcov.info",
       "apps/admin/playwright-report/index.html",
@@ -178,27 +178,21 @@ describe("Open-source baseline and repository hygiene", () => {
     expect(findForbiddenTrackedFiles(tracked)).toEqual([]);
   });
 
-  it.each([
-    ["README.md", ".mdx"],
-    ["README.en.md", ".en-US.mdx"],
-    ["README.ja.md", ".ja-JP.mdx"],
-  ])("keeps relative links in %s valid and locale-aligned", (readme, mdxSuffix) => {
-    const linkRe = /(?:\[[^\]]+\]\(|(?:href|src)=")(\.\/[^)#"\s]+)/gu;
-    const content = readFileSync(resolve(repoRoot, readme), "utf8");
-    const matches = [...content.matchAll(linkRe)];
-    expect(matches.length).toBeGreaterThan(0);
-    for (const [, relPath] of matches) {
-      if (!relPath) continue;
-      expect(existsSync(resolve(repoRoot, relPath)), `${readme} broken link: ${relPath}`).toBe(
-        true,
-      );
-      if (!relPath.endsWith(".mdx")) continue;
-      // Strip the current locale first so links to another translation are checked too.
-      const localizedPath = relPath.replace(/(?:\.(?:en-US|ja-JP))?\.mdx$/u, mdxSuffix);
-      if (!existsSync(resolve(repoRoot, localizedPath))) continue;
-      expect(relPath, `${readme} should link to ${localizedPath}`).toBe(localizedPath);
-    }
-  });
+  it.each(["README.md", "README.en.md", "README.ja.md"])(
+    "keeps relative links in %s valid",
+    (readme) => {
+      const linkRe = /(?:\[[^\]]+\]\(|(?:href|src)=")(\.\/[^)#"\s]+)/gu;
+      const content = readFileSync(resolve(repoRoot, readme), "utf8");
+      const matches = [...content.matchAll(linkRe)];
+      expect(matches.length).toBeGreaterThan(0);
+      for (const [, relPath] of matches) {
+        if (!relPath) continue;
+        expect(existsSync(resolve(repoRoot, relPath)), `${readme} broken link: ${relPath}`).toBe(
+          true,
+        );
+      }
+    },
+  );
 
   it("blocks indexing globally at the production Caddy proxy", () => {
     const caddy = readFileSync(resolve(repoRoot, "docker/caddy/Caddyfile.prod"), "utf8");
@@ -214,14 +208,8 @@ describe("Open-source baseline and repository hygiene", () => {
     );
   });
 
-  it("ships the Cloudflare Pages Node version and static response headers", () => {
+  it("pins the repository Node.js version", () => {
     expect(readFileSync(resolve(repoRoot, ".node-version"), "utf8")).toBe("24\n");
-    const headers = readFileSync(resolve(repoRoot, "apps/web/public/_headers"), "utf8");
-    expect(headers).toContain("/api/search\n  Content-Type: application/json; charset=utf-8");
-    const globalHeaders = headers.split(/^\/\*$/mu)[1]?.split("\n\n")[0];
-    expect(globalHeaders).toContain("X-Content-Type-Options: nosniff");
-    expect(globalHeaders).toContain("Referrer-Policy: strict-origin-when-cross-origin");
-    expect(globalHeaders).toContain("X-Frame-Options: DENY");
   });
 
   it("declares least-privilege permissions and pins third-party GitHub Actions to commit SHAs", () => {

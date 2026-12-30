@@ -65,20 +65,6 @@ describe("Path-based CI change classification", () => {
     });
   });
 
-  it("runs only app tests (web build/tests) for apps/web changes", () => {
-    expect(
-      classifyCiChanges({
-        eventName: "pull_request",
-        files: ["apps/web/content/docs/deployment.mdx", "apps/web/src/routes/index.tsx"],
-      }),
-    ).toEqual({
-      scaffold: false,
-      appTests: true,
-      e2e: false,
-      docker: false,
-    });
-  });
-
   it("runs scaffold and app tests for Plop generator changes without E2E or Docker", () => {
     expect(
       classifyCiChanges({

@@ -174,12 +174,8 @@ export function checkSource(file: string, text: string) {
   const dir = file.split("/").slice(0, 2).join("/");
   const source = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true);
   const problems: string[] = [];
-  const styles = file.startsWith("apps/admin/src/") || file.startsWith("packages/ui/src/");
-  const uiTsx =
-    file.endsWith(".tsx") &&
-    (file.startsWith("apps/admin/src/") ||
-      file.startsWith("apps/web/src/") ||
-      file.startsWith("packages/ui/src/"));
+  const uiSource = file.startsWith("apps/admin/src/") || file.startsWith("packages/ui/src/");
+  const uiTsx = uiSource && file.endsWith(".tsx");
   function report(node: ts.Node, error: string) {
     const { line } = source.getLineAndCharacterOfPosition(node.getStart());
     problems.push(`${file}:${line + 1} — ${error}`);
@@ -200,7 +196,7 @@ export function checkSource(file: string, text: string) {
           ? `请引用 ${locale} 的词条`
           : importError(file, dir, specifier);
       if (error) report(node, `${specifier} — ${error}`);
-    } else if (styles && (ts.isStringLiteralLike(node) || ts.isTemplateLiteralToken(node))) {
+    } else if (uiSource && (ts.isStringLiteralLike(node) || ts.isTemplateLiteralToken(node))) {
       const error = classError(node, dir === "apps/admin");
       if (error) report(node, error);
     }

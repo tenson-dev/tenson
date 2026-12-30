@@ -16,7 +16,6 @@
 | `packages/agent`      | `@tenson/db`、`@tenson/metering`、`@tenson/shared`                                                    | `server` 使用 Drizzle 和 ioredis；`activities` 仅供服务端执行计量的文本抽取与摘要；`mcp` 仅供服务端加载远程 MCP 工具源（封装 `@tanstack/ai-mcp`）；`code-mode` 仅通过隔离网关执行代码；`client` 与 `ui` 不引入服务端依赖；`testing` 仅用于测试。无根导出。      |
 | `apps/api`            | `@tenson/agent/{server,activities,mcp,code-mode}`、`@tenson/db`、`@tenson/metering`、`@tenson/shared` | **独立 Hono 后端**。认证与业务入口统一通过 Hono OpenAPI 声明，原生密码与 **Session** 由 `modules/sessions` 管理，PostgreSQL 是 **Session** 的权威存储。详见 `apps/api/AGENTS.md`。                                                                              |
 | `apps/admin`          | `@tenson/agent/client`、`@tenson/agent/ui`、`@tenson/api-client`、`@tenson/shared`、`@tenson/ui`      | **独立 TanStack Start 后台**。通过生成客户端访问认证和业务 API。详见 `apps/admin/AGENTS.md`。                                                                                                                                                                   |
-| `apps/web`            | 无                                                                                                    | **独立静态官网与 Fumadocs 文档站（ADR-0007）**：无内部运行时依赖，静态预渲染中英日三语文档、搜索索引与 `/llms.txt`。文档写作、三语同步与构建约定详见 `apps/web/AGENTS.md`。                                                                                     |
 
 ## 隔离服务
 
@@ -50,4 +49,3 @@
 ## 契约与文档
 
 - 变更 API 路径、参数、请求体或响应 DTO 后运行 `pnpm openapi:check`。它先生成 `apps/api/dist/openapi.json` 和 `packages/api-client/src/generated/schema.d.ts`，再与 Git 索引比对。生成文件与接口变更一同维护。
-- 架构或模块行为变化时，同步 `apps/web/content/docs/` 并运行 `pnpm --filter @tenson/web build`。

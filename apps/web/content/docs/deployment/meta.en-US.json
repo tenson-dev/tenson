@@ -1,5 +1,0 @@
-{
-  "title": "Self-Hosting & Operations",
-  "defaultOpen": true,
-  "pages": ["index", "kubernetes", "operations", "observability", "static-docs"]
-}

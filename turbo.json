@@ -34,11 +34,6 @@
       "inputs": ["../../apps/api/dist/openapi.json", "package.json"],
       "outputs": ["src/generated/**"]
     },
-    "@tenson/web#openapi:sync": {
-      "dependsOn": ["@tenson/api#openapi:export"],
-      "inputs": ["../../apps/api/dist/openapi.json", "package.json"],
-      "outputs": ["public/openapi.json"]
-    },
     "@tenson/api-client#typecheck": {
       "dependsOn": ["generate", "^build"],
       "outputs": []
@@ -53,15 +48,11 @@
       "dependsOn": ["^build", "^generate"],
       "env": [
         "SENTRY_RELEASE",
-        "VITE_ADMIN_URL",
-        "VITE_API_REFERENCE_URL",
-        "VITE_BASE_PATH",
         "VITE_SENTRY_DSN",
         "VITE_SENTRY_ENVIRONMENT",
         "VITE_SENTRY_RELEASE",
         "VITE_SENTRY_TRACES_SAMPLE_RATE",
-        "VITE_ENABLE_DEMO_MODULES",
-        "VITE_SITE_URL"
+        "VITE_ENABLE_DEMO_MODULES"
       ],
       "passThroughEnv": ["SENTRY_AUTH_TOKEN", "SENTRY_ORG", "SENTRY_PROJECT"],
       "inputs": ["$TURBO_DEFAULT$", ".env*"],
