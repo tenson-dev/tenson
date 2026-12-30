@@ -100,7 +100,6 @@ flowchart TB
 | :------------------------- | :------------------------------------------------------------------------------- |
 | `apps/admin`               | TanStack Start 后台、静态路由守卫与智能体工作台                                  |
 | `apps/api`                 | Hono OpenAPI 服务、身份认证、授权与 Worker 入口                                  |
-| `apps/web`                 | 基于 Fumadocs 和 MDX 的三语官网与文档站                                          |
 | `packages/shared`          | 共享 Zod 校验、权限目录、数据范围类型与错误码                                    |
 | `packages/db`              | Drizzle ORM 模型、迁移、字段加密与数据范围查询                                   |
 | `packages/api-client`      | 基于 OpenAPI 生成的 `openapi-fetch` 与 React Query SDK                           |
@@ -133,14 +132,13 @@ pnpm dev
 
 ### 本地服务
 
-| 服务                              | 地址                            |
-| :-------------------------------- | :------------------------------ |
-| 后台工作台                        | http://localhost:3000           |
-| API 就绪检查                      | http://localhost:3001/readyz    |
-| Scalar API 文档                   | http://localhost:3001/reference |
-| RustFS 控制台                     | http://localhost:9001           |
-| Mailpit 收件箱                    | http://127.0.0.1:18025          |
-| 官网与文档（另启 `pnpm dev:web`） | http://localhost:3002/docs      |
+| 服务            | 地址                            |
+| :-------------- | :------------------------------ |
+| 后台工作台      | http://localhost:3000           |
+| API 就绪检查    | http://localhost:3001/readyz    |
+| Scalar API 文档 | http://localhost:3001/reference |
+| RustFS 控制台   | http://localhost:9001           |
+| Mailpit 收件箱  | http://127.0.0.1:18025          |
 
 启动无需模型密钥。首次对话前，在[模型管理](https://tenson.dev/docs/ai-agent)中启用语言模型，再到 `/agent/settings` 指定默认对话模型。更多环境配置见[本地开发指南](https://tenson.dev/docs/getting-started)。
 
@@ -177,7 +175,7 @@ v0.2.0 在 GHCR 发布 `linux/amd64` 和 `linux/arm64` 双架构镜像。Worker 
 - `ghcr.io/tenson-dev/tenson-api:0.2.0`
 - `ghcr.io/tenson-dev/tenson-admin:0.2.0`
 
-首次部署时，在仓库根目录复制配置模板。已有实例请先阅读[版本升级与数据库迁移](https://tenson.dev/docs/deployment/operations)（[仓库版](./apps/web/content/docs/deployment/operations.mdx)）。
+首次部署时，在仓库根目录复制配置模板。已有实例请先阅读[版本升级与数据库迁移](https://tenson.dev/docs/deployment/operations)。
 
 ```bash
 cp .env.production.example .env.production
@@ -197,11 +195,11 @@ pnpm prod:up
 
 启动后访问 `APP_URL`，检查 `/livez` 和 `/readyz`。
 
-[部署指南](https://tenson.dev/docs/deployment)（[仓库版](./apps/web/content/docs/deployment/index.mdx)）介绍镜像选择和初始化步骤。集群部署见 [Kubernetes 与 Helm](https://tenson.dev/docs/deployment/kubernetes)，[备份](./ops/backup.sh)与[恢复](./ops/restore.sh)见[运维指南](https://tenson.dev/docs/deployment/operations)。可选的[沙箱网关](./services/sandbox-gateway/README.md)需要独立部署。
+[部署指南](https://tenson.dev/docs/deployment)介绍镜像选择和初始化步骤。集群部署见 [Kubernetes 与 Helm](https://tenson.dev/docs/deployment/kubernetes)，[备份](./ops/backup.sh)与[恢复](./ops/restore.sh)见[运维指南](https://tenson.dev/docs/deployment/operations)。可选的[沙箱网关](./services/sandbox-gateway/README.md)需要独立部署。
 
 ## 文档、路线图与架构决策
 
-- [在线文档](https://tenson.dev/docs) · 运行 `pnpm dev:web` 在本地预览
+- [在线文档](https://tenson.dev/docs)
 - [产品路线图（#54）](https://github.com/tenson-dev/tenson/issues/54) · [GitHub 里程碑](https://github.com/tenson-dev/tenson/milestones)
 - [领域术语表](./GLOSSARY.md) · [设计系统](./DESIGN.md)
 

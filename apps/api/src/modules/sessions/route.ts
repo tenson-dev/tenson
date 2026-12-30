@@ -15,7 +15,8 @@ const stopImpersonatingRoute = createRoute({
   method: "post",
   path: "/api/sessions/stop-impersonating",
   tags: ["Sessions"],
-  summary: "Stop active Impersonation and restore original operator Session",
+  summary: "Stop impersonating",
+  description: "Stop active Impersonation and restore original operator Session",
   responses: {
     200: jsonResponse(
       "Impersonation stopped and original Session restored",

@@ -41,7 +41,8 @@ export function createImportContracts({
     method: "get",
     path: `${path}/template`,
     tags,
-    summary: "Download the Excel import template and instructions",
+    summary: "Download import template",
+    description: "Download the Excel import template and instructions",
     responses: {
       200: {
         description: "Excel workbook",
@@ -55,7 +56,8 @@ export function createImportContracts({
     method: "post",
     path,
     tags,
-    summary:
+    summary: "Import from Excel",
+    description:
       "Validate and import an Excel workbook (synchronous for small batches, asynchronous BullMQ streaming for large batches or mode=async)",
     request: {
       body: {
@@ -82,7 +84,8 @@ export function createImportContracts({
     method: "get",
     path: `${path}/jobs`,
     tags,
-    summary: "List the current User's asynchronous imports",
+    summary: "List import jobs",
+    description: "List the current User's asynchronous imports",
     request: { query: z.object(paginationQueryFields()) },
     responses: {
       200: jsonResponse(
@@ -118,7 +121,8 @@ export function createImportContracts({
     method: "get",
     path: `${path}/jobs/{jobId}`,
     tags,
-    summary: "Inspect the status and progress of an owned asynchronous import job",
+    summary: "Get import job",
+    description: "Inspect the status and progress of an owned asynchronous import job",
     request: { params: z.object({ jobId: z.coerce.number().int().positive() }) },
     responses: {
       200: jsonResponse("Asynchronous import job status", jobStatus),
@@ -129,7 +133,8 @@ export function createImportContracts({
     method: "get",
     path: `${path}/error-reports/{fileId}/download-url`,
     tags,
-    summary: "Issue a short-lived download URL for an owned import error report",
+    summary: "Get error report URL",
+    description: "Issue a short-lived download URL for an owned import error report",
     request: { params: z.object({ fileId: z.coerce.number().int().positive() }) },
     responses: {
       200: jsonResponse("Import error report download URL", fileDownloadUrlResponseSchema),

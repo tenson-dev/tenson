@@ -29,7 +29,8 @@ const read = createRoute({
   method: "get",
   path,
   tags,
-  summary: "Read AI observability collector settings",
+  summary: "Get observability settings",
+  description: "Read AI observability collector settings",
   responses,
 });
 
@@ -37,7 +38,8 @@ const update = createRoute({
   method: "put",
   path,
   tags,
-  summary: "Configure Phoenix and Langfuse AI observability collectors",
+  summary: "Update observability settings",
+  description: "Configure Phoenix and Langfuse AI observability collectors",
   request: { body: requiredJsonBody(observabilityUpdate) },
   responses,
 });

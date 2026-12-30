@@ -18,7 +18,8 @@ const getAuthzMeRoute = createRoute({
   method: "get",
   path: "/api/authz/me",
   tags: ["Authz"],
-  summary: "Get current authenticated User's effective Authorization Snapshot",
+  summary: "Get current authorization",
+  description: "Get current authenticated User's effective Authorization Snapshot",
   responses: {
     200: jsonResponse(
       "Effective Permissions, Department summary, and Data Scope rules",
@@ -32,7 +33,8 @@ const searchUsersRoute = createRoute({
   method: "get",
   path: "/api/authz/diagnosis/users",
   tags: ["Authz"],
-  summary: "Search Users in scope for Access Diagnosis",
+  summary: "Search diagnosis users",
+  description: "Search Users in scope for Access Diagnosis",
   request: { query: diagnosisSearchSchema },
   responses: {
     200: jsonResponse("Visible Users", diagnosisUsersSchema),
@@ -43,7 +45,8 @@ const diagnosisRoute = createRoute({
   method: "get",
   path: "/api/authz/diagnosis",
   tags: ["Authz"],
-  summary: "Explain effective Permissions and Data Scope",
+  summary: "Diagnose access",
+  description: "Explain effective Permissions and Data Scope",
   request: { query: diagnosisQuerySchema },
   responses: {
     200: jsonResponse("Access Diagnosis", accessDiagnosisSchema),

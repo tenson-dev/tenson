@@ -23,7 +23,8 @@ const list = createRoute({
   method: "get",
   path: "/api/monitor/queues",
   tags: ["Monitor"],
-  summary: "List queue counts and operations policies",
+  summary: "Get queue metrics",
+  description: "List queue counts and operations policies",
   responses: { 200: jsonResponse("Queues", queueListSchema), ...errorResponses(401, 403) },
 });
 
@@ -31,7 +32,8 @@ const jobs = createRoute({
   method: "get",
   path: "/api/monitor/queues/{queueName}/jobs",
   tags: ["Monitor"],
-  summary: "Inspect redacted jobs by queue status",
+  summary: "List queue jobs",
+  description: "Inspect redacted jobs by queue status",
   request: { params: queueParamsSchema, query: queueJobQuerySchema },
   responses: {
     200: jsonResponse("Paginated jobs", queueJobListSchema),
@@ -43,7 +45,8 @@ const retry = createRoute({
   method: "post",
   path: "/api/monitor/queues/{queueName}/jobs/{jobId}/retry",
   tags: ["Monitor"],
-  summary: "Retry one failed job retained in Redis",
+  summary: "Retry queue job",
+  description: "Retry one failed job retained in Redis",
   request: { params: queueJobParamsSchema },
   responses: {
     200: jsonResponse("Job retried", retryResultSchema),
@@ -55,7 +58,8 @@ const retryBatch = createRoute({
   method: "post",
   path: "/api/monitor/queues/{queueName}/jobs/retry-batch",
   tags: ["Monitor"],
-  summary: "Retry up to 200 failed jobs by ID or filter",
+  summary: "Batch retry queue jobs",
+  description: "Retry up to 200 failed jobs by ID or filter",
   request: { params: queueParamsSchema, body: requiredJsonBody(retryQueueJobsSchema) },
   responses: {
     200: jsonResponse("Batch result", retryResultSchema),
@@ -67,7 +71,8 @@ const pause = createRoute({
   method: "post",
   path: "/api/monitor/queues/{queueName}/pause",
   tags: ["Monitor"],
-  summary: "Pause processing of new jobs",
+  summary: "Pause queue",
+  description: "Pause processing of new jobs",
   request: { params: queueParamsSchema },
   responses: {
     200: jsonResponse("Queue paused", queuePauseSchema),
@@ -79,7 +84,7 @@ const resume = createRoute({
   method: "post",
   path: "/api/monitor/queues/{queueName}/resume",
   tags: ["Monitor"],
-  summary: "Resume queue processing",
+  summary: "Resume queue",
   request: { params: queueParamsSchema },
   responses: {
     200: jsonResponse("Queue resumed", queuePauseSchema),

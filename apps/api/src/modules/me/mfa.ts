@@ -28,7 +28,8 @@ const getMfaStatusRoute = createRoute({
   method: "get",
   path: "/api/me/mfa",
   tags: ["Auth"],
-  summary: "Get the current User's MFA policy and enrolled factors",
+  summary: "Get MFA status",
+  description: "Get the current User's MFA policy and enrolled factors",
   responses: {
     200: jsonResponse("Current MFA status", mfaStatusResponseSchema),
     ...errorResponses(401, 403),
@@ -39,7 +40,8 @@ const startTotpSetupRoute = createRoute({
   method: "post",
   path: "/api/me/mfa/totp/setup",
   tags: ["Auth"],
-  summary: "Generate a new TOTP secret and otpauth URI for the current User",
+  summary: "Setup TOTP",
+  description: "Generate a new TOTP secret and otpauth URI for the current User",
   request: { body: requiredJsonBody(mfaCurrentPasswordBodySchema) },
   responses: {
     200: jsonResponse("Pending TOTP setup secret and otpauth URI", totpSetupResponseSchema),
@@ -51,7 +53,8 @@ const verifyTotpSetupRoute = createRoute({
   method: "post",
   path: "/api/me/mfa/totp/verify",
   tags: ["Auth"],
-  summary: "Verify a TOTP code to activate authenticator MFA",
+  summary: "Verify TOTP",
+  description: "Verify a TOTP code to activate authenticator MFA",
   request: { body: requiredJsonBody(totpVerifyBodySchema) },
   responses: {
     200: jsonResponse(
@@ -66,7 +69,8 @@ const disableTotpRoute = createRoute({
   method: "post",
   path: "/api/me/mfa/totp/disable",
   tags: ["Auth"],
-  summary: "Disable TOTP authenticator MFA after password confirmation",
+  summary: "Disable TOTP",
+  description: "Disable TOTP authenticator MFA after password confirmation",
   request: { body: requiredJsonBody(mfaCurrentPasswordBodySchema) },
   responses: {
     200: jsonResponse("TOTP disabled", z.object({ disabled: z.literal(true) })),
@@ -78,7 +82,8 @@ const startPasskeyRegistrationRoute = createRoute({
   method: "post",
   path: "/api/me/mfa/webauthn/register/options",
   tags: ["Auth"],
-  summary: "Generate WebAuthn registration options for a new Passkey",
+  summary: "Start passkey registration",
+  description: "Generate WebAuthn registration options for a new Passkey",
   request: { body: requiredJsonBody(mfaCurrentPasswordBodySchema) },
   responses: {
     200: jsonResponse("WebAuthn registration options", passkeyRegistrationOptionsResponseSchema),
@@ -90,7 +95,8 @@ const verifyPasskeyRegistrationRoute = createRoute({
   method: "post",
   path: "/api/me/mfa/webauthn/register/verify",
   tags: ["Auth"],
-  summary: "Verify and persist a newly registered Passkey",
+  summary: "Verify passkey registration",
+  description: "Verify and persist a newly registered Passkey",
   request: { body: requiredJsonBody(passkeyRegistrationVerifyBodySchema) },
   responses: {
     200: jsonResponse("Passkey registered", passkeyRegistrationVerifyResponseSchema),
@@ -102,7 +108,7 @@ const renamePasskeyRoute = createRoute({
   method: "patch",
   path: "/api/me/mfa/webauthn/{id}",
   tags: ["Auth"],
-  summary: "Rename an enrolled Passkey",
+  summary: "Rename passkey",
   request: {
     params: passkeyIdParamSchema,
     body: requiredJsonBody(passkeyRenameBodySchema),
@@ -117,7 +123,8 @@ const deletePasskeyRoute = createRoute({
   method: "post",
   path: "/api/me/mfa/webauthn/{id}/delete",
   tags: ["Auth"],
-  summary: "Delete an enrolled Passkey after password confirmation",
+  summary: "Delete passkey",
+  description: "Delete an enrolled Passkey after password confirmation",
   request: {
     params: passkeyIdParamSchema,
     body: requiredJsonBody(mfaCurrentPasswordBodySchema),
@@ -132,7 +139,8 @@ const regenerateRecoveryCodesRoute = createRoute({
   method: "post",
   path: "/api/me/mfa/recovery-codes/regenerate",
   tags: ["Auth"],
-  summary: "Regenerate one-time MFA Recovery Codes after password confirmation",
+  summary: "Regenerate recovery codes",
+  description: "Regenerate one-time MFA Recovery Codes after password confirmation",
   request: { body: requiredJsonBody(mfaCurrentPasswordBodySchema) },
   responses: {
     200: jsonResponse("Fresh one-time Recovery Codes", recoveryCodesResponseSchema),

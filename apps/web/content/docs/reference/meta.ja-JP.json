@@ -1,5 +1,0 @@
-{
-  "title": "リファレンス",
-  "defaultOpen": true,
-  "pages": ["env-vars", "cli-commands", "glossary-and-errors"]
-}

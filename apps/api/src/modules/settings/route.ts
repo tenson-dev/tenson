@@ -25,7 +25,7 @@ const getPublicSettingsRoute = createRoute({
   method: "get",
   path: "/api/public/settings",
   tags: ["System Settings"],
-  summary: "Read the public System Settings",
+  summary: "Get public settings",
   responses: {
     200: jsonResponse("Public System Settings", publicSettingsResponseSchema),
     ...errorResponses(429, 503),
@@ -36,7 +36,8 @@ const listSettingsRoute = createRoute({
   method: "get",
   path: "/api/settings",
   tags: ["System Settings"],
-  summary: "Read System Settings and their override status by group",
+  summary: "List settings",
+  description: "Read System Settings and their override status by group",
   responses: {
     200: jsonResponse("Grouped System Settings", listSettingsResponseSchema),
     ...errorResponses(401, 403),
@@ -47,7 +48,8 @@ const patchSettingsRoute = createRoute({
   method: "patch",
   path: "/api/settings/{group}",
   tags: ["System Settings"],
-  summary: "Atomically save a partial System Setting group",
+  summary: "Update setting group",
+  description: "Atomically save a partial System Setting group",
   request: {
     params: settingsGroupParamSchema,
     body: requiredJsonBody(patchSettingsBodySchema),
@@ -62,7 +64,8 @@ const resetSettingsRoute = createRoute({
   method: "post",
   path: "/api/settings/{group}/reset",
   tags: ["System Settings"],
-  summary: "Restore selected System Settings or an entire group to their defaults",
+  summary: "Reset setting group",
+  description: "Restore selected System Settings or an entire group to their defaults",
   request: {
     params: settingsGroupParamSchema,
     body: { content: { "application/json": { schema: resetSettingsBodySchema } } },

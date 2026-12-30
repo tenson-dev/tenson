@@ -11,7 +11,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Download the Excel import template and instructions */
+        /**
+         * Download import template
+         * @description Download the Excel import template and instructions
+         */
         get: {
             parameters: {
                 query?: never;
@@ -68,7 +71,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Validate and import an Excel workbook (synchronous for small batches, asynchronous BullMQ streaming for large batches or mode=async) */
+        /**
+         * Import from Excel
+         * @description Validate and import an Excel workbook (synchronous for small batches, asynchronous BullMQ streaming for large batches or mode=async)
+         */
         post: {
             parameters: {
                 query?: never;
@@ -185,7 +191,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** List the current User's asynchronous imports */
+        /**
+         * List import jobs
+         * @description List the current User's asynchronous imports
+         */
         get: {
             parameters: {
                 query?: {
@@ -272,7 +281,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Inspect the status and progress of an owned asynchronous import job */
+        /**
+         * Get import job
+         * @description Inspect the status and progress of an owned asynchronous import job
+         */
         get: {
             parameters: {
                 query?: never;
@@ -346,7 +358,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Issue a short-lived download URL for an owned import error report */
+        /**
+         * Get error report URL
+         * @description Issue a short-lived download URL for an owned import error report
+         */
         get: {
             parameters: {
                 query?: never;
@@ -429,7 +444,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Check whether the API process responds */
+        /**
+         * Check liveness
+         * @description Check whether the API process responds
+         */
         get: {
             parameters: {
                 query?: never;
@@ -477,7 +495,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Check API readiness and dependency availability */
+        /**
+         * Check readiness
+         * @description Check API readiness and dependency availability
+         */
         get: {
             parameters: {
                 query?: never;
@@ -531,7 +552,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Get public runtime authentication UI configuration */
+        /**
+         * Get auth config
+         * @description Get public runtime authentication UI configuration
+         */
         get: {
             parameters: {
                 query?: never;
@@ -567,7 +591,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Issue a short-lived ALTCHA challenge */
+        /**
+         * Get ALTCHA challenge
+         * @description Issue a short-lived ALTCHA challenge
+         */
         get: {
             parameters: {
                 query?: never;
@@ -647,7 +674,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Sign in a User with credentials and issue a Session Cookie */
+        /**
+         * Sign in
+         * @description Sign in a User with credentials and issue a Session Cookie
+         */
         post: {
             parameters: {
                 query?: never;
@@ -743,7 +773,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Revoke the current Session and clear its Cookie */
+        /**
+         * Sign out
+         * @description Revoke the current Session and clear its Cookie
+         */
         post: {
             parameters: {
                 query?: never;
@@ -814,7 +847,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Request a password reset email */
+        /**
+         * Request password reset
+         * @description Request a password reset email
+         */
         post: {
             parameters: {
                 query?: never;
@@ -905,7 +941,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Consume a password reset credential and revoke existing Sessions */
+        /**
+         * Reset password
+         * @description Consume a password reset credential and revoke existing Sessions
+         */
         post: {
             parameters: {
                 query?: never;
@@ -991,7 +1030,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Inspect the current pending MFA login challenge */
+        /**
+         * Get MFA challenge
+         * @description Inspect the current pending MFA login challenge
+         */
         get: {
             parameters: {
                 query?: never;
@@ -1047,7 +1089,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Generate WebAuthn authentication options for a pending MFA login challenge */
+        /**
+         * Get WebAuthn login options
+         * @description Generate WebAuthn authentication options for a pending MFA login challenge
+         */
         post: {
             parameters: {
                 query?: never;
@@ -1121,7 +1166,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Verify a second factor (TOTP, Passkey, or Recovery Code) to issue a Session */
+        /**
+         * Verify MFA login
+         * @description Verify a second factor (TOTP, Passkey, or Recovery Code) to issue a Session
+         */
         post: {
             parameters: {
                 query?: never;
@@ -2255,7 +2303,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Get current authenticated User, Session, and Authorization Snapshot */
+        /**
+         * Get current user
+         * @description Get current authenticated User, Session, and Authorization Snapshot
+         */
         get: {
             parameters: {
                 query?: never;
@@ -2315,7 +2366,10 @@ export interface paths {
         delete?: never;
         options?: never;
         head?: never;
-        /** Update the current User's display name and phone */
+        /**
+         * Update profile
+         * @description Update the current User's display name and phone
+         */
         patch: {
             parameters: {
                 query?: never;
@@ -2391,7 +2445,10 @@ export interface paths {
         delete?: never;
         options?: never;
         head?: never;
-        /** Update the current User's Locale and Time Zone */
+        /**
+         * Update preferences
+         * @description Update the current User's Locale and Time Zone
+         */
         patch: {
             parameters: {
                 query?: never;
@@ -2463,7 +2520,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Change the current User's password and optionally revoke other Sessions */
+        /**
+         * Change password
+         * @description Change the current User's password and optionally revoke other Sessions
+         */
         post: {
             parameters: {
                 query?: never;
@@ -2542,7 +2602,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** List the current User's active Sessions */
+        /**
+         * List active sessions
+         * @description List the current User's active Sessions
+         */
         get: {
             parameters: {
                 query?: never;
@@ -2601,7 +2664,10 @@ export interface paths {
         get?: never;
         put?: never;
         post?: never;
-        /** Revoke one other Session belonging to the current User */
+        /**
+         * Revoke session
+         * @description Revoke one other Session belonging to the current User
+         */
         delete: {
             parameters: {
                 query?: never;
@@ -2674,7 +2740,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Revoke the current User's other login Sessions */
+        /**
+         * Revoke other sessions
+         * @description Revoke the current User's other login Sessions
+         */
         post: {
             parameters: {
                 query?: never;
@@ -2744,7 +2813,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Get the current User's MFA policy and enrolled factors */
+        /**
+         * Get MFA status
+         * @description Get the current User's MFA policy and enrolled factors
+         */
         get: {
             parameters: {
                 query?: never;
@@ -2800,7 +2872,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Generate a new TOTP secret and otpauth URI for the current User */
+        /**
+         * Setup TOTP
+         * @description Generate a new TOTP secret and otpauth URI for the current User
+         */
         post: {
             parameters: {
                 query?: never;
@@ -2885,7 +2960,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Verify a TOTP code to activate authenticator MFA */
+        /**
+         * Verify TOTP
+         * @description Verify a TOTP code to activate authenticator MFA
+         */
         post: {
             parameters: {
                 query?: never;
@@ -2970,7 +3048,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Disable TOTP authenticator MFA after password confirmation */
+        /**
+         * Disable TOTP
+         * @description Disable TOTP authenticator MFA after password confirmation
+         */
         post: {
             parameters: {
                 query?: never;
@@ -3049,7 +3130,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Generate WebAuthn registration options for a new Passkey */
+        /**
+         * Start passkey registration
+         * @description Generate WebAuthn registration options for a new Passkey
+         */
         post: {
             parameters: {
                 query?: never;
@@ -3125,7 +3209,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Verify and persist a newly registered Passkey */
+        /**
+         * Verify passkey registration
+         * @description Verify and persist a newly registered Passkey
+         */
         post: {
             parameters: {
                 query?: never;
@@ -3214,7 +3301,7 @@ export interface paths {
         delete?: never;
         options?: never;
         head?: never;
-        /** Rename an enrolled Passkey */
+        /** Rename passkey */
         patch: {
             parameters: {
                 query?: never;
@@ -3288,7 +3375,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Delete an enrolled Passkey after password confirmation */
+        /**
+         * Delete passkey
+         * @description Delete an enrolled Passkey after password confirmation
+         */
         post: {
             parameters: {
                 query?: never;
@@ -3378,7 +3468,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Regenerate one-time MFA Recovery Codes after password confirmation */
+        /**
+         * Regenerate recovery codes
+         * @description Regenerate one-time MFA Recovery Codes after password confirmation
+         */
         post: {
             parameters: {
                 query?: never;
@@ -3452,7 +3545,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Read permission- and Data Scope-aware operational overview metrics for the Dashboard */
+        /**
+         * Get dashboard overview
+         * @description Read permission- and Data Scope-aware operational overview metrics for the Dashboard
+         */
         get: {
             parameters: {
                 query?: {
@@ -3499,7 +3595,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Get current authenticated User's effective Authorization Snapshot */
+        /**
+         * Get current authorization
+         * @description Get current authenticated User's effective Authorization Snapshot
+         */
         get: {
             parameters: {
                 query?: never;
@@ -3553,7 +3652,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Search Users in scope for Access Diagnosis */
+        /**
+         * Search diagnosis users
+         * @description Search Users in scope for Access Diagnosis
+         */
         get: {
             parameters: {
                 query?: {
@@ -3618,7 +3720,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Explain effective Permissions and Data Scope */
+        /**
+         * Diagnose access
+         * @description Explain effective Permissions and Data Scope
+         */
         get: {
             parameters: {
                 query: {
@@ -3696,7 +3801,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** List Departments ordered for organization tree construction */
+        /**
+         * List departments
+         * @description List Departments ordered for organization tree construction
+         */
         get: {
             parameters: {
                 query?: {
@@ -3739,7 +3847,10 @@ export interface paths {
             };
         };
         put?: never;
-        /** Create a child Department with computed ltree path */
+        /**
+         * Create department
+         * @description Create a child Department with computed ltree path
+         */
         post: {
             parameters: {
                 query?: never;
@@ -3816,7 +3927,10 @@ export interface paths {
         get?: never;
         put?: never;
         post?: never;
-        /** Delete a leaf Department without children or assigned Users */
+        /**
+         * Delete department
+         * @description Delete a leaf Department without children or assigned Users
+         */
         delete: {
             parameters: {
                 query?: never;
@@ -3886,7 +4000,10 @@ export interface paths {
         };
         options?: never;
         head?: never;
-        /** Update Department metadata (name, sort order, status) */
+        /**
+         * Update department
+         * @description Update Department metadata (name, sort order, status)
+         */
         patch: {
             parameters: {
                 query?: never;
@@ -3969,7 +4086,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Atomically move a Department subtree to a new parent with cycle prevention */
+        /**
+         * Move department
+         * @description Atomically move a Department subtree to a new parent with cycle prevention
+         */
         post: {
             parameters: {
                 query?: never;
@@ -4054,7 +4174,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Read enabled Dictionary Items by code (Redis-cached, open to authenticated Users) */
+        /**
+         * Get dictionary by code
+         * @description Read enabled Dictionary Items by code (Redis-cached, open to authenticated Users)
+         */
         get: {
             parameters: {
                 query?: never;
@@ -4112,7 +4235,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Clear all cached Dictionary entries from Redis */
+        /**
+         * Refresh dictionary cache
+         * @description Clear all cached Dictionary entries from Redis
+         */
         post: {
             parameters: {
                 query?: never;
@@ -4164,7 +4290,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** List Dictionaries with pagination and filtering */
+        /**
+         * List dictionaries
+         * @description List Dictionaries with pagination and filtering
+         */
         get: {
             parameters: {
                 query?: {
@@ -4211,7 +4340,7 @@ export interface paths {
             };
         };
         put?: never;
-        /** Create a Dictionary */
+        /** Create dictionary */
         post: {
             parameters: {
                 query?: never;
@@ -4288,7 +4417,10 @@ export interface paths {
         get?: never;
         put?: never;
         post?: never;
-        /** Delete an empty custom Dictionary */
+        /**
+         * Delete dictionary
+         * @description Delete an empty custom Dictionary
+         */
         delete: {
             parameters: {
                 query?: never;
@@ -4349,7 +4481,10 @@ export interface paths {
         };
         options?: never;
         head?: never;
-        /** Update a Dictionary and invalidate its Redis cache */
+        /**
+         * Update dictionary
+         * @description Update a Dictionary and invalidate its Redis cache
+         */
         patch: {
             parameters: {
                 query?: never;
@@ -4421,7 +4556,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** List all Dictionary Items for a Dictionary */
+        /** List dictionary items */
         get: {
             parameters: {
                 query?: never;
@@ -4472,7 +4607,10 @@ export interface paths {
             };
         };
         put?: never;
-        /** Create a Dictionary Item and invalidate parent Dictionary cache */
+        /**
+         * Create dictionary item
+         * @description Create a Dictionary Item and invalidate parent Dictionary cache
+         */
         post: {
             parameters: {
                 query?: never;
@@ -4560,7 +4698,10 @@ export interface paths {
         get?: never;
         put?: never;
         post?: never;
-        /** Delete a Dictionary Item from a custom Dictionary and invalidate its cache */
+        /**
+         * Delete dictionary item
+         * @description Delete a Dictionary Item from a custom Dictionary and invalidate its cache
+         */
         delete: {
             parameters: {
                 query?: never;
@@ -4622,7 +4763,10 @@ export interface paths {
         };
         options?: never;
         head?: never;
-        /** Update a Dictionary Item and invalidate parent Dictionary cache */
+        /**
+         * Update dictionary item
+         * @description Update a Dictionary Item and invalidate parent Dictionary cache
+         */
         patch: {
             parameters: {
                 query?: never;
@@ -4704,7 +4848,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Read a System Config value by key (Redis-cached) */
+        /**
+         * Get config by key
+         * @description Read a System Config value by key (Redis-cached)
+         */
         get: {
             parameters: {
                 query?: never;
@@ -4771,7 +4918,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Clear all cached System Config entries from Redis */
+        /**
+         * Refresh config cache
+         * @description Clear all cached System Config entries from Redis
+         */
         post: {
             parameters: {
                 query?: never;
@@ -4823,7 +4973,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** List System Configs with pagination and filtering */
+        /**
+         * List configs
+         * @description List System Configs with pagination and filtering
+         */
         get: {
             parameters: {
                 query?: {
@@ -4871,7 +5024,7 @@ export interface paths {
             };
         };
         put?: never;
-        /** Create a System Config */
+        /** Create config */
         post: {
             parameters: {
                 query?: never;
@@ -4948,7 +5101,10 @@ export interface paths {
         get?: never;
         put?: never;
         post?: never;
-        /** Delete a non-built-in System Config and invalidate its Redis cache */
+        /**
+         * Delete config
+         * @description Delete a non-built-in System Config and invalidate its Redis cache
+         */
         delete: {
             parameters: {
                 query?: never;
@@ -5009,7 +5165,10 @@ export interface paths {
         };
         options?: never;
         head?: never;
-        /** Update a System Config and invalidate its Redis cache */
+        /**
+         * Update config
+         * @description Update a System Config and invalidate its Redis cache
+         */
         patch: {
             parameters: {
                 query?: never;
@@ -5090,7 +5249,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Read the public System Settings */
+        /** Get public settings */
         get: {
             parameters: {
                 query?: never;
@@ -5144,7 +5303,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Read System Settings and their override status by group */
+        /**
+         * List settings
+         * @description Read System Settings and their override status by group
+         */
         get: {
             parameters: {
                 query?: never;
@@ -5206,7 +5368,10 @@ export interface paths {
         delete?: never;
         options?: never;
         head?: never;
-        /** Atomically save a partial System Setting group */
+        /**
+         * Update setting group
+         * @description Atomically save a partial System Setting group
+         */
         patch: {
             parameters: {
                 query?: never;
@@ -5289,7 +5454,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Restore selected System Settings or an entire group to their defaults */
+        /**
+         * Reset setting group
+         * @description Restore selected System Settings or an entire group to their defaults
+         */
         post: {
             parameters: {
                 query?: never;
@@ -5374,7 +5542,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** List published Notices and unread count for the authenticated User */
+        /**
+         * List inbox notices
+         * @description List published Notices and unread count for the authenticated User
+         */
         get: {
             parameters: {
                 query?: {
@@ -5434,7 +5605,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Read a published Notice detail (draft and revoked Notices return 404) */
+        /**
+         * Get inbox notice
+         * @description Read a published Notice detail (draft and revoked Notices return 404)
+         */
         get: {
             parameters: {
                 query?: never;
@@ -5501,7 +5675,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Mark the displayed Notice publication as read for the authenticated User */
+        /**
+         * Mark notice read
+         * @description Mark the displayed Notice publication as read for the authenticated User
+         */
         post: {
             parameters: {
                 query?: never;
@@ -5586,7 +5763,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** List all Notices (draft, published and revoked) for administration */
+        /**
+         * List notices
+         * @description List all Notices (draft, published and revoked) for administration
+         */
         get: {
             parameters: {
                 query?: {
@@ -5634,7 +5814,10 @@ export interface paths {
             };
         };
         put?: never;
-        /** Create a draft Notice with strict Tiptap JSON AST validation */
+        /**
+         * Create notice
+         * @description Create a draft Notice with strict Tiptap JSON AST validation
+         */
         post: {
             parameters: {
                 query?: never;
@@ -5699,7 +5882,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Get a Notice detail by id for administration */
+        /**
+         * Get notice
+         * @description Get a Notice detail by id for administration
+         */
         get: {
             parameters: {
                 query?: never;
@@ -5751,7 +5937,10 @@ export interface paths {
         };
         put?: never;
         post?: never;
-        /** Delete a draft or revoked Notice and cascade its read receipts */
+        /**
+         * Delete notice
+         * @description Delete a draft or revoked Notice and cascade its read receipts
+         */
         delete: {
             parameters: {
                 query: {
@@ -5824,7 +6013,10 @@ export interface paths {
         };
         options?: never;
         head?: never;
-        /** Update a draft or revoked Notice with strict Tiptap JSON AST validation */
+        /**
+         * Update notice
+         * @description Update a draft or revoked Notice with strict Tiptap JSON AST validation
+         */
         patch: {
             parameters: {
                 query: {
@@ -5908,7 +6100,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** List visible Users and their first read times for the current Notice publication */
+        /**
+         * List notice readers
+         * @description List visible Users and their first read times for the current Notice publication
+         */
         get: {
             parameters: {
                 query: {
@@ -5997,7 +6192,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Publish a draft or republish a revoked Notice so all authenticated Users can read it */
+        /**
+         * Publish notice
+         * @description Publish a draft or republish a revoked Notice so all authenticated Users can read it
+         */
         post: {
             parameters: {
                 query: {
@@ -6083,7 +6281,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Revoke a published Notice and retain its publication time */
+        /**
+         * Revoke notice
+         * @description Revoke a published Notice and retain its publication time
+         */
         post: {
             parameters: {
                 query: {
@@ -6167,7 +6368,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** List read-only code-owned Permission catalog tree items */
+        /**
+         * List permissions
+         * @description List read-only code-owned Permission catalog tree items
+         */
         get: {
             parameters: {
                 query?: never;
@@ -6221,7 +6425,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Paginated Role list with Permissions and Data Scope metadata */
+        /**
+         * List roles
+         * @description Paginated Role list with Permissions and Data Scope metadata
+         */
         get: {
             parameters: {
                 query?: {
@@ -6268,7 +6475,10 @@ export interface paths {
             };
         };
         put?: never;
-        /** Create a Role with Permissions and five-level Data Scope */
+        /**
+         * Create role
+         * @description Create a Role with Permissions and five-level Data Scope
+         */
         post: {
             parameters: {
                 query?: never;
@@ -6342,7 +6552,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** List Role options without pagination */
+        /**
+         * List role options
+         * @description List Role options without pagination
+         */
         get: {
             parameters: {
                 query?: never;
@@ -6396,7 +6609,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Get Role detail by ID */
+        /** Get role */
         get: {
             parameters: {
                 query?: never;
@@ -6448,7 +6661,10 @@ export interface paths {
         };
         put?: never;
         post?: never;
-        /** Delete an unassigned non-built-in Role */
+        /**
+         * Delete role
+         * @description Delete an unassigned non-built-in Role
+         */
         delete: {
             parameters: {
                 query?: never;
@@ -6509,7 +6725,10 @@ export interface paths {
         };
         options?: never;
         head?: never;
-        /** Update a Role and immediately invalidate affected Users' Authorization Snapshots */
+        /**
+         * Update role
+         * @description Update a Role and immediately invalidate affected Users' Authorization Snapshots
+         */
         patch: {
             parameters: {
                 query?: never;
@@ -6581,7 +6800,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Paginated User list filtered by Department subtree and five-level Data Scope */
+        /**
+         * List users
+         * @description Paginated User list filtered by Department subtree and five-level Data Scope
+         */
         get: {
             parameters: {
                 query?: {
@@ -6646,7 +6868,10 @@ export interface paths {
             };
         };
         put?: never;
-        /** Create a User assigned to a required Department and Roles */
+        /**
+         * Create user
+         * @description Create a User assigned to a required Department and Roles
+         */
         post: {
             parameters: {
                 query?: never;
@@ -6720,7 +6945,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Get User detail within caller's Data Scope */
+        /**
+         * Get user
+         * @description Get User detail within caller's Data Scope
+         */
         get: {
             parameters: {
                 query?: never;
@@ -6772,7 +7000,10 @@ export interface paths {
         };
         put?: never;
         post?: never;
-        /** Delete a User within caller's Data Scope and immediately revoke Sessions */
+        /**
+         * Delete user
+         * @description Delete a User within caller's Data Scope and immediately revoke Sessions
+         */
         delete: {
             parameters: {
                 query?: never;
@@ -6842,7 +7073,10 @@ export interface paths {
         };
         options?: never;
         head?: never;
-        /** Update User profile, transfer Department, or reassign Roles with immediate authz refresh */
+        /**
+         * Update user
+         * @description Update User profile, transfer Department, or reassign Roles with immediate authz refresh
+         */
         patch: {
             parameters: {
                 query?: never;
@@ -6923,7 +7157,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Reveal decrypted plaintext phone for a User within Data Scope (audited) */
+        /**
+         * Reveal user phone
+         * @description Reveal decrypted plaintext phone for a User within Data Scope (audited)
+         */
         get: {
             parameters: {
                 query?: never;
@@ -6990,7 +7227,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Create a non-interactive Service Account */
+        /**
+         * Create service account
+         * @description Create a non-interactive Service Account
+         */
         post: {
             parameters: {
                 query?: never;
@@ -7066,7 +7306,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Enable or disable (ban) a User with zero-delay Session revocation */
+        /**
+         * Update user status
+         * @description Enable or disable (ban) a User with zero-delay Session revocation
+         */
         post: {
             parameters: {
                 query?: never;
@@ -7153,7 +7396,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Atomically enable or disable selected Users and revoke disabled Users' Sessions */
+        /**
+         * Batch update user status
+         * @description Atomically enable or disable selected Users and revoke disabled Users' Sessions
+         */
         post: {
             parameters: {
                 query?: never;
@@ -7238,7 +7484,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Reset a User's password and revoke their Sessions */
+        /**
+         * Reset user password
+         * @description Reset a User's password and revoke their Sessions
+         */
         post: {
             parameters: {
                 query?: never;
@@ -7325,7 +7574,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Reset a User's MFA factors and Recovery Codes and revoke active Sessions */
+        /**
+         * Reset user MFA
+         * @description Reset a User's MFA factors and Recovery Codes and revoke active Sessions
+         */
         post: {
             parameters: {
                 query?: never;
@@ -7408,7 +7660,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Clear a User's temporary login lock */
+        /**
+         * Unlock user login
+         * @description Clear a User's temporary login lock
+         */
         post: {
             parameters: {
                 query?: never;
@@ -7482,7 +7737,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Start an audited Impersonation Session as the target User */
+        /**
+         * Impersonate user
+         * @description Start an audited Impersonation Session as the target User
+         */
         post: {
             parameters: {
                 query?: never;
@@ -7565,7 +7823,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Stop active Impersonation and restore original operator Session */
+        /**
+         * Stop impersonating
+         * @description Stop active Impersonation and restore original operator Session
+         */
         post: {
             parameters: {
                 query?: never;
@@ -7626,7 +7887,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Paginated Audit Log search with actor, Impersonation, action, and date range filters */
+        /**
+         * List audit logs
+         * @description Paginated Audit Log search with actor, Impersonation, action, and date range filters
+         */
         get: {
             parameters: {
                 query?: {
@@ -7704,7 +7968,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Get Audit Log detail including redacted request payload and before/after Diff */
+        /**
+         * Get audit log
+         * @description Get Audit Log detail including redacted request payload and before/after Diff
+         */
         get: {
             parameters: {
                 query?: never;
@@ -7778,7 +8045,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Paginated Login Log search with username/IP keyword, status, and date range filters */
+        /**
+         * List login logs
+         * @description Paginated Login Log search with username/IP keyword, status, and date range filters
+         */
         get: {
             parameters: {
                 query?: {
@@ -7851,7 +8121,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Paginated list of active non-expired User Sessions filtered by Data Scope */
+        /**
+         * List online users
+         * @description Paginated list of active non-expired User Sessions filtered by Data Scope
+         */
         get: {
             parameters: {
                 query?: {
@@ -7916,7 +8189,10 @@ export interface paths {
         get?: never;
         put?: never;
         post?: never;
-        /** Force-revoke a single active Session and push session.revoked via SSE */
+        /**
+         * Revoke online session
+         * @description Force-revoke a single active Session and push session.revoked via SSE
+         */
         delete: {
             parameters: {
                 query?: never;
@@ -7990,7 +8266,10 @@ export interface paths {
         get?: never;
         put?: never;
         post?: never;
-        /** Force-revoke all active Sessions for a target User and push session.revoked via SSE */
+        /**
+         * Revoke user sessions
+         * @description Force-revoke all active Sessions for a target User and push session.revoked via SSE
+         */
         delete: {
             parameters: {
                 query?: never;
@@ -8061,7 +8340,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Read Redis runtime metrics (INFO/DBSIZE) and controlled cache namespace directory */
+        /**
+         * Get cache overview
+         * @description Read Redis runtime metrics (INFO/DBSIZE) and controlled cache namespace directory
+         */
         get: {
             parameters: {
                 query?: never;
@@ -8115,7 +8397,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Non-blocking cursor-paginated Redis SCAN within an allowlisted namespace */
+        /**
+         * List cache keys
+         * @description Non-blocking cursor-paginated Redis SCAN within an allowlisted namespace
+         */
         get: {
             parameters: {
                 query: {
@@ -8183,7 +8468,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Inspect a single allowlisted Redis key with mandatory redaction for sensitive values */
+        /**
+         * Get cache value
+         * @description Inspect a single allowlisted Redis key with mandatory redaction for sensitive values
+         */
         get: {
             parameters: {
                 query: {
@@ -8260,7 +8548,10 @@ export interface paths {
         get?: never;
         put?: never;
         post?: never;
-        /** Non-blocking UNLINK of a single allowlisted Redis cache key (audited) */
+        /**
+         * Delete cache key
+         * @description Non-blocking UNLINK of a single allowlisted Redis cache key (audited)
+         */
         delete: {
             parameters: {
                 query: {
@@ -8325,7 +8616,10 @@ export interface paths {
         get?: never;
         put?: never;
         post?: never;
-        /** Non-blocking SCAN + chunked UNLINK of all keys under an allowlisted namespace */
+        /**
+         * Clear cache namespace
+         * @description Non-blocking SCAN + chunked UNLINK of all keys under an allowlisted namespace
+         */
         delete: {
             parameters: {
                 query?: never;
@@ -8387,7 +8681,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Check live dependency health probes */
+        /**
+         * Check dependency health
+         * @description Check live dependency health probes
+         */
         get: {
             parameters: {
                 query?: never;
@@ -8498,7 +8795,10 @@ export interface paths {
             };
         };
         put?: never;
-        /** Queue a read-only storage inspection */
+        /**
+         * Trigger storage inspection
+         * @description Queue a read-only storage inspection
+         */
         post: {
             parameters: {
                 query?: never;
@@ -8568,7 +8868,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Read an inspection and its orphan sample */
+        /**
+         * Get storage inspection
+         * @description Read an inspection and its orphan sample
+         */
         get: {
             parameters: {
                 query?: never;
@@ -8642,7 +8945,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Download sampled orphan metadata */
+        /**
+         * Export orphan sample
+         * @description Download sampled orphan metadata
+         */
         get: {
             parameters: {
                 query?: {
@@ -8726,7 +9032,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Download a redacted diagnostic snapshot */
+        /**
+         * Download diagnostic snapshot
+         * @description Download a redacted diagnostic snapshot
+         */
         post: {
             parameters: {
                 query?: never;
@@ -8787,7 +9096,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** List queue counts and operations policies */
+        /**
+         * Get queue metrics
+         * @description List queue counts and operations policies
+         */
         get: {
             parameters: {
                 query?: never;
@@ -8843,7 +9155,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Inspect redacted jobs by queue status */
+        /**
+         * List queue jobs
+         * @description Inspect redacted jobs by queue status
+         */
         get: {
             parameters: {
                 query?: {
@@ -8918,7 +9233,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Retry one failed job retained in Redis */
+        /**
+         * Retry queue job
+         * @description Retry one failed job retained in Redis
+         */
         post: {
             parameters: {
                 query?: never;
@@ -9002,7 +9320,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Retry up to 200 failed jobs by ID or filter */
+        /**
+         * Batch retry queue jobs
+         * @description Retry up to 200 failed jobs by ID or filter
+         */
         post: {
             parameters: {
                 query?: never;
@@ -9080,7 +9401,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Pause processing of new jobs */
+        /**
+         * Pause queue
+         * @description Pause processing of new jobs
+         */
         post: {
             parameters: {
                 query?: never;
@@ -9156,7 +9480,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Resume queue processing */
+        /** Resume queue */
         post: {
             parameters: {
                 query?: never;
@@ -9230,7 +9554,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Read telemetry for active API and Worker nodes */
+        /**
+         * Get server info
+         * @description Read telemetry for active API and Worker nodes
+         */
         get: {
             parameters: {
                 query?: never;
@@ -9284,7 +9611,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** List allowlisted Scheduled Job handlers and payload schemas */
+        /**
+         * List job handlers
+         * @description List allowlisted Scheduled Job handlers and payload schemas
+         */
         get: {
             parameters: {
                 query?: never;
@@ -9338,7 +9668,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Validate a Cron expression and preview upcoming trigger times (UTC) */
+        /**
+         * Preview cron schedule
+         * @description Validate a Cron expression and preview upcoming trigger times (UTC)
+         */
         get: {
             parameters: {
                 query: {
@@ -9404,7 +9737,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** List Scheduled Job options without pagination */
+        /**
+         * List job options
+         * @description List Scheduled Job options without pagination
+         */
         get: {
             parameters: {
                 query?: never;
@@ -9459,7 +9795,10 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
-        /** Update a Scheduled Job and sync changes to BullMQ Job Scheduler */
+        /**
+         * Update job
+         * @description Update a Scheduled Job and sync changes to BullMQ Job Scheduler
+         */
         put: {
             parameters: {
                 query?: never;
@@ -9532,7 +9871,10 @@ export interface paths {
             };
         };
         post?: never;
-        /** Delete a Scheduled Job and remove it from BullMQ Job Scheduler */
+        /**
+         * Delete job
+         * @description Delete a Scheduled Job and remove it from BullMQ Job Scheduler
+         */
         delete: {
             parameters: {
                 query?: never;
@@ -9584,7 +9926,10 @@ export interface paths {
         };
         options?: never;
         head?: never;
-        /** Update a Scheduled Job and sync changes to BullMQ Job Scheduler */
+        /**
+         * Update job
+         * @description Update a Scheduled Job and sync changes to BullMQ Job Scheduler
+         */
         patch: {
             parameters: {
                 query?: never;
@@ -9665,7 +10010,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** List Scheduled Jobs with pagination, filtering, and next trigger times */
+        /**
+         * List jobs
+         * @description List Scheduled Jobs with pagination, filtering, and next trigger times
+         */
         get: {
             parameters: {
                 query?: {
@@ -9714,7 +10062,10 @@ export interface paths {
             };
         };
         put?: never;
-        /** Create a Scheduled Job and sync it to BullMQ Job Scheduler */
+        /**
+         * Create job
+         * @description Create a Scheduled Job and sync it to BullMQ Job Scheduler
+         */
         post: {
             parameters: {
                 query?: never;
@@ -9794,7 +10145,10 @@ export interface paths {
         delete?: never;
         options?: never;
         head?: never;
-        /** Pause or resume a Scheduled Job and sync BullMQ Job Scheduler immediately */
+        /**
+         * Toggle job status
+         * @description Pause or resume a Scheduled Job and sync BullMQ Job Scheduler immediately
+         */
         patch: {
             parameters: {
                 query?: never;
@@ -9868,7 +10222,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Enqueue an immediate one-off MANUAL execution of a Scheduled Job */
+        /**
+         * Trigger job
+         * @description Enqueue an immediate one-off MANUAL execution of a Scheduled Job
+         */
         post: {
             parameters: {
                 query?: never;
@@ -9940,7 +10297,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Paginated query of Scheduled Job execution logs */
+        /**
+         * List job logs
+         * @description Paginated query of Scheduled Job execution logs
+         */
         get: {
             parameters: {
                 query?: {
@@ -10014,7 +10374,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Read a single Scheduled Job execution log including full error stack */
+        /**
+         * Get job log
+         * @description Read a single Scheduled Job execution log including full error stack
+         */
         get: {
             parameters: {
                 query?: never;
@@ -10079,7 +10442,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** List visible standalone files and business attachments */
+        /**
+         * List files
+         * @description List visible standalone files and business attachments
+         */
         get: {
             parameters: {
                 query?: {
@@ -10153,7 +10519,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Get file metadata and its visible business references */
+        /**
+         * Get file detail
+         * @description Get file metadata and its visible business references
+         */
         get: {
             parameters: {
                 query?: never;
@@ -10214,7 +10583,10 @@ export interface paths {
         };
         put?: never;
         post?: never;
-        /** Delete an unreferenced standalone file */
+        /**
+         * Delete file
+         * @description Delete an unreferenced standalone file
+         */
         delete: {
             parameters: {
                 query?: never;
@@ -10296,7 +10668,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Issue a short-lived presigned PUT URL for private object storage upload */
+        /**
+         * Presign file upload
+         * @description Issue a short-lived presigned PUT URL for private object storage upload
+         */
         post: {
             parameters: {
                 query?: never;
@@ -10372,7 +10747,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Validate uploaded content and return its availability or pending scan status */
+        /**
+         * Confirm file upload
+         * @description Validate uploaded content and return its availability or pending scan status
+         */
         post: {
             parameters: {
                 query?: never;
@@ -10462,7 +10840,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Check whether a confirmed upload has passed its scan */
+        /**
+         * Get upload status
+         * @description Check whether a confirmed upload has passed its scan
+         */
         get: {
             parameters: {
                 query?: never;
@@ -10545,7 +10926,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Issue a short-lived presigned GET URL after Permission and Data Scope verification */
+        /**
+         * Get file download URL
+         * @description Issue a short-lived presigned GET URL after Permission and Data Scope verification
+         */
         get: {
             parameters: {
                 query?: never;
@@ -10628,7 +11012,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Issue a preview URL for a readable file in file management */
+        /**
+         * Get file preview URL
+         * @description Issue a preview URL for a readable file in file management
+         */
         get: {
             parameters: {
                 query?: never;
@@ -10711,7 +11098,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** List subscribable Outbound Webhook domain events */
+        /**
+         * List webhook events
+         * @description List subscribable Outbound Webhook domain events
+         */
         get: {
             parameters: {
                 query?: never;
@@ -10765,7 +11155,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** List Outbound Webhook delivery logs */
+        /**
+         * List webhook deliveries
+         * @description List Outbound Webhook delivery logs
+         */
         get: {
             parameters: {
                 query?: {
@@ -10836,7 +11229,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Get Outbound Webhook delivery detail including payload and response excerpt */
+        /**
+         * Get webhook delivery
+         * @description Get Outbound Webhook delivery detail including payload and response excerpt
+         */
         get: {
             parameters: {
                 query?: never;
@@ -10912,7 +11308,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Preview or replay up to 500 failed or dead-letter deliveries */
+        /**
+         * Batch replay deliveries
+         * @description Preview or replay up to 500 failed or dead-letter deliveries
+         */
         post: {
             parameters: {
                 query?: never;
@@ -10988,7 +11387,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Manually replay a failed or dead-letter Outbound Webhook delivery */
+        /**
+         * Replay delivery
+         * @description Manually replay a failed or dead-letter Outbound Webhook delivery
+         */
         post: {
             parameters: {
                 query?: never;
@@ -11060,7 +11462,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** List Outbound Webhook subscriptions */
+        /**
+         * List webhooks
+         * @description List Outbound Webhook subscriptions
+         */
         get: {
             parameters: {
                 query?: {
@@ -11114,7 +11519,10 @@ export interface paths {
             };
         };
         put?: never;
-        /** Create an Outbound Webhook subscription and return its one-time signing secret */
+        /**
+         * Create webhook
+         * @description Create an Outbound Webhook subscription and return its one-time signing secret
+         */
         post: {
             parameters: {
                 query?: never;
@@ -11182,7 +11590,10 @@ export interface paths {
         get?: never;
         put?: never;
         post?: never;
-        /** Delete an Outbound Webhook subscription and its delivery logs */
+        /**
+         * Delete webhook
+         * @description Delete an Outbound Webhook subscription and its delivery logs
+         */
         delete: {
             parameters: {
                 query?: never;
@@ -11247,7 +11658,10 @@ export interface paths {
         };
         options?: never;
         head?: never;
-        /** Update an Outbound Webhook subscription */
+        /**
+         * Update webhook
+         * @description Update an Outbound Webhook subscription
+         */
         patch: {
             parameters: {
                 query?: never;
@@ -11321,7 +11735,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Rotate an Outbound Webhook signing secret and return the new one-time secret */
+        /**
+         * Rotate webhook secret
+         * @description Rotate an Outbound Webhook signing secret and return the new one-time secret
+         */
         post: {
             parameters: {
                 query?: never;
@@ -11395,7 +11812,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Enqueue a test event delivery for an enabled Outbound Webhook subscription */
+        /**
+         * Test webhook
+         * @description Enqueue a test event delivery for an enabled Outbound Webhook subscription
+         */
         post: {
             parameters: {
                 query?: never;
@@ -11467,7 +11887,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Subscribe to authenticated real-time Server-Sent Events (SSE) stream */
+        /**
+         * Stream SSE events
+         * @description Subscribe to authenticated real-time Server-Sent Events (SSE) stream
+         */
         get: {
             parameters: {
                 query?: never;
@@ -12873,7 +13296,7 @@ export interface paths {
             };
         };
         put?: never;
-        /** Create a Knowledge Base */
+        /** Create knowledge base */
         post: {
             parameters: {
                 query?: never;
@@ -12972,7 +13395,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** List Knowledge Base settings choices */
+        /**
+         * List knowledge options
+         * @description List Knowledge Base settings choices
+         */
         get: {
             parameters: {
                 query?: never;
@@ -13062,7 +13488,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Read Knowledge Base search and parser configuration */
+        /**
+         * Get knowledge runtime
+         * @description Read Knowledge Base search and parser configuration
+         */
         get: {
             parameters: {
                 query?: never;
@@ -13126,7 +13555,7 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
-        /** Update a Knowledge Base */
+        /** Update knowledge base */
         put: {
             parameters: {
                 query?: never;
@@ -13215,7 +13644,7 @@ export interface paths {
             };
         };
         post?: never;
-        /** Delete a Knowledge Base */
+        /** Delete knowledge base */
         delete: {
             parameters: {
                 query?: never;
@@ -13485,7 +13914,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Rebuild the Knowledge Base */
+        /** Rebuild knowledge base */
         post: {
             parameters: {
                 query?: never;
@@ -13579,7 +14008,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Reindex a document */
+        /** Reindex document */
         post: {
             parameters: {
                 query?: never;
@@ -13675,7 +14104,7 @@ export interface paths {
         get?: never;
         put?: never;
         post?: never;
-        /** Remove a document */
+        /** Remove document */
         delete: {
             parameters: {
                 query?: never;
@@ -13867,7 +14296,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** List visible agents for conversation */
+        /**
+         * List available agents
+         * @description List visible agents for conversation
+         */
         get: {
             parameters: {
                 query?: never;
@@ -14037,7 +14469,7 @@ export interface paths {
             };
         };
         put?: never;
-        /** Create an Agent Definition */
+        /** Create agent definition */
         post: {
             parameters: {
                 query?: never;
@@ -14166,7 +14598,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** List permitted Agent Definition choices */
+        /**
+         * List definition options
+         * @description List permitted Agent Definition choices
+         */
         get: {
             parameters: {
                 query?: never;
@@ -14257,7 +14692,7 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
-        /** Update an Agent Definition */
+        /** Update agent definition */
         put: {
             parameters: {
                 query?: never;
@@ -14375,7 +14810,7 @@ export interface paths {
             };
         };
         post?: never;
-        /** Delete an Agent Definition */
+        /** Delete agent definition */
         delete: {
             parameters: {
                 query?: never;
@@ -14555,7 +14990,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Publish the saved draft */
+        /** Publish definition draft */
         post: {
             parameters: {
                 query?: never;
@@ -14655,7 +15090,7 @@ export interface paths {
         get?: never;
         put?: never;
         post?: never;
-        /** Discard the working draft */
+        /** Discard definition draft */
         delete: {
             parameters: {
                 query?: never;
@@ -14843,7 +15278,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Read an immutable version */
+        /**
+         * Get definition version
+         * @description Read an immutable version
+         */
         get: {
             parameters: {
                 query?: never;
@@ -14936,7 +15374,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Compare versions or a draft */
+        /**
+         * Diff definition versions
+         * @description Compare versions or a draft
+         */
         get: {
             parameters: {
                 query: {
@@ -15072,7 +15513,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Publish a historical configuration as a new version */
+        /**
+         * Rollback agent definition
+         * @description Publish a historical configuration as a new version
+         */
         post: {
             parameters: {
                 query?: never;
@@ -15180,7 +15624,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Load a version into the working draft */
+        /**
+         * Load version into draft
+         * @description Load a version into the working draft
+         */
         post: {
             parameters: {
                 query?: never;
@@ -15477,7 +15924,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Evaluation Datasets and available targets */
+        /**
+         * List evaluation datasets
+         * @description Evaluation Datasets and available targets
+         */
         get: {
             parameters: {
                 query?: never;
@@ -16285,7 +16735,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Inspect a write approval */
+        /** Inspect write approval */
         get: {
             parameters: {
                 query?: never;
@@ -16361,7 +16811,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Decide a pending write approval */
+        /**
+         * Decide write approval
+         * @description Decide a pending write approval
+         */
         post: {
             parameters: {
                 query?: never;
@@ -16502,7 +16955,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Get conversation readiness, available chat models and optional capability flags */
+        /**
+         * Get agent capabilities
+         * @description Get conversation readiness, available chat models and optional capability flags
+         */
         get: operations["getAgentCapabilities"];
         put?: never;
         post?: never;
@@ -16521,7 +16977,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Transcribe a short voice dictation audio clip into text */
+        /**
+         * Transcribe audio
+         * @description Transcribe a short voice dictation audio clip into text
+         */
         post: operations["transcribeAgentAudio"];
         delete?: never;
         options?: never;
@@ -16888,7 +17347,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Export my conversation as redacted Markdown */
+        /**
+         * Export conversation
+         * @description Export my conversation as redacted Markdown
+         */
         get: {
             parameters: {
                 query?: never;
@@ -17152,7 +17614,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Rate an assistant reply in my conversation */
+        /**
+         * Rate assistant reply
+         * @description Rate an assistant reply in my conversation
+         */
         post: {
             parameters: {
                 query?: never;
@@ -17249,7 +17714,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Get attachment limits and formats for a conversation */
+        /**
+         * Get attachment capabilities
+         * @description Get attachment limits and formats for a conversation
+         */
         get: {
             parameters: {
                 query?: {
@@ -17354,7 +17822,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Find readable originals available for a conversation */
+        /**
+         * List attachment candidates
+         * @description Find readable originals available for a conversation
+         */
         get: {
             parameters: {
                 query?: {
@@ -17464,7 +17935,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Preview an available file before sending a message */
+        /**
+         * Preview candidate attachment
+         * @description Preview an available file before sending a message
+         */
         get: {
             parameters: {
                 query?: never;
@@ -17569,7 +18043,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Check selected originals without creating references */
+        /**
+         * Check attachment candidates
+         * @description Check selected originals without creating references
+         */
         post: {
             parameters: {
                 query?: {
@@ -17697,7 +18174,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Read selected files and draft status without starting inspections */
+        /**
+         * Get attachment statuses
+         * @description Read selected files and draft status without starting inspections
+         */
         post: {
             parameters: {
                 query?: {
@@ -17812,7 +18292,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Reserve a private upload for one conversation */
+        /**
+         * Presign attachment upload
+         * @description Reserve a private upload for one conversation
+         */
         post: {
             parameters: {
                 query?: {
@@ -17921,7 +18404,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Check an uploaded conversation draft and request any required scan */
+        /**
+         * Confirm attachment upload
+         * @description Check an uploaded conversation draft and request any required scan
+         */
         post: {
             parameters: {
                 query?: {
@@ -18025,7 +18511,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Get the current status of a conversation draft */
+        /**
+         * Get attachment upload status
+         * @description Get the current status of a conversation draft
+         */
         get: {
             parameters: {
                 query?: {
@@ -18133,7 +18622,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Request short-lived previews for the ordered files of one message */
+        /**
+         * Get attachment previews
+         * @description Request short-lived previews for the ordered files of one message
+         */
         post: {
             parameters: {
                 query?: never;
@@ -18242,7 +18734,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Download an original file through its message reference */
+        /**
+         * Download attachment
+         * @description Download an original file through its message reference
+         */
         get: {
             parameters: {
                 query: {
@@ -18347,7 +18842,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Check Ollama and list installed models */
+        /**
+         * Get Ollama status
+         * @description Check Ollama and list installed models
+         */
         get: operations["getOllamaStatus"];
         put?: never;
         post?: never;
@@ -18366,7 +18864,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Download a model on the configured Ollama server */
+        /**
+         * Pull Ollama model
+         * @description Download a model on the configured Ollama server
+         */
         post: operations["pullOllamaModel"];
         delete?: never;
         options?: never;
@@ -18381,10 +18882,16 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** List models, shared connections and supported providers */
+        /**
+         * List models
+         * @description List models, shared connections and supported providers
+         */
         get: operations["listAgentModels"];
         put?: never;
-        /** Create a model with a new or existing connection */
+        /**
+         * Create model
+         * @description Create a model with a new or existing connection
+         */
         post: operations["createAgentModel"];
         delete?: never;
         options?: never;
@@ -18401,7 +18908,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** List candidate models for a new or existing connection without saving it */
+        /**
+         * Discover models
+         * @description List candidate models for a new or existing connection without saving it
+         */
         post: operations["discoverAgentModels"];
         delete?: never;
         options?: never;
@@ -18418,7 +18928,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Add selected models on one connection in a single transaction */
+        /**
+         * Batch create models
+         * @description Add selected models on one connection in a single transaction
+         */
         post: operations["createAgentModelBatch"];
         delete?: never;
         options?: never;
@@ -18434,10 +18947,16 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
-        /** Update a model or switch its connection */
+        /**
+         * Update model
+         * @description Update a model or switch its connection
+         */
         put: operations["updateAgentModel"];
         post?: never;
-        /** Delete a model and release its connection when no longer used */
+        /**
+         * Delete model
+         * @description Delete a model and release its connection when no longer used
+         */
         delete: operations["deleteAgentModel"];
         options?: never;
         head?: never;
@@ -18453,7 +18972,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Test model connectivity without saving the draft */
+        /**
+         * Test model
+         * @description Test model connectivity without saving the draft
+         */
         post: operations["testAgentModel"];
         delete?: never;
         options?: never;
@@ -18470,7 +18992,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Run one test with a saved model */
+        /**
+         * Debug model
+         * @description Run one test with a saved model
+         */
         post: operations["debugAgentModel"];
         delete?: never;
         options?: never;
@@ -18487,7 +19012,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Stream a multi-turn test of a saved language model */
+        /**
+         * Stream model debug
+         * @description Stream a multi-turn test of a saved language model
+         */
         post: operations["streamAgentModelDebug"];
         delete?: never;
         options?: never;
@@ -18503,7 +19031,10 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
-        /** Edit a shared connection for every model using it */
+        /**
+         * Update model connection
+         * @description Edit a shared connection for every model using it
+         */
         put: operations["updateAgentModelConnection"];
         post?: never;
         delete?: never;
@@ -18576,7 +19107,10 @@ export interface paths {
                 };
             };
         };
-        /** Configure isolated code execution */
+        /**
+         * Update sandbox settings
+         * @description Configure isolated code execution
+         */
         put: {
             parameters: {
                 query?: never;
@@ -18653,7 +19187,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Probe the saved sandbox gateway */
+        /**
+         * Test sandbox gateway
+         * @description Probe the saved sandbox gateway
+         */
         post: {
             parameters: {
                 query?: never;
@@ -18726,7 +19263,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Read AI observability collector settings */
+        /**
+         * Get observability settings
+         * @description Read AI observability collector settings
+         */
         get: {
             parameters: {
                 query?: never;
@@ -18783,7 +19323,10 @@ export interface paths {
                 };
             };
         };
-        /** Configure Phoenix and Langfuse AI observability collectors */
+        /**
+         * Update observability settings
+         * @description Configure Phoenix and Langfuse AI observability collectors
+         */
         put: {
             parameters: {
                 query?: never;
@@ -18858,7 +19401,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Read Agent Settings and their override status by group */
+        /**
+         * List agent settings
+         * @description Read Agent Settings and their override status by group
+         */
         get: {
             parameters: {
                 query?: never;
@@ -18914,9 +19460,15 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Read model assignments and eligible models */
+        /**
+         * Get scene models
+         * @description Read model assignments and eligible models
+         */
         get: operations["getAgentSceneSettings"];
-        /** Select the models used for conversations, memory, evaluations and attachment transcription */
+        /**
+         * Update scene models
+         * @description Select the models used for conversations, memory, evaluations and attachment transcription
+         */
         put: operations["updateAgentModelScenes"];
         post?: never;
         delete?: never;
@@ -18938,7 +19490,10 @@ export interface paths {
         delete?: never;
         options?: never;
         head?: never;
-        /** Atomically save a partial Agent Setting group */
+        /**
+         * Update agent settings
+         * @description Atomically save a partial Agent Setting group
+         */
         patch: {
             parameters: {
                 query?: never;
@@ -19021,7 +19576,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Restore selected Agent Settings or an entire group to their defaults */
+        /**
+         * Reset agent settings
+         * @description Restore selected Agent Settings or an entire group to their defaults
+         */
         post: {
             parameters: {
                 query?: never;
@@ -19106,7 +19664,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** List procedures available to this User and assistant */
+        /**
+         * List agent skills
+         * @description List procedures available to this User and assistant
+         */
         get: {
             parameters: {
                 query?: never;
@@ -19201,7 +19762,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** List visible built-in and installed Agent Skills */
+        /**
+         * List skills
+         * @description List visible built-in and installed Agent Skills
+         */
         get: {
             parameters: {
                 query?: never;
@@ -19277,7 +19841,7 @@ export interface paths {
             };
         };
         put?: never;
-        /** Create a procedure */
+        /** Create skill */
         post: {
             parameters: {
                 query?: never;
@@ -19379,7 +19943,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Read platform sandbox status for Agent Skills */
+        /**
+         * Get skill runtime
+         * @description Read platform sandbox status for Agent Skills
+         */
         get: {
             parameters: {
                 query?: never;
@@ -19572,7 +20139,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Preview an Agent Skill file */
+        /** Preview skill file */
         get: {
             parameters: {
                 query: {
@@ -19673,7 +20240,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Export a complete Agent Skill bundle */
+        /**
+         * Export skill
+         * @description Export a complete Agent Skill bundle
+         */
         get: {
             parameters: {
                 query?: never;
@@ -19765,7 +20335,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** List Permission choices for Skill editors */
+        /**
+         * List skill options
+         * @description List Permission choices for Skill editors
+         */
         get: {
             parameters: {
                 query?: never;
@@ -19855,7 +20428,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Read an Agent Skill and its Agent Definition bindings */
+        /**
+         * Get skill
+         * @description Read an Agent Skill and its Agent Definition bindings
+         */
         get: {
             parameters: {
                 query?: never;
@@ -19932,7 +20508,7 @@ export interface paths {
                 };
             };
         };
-        /** Replace a procedure */
+        /** Replace skill */
         put: {
             parameters: {
                 query?: never;
@@ -20023,7 +20599,7 @@ export interface paths {
             };
         };
         post?: never;
-        /** Delete a procedure */
+        /** Delete skill */
         delete: {
             parameters: {
                 query?: never;
@@ -20201,7 +20777,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Install a local Agent Skill bundle */
+        /**
+         * Import skill file
+         * @description Install a local Agent Skill bundle
+         */
         post: {
             parameters: {
                 query?: never;
@@ -20318,7 +20897,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Install an Agent Skill from a public source */
+        /**
+         * Import skill
+         * @description Install an Agent Skill from a public source
+         */
         post: {
             parameters: {
                 query?: never;
@@ -20424,7 +21006,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Sync an Agent Skill from its stored source */
+        /**
+         * Sync skill
+         * @description Sync an Agent Skill from its stored source
+         */
         post: {
             parameters: {
                 query?: never;
@@ -20514,7 +21099,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Paginated Agent Run operational search scoped by RBAC Data Scope */
+        /**
+         * List agent runs
+         * @description Paginated Agent Run operational search scoped by RBAC Data Scope
+         */
         get: {
             parameters: {
                 query?: {
@@ -20589,7 +21177,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Get Run Evidence and the visible HITL chain for one Agent Run */
+        /**
+         * Get run evidence
+         * @description Get Run Evidence and the visible HITL chain for one Agent Run
+         */
         get: {
             parameters: {
                 query?: {
@@ -20665,7 +21256,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Download redacted Run Evidence for a visible HITL chain */
+        /**
+         * Export run evidence
+         * @description Download redacted Run Evidence for a visible HITL chain
+         */
         get: {
             parameters: {
                 query: {
@@ -20827,7 +21421,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Complete personal MCP authorization */
+        /**
+         * Complete MCP authorization
+         * @description Complete personal MCP authorization
+         */
         get: {
             parameters: {
                 query: {
@@ -20957,7 +21554,10 @@ export interface paths {
         get?: never;
         put?: never;
         post?: never;
-        /** Revoke personal MCP authorization */
+        /**
+         * Revoke MCP authorization
+         * @description Revoke personal MCP authorization
+         */
         delete: {
             parameters: {
                 query?: never;
@@ -21022,7 +21622,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** List approved MCP prompts and personal authorization requirements */
+        /**
+         * List MCP prompts
+         * @description List approved MCP prompts and personal authorization requirements
+         */
         get: {
             parameters: {
                 query?: never;
@@ -21089,7 +21692,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Render an approved MCP prompt for the draft */
+        /**
+         * Resolve MCP prompt
+         * @description Render an approved MCP prompt for the draft
+         */
         post: {
             parameters: {
                 query?: never;
@@ -21173,7 +21779,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** List configured MCP tool sources within the actor's Permission scope */
+        /**
+         * List MCP servers
+         * @description List configured MCP tool sources within the actor's Permission scope
+         */
         get: {
             parameters: {
                 query?: never;
@@ -21213,7 +21822,10 @@ export interface paths {
             };
         };
         put?: never;
-        /** Create a remote MCP tool source */
+        /**
+         * Create MCP server
+         * @description Create a remote MCP tool source
+         */
         post: {
             parameters: {
                 query?: never;
@@ -21287,7 +21899,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Export MCP tool source configuration without credentials */
+        /**
+         * Export MCP servers
+         * @description Export MCP tool source configuration without credentials
+         */
         get: {
             parameters: {
                 query?: {
@@ -21352,7 +21967,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** List Agent Definition and Permission choices for MCP editors */
+        /**
+         * List MCP options
+         * @description List Agent Definition and Permission choices for MCP editors
+         */
         get: {
             parameters: {
                 query?: never;
@@ -21406,7 +22024,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Read an MCP tool source and its Agent Definition bindings */
+        /**
+         * Get MCP server
+         * @description Read an MCP tool source and its Agent Definition bindings
+         */
         get: {
             parameters: {
                 query?: never;
@@ -21465,7 +22086,10 @@ export interface paths {
                 };
             };
         };
-        /** Update an MCP tool source, credentials, and approved tool policy */
+        /**
+         * Update MCP server
+         * @description Update an MCP tool source, credentials, and approved tool policy
+         */
         put: {
             parameters: {
                 query?: never;
@@ -21529,7 +22153,7 @@ export interface paths {
             };
         };
         post?: never;
-        /** Delete an MCP tool source */
+        /** Delete MCP server */
         delete: {
             parameters: {
                 query?: never;
@@ -21600,7 +22224,10 @@ export interface paths {
         delete?: never;
         options?: never;
         head?: never;
-        /** Enable or disable an MCP tool source */
+        /**
+         * Update MCP server status
+         * @description Enable or disable an MCP tool source
+         */
         patch: {
             parameters: {
                 query?: never;
@@ -21677,7 +22304,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Test connectivity to a remote MCP tool source and discover its tools */
+        /**
+         * Test MCP server
+         * @description Test connectivity to a remote MCP tool source and discover its tools
+         */
         post: {
             parameters: {
                 query?: never;
@@ -21749,7 +22379,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** List quota policies in Data Scope */
+        /**
+         * List quota policies
+         * @description List quota policies in Data Scope
+         */
         get: {
             parameters: {
                 query?: {
@@ -21832,7 +22465,7 @@ export interface paths {
             };
         };
         put?: never;
-        /** Create a quota policy */
+        /** Create quota policy */
         post: {
             parameters: {
                 query?: never;
@@ -21935,7 +22568,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Find up to 50 quota targets in Data Scope */
+        /**
+         * List quota targets
+         * @description Find up to 50 quota targets in Data Scope
+         */
         get: {
             parameters: {
                 query: {
@@ -22036,7 +22672,7 @@ export interface paths {
         get?: never;
         put?: never;
         post?: never;
-        /** Delete a quota policy */
+        /** Delete quota policy */
         delete: {
             parameters: {
                 query?: never;
@@ -22129,7 +22765,10 @@ export interface paths {
         };
         options?: never;
         head?: never;
-        /** Change a quota limit without resetting consumption */
+        /**
+         * Update quota limit
+         * @description Change a quota limit without resetting consumption
+         */
         patch: {
             parameters: {
                 query?: never;
@@ -22230,7 +22869,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Usage totals by Department for the last N UTC days including today */
+        /**
+         * Get usage summary
+         * @description Usage totals by Department for the last N UTC days including today
+         */
         get: {
             parameters: {
                 query?: {
@@ -22325,7 +22967,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Read current AI Metering enforcement mode */
+        /**
+         * Get enforcement mode
+         * @description Read current AI Metering enforcement mode
+         */
         get: {
             parameters: {
                 query?: never;
@@ -22407,7 +23052,10 @@ export interface paths {
         delete?: never;
         options?: never;
         head?: never;
-        /** Update AI Metering enforcement mode */
+        /**
+         * Update enforcement mode
+         * @description Update AI Metering enforcement mode
+         */
         patch: {
             parameters: {
                 query?: never;
@@ -22497,7 +23145,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** List eligible standalone files for creation or for editing the supplied recordNo */
+        /**
+         * List candidate files
+         * @description List eligible standalone files for creation or for editing the supplied recordNo
+         */
         get: {
             parameters: {
                 query?: {
@@ -22579,7 +23230,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Create an example record and save its attachments */
+        /**
+         * Create attachment example
+         * @description Create an example record and save its attachments
+         */
         post: {
             parameters: {
                 query?: never;
@@ -22653,7 +23307,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Read an example record and its ordered attachments by record number */
+        /**
+         * Get attachment example
+         * @description Read an example record and its ordered attachments by record number
+         */
         get: {
             parameters: {
                 query?: never;
@@ -22714,7 +23371,10 @@ export interface paths {
         };
         put?: never;
         post?: never;
-        /** Delete an example record and detach all its files */
+        /**
+         * Delete attachment example
+         * @description Delete an example record and detach all its files
+         */
         delete: {
             parameters: {
                 query?: never;
@@ -22775,7 +23435,10 @@ export interface paths {
         };
         options?: never;
         head?: never;
-        /** Replace submitted fields only if their ordered IDs still match expected. An empty array clears a field. */
+        /**
+         * Update attachment example
+         * @description Replace submitted fields only if their ordered IDs still match expected. An empty array clears a field.
+         */
         patch: {
             parameters: {
                 query?: never;
@@ -22856,7 +23519,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Download an attachment of a readable example record */
+        /**
+         * Get attachment download URL
+         * @description Download an attachment of a readable example record
+         */
         get: {
             parameters: {
                 query?: never;
@@ -22941,7 +23607,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Preview an attachment of a readable example record */
+        /**
+         * Get attachment preview URL
+         * @description Preview an attachment of a readable example record
+         */
         get: {
             parameters: {
                 query?: never;
@@ -23026,7 +23695,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** List Export Jobs initiated by the current authenticated User */
+        /**
+         * List export jobs
+         * @description List Export Jobs initiated by the current authenticated User
+         */
         get: {
             parameters: {
                 query?: {
@@ -23076,7 +23748,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Issue a fresh short-lived presigned GET URL for an owned completed Export Job */
+        /**
+         * Download export
+         * @description Issue a fresh short-lived presigned GET URL for an owned completed Export Job
+         */
         get: {
             parameters: {
                 query?: never;
@@ -23161,7 +23836,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Export authorized records as an Excel workbook */
+        /**
+         * Export to Excel
+         * @description Export authorized records as an Excel workbook
+         */
         post: {
             parameters: {
                 query?: never;
@@ -23303,7 +23981,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Export authorized records as an Excel workbook */
+        /**
+         * Export to Excel
+         * @description Export authorized records as an Excel workbook
+         */
         post: {
             parameters: {
                 query?: never;
@@ -23417,7 +24098,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Export authorized records as an Excel workbook */
+        /**
+         * Export to Excel
+         * @description Export authorized records as an Excel workbook
+         */
         post: {
             parameters: {
                 query?: never;

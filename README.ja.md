@@ -100,7 +100,6 @@ flowchart TB
 | :------------------------- | :------------------------------------------------------------------------------------------------------ |
 | `apps/admin`               | TanStack Start の管理画面、静的ルートガード、エージェントのワークスペース                               |
 | `apps/api`                 | Hono OpenAPI サービス、認証・認可、Worker のエントリーポイント                                          |
-| `apps/web`                 | Fumadocs と MDX で構築した 3 言語対応の公式サイトとドキュメント                                         |
 | `packages/shared`          | 共通の Zod スキーマ、権限カタログ、データ範囲の型、エラーコード                                         |
 | `packages/db`              | Drizzle ORM のスキーマ、マイグレーション、フィールド暗号化、データ範囲を適用するクエリ                  |
 | `packages/api-client`      | OpenAPI から生成した `openapi-fetch` と React Query の SDK                                              |
@@ -133,14 +132,13 @@ pnpm dev
 
 ### ローカルの接続先
 
-| サービス                                              | URL                              |
-| :---------------------------------------------------- | :------------------------------- |
-| 管理画面                                              | http://localhost:3000            |
-| API のレディネスチェック                              | http://localhost:3001/readyz     |
-| Scalar API リファレンス                               | http://localhost:3001/reference  |
-| RustFS コンソール                                     | http://localhost:9001            |
-| Mailpit の受信トレイ                                  | http://127.0.0.1:18025           |
-| 公式サイトとドキュメント（`pnpm dev:web` で別途起動） | http://localhost:3002/ja-JP/docs |
+| サービス                 | URL                             |
+| :----------------------- | :------------------------------ |
+| 管理画面                 | http://localhost:3000           |
+| API のレディネスチェック | http://localhost:3001/readyz    |
+| Scalar API リファレンス  | http://localhost:3001/reference |
+| RustFS コンソール        | http://localhost:9001           |
+| Mailpit の受信トレイ     | http://127.0.0.1:18025          |
 
 Tenson の起動にモデルの認証情報は不要です。初めてチャットを使うときは、[モデル管理](https://tenson.dev/ja-JP/docs/ai-agent)で言語モデルを有効にし、`/agent/settings` でチャット用に割り当てます。環境設定については[ローカル開発ガイド](https://tenson.dev/ja-JP/docs/getting-started)を参照してください。
 
@@ -177,7 +175,7 @@ GHCR から v0.2.0 の公開イメージを取得します。`linux/amd64` と `
 - `ghcr.io/tenson-dev/tenson-api:0.2.0`
 - `ghcr.io/tenson-dev/tenson-admin:0.2.0`
 
-新規にデプロイする場合は、リポジトリのルートで設定テンプレートをコピーします。既存の環境を更新する場合は、先に[アップグレードと移行](https://tenson.dev/ja-JP/docs/deployment/operations)（[リポジトリ版](./apps/web/content/docs/deployment/operations.ja-JP.mdx)）を確認してください。
+新規にデプロイする場合は、リポジトリのルートで設定テンプレートをコピーします。既存の環境を更新する場合は、先に[アップグレードと移行](https://tenson.dev/ja-JP/docs/deployment/operations)を確認してください。
 
 ```bash
 cp .env.production.example .env.production
@@ -197,11 +195,11 @@ pnpm prod:up
 
 起動後に `APP_URL` からログインし、`/livez` と `/readyz` の応答を確認します。
 
-[デプロイガイド](https://tenson.dev/ja-JP/docs/deployment)（[リポジトリ版](./apps/web/content/docs/deployment/index.ja-JP.mdx)）ではイメージ選択と初期化手順を解説しています。クラスター構成は [Kubernetes と Helm](https://tenson.dev/ja-JP/docs/deployment/kubernetes)（[Helm チャート](./ops/helm/tenson)）、[バックアップ](./ops/backup.sh)と[復元](./ops/restore.sh)は[運用ガイド](https://tenson.dev/ja-JP/docs/deployment/operations)を参照してください。任意の[サンドボックスゲートウェイ](./services/sandbox-gateway/README.md)は個別にデプロイします。
+[デプロイガイド](https://tenson.dev/ja-JP/docs/deployment)ではイメージ選択と初期化手順を解説しています。クラスター構成は [Kubernetes と Helm](https://tenson.dev/ja-JP/docs/deployment/kubernetes)（[Helm チャート](./ops/helm/tenson)）、[バックアップ](./ops/backup.sh)と[復元](./ops/restore.sh)は[運用ガイド](https://tenson.dev/ja-JP/docs/deployment/operations)を参照してください。任意の[サンドボックスゲートウェイ](./services/sandbox-gateway/README.md)は個別にデプロイします。
 
 ## ドキュメント・ロードマップ・設計判断
 
-- [オンラインドキュメント](https://tenson.dev/ja-JP/docs) · `pnpm dev:web` でローカルプレビュー
+- [オンラインドキュメント](https://tenson.dev/ja-JP/docs)
 - [プロダクトロードマップ（#54）](https://github.com/tenson-dev/tenson/issues/54) · [GitHub マイルストーン](https://github.com/tenson-dev/tenson/milestones)
 - [ドメイン用語集](./GLOSSARY.md) · [デザインシステム](./DESIGN.md)
 

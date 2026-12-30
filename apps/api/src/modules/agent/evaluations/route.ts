@@ -36,7 +36,8 @@ const list = createRoute({
   method: "get",
   path: "/api/agents/evaluations/datasets",
   tags,
-  summary: "Evaluation Datasets and available targets",
+  summary: "List evaluation datasets",
+  description: "Evaluation Datasets and available targets",
   responses: {
     200: jsonResponse("Evaluation Datasets and available targets", s.datasetList),
     ...errors,

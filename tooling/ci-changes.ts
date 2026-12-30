@@ -147,11 +147,6 @@ export function classifyCiChanges(input: ClassifyCiChangesInput): CiChangeScope 
       return { ...ALL_ENABLED };
     }
 
-    if (path.startsWith("apps/web/")) {
-      scope.appTests = true;
-      continue;
-    }
-
     if (path.startsWith("tooling/plop/") || path === "plopfile.mjs") {
       scope.scaffold = true;
       scope.appTests = true;

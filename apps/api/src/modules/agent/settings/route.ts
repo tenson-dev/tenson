@@ -28,7 +28,8 @@ const listScenes = createRoute({
   path: "/api/agents/settings/scenes",
   operationId: "getAgentSceneSettings",
   tags: ["Agents"],
-  summary: "Read model assignments and eligible models",
+  summary: "Get scene models",
+  description: "Read model assignments and eligible models",
   responses: {
     200: jsonResponse("Model assignments and choices", sceneSettings),
     ...errorResponses(401, 403, 429),
@@ -39,7 +40,8 @@ const updateScenes = createRoute({
   path: "/api/agents/settings/scenes",
   operationId: "updateAgentModelScenes",
   tags: ["Agents"],
-  summary:
+  summary: "Update scene models",
+  description:
     "Select the models used for conversations, memory, evaluations and attachment transcription",
   request: { body: requiredJsonBody(modelScenes) },
   responses: {
@@ -52,7 +54,8 @@ const listSettingsRoute = createRoute({
   method: "get",
   path: "/api/agents/settings",
   tags: ["Agents"],
-  summary: "Read Agent Settings and their override status by group",
+  summary: "List agent settings",
+  description: "Read Agent Settings and their override status by group",
   responses: {
     200: jsonResponse("Grouped Agent Settings", listSettingsResponseSchema),
     ...errorResponses(401, 403),
@@ -63,7 +66,8 @@ const patchSettingsRoute = createRoute({
   method: "patch",
   path: "/api/agents/settings/{group}",
   tags: ["Agents"],
-  summary: "Atomically save a partial Agent Setting group",
+  summary: "Update agent settings",
+  description: "Atomically save a partial Agent Setting group",
   request: {
     params: settingsGroupParamSchema,
     body: requiredJsonBody(patchSettingsBodySchema),
@@ -78,7 +82,8 @@ const resetSettingsRoute = createRoute({
   method: "post",
   path: "/api/agents/settings/{group}/reset",
   tags: ["Agents"],
-  summary: "Restore selected Agent Settings or an entire group to their defaults",
+  summary: "Reset agent settings",
+  description: "Restore selected Agent Settings or an entire group to their defaults",
   request: {
     params: settingsGroupParamSchema,
     body: { content: { "application/json": { schema: resetSettingsBodySchema } } },

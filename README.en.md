@@ -100,7 +100,6 @@ Production uses Caddy and a dedicated Worker that consumes BullMQ jobs. Local de
 | :------------------------- | :--------------------------------------------------------------------------------------- |
 | `apps/admin`               | TanStack Start admin console, static route guards and Agent Workspace                    |
 | `apps/api`                 | Hono OpenAPI service, authentication, authorization and Worker entry point               |
-| `apps/web`                 | Trilingual website and documentation built with Fumadocs and MDX                         |
 | `packages/shared`          | Shared Zod schemas, Permission catalog, Data Scope types and error codes                 |
 | `packages/db`              | Drizzle ORM schemas, migrations, field encryption and Data Scope queries                 |
 | `packages/api-client`      | Generated `openapi-fetch` and React Query SDK                                            |
@@ -133,14 +132,13 @@ pnpm dev
 
 ### Local Endpoints
 
-| Service                                                 | URL                              |
-| :------------------------------------------------------ | :------------------------------- |
-| Admin console                                           | http://localhost:3000            |
-| API readiness                                           | http://localhost:3001/readyz     |
-| Scalar API reference                                    | http://localhost:3001/reference  |
-| RustFS console                                          | http://localhost:9001            |
-| Mailpit inbox                                           | http://127.0.0.1:18025           |
-| Website and docs (start separately with `pnpm dev:web`) | http://localhost:3002/en-US/docs |
+| Service              | URL                             |
+| :------------------- | :------------------------------ |
+| Admin console        | http://localhost:3000           |
+| API readiness        | http://localhost:3001/readyz    |
+| Scalar API reference | http://localhost:3001/reference |
+| RustFS console       | http://localhost:9001           |
+| Mailpit inbox        | http://127.0.0.1:18025          |
 
 Tenson starts without model credentials. Before your first chat, enable a language model in [Model Management](https://tenson.dev/en-US/docs/ai-agent) and assign it to chat at `/agent/settings`. See the [local development guide](https://tenson.dev/en-US/docs/getting-started) for environment settings.
 
@@ -177,7 +175,7 @@ Pull the published v0.2.0 images from GHCR for `linux/amd64` or `linux/arm64`. T
 - `ghcr.io/tenson-dev/tenson-api:0.2.0`
 - `ghcr.io/tenson-dev/tenson-admin:0.2.0`
 
-For a new installation, copy the template in the repository root. For an existing installation, read [Upgrades and migrations](https://tenson.dev/en-US/docs/deployment/operations) ([repository copy](./apps/web/content/docs/deployment/operations.en-US.mdx)) first.
+For a new installation, copy the template in the repository root. For an existing installation, read [Upgrades and migrations](https://tenson.dev/en-US/docs/deployment/operations) first.
 
 ```bash
 cp .env.production.example .env.production
@@ -197,11 +195,11 @@ pnpm prod:up
 
 Sign in at `APP_URL` and check `/livez` and `/readyz`.
 
-The [deployment guide](https://tenson.dev/en-US/docs/deployment) ([repository copy](./apps/web/content/docs/deployment/index.en-US.mdx)) covers image selection and initialization, with dedicated guides for [Kubernetes and Helm](https://tenson.dev/en-US/docs/deployment/kubernetes) ([Helm chart](./ops/helm/tenson)) and [operations](https://tenson.dev/en-US/docs/deployment/operations) ([backup](./ops/backup.sh) and [restore](./ops/restore.sh)), plus the optional [sandbox gateway](./services/sandbox-gateway/README.md).
+The [deployment guide](https://tenson.dev/en-US/docs/deployment) covers image selection and initialization, with dedicated guides for [Kubernetes and Helm](https://tenson.dev/en-US/docs/deployment/kubernetes) ([Helm chart](./ops/helm/tenson)) and [operations](https://tenson.dev/en-US/docs/deployment/operations) ([backup](./ops/backup.sh) and [restore](./ops/restore.sh)), plus the optional [sandbox gateway](./services/sandbox-gateway/README.md).
 
 ## Documentation, Roadmap & ADRs
 
-- [Live documentation](https://tenson.dev/en-US/docs) · Preview locally with `pnpm dev:web`
+- [Live documentation](https://tenson.dev/en-US/docs)
 - [Product Roadmap (#54)](https://github.com/tenson-dev/tenson/issues/54) · [GitHub Milestones](https://github.com/tenson-dev/tenson/milestones)
 - [Domain Glossary](./GLOSSARY.md) · [Design System](./DESIGN.md)
 

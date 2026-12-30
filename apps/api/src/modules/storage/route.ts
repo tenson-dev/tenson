@@ -28,7 +28,8 @@ const listFilesRoute = createRoute({
   method: "get",
   path: "/api/files",
   tags: ["Files"],
-  summary: "List visible standalone files and business attachments",
+  summary: "List files",
+  description: "List visible standalone files and business attachments",
   request: { query: listFilesQuerySchema },
   responses: {
     200: jsonResponse("Visible files and their business references", listFilesResponseSchema),
@@ -40,7 +41,8 @@ const getFileDetailRoute = createRoute({
   method: "get",
   path: "/api/files/{id}",
   tags: ["Files"],
-  summary: "Get file metadata and its visible business references",
+  summary: "Get file detail",
+  description: "Get file metadata and its visible business references",
   request: { params: fileIdParamSchema },
   responses: {
     200: jsonResponse("File details and readable records", fileDetailSchema),
@@ -52,7 +54,8 @@ const deleteFileRoute = createRoute({
   method: "delete",
   path: "/api/files/{id}",
   tags: ["Files"],
-  summary: "Delete an unreferenced standalone file",
+  summary: "Delete file",
+  description: "Delete an unreferenced standalone file",
   request: { params: fileIdParamSchema },
   responses: {
     202: jsonResponse("File removed from file management", fileDeletionSchema),
@@ -64,7 +67,8 @@ const presignUploadRoute = createRoute({
   method: "post",
   path: "/api/files/presign-upload",
   tags: ["Files"],
-  summary: "Issue a short-lived presigned PUT URL for private object storage upload",
+  summary: "Presign file upload",
+  description: "Issue a short-lived presigned PUT URL for private object storage upload",
   request: {
     body: requiredJsonBody(presignUploadBodySchema),
   },
@@ -78,7 +82,8 @@ const confirmUploadRoute = createRoute({
   method: "post",
   path: "/api/files/{id}/confirm",
   tags: ["Files"],
-  summary: "Validate uploaded content and return its availability or pending scan status",
+  summary: "Confirm file upload",
+  description: "Validate uploaded content and return its availability or pending scan status",
   request: {
     params: fileIdParamSchema,
   },
@@ -92,7 +97,8 @@ const uploadStatusRoute = createRoute({
   method: "get",
   path: "/api/files/{id}/upload-status",
   tags: ["Files"],
-  summary: "Check whether a confirmed upload has passed its scan",
+  summary: "Get upload status",
+  description: "Check whether a confirmed upload has passed its scan",
   request: { params: fileIdParamSchema },
   responses: {
     200: jsonResponse("Current upload status", fileItemSchema),
@@ -104,7 +110,8 @@ const getDownloadUrlRoute = createRoute({
   method: "get",
   path: "/api/files/{id}/download-url",
   tags: ["Files"],
-  summary: "Issue a short-lived presigned GET URL after Permission and Data Scope verification",
+  summary: "Get file download URL",
+  description: "Issue a short-lived presigned GET URL after Permission and Data Scope verification",
   request: {
     params: fileIdParamSchema,
   },
@@ -118,7 +125,8 @@ const getPreviewUrlRoute = createRoute({
   method: "get",
   path: "/api/files/{id}/preview-url",
   tags: ["Files"],
-  summary: "Issue a preview URL for a readable file in file management",
+  summary: "Get file preview URL",
+  description: "Issue a preview URL for a readable file in file management",
   request: {
     params: fileIdParamSchema,
   },

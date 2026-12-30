@@ -120,9 +120,186 @@ export const OPENAPI_DOCUMENT_CONFIG = {
   info: {
     title: "Tenson API",
     version: "0.2.0",
-    description: "Standalone Hono OpenAPI 3.1 contract for the Tenson platform.",
+    description: [
+      "Standalone Hono OpenAPI 3.1 contract for the **Tenson** enterprise RBAC and AI Agent platform.",
+      "",
+      "### Authentication",
+      "- **Cookie Session**: Primary interactive authentication (`POST /api/auth/sign-in`), protected by trusted-origin checks, CSRF defenses, and optional MFA (TOTP / Passkey).",
+      "- **Bearer API Key**: Non-interactive integration (`Authorization: Bearer <key>`) scoped to an explicit **Permission** subset and inheriting the owning **User** or **Service Account** **Data Scope**.",
+      "",
+      "### Conventions",
+      "- **Authorization**: Every business endpoint enforces code-owned RBAC **Permissions** and five-level row-level **Data Scope** isolation.",
+      "- **Errors & Localization**: Responses honor `Accept-Language` / `X-Timezone` and return structured `ErrorResponse` payloads with stable machine `code` and `requestId`.",
+      "- **Idempotency**: Write endpoints accept an `Idempotency-Key` header to safely retry requests without duplicating side effects.",
+    ].join("\n"),
   },
-} as const;
+  tags: [
+    {
+      name: "Auth",
+      description: [
+        "Interactive authentication, password reset, MFA (TOTP, WebAuthn Passkeys, Recovery Codes), and self-service profile, preference, and **Session** management.",
+        "",
+        "- Sign-in sets an `HttpOnly` **Session** Cookie backed by Redis; MFA-enabled accounts complete a two-step challenge before the Session is issued.",
+        "- Self-service `/api/me/*` routes operate strictly on the currently authenticated **User**.",
+      ].join("\n"),
+    },
+    {
+      name: "SSO",
+      description: [
+        "Enterprise Single Sign-On (OIDC / OAuth2) identity provider configuration and login callback lifecycle.",
+        "",
+        "Supports provider discovery, group-to-Role mapping, JIT User provisioning, and account linking.",
+      ].join("\n"),
+    },
+    {
+      name: "API Keys",
+      description: [
+        "Non-interactive Bearer API Key issuance, rotation, and revocation for scripts, CI pipelines, and external integrations.",
+        "",
+        "Each key is bound to an explicit **Permission** subset and inherits the owning **User** or **Service Account** **Data Scope**. Plaintext secrets are returned only once at creation.",
+      ].join("\n"),
+    },
+    {
+      name: "Sessions",
+      description: [
+        "Active **Session** lifecycle controls, including terminating an audited **Impersonation** Session and restoring the operator's original Session.",
+      ].join("\n"),
+    },
+    {
+      name: "Authz",
+      description: [
+        "Effective **Authorization Snapshot** inspection and **Access Diagnosis**.",
+        "",
+        "Explains which **Roles**, **Permissions**, and **Data Scope** rules grant or deny access for a target **User**.",
+      ].join("\n"),
+    },
+    {
+      name: "Users",
+      description: [
+        "**User** and **Service Account** directory management, bulk Excel import/export, status bans, credential/MFA resets, audited phone reveal, and **Impersonation**.",
+        "",
+        "- Every read and write is constrained by the caller's five-level **Data Scope** and **Department** subtree.",
+        "- Disabling a User, resetting credentials/MFA, or changing Roles/Departments immediately invalidates active Sessions or refreshes the **Authorization Snapshot**.",
+      ].join("\n"),
+    },
+    {
+      name: "Departments",
+      description: [
+        "Hierarchical **Department** tree management powered by PostgreSQL `ltree` materialized paths.",
+        "",
+        "Supports creating, updating, reparenting, and deleting Departments while preserving **Data Scope** subtree integrity.",
+      ].join("\n"),
+    },
+    {
+      name: "Roles",
+      description: [
+        "RBAC **Role** definitions, code-owned **Permission** catalog queries, and five-level **Data Scope** assignments.",
+        "",
+        "Updating a Role immediately invalidates cached **Authorization Snapshots** for all assigned Users.",
+      ].join("\n"),
+    },
+    {
+      name: "Dashboard",
+      description: [
+        "Permission- and **Data Scope**-aware operational overview metrics for the Admin Console home dashboard.",
+      ].join("\n"),
+    },
+    {
+      name: "Notices",
+      description: [
+        "System announcements and targeted **Notices** with draft/publish/revoke lifecycle, real-time SSE delivery, and per-User read-receipt tracking.",
+      ].join("\n"),
+    },
+    {
+      name: "Events",
+      description: [
+        "Server-Sent Events (SSE) stream pushing real-time **Session** revocations, new **Notices**, **Export Job** updates, and **Agent Run** notifications to connected clients.",
+      ].join("\n"),
+    },
+    {
+      name: "Files",
+      description: [
+        "S3-compatible **Standalone File** upload, presigned download/preview URLs, metadata listing, and cleanup.",
+        "",
+        "Access is enforced through **Permission** checks, **Data Scope**, and business-record attachment ownership.",
+      ].join("\n"),
+    },
+    {
+      name: "Exports",
+      description: [
+        "Asynchronous Excel **Export Job** status tracking and short-lived presigned download URL issuance for exports initiated by the current **User**.",
+      ].join("\n"),
+    },
+    {
+      name: "Configs",
+      description: [
+        "Typed runtime configuration entries (key-value parameters) with Redis caching and audit logging.",
+      ].join("\n"),
+    },
+    {
+      name: "System Settings",
+      description: [
+        "Grouped platform settings (authentication policy, password/MFA rules, branding, and regional defaults) with partial group updates and reset-to-default controls.",
+      ].join("\n"),
+    },
+    {
+      name: "Dictionaries",
+      description: [
+        "Structured lookup **Dictionary** types and items cached in Redis for dropdowns, status badges, and localized labels.",
+      ].join("\n"),
+    },
+    {
+      name: "Webhooks",
+      description: [
+        "Outbound **Webhook** endpoint subscriptions, HMAC secret rotation, connectivity testing, delivery logs, and single/batch failure replay.",
+      ].join("\n"),
+    },
+    {
+      name: "Logs",
+      description: [
+        "Immutable **Audit Log** and **Login Log** search and export with actor, **Impersonation**, action, IP, status, and date-range filters.",
+      ].join("\n"),
+    },
+    {
+      name: "Monitor",
+      description: [
+        "Operational observability and runtime maintenance: online **Sessions**, Redis cache inspection, BullMQ queue controls, scheduled **Jobs**, server metrics, and storage/dependency diagnostics.",
+      ].join("\n"),
+    },
+    {
+      name: "Agents",
+      description: [
+        "Enterprise AI **Agent** runtime and governance: multi-turn chat streaming, conversation attachments, **Agent Definitions**, **Agent Skills**, **Knowledge Bases**, **MCP** tool sources, model connections, HITL write approvals, **Agent Runs** evidence, evaluations, sandbox status, and AI observability.",
+        "",
+        "All tool executions inherit the calling **User**'s **Permissions** and **Data Scope**, with sensitive writes gated by human-in-the-loop approval.",
+      ].join("\n"),
+    },
+    {
+      name: "Agent Automations",
+      description: [
+        "Scheduled and event-driven **Agent** automations with cron/trigger management, execution history, dry-run triggers, and run cancellation.",
+      ].join("\n"),
+    },
+    {
+      name: "Metering",
+      description: [
+        "AI token and request **Metering**: quota policies by **Department**, **Role**, or **User**, daily usage aggregation, and enforcement mode (`observe` / `enforce`) controls.",
+      ].join("\n"),
+    },
+    {
+      name: "Attachment examples",
+      description: [
+        "Reference CRUD module demonstrating optimistic-concurrency multi-file attachment binding, candidate file listing, and presigned download/preview flows.",
+      ].join("\n"),
+    },
+    {
+      name: "System",
+      description: [
+        "Unauthenticated Kubernetes-compatible liveness (`/livez`) and dependency readiness (`/readyz`) health probes.",
+      ].join("\n"),
+    },
+  ],
+};
 
 const validationSeparators = { "zh-CN": "；", "en-US": "; ", "ja-JP": "。" } as const;
 

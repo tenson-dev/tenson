@@ -37,7 +37,8 @@ const listUsersRoute = createRoute({
   method: "get",
   path: "/api/users",
   tags: ["Users"],
-  summary: "Paginated User list filtered by Department subtree and five-level Data Scope",
+  summary: "List users",
+  description: "Paginated User list filtered by Department subtree and five-level Data Scope",
   request: { query: userListQuerySchema },
   responses: {
     200: jsonResponse("Paginated Users", userListResponseSchema),
@@ -49,7 +50,8 @@ const getUserRoute = createRoute({
   method: "get",
   path: "/api/users/{id}",
   tags: ["Users"],
-  summary: "Get User detail within caller's Data Scope",
+  summary: "Get user",
+  description: "Get User detail within caller's Data Scope",
   request: { params: userIdParamSchema },
   responses: {
     200: jsonResponse("User detail", userItemSchema),
@@ -61,7 +63,8 @@ const getUserPhoneRoute = createRoute({
   method: "get",
   path: "/api/users/{id}/phone",
   tags: ["Users"],
-  summary: "Reveal decrypted plaintext phone for a User within Data Scope (audited)",
+  summary: "Reveal user phone",
+  description: "Reveal decrypted plaintext phone for a User within Data Scope (audited)",
   request: { params: userIdParamSchema },
   responses: {
     200: jsonResponse("Decrypted User phone", userPhoneRevealResponseSchema),
@@ -73,7 +76,8 @@ const createUserRoute = createRoute({
   method: "post",
   path: "/api/users",
   tags: ["Users"],
-  summary: "Create a User assigned to a required Department and Roles",
+  summary: "Create user",
+  description: "Create a User assigned to a required Department and Roles",
   request: {
     body: requiredJsonBody(createUserBodySchema),
   },
@@ -86,7 +90,8 @@ const createUserRoute = createRoute({
 const createServiceAccountRoute = createRoute({
   ...createUserRoute,
   path: "/api/service-accounts",
-  summary: "Create a non-interactive Service Account",
+  summary: "Create service account",
+  description: "Create a non-interactive Service Account",
   request: { body: requiredJsonBody(createServiceAccountBodySchema) },
 });
 
@@ -94,7 +99,8 @@ const updateUserRoute = createRoute({
   method: "patch",
   path: "/api/users/{id}",
   tags: ["Users"],
-  summary:
+  summary: "Update user",
+  description:
     "Update User profile, transfer Department, or reassign Roles with immediate authz refresh",
   request: {
     params: userIdParamSchema,
@@ -110,7 +116,8 @@ const updateUserStatusRoute = createRoute({
   method: "post",
   path: "/api/users/{id}/status",
   tags: ["Users"],
-  summary: "Enable or disable (ban) a User with zero-delay Session revocation",
+  summary: "Update user status",
+  description: "Enable or disable (ban) a User with zero-delay Session revocation",
   request: {
     params: userIdParamSchema,
     body: requiredJsonBody(updateUserStatusBodySchema),
@@ -125,7 +132,8 @@ const batchUserStatusRoute = createRoute({
   method: "post",
   path: "/api/users/status",
   tags: ["Users"],
-  summary: "Atomically enable or disable selected Users and revoke disabled Users' Sessions",
+  summary: "Batch update user status",
+  description: "Atomically enable or disable selected Users and revoke disabled Users' Sessions",
   request: { body: requiredJsonBody(batchUserStatusBodySchema) },
   responses: {
     200: jsonResponse("Number of Users whose status changed", batchUserStatusResponseSchema),
@@ -137,7 +145,8 @@ const resetUserPasswordRoute = createRoute({
   method: "post",
   path: "/api/users/{id}/reset-password",
   tags: ["Users"],
-  summary: "Reset a User's password and revoke their Sessions",
+  summary: "Reset user password",
+  description: "Reset a User's password and revoke their Sessions",
   request: {
     params: userIdParamSchema,
     body: requiredJsonBody(resetUserPasswordBodySchema),
@@ -152,7 +161,8 @@ const resetUserMfaRoute = createRoute({
   method: "post",
   path: "/api/users/{id}/reset-mfa",
   tags: ["Users"],
-  summary: "Reset a User's MFA factors and Recovery Codes and revoke active Sessions",
+  summary: "Reset user MFA",
+  description: "Reset a User's MFA factors and Recovery Codes and revoke active Sessions",
   request: { params: userIdParamSchema },
   responses: {
     200: jsonResponse("MFA reset succeeded", resetUserPasswordResponseSchema),
@@ -164,7 +174,8 @@ const unlockUserLoginRoute = createRoute({
   method: "post",
   path: "/api/users/{id}/unlock-login",
   tags: ["Users"],
-  summary: "Clear a User's temporary login lock",
+  summary: "Unlock user login",
+  description: "Clear a User's temporary login lock",
   request: { params: userIdParamSchema },
   responses: {
     200: jsonResponse("Login lock cleared", resetUserPasswordResponseSchema),
@@ -176,7 +187,8 @@ const impersonateUserRoute = createRoute({
   method: "post",
   path: "/api/users/{id}/impersonate",
   tags: ["Users"],
-  summary: "Start an audited Impersonation Session as the target User",
+  summary: "Impersonate user",
+  description: "Start an audited Impersonation Session as the target User",
   request: { params: userIdParamSchema },
   responses: {
     200: jsonResponse("Impersonation Session started", currentSessionResponseSchema),
@@ -188,7 +200,8 @@ const deleteUserRoute = createRoute({
   method: "delete",
   path: "/api/users/{id}",
   tags: ["Users"],
-  summary: "Delete a User within caller's Data Scope and immediately revoke Sessions",
+  summary: "Delete user",
+  description: "Delete a User within caller's Data Scope and immediately revoke Sessions",
   request: { params: userIdParamSchema },
   responses: {
     200: jsonResponse("Deleted User", deleteUserResponseSchema),

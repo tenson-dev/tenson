@@ -13,13 +13,13 @@ description: High-contrast, Swiss-editorial enterprise administration and AI Age
 The design system spans two coordinated surfaces sharing **one unified palette and typography language**:
 
 1. **Admin Console & `@tenson/ui` (`apps/admin`, `packages/ui`)**: An achromatic, matte-neutral operational workspace built on `oklch()` light/dark tokens so enterprise data tables, permission trees, audit diffs, and AI Agent transcripts stay legible over long sessions. Supports runtime white-label overrides (`siteName`, `logoUrl`, `faviconUrl`, `data-brand-primary="blue|emerald"`, `data-brand-radius="compact|rounded"`).
-2. **Documentation & Landing Site (`apps/web`)**: Shares the exact same achromatic light/dark neutral surfaces (`#FAFAFA` / `#FFFFFF` light, `#0A0A0A` / `#171717` dark), Obsidian/Alabaster primary CTAs, and Signal Vermilion (`#E8452C`) interactive accent (using WCAG AA text-safe `#C8321C` on light surfaces and `#F2634B` on dark surfaces).
+2. **Documentation & Landing Site**: Shares the exact same achromatic light/dark neutral surfaces (`#FAFAFA` / `#FFFFFF` light, `#0A0A0A` / `#171717` dark), Obsidian/Alabaster primary CTAs, and Signal Vermilion (`#E8452C`) interactive accent (using WCAG AA text-safe `#C8321C` on light surfaces and `#F2634B` on dark surfaces).
 
 ### Brand Mark & Optical Sizing
 
 The **Tenson** mark is a pure-vector dual-channel switch symbol (`viewBox="0 0 64 64"`) with an open upper channel (permissioned core) and a Signal Vermilion (`#E8452C`) locked node on the lower channel (human-in-the-loop governance):
 
-- **Icon Mark** (`@apps/admin/public/favicon.svg`, `@apps/web/public/favicon.svg`): Uses `#0A0A0C` in light mode and `#FFFFFF` in dark mode via `@media (prefers-color-scheme: dark)` driven by host `color-scheme`. Because the dual pills have high visual ink density, size them optically smaller than hollow marks: `24px × 24px` next to `14px` text in the Admin sidebar (horizontally centered at `x = 32px` on the `64px` collapsed rail), and `26px × 26px` desktop (`24px` tablet, `22px` mobile) next to `18px` text in the Web header/footer.
+- **Icon Mark** (`@apps/admin/public/favicon.svg`): Uses `#0A0A0C` in light mode and `#FFFFFF` in dark mode via `@media (prefers-color-scheme: dark)` driven by host `color-scheme`. Because the dual pills have high visual ink density, size them optically smaller than hollow marks: `24px × 24px` next to `14px` text in the Admin sidebar (horizontally centered at `x = 32px` on the `64px` collapsed rail), and `26px × 26px` desktop (`24px` tablet, `22px` mobile) next to `18px` text in the Web header/footer.
 - **Horizontal Wordmark Lockup** (`@apps/admin/public/tenson.svg`, `viewBox="0 0 700 148"`): Pairs the dual-channel mark on the left (`1.22×` cap height, optically centered) with the geometric `Tenson` wordmark on the right. Rendered at `32px` height (`~151px × 32px`) on Auth screens (`@apps/admin/src/components/layout/brand-mark.tsx`) and `220px` width in repository READMEs. Never stretch the solid mark into a towering stacked block above small text.
 
 ## Colors
@@ -60,7 +60,7 @@ colors:
     accent-text: "#F2634B"
 ```
 
-Structural hairline borders (`#E5E5E5` light / `oklch(1 0 0 / 10%)` dark), input strokes (`#E5E5E5` light / `oklch(1 0 0 / 15%)` dark), and focus rings (`#A3A3A3` light / `#737373` dark; `#E8452C` on docs) are defined as CSS custom properties in `@packages/ui/src/styles/globals.css` and `@apps/web/src/styles/app.css`.
+Structural hairline borders (`#E5E5E5` light / `oklch(1 0 0 / 10%)` dark), input strokes (`#E5E5E5` light / `oklch(1 0 0 / 15%)` dark), and focus rings (`#A3A3A3` light / `#737373` dark) are defined as CSS custom properties in `@packages/ui/src/styles/globals.css`.
 
 ## Typography
 

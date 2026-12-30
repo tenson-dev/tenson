@@ -33,7 +33,8 @@ const listWebhookEventsRoute = createRoute({
   method: "get",
   path: "/api/webhooks/events",
   tags: ["Webhooks"],
-  summary: "List subscribable Outbound Webhook domain events",
+  summary: "List webhook events",
+  description: "List subscribable Outbound Webhook domain events",
   responses: {
     200: jsonResponse("Subscribable webhook events", webhookEventCatalogResponseSchema),
     ...errorResponses(401, 403),
@@ -44,7 +45,8 @@ const listWebhooksRoute = createRoute({
   method: "get",
   path: "/api/webhooks",
   tags: ["Webhooks"],
-  summary: "List Outbound Webhook subscriptions",
+  summary: "List webhooks",
+  description: "List Outbound Webhook subscriptions",
   request: { query: listWebhooksQuerySchema },
   responses: {
     200: jsonResponse("Paginated webhook subscriptions", listWebhooksResponseSchema),
@@ -56,7 +58,8 @@ const createWebhookRoute = createRoute({
   method: "post",
   path: "/api/webhooks",
   tags: ["Webhooks"],
-  summary: "Create an Outbound Webhook subscription and return its one-time signing secret",
+  summary: "Create webhook",
+  description: "Create an Outbound Webhook subscription and return its one-time signing secret",
   request: { body: requiredJsonBody(createWebhookBodySchema) },
   responses: {
     201: jsonResponse("Created webhook subscription", webhookSubscriptionWithSecretSchema),
@@ -68,7 +71,8 @@ const updateWebhookRoute = createRoute({
   method: "patch",
   path: "/api/webhooks/{id}",
   tags: ["Webhooks"],
-  summary: "Update an Outbound Webhook subscription",
+  summary: "Update webhook",
+  description: "Update an Outbound Webhook subscription",
   request: {
     params: webhookIdParamSchema,
     body: requiredJsonBody(updateWebhookBodySchema),
@@ -83,7 +87,8 @@ const deleteWebhookRoute = createRoute({
   method: "delete",
   path: "/api/webhooks/{id}",
   tags: ["Webhooks"],
-  summary: "Delete an Outbound Webhook subscription and its delivery logs",
+  summary: "Delete webhook",
+  description: "Delete an Outbound Webhook subscription and its delivery logs",
   request: { params: webhookIdParamSchema },
   responses: {
     200: jsonResponse(
@@ -98,7 +103,8 @@ const rotateWebhookSecretRoute = createRoute({
   method: "post",
   path: "/api/webhooks/{id}/rotate-secret",
   tags: ["Webhooks"],
-  summary: "Rotate an Outbound Webhook signing secret and return the new one-time secret",
+  summary: "Rotate webhook secret",
+  description: "Rotate an Outbound Webhook signing secret and return the new one-time secret",
   request: { params: webhookIdParamSchema },
   responses: {
     200: jsonResponse("Rotated signing secret", rotateWebhookSecretResponseSchema),
@@ -110,7 +116,8 @@ const testWebhookRoute = createRoute({
   method: "post",
   path: "/api/webhooks/{id}/test",
   tags: ["Webhooks"],
-  summary: "Enqueue a test event delivery for an enabled Outbound Webhook subscription",
+  summary: "Test webhook",
+  description: "Enqueue a test event delivery for an enabled Outbound Webhook subscription",
   request: { params: webhookIdParamSchema },
   responses: {
     202: jsonResponse("Test webhook delivery enqueued", webhookDeliveryItemSchema),
@@ -122,7 +129,8 @@ const listWebhookDeliveriesRoute = createRoute({
   method: "get",
   path: "/api/webhooks/deliveries",
   tags: ["Webhooks"],
-  summary: "List Outbound Webhook delivery logs",
+  summary: "List webhook deliveries",
+  description: "List Outbound Webhook delivery logs",
   request: { query: listWebhookDeliveriesQuerySchema },
   responses: {
     200: jsonResponse("Paginated webhook deliveries", listWebhookDeliveriesResponseSchema),
@@ -134,7 +142,8 @@ const getWebhookDeliveryRoute = createRoute({
   method: "get",
   path: "/api/webhooks/deliveries/{id}",
   tags: ["Webhooks"],
-  summary: "Get Outbound Webhook delivery detail including payload and response excerpt",
+  summary: "Get webhook delivery",
+  description: "Get Outbound Webhook delivery detail including payload and response excerpt",
   request: { params: webhookDeliveryIdParamSchema },
   responses: {
     200: jsonResponse("Webhook delivery detail", webhookDeliveryDetailSchema),
@@ -146,7 +155,8 @@ const batchReplayRoute = createRoute({
   method: "post",
   path: "/api/webhooks/deliveries/batch-replay",
   tags: ["Webhooks"],
-  summary: "Preview or replay up to 500 failed or dead-letter deliveries",
+  summary: "Batch replay deliveries",
+  description: "Preview or replay up to 500 failed or dead-letter deliveries",
   request: { body: requiredJsonBody(batchReplayBodySchema) },
   responses: {
     200: jsonResponse("Batch replay summary", batchReplayResponseSchema),
@@ -158,7 +168,8 @@ const replayWebhookDeliveryRoute = createRoute({
   method: "post",
   path: "/api/webhooks/deliveries/{id}/replay",
   tags: ["Webhooks"],
-  summary: "Manually replay a failed or dead-letter Outbound Webhook delivery",
+  summary: "Replay delivery",
+  description: "Manually replay a failed or dead-letter Outbound Webhook delivery",
   request: { params: webhookDeliveryIdParamSchema },
   responses: {
     202: jsonResponse("Replayed webhook delivery enqueued", webhookDeliveryItemSchema),

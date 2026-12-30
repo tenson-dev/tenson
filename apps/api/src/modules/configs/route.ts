@@ -27,7 +27,8 @@ const getConfigByKeyRoute = createRoute({
   method: "get",
   path: "/api/configs/by-key/{key}",
   tags: ["Configs"],
-  summary: "Read a System Config value by key (Redis-cached)",
+  summary: "Get config by key",
+  description: "Read a System Config value by key (Redis-cached)",
   request: { params: configKeyParamSchema },
   responses: {
     200: jsonResponse("System Config value", systemConfigValueResponseSchema),
@@ -39,7 +40,8 @@ const refreshConfigCacheRoute = createRoute({
   method: "post",
   path: "/api/configs/refresh-cache",
   tags: ["Configs"],
-  summary: "Clear all cached System Config entries from Redis",
+  summary: "Refresh config cache",
+  description: "Clear all cached System Config entries from Redis",
   responses: {
     200: jsonResponse("Cleared Redis System Config cache keys", refreshConfigCacheResponseSchema),
     ...errorResponses(401, 403),
@@ -50,7 +52,8 @@ const listConfigsRoute = createRoute({
   method: "get",
   path: "/api/configs",
   tags: ["Configs"],
-  summary: "List System Configs with pagination and filtering",
+  summary: "List configs",
+  description: "List System Configs with pagination and filtering",
   request: { query: listConfigsQuerySchema },
   responses: {
     200: jsonResponse("Paginated System Configs", listConfigsResponseSchema),
@@ -62,7 +65,7 @@ const createConfigRoute = createRoute({
   method: "post",
   path: "/api/configs",
   tags: ["Configs"],
-  summary: "Create a System Config",
+  summary: "Create config",
   request: {
     body: requiredJsonBody(createConfigBodySchema),
   },
@@ -76,7 +79,8 @@ const updateConfigRoute = createRoute({
   method: "patch",
   path: "/api/configs/{id}",
   tags: ["Configs"],
-  summary: "Update a System Config and invalidate its Redis cache",
+  summary: "Update config",
+  description: "Update a System Config and invalidate its Redis cache",
   request: {
     params: configIdParamSchema,
     body: requiredJsonBody(updateConfigBodySchema),
@@ -91,7 +95,8 @@ const deleteConfigRoute = createRoute({
   method: "delete",
   path: "/api/configs/{id}",
   tags: ["Configs"],
-  summary: "Delete a non-built-in System Config and invalidate its Redis cache",
+  summary: "Delete config",
+  description: "Delete a non-built-in System Config and invalidate its Redis cache",
   request: { params: configIdParamSchema },
   responses: {
     200: jsonResponse("Deleted System Config", deleteConfigResponseSchema),

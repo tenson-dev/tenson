@@ -51,7 +51,8 @@ const streamEventsRoute = createRoute({
   method: "get",
   path: "/api/events/stream",
   tags: ["Events"],
-  summary: "Subscribe to authenticated real-time Server-Sent Events (SSE) stream",
+  summary: "Stream SSE events",
+  description: "Subscribe to authenticated real-time Server-Sent Events (SSE) stream",
   responses: {
     200: {
       description:

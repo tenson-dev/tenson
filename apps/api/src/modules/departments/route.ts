@@ -37,7 +37,8 @@ const listDepartmentsRoute = createRoute({
   method: "get",
   path: "/api/departments",
   tags: ["Departments"],
-  summary: "List Departments ordered for organization tree construction",
+  summary: "List departments",
+  description: "List Departments ordered for organization tree construction",
   request: { query: departmentListQuerySchema },
   responses: {
     200: jsonResponse("Department list", departmentListResponseSchema),
@@ -49,7 +50,8 @@ const createDepartmentRoute = createRoute({
   method: "post",
   path: "/api/departments",
   tags: ["Departments"],
-  summary: "Create a child Department with computed ltree path",
+  summary: "Create department",
+  description: "Create a child Department with computed ltree path",
   request: {
     body: requiredJsonBody(createDepartmentBodySchema),
   },
@@ -63,7 +65,8 @@ const updateDepartmentRoute = createRoute({
   method: "patch",
   path: "/api/departments/{id}",
   tags: ["Departments"],
-  summary: "Update Department metadata (name, sort order, status)",
+  summary: "Update department",
+  description: "Update Department metadata (name, sort order, status)",
   request: {
     params: departmentIdParamSchema,
     body: requiredJsonBody(updateDepartmentBodySchema),
@@ -78,7 +81,8 @@ const moveDepartmentRoute = createRoute({
   method: "post",
   path: "/api/departments/{id}/move",
   tags: ["Departments"],
-  summary: "Atomically move a Department subtree to a new parent with cycle prevention",
+  summary: "Move department",
+  description: "Atomically move a Department subtree to a new parent with cycle prevention",
   request: {
     params: departmentIdParamSchema,
     body: requiredJsonBody(moveDepartmentBodySchema),
@@ -93,7 +97,8 @@ const deleteDepartmentRoute = createRoute({
   method: "delete",
   path: "/api/departments/{id}",
   tags: ["Departments"],
-  summary: "Delete a leaf Department without children or assigned Users",
+  summary: "Delete department",
+  description: "Delete a leaf Department without children or assigned Users",
   request: { params: departmentIdParamSchema },
   responses: {
     200: jsonResponse("Deleted Department", deleteDepartmentResponseSchema),

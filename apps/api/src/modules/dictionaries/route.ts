@@ -33,7 +33,8 @@ const getDictByCodeRoute = createRoute({
   method: "get",
   path: "/api/dictionaries/by-code/{code}",
   tags: ["Dictionaries"],
-  summary: "Read enabled Dictionary Items by code (Redis-cached, open to authenticated Users)",
+  summary: "Get dictionary by code",
+  description: "Read enabled Dictionary Items by code (Redis-cached, open to authenticated Users)",
   request: { params: dictCodeParamSchema },
   responses: {
     200: jsonResponse("Active Dictionary Items for the given code", dictPublicLookupResponseSchema),
@@ -45,7 +46,8 @@ const refreshDictCacheRoute = createRoute({
   method: "post",
   path: "/api/dictionaries/refresh-cache",
   tags: ["Dictionaries"],
-  summary: "Clear all cached Dictionary entries from Redis",
+  summary: "Refresh dictionary cache",
+  description: "Clear all cached Dictionary entries from Redis",
   responses: {
     200: jsonResponse("Cleared Redis Dictionary cache keys", refreshCacheResponseSchema),
     ...errorResponses(401, 403),
@@ -56,7 +58,8 @@ const listDictTypesRoute = createRoute({
   method: "get",
   path: "/api/dictionaries",
   tags: ["Dictionaries"],
-  summary: "List Dictionaries with pagination and filtering",
+  summary: "List dictionaries",
+  description: "List Dictionaries with pagination and filtering",
   request: { query: listDictTypesQuerySchema },
   responses: {
     200: jsonResponse("Paginated Dictionaries", listDictTypesResponseSchema),
@@ -68,7 +71,7 @@ const createDictTypeRoute = createRoute({
   method: "post",
   path: "/api/dictionaries",
   tags: ["Dictionaries"],
-  summary: "Create a Dictionary",
+  summary: "Create dictionary",
   request: {
     body: requiredJsonBody(createDictTypeBodySchema),
   },
@@ -82,7 +85,8 @@ const updateDictTypeRoute = createRoute({
   method: "patch",
   path: "/api/dictionaries/{id}",
   tags: ["Dictionaries"],
-  summary: "Update a Dictionary and invalidate its Redis cache",
+  summary: "Update dictionary",
+  description: "Update a Dictionary and invalidate its Redis cache",
   request: {
     params: dictTypeIdParamSchema,
     body: requiredJsonBody(updateDictTypeBodySchema),
@@ -97,7 +101,8 @@ const deleteDictTypeRoute = createRoute({
   method: "delete",
   path: "/api/dictionaries/{id}",
   tags: ["Dictionaries"],
-  summary: "Delete an empty custom Dictionary",
+  summary: "Delete dictionary",
+  description: "Delete an empty custom Dictionary",
   request: { params: dictTypeIdParamSchema },
   responses: {
     200: jsonResponse("Deleted Dictionary", deleteDictEntityResponseSchema),
@@ -109,7 +114,7 @@ const listDictItemsRoute = createRoute({
   method: "get",
   path: "/api/dictionaries/{typeId}/items",
   tags: ["Dictionaries"],
-  summary: "List all Dictionary Items for a Dictionary",
+  summary: "List dictionary items",
   request: { params: dictItemsTypeIdParamSchema },
   responses: {
     200: jsonResponse("Dictionary Items", listDictItemsResponseSchema),
@@ -121,7 +126,8 @@ const createDictItemRoute = createRoute({
   method: "post",
   path: "/api/dictionaries/{typeId}/items",
   tags: ["Dictionaries"],
-  summary: "Create a Dictionary Item and invalidate parent Dictionary cache",
+  summary: "Create dictionary item",
+  description: "Create a Dictionary Item and invalidate parent Dictionary cache",
   request: {
     params: dictItemsTypeIdParamSchema,
     body: requiredJsonBody(createDictItemBodySchema),
@@ -136,7 +142,8 @@ const updateDictItemRoute = createRoute({
   method: "patch",
   path: "/api/dictionaries/{typeId}/items/{itemId}",
   tags: ["Dictionaries"],
-  summary: "Update a Dictionary Item and invalidate parent Dictionary cache",
+  summary: "Update dictionary item",
+  description: "Update a Dictionary Item and invalidate parent Dictionary cache",
   request: {
     params: dictItemIdParamSchema,
     body: requiredJsonBody(updateDictItemBodySchema),
@@ -151,7 +158,8 @@ const deleteDictItemRoute = createRoute({
   method: "delete",
   path: "/api/dictionaries/{typeId}/items/{itemId}",
   tags: ["Dictionaries"],
-  summary: "Delete a Dictionary Item from a custom Dictionary and invalidate its cache",
+  summary: "Delete dictionary item",
+  description: "Delete a Dictionary Item from a custom Dictionary and invalidate its cache",
   request: { params: dictItemIdParamSchema },
   responses: {
     200: jsonResponse("Deleted Dictionary Item", deleteDictEntityResponseSchema),

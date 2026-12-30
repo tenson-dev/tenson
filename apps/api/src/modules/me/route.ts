@@ -27,7 +27,8 @@ const getCurrentSessionRoute = createRoute({
   method: "get",
   path: "/api/me",
   tags: ["Auth"],
-  summary: "Get current authenticated User, Session, and Authorization Snapshot",
+  summary: "Get current user",
+  description: "Get current authenticated User, Session, and Authorization Snapshot",
   responses: {
     200: jsonResponse(
       "Authenticated User, Session, and effective Authorization Snapshot",
@@ -41,7 +42,8 @@ const updateProfileRoute = createRoute({
   method: "patch",
   path: "/api/me/profile",
   tags: ["Auth"],
-  summary: "Update the current User's display name and phone",
+  summary: "Update profile",
+  description: "Update the current User's display name and phone",
   request: {
     body: requiredJsonBody(updateMeProfileBodySchema),
   },
@@ -55,7 +57,8 @@ const updatePreferencesRoute = createRoute({
   method: "patch",
   path: "/api/me/preferences",
   tags: ["Auth"],
-  summary: "Update the current User's Locale and Time Zone",
+  summary: "Update preferences",
+  description: "Update the current User's Locale and Time Zone",
   request: {
     body: requiredJsonBody(updateMePreferencesBodySchema),
   },
@@ -69,7 +72,8 @@ const changePasswordRoute = createRoute({
   method: "post",
   path: "/api/me/password",
   tags: ["Auth"],
-  summary: "Change the current User's password and optionally revoke other Sessions",
+  summary: "Change password",
+  description: "Change the current User's password and optionally revoke other Sessions",
   request: {
     body: requiredJsonBody(changePasswordSchema),
   },

@@ -32,7 +32,8 @@ const listInboxNoticesRoute = createRoute({
   method: "get",
   path: "/api/notices/inbox",
   tags: ["Notices"],
-  summary: "List published Notices and unread count for the authenticated User",
+  summary: "List inbox notices",
+  description: "List published Notices and unread count for the authenticated User",
   request: { query: listInboxNoticesQuerySchema },
   responses: {
     200: jsonResponse("Published Notices inbox", listInboxNoticesResponseSchema),
@@ -44,7 +45,8 @@ const getInboxNoticeRoute = createRoute({
   method: "get",
   path: "/api/notices/inbox/{id}",
   tags: ["Notices"],
-  summary: "Read a published Notice detail (draft and revoked Notices return 404)",
+  summary: "Get inbox notice",
+  description: "Read a published Notice detail (draft and revoked Notices return 404)",
   request: { params: noticeIdParamSchema },
   responses: {
     200: jsonResponse("Published Notice detail", noticeInboxDetailSchema),
@@ -56,7 +58,8 @@ const markInboxNoticeReadRoute = createRoute({
   method: "post",
   path: "/api/notices/inbox/{id}/read",
   tags: ["Notices"],
-  summary: "Mark the displayed Notice publication as read for the authenticated User",
+  summary: "Mark notice read",
+  description: "Mark the displayed Notice publication as read for the authenticated User",
   request: { params: noticeIdParamSchema, body: requiredJsonBody(markNoticeReadBodySchema) },
   responses: {
     200: jsonResponse("Notice read receipt and updated unread count", markNoticeReadResponseSchema),
@@ -68,7 +71,8 @@ const listNoticesRoute = createRoute({
   method: "get",
   path: "/api/notices",
   tags: ["Notices"],
-  summary: "List all Notices (draft, published and revoked) for administration",
+  summary: "List notices",
+  description: "List all Notices (draft, published and revoked) for administration",
   request: { query: listNoticesQuerySchema },
   responses: {
     200: jsonResponse("Paginated Notices", listNoticesResponseSchema),
@@ -80,7 +84,8 @@ const getNoticeRoute = createRoute({
   method: "get",
   path: "/api/notices/{id}",
   tags: ["Notices"],
-  summary: "Get a Notice detail by id for administration",
+  summary: "Get notice",
+  description: "Get a Notice detail by id for administration",
   request: { params: noticeIdParamSchema },
   responses: {
     200: jsonResponse("Notice detail", noticeItemSchema),
@@ -92,7 +97,8 @@ const listNoticeReadersRoute = createRoute({
   method: "get",
   path: "/api/notices/{id}/readers",
   tags: ["Notices"],
-  summary: "List visible Users and their first read times for the current Notice publication",
+  summary: "List notice readers",
+  description: "List visible Users and their first read times for the current Notice publication",
   request: { params: noticeIdParamSchema, query: listNoticeReadersQuerySchema },
   responses: {
     200: jsonResponse("Paginated readers within User Data Scope", listNoticeReadersResponseSchema),
@@ -104,7 +110,8 @@ const createNoticeRoute = createRoute({
   method: "post",
   path: "/api/notices",
   tags: ["Notices"],
-  summary: "Create a draft Notice with strict Tiptap JSON AST validation",
+  summary: "Create notice",
+  description: "Create a draft Notice with strict Tiptap JSON AST validation",
   request: {
     body: requiredJsonBody(createNoticeBodySchema),
   },
@@ -118,7 +125,8 @@ const updateNoticeRoute = createRoute({
   method: "patch",
   path: "/api/notices/{id}",
   tags: ["Notices"],
-  summary: "Update a draft or revoked Notice with strict Tiptap JSON AST validation",
+  summary: "Update notice",
+  description: "Update a draft or revoked Notice with strict Tiptap JSON AST validation",
   request: {
     params: noticeIdParamSchema,
     query: noticeWriteQuerySchema,
@@ -134,7 +142,9 @@ const publishNoticeRoute = createRoute({
   method: "post",
   path: "/api/notices/{id}/publish",
   tags: ["Notices"],
-  summary: "Publish a draft or republish a revoked Notice so all authenticated Users can read it",
+  summary: "Publish notice",
+  description:
+    "Publish a draft or republish a revoked Notice so all authenticated Users can read it",
   request: { params: noticeIdParamSchema, query: noticeWriteQuerySchema },
   responses: {
     200: jsonResponse("Published Notice", noticeItemSchema),
@@ -146,7 +156,8 @@ const revokeNoticeRoute = createRoute({
   method: "post",
   path: "/api/notices/{id}/revoke",
   tags: ["Notices"],
-  summary: "Revoke a published Notice and retain its publication time",
+  summary: "Revoke notice",
+  description: "Revoke a published Notice and retain its publication time",
   request: { params: noticeIdParamSchema, query: noticeWriteQuerySchema },
   responses: {
     200: jsonResponse("Revoked Notice", noticeItemSchema),
@@ -158,7 +169,8 @@ const deleteNoticeRoute = createRoute({
   method: "delete",
   path: "/api/notices/{id}",
   tags: ["Notices"],
-  summary: "Delete a draft or revoked Notice and cascade its read receipts",
+  summary: "Delete notice",
+  description: "Delete a draft or revoked Notice and cascade its read receipts",
   request: { params: noticeIdParamSchema, query: noticeWriteQuerySchema },
   responses: {
     200: jsonResponse("Deleted Notice", deleteNoticeResponseSchema),

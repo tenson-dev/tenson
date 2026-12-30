@@ -34,7 +34,8 @@ const update = createRoute({
   method: "put",
   path,
   tags,
-  summary: "Configure isolated code execution",
+  summary: "Update sandbox settings",
+  description: "Configure isolated code execution",
   request: { body: requiredJsonBody(sandboxUpdate) },
   responses,
 });
@@ -42,7 +43,8 @@ const test = createRoute({
   method: "post",
   path: "/api/agents/settings/sandbox/test",
   tags,
-  summary: "Probe the saved sandbox gateway",
+  summary: "Test sandbox gateway",
+  description: "Probe the saved sandbox gateway",
   responses: {
     200: jsonResponse("Gateway availability", z.object({ ok: z.boolean(), latencyMs: z.number() })),
     ...errors,
