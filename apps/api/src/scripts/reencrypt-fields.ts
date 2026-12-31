@@ -8,6 +8,7 @@ import { rotateMcpAuthHeaders } from "../modules/agent/mcp/service";
 import { rotateModelCredentials } from "../modules/agent/models/credentials";
 import { rotateObservabilityCredentials } from "../modules/agent/observability/config";
 import { rotateSandboxCredential } from "../modules/agent/sandbox/config";
+import { rotateNotificationPayloads } from "../modules/notifications/rotate";
 import { rotateUserPhones } from "../modules/users/rotate-phone";
 import { rotateWebhookSecrets } from "../modules/webhooks/signing";
 
@@ -47,13 +48,16 @@ async function main() {
       dryRun: values["dry-run"] ?? false,
     };
     const db = createDb(pool);
-    // User IDs and connection IDs can both be UUIDs. A User checkpoint must
-    // never exclude unrelated credentials from the first connection batch.
+    // 用户、模型连接、投递都可能采用 UUID，进度游标只对所属表生效。
+    const deliveryPrefix = "sys_notification_deliveries:";
+    const deliveryCursor = afterId?.startsWith(deliveryPrefix)
+      ? afterId.slice(deliveryPrefix.length)
+      : undefined;
     const modelPrefix = "agent_model_connections:";
     const modelCursor = afterId?.startsWith(modelPrefix)
       ? z.uuid().parse(afterId.slice(modelPrefix.length))
       : undefined;
-    if (!modelCursor) {
+    if (!modelCursor && !deliveryCursor) {
       for (const rotate of [rotateUserPhones, rotateWebhookSecrets, rotateMcpAuthHeaders]) {
         let complete = true;
         let started = false;
@@ -66,15 +70,26 @@ async function main() {
         if (!complete) return;
       }
     }
-    for await (const progress of rotateSandboxCredential(db, fieldCryptoKeyRing, options))
-      console.info(JSON.stringify(progress));
-    for await (const progress of rotateObservabilityCredentials(db, fieldCryptoKeyRing, options))
-      console.info(JSON.stringify(progress));
-    for await (const progress of rotateModelCredentials(db, fieldCryptoKeyRing, {
+    if (!deliveryCursor) {
+      for await (const progress of rotateSandboxCredential(db, fieldCryptoKeyRing, options))
+        console.info(JSON.stringify(progress));
+      for await (const progress of rotateObservabilityCredentials(db, fieldCryptoKeyRing, options))
+        console.info(JSON.stringify(progress));
+      let complete = true;
+      for await (const progress of rotateModelCredentials(db, fieldCryptoKeyRing, {
+        ...options,
+        afterId: modelCursor,
+      })) {
+        complete = progress.complete;
+        console.info(JSON.stringify({ ...progress, afterId: modelPrefix + progress.afterId }));
+      }
+      if (!complete) return;
+    }
+    for await (const progress of rotateNotificationPayloads(db, fieldCryptoKeyRing, {
       ...options,
-      afterId: modelCursor,
+      afterId: deliveryCursor,
     })) {
-      console.info(JSON.stringify({ ...progress, afterId: modelPrefix + progress.afterId }));
+      console.info(JSON.stringify({ ...progress, afterId: deliveryPrefix + progress.afterId }));
     }
   } finally {
     await pool.end();

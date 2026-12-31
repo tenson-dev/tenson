@@ -1,4 +1,8 @@
-import { decryptField, schema } from "@tenson/db";
+import { execFile } from "node:child_process";
+import { randomBytes, randomUUID } from "node:crypto";
+import { promisify } from "node:util";
+
+import { createFieldCryptoKeyRing, decryptField, encryptField, schema } from "@tenson/db";
 import { eq } from "drizzle-orm";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
@@ -6,6 +10,7 @@ import { z } from "zod";
 import { logger } from "../../../src/lib/infra/observability";
 import { defineDomainEvent } from "../../../src/modules/domain-events";
 import { defineNotification, defineNotificationTopic } from "../../../src/modules/notifications";
+import { payloadContext } from "../../../src/modules/notifications/worker";
 import { type ApiTestHarness, createApiTestHarness, waitForCondition } from "../../support/harness";
 
 const deliveries = schema.sysNotificationDeliveries;
@@ -36,6 +41,96 @@ const definition = defineNotification({
 describe("Notification Delivery", () => {
   let h: ApiTestHarness;
   afterEach(async () => h?.dispose());
+
+  it("rotates pending and dead-letter payloads via db:reencrypt before retiring the old key", async () => {
+    const oldKey = randomBytes(32).toString("hex");
+    const newKey = randomBytes(32).toString("hex");
+    const oldRing = createFieldCryptoKeyRing({ primaryVersion: "v1", primaryKeyHex: oldKey });
+    const sent: string[] = [];
+    h = await createApiTestHarness({
+      seed: true,
+      fieldCryptoKeyRing: createFieldCryptoKeyRing({ primaryVersion: "v2", primaryKeyHex: newKey }),
+      mail: {
+        provider: "smtp",
+        degraded: false,
+        async sendMail(message) {
+          sent.push(message.subject);
+          return { delivered: true, provider: "smtp", degraded: false };
+        },
+      },
+    });
+    const row = (status: "pending" | "dead_letter" | "delivered") => {
+      const id = randomUUID();
+      const message = { address: "ops@example.test", title: status, body: "Private report" };
+      return {
+        id,
+        status,
+        channel: "email",
+        topicKey: "ops.webhook_health",
+        eventType: "webhook.health_degraded",
+        payloadEncrypted:
+          status === "delivered"
+            ? null
+            : encryptField(JSON.stringify(message), oldRing, payloadContext(id)),
+      };
+    };
+    const dead = row("dead_letter");
+    await h.db.insert(deliveries).values([row("pending"), dead, row("delivered")]);
+    const read = () => h.db.select().from(deliveries).orderBy(deliveries.id);
+    const before = await read();
+    const env = {
+      NODE_ENV: "test",
+      DATABASE_URL: h.databaseUrl,
+      FIELD_ENCRYPTION_KEY: newKey,
+      FIELD_ENCRYPTION_KEY_VERSION: "v2",
+      FIELD_ENCRYPTION_LEGACY_KEYS: "v1:" + oldKey,
+      BLIND_INDEX_KEY: randomBytes(32).toString("hex"),
+    };
+    async function rotate(...args: string[]) {
+      // 维护命令只接收本用例的连接与临时密钥，跳过开发工作区的 .env。
+      const { stdout } = await promisify(execFile)(
+        process.execPath,
+        [
+          "--import",
+          "data:text/javascript,process.loadEnvFile=()=>{}",
+          "--import",
+          "tsx",
+          "src/scripts/reencrypt-fields.ts",
+          "--batch-size",
+          "1",
+          ...args,
+        ],
+        { env },
+      );
+      return stdout
+        .trim()
+        .split("\n")
+        .map((line) => JSON.parse(line) as { target?: string })
+        .findLast(({ target }) => target === "sys_notification_deliveries");
+    }
+    const preview = await rotate("--dry-run");
+    expect(await read()).toEqual(before);
+    expect(preview).toMatchObject({ scanned: 2, changed: 2, dryRun: true, complete: true });
+    expect(await rotate()).toMatchObject({ scanned: 2, changed: 2, dryRun: false, complete: true });
+    const rotated = expect.stringMatching(/^v2:aad1:/);
+    expect(await read()).toEqual(
+      before.map((entry) => ({
+        ...entry,
+        payloadEncrypted: entry.payloadEncrypted ? rotated : null,
+      })),
+    );
+    const admin = await h.signIn("admin", "Admin123!");
+    expect(
+      (await admin.json("/api/monitor/notifications/deliveries/" + dead.id + "/replay", "POST"))
+        .status,
+    ).toBe(200);
+    await h.notifications.startWorker().waitUntilReady();
+    await waitForCondition(
+      async () => (await h.db.$count(deliveries, eq(deliveries.status, "delivered"))) === 3,
+    );
+    expect(sent.sort()).toEqual(["dead_letter", "pending"]);
+    expect((await read()).map((entry) => entry.payloadEncrypted)).toEqual([null, null, null, null]);
+  });
 
   it("does not mark a live signal delivered when Redis rejects publication", async () => {
     h = await createApiTestHarness({
