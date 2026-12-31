@@ -222,6 +222,8 @@ export default {
   automationNameExists: "You already have an automation with this name",
   agentRunNotFound: "Agent run not found.",
   webhookInvalidEvent: "Invalid webhook event type.",
+  notificationReplayLimit: "Narrow your filters to replay at most {limit} deliveries.",
+  notificationReplayUnavailable: "This delivery cannot be replayed.",
   webhookReplayLimit: "Select at most 500 deliveries per replay.",
   webhookNotFound: "Webhook subscription not found.",
   webhookDeliveryNotFound: "Webhook delivery record not found.",

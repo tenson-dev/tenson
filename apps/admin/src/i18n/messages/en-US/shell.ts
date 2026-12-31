@@ -388,5 +388,6 @@ export default {
   kwJobs: "scheduled job, schedule, job",
   kwJobLogs: "job log, run log, stack trace, monitor",
   kwDiagnostics: "diagnostics, health checks, storage inspections, orphan objects, snapshot",
+  kwNotificationDeliveries: "notifications, delivery, email, dead letter, replay",
   kwQueues: "queues, retry, pause, failed jobs",
 };

@@ -61,6 +61,10 @@ import {
   diagnosticsRouteContracts,
 } from "./modules/monitor/diagnostics/route";
 import {
+  createNotificationMonitorRoute,
+  notificationMonitorRouteContracts,
+} from "./modules/monitor/notifications/route";
+import {
   createOnlineMonitorRoute,
   onlineMonitorRouteContracts,
 } from "./modules/monitor/online/route";
@@ -137,6 +141,7 @@ const routeGroups = [
   { contracts: usersRouteContracts, bind: createUsersRoute },
   { contracts: sessionsRouteContracts, bind: createSessionsRoute },
   { contracts: logsRouteContracts, bind: createLogsRoute },
+  { contracts: notificationMonitorRouteContracts, bind: createNotificationMonitorRoute },
   { contracts: onlineMonitorRouteContracts, bind: createOnlineMonitorRoute },
   { contracts: cacheMonitorRouteContracts, bind: createCacheMonitorRoute },
   { contracts: diagnosticsRouteContracts, bind: createDiagnosticsRoute },

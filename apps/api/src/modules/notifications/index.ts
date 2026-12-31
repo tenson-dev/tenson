@@ -250,6 +250,8 @@ export function createNotificationHub(deps: {
   }
   return {
     topics: registry.topics,
+    channels: registry.channels,
+    eventTypes: [...registry.definitions.keys()],
     dispatch,
     queue,
     cancelPending,
