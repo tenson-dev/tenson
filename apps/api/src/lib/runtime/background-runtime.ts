@@ -25,20 +25,21 @@ import { createAgentAudit } from "../../modules/agent/observability/audit";
 import { type AuthzService, createAuthzService } from "../../modules/authz/service";
 import { type ConfigValues, createConfigValues } from "../../modules/configs/values";
 import { createDomainEventBus, type DomainEventDefinition } from "../../modules/domain-events";
-import { coreDomainEvents } from "../../modules/domain-events/core";
+import { coreDomainEvents, jobFailed } from "../../modules/domain-events/core";
 import { createRealtimeEventHub, type RealtimeEventHub } from "../../modules/events/hub";
 import {
   createExportsModule,
   type ExportJobsWorkerHandle,
   type ExportsModule,
 } from "../../modules/exports";
+import { exportNotifications, exportTopic } from "../../modules/exports/notification";
 import {
   createImportsModule,
   type ImportJobsWorkerHandle,
   type ImportsModule,
 } from "../../modules/imports";
 import { createJobsModule, type JobsModule } from "../../modules/jobs";
-import { createJobFailureAlertHandler } from "../../modules/jobs/alerts";
+import { jobFailureNotification, jobFailureTopic } from "../../modules/jobs/alerts";
 import type { JobHandlerRegistry } from "../../modules/jobs/registry";
 import type { ScheduledJobsWorkerHandle } from "../../modules/jobs/worker";
 import { createMetering } from "../../modules/metering/ingest";
@@ -68,12 +69,11 @@ import {
 } from "../../modules/webhooks";
 import { webhookHealthNotification, webhookHealthTopic } from "../../modules/webhooks/notification";
 import { startReconciliation } from "../async-utils";
-import { getSystemRegionalPreferences } from "../http/i18n";
 import { createQueueRegistry } from "../infra/bullmq";
 import {
   createMailNotificationAdapterFromEnv,
-  type MailNotificationAdapter,
   parseEmailRecipients,
+  type MailNotificationAdapter,
 } from "../infra/mail";
 import { createMailQueue } from "../infra/mail-queue";
 import { logger } from "../infra/observability";
@@ -309,6 +309,7 @@ export function createBackgroundRuntime(deps: CreateBackgroundRuntimeDeps): Back
   const excel = deps.excel ?? productionExcel;
 
   let mailer = deps.mail;
+  let jobAlertEmails: readonly string[] = [];
   const jobsModule = createJobsModule({
     db: deps.db,
     redis: deps.redis,
@@ -319,7 +320,10 @@ export function createBackgroundRuntime(deps: CreateBackgroundRuntimeDeps): Back
     jobHandlerRegistry: deps.jobHandlerRegistry,
   });
 
+  const domainEventBus = createDomainEventBus(coreDomainEvents);
+  for (const definition of deps.domainEvents ?? []) domainEventBus.registry.register(definition);
   const exportsModule = createExportsModule({
+    domainEventBus,
     onAgentExportJob: evaluations.exportJobOutcome,
     db: deps.db,
     redis: deps.redis,
@@ -346,8 +350,6 @@ export function createBackgroundRuntime(deps: CreateBackgroundRuntimeDeps): Back
     asyncImportThresholdBytes: deps.asyncImportThresholdBytes,
   });
 
-  const domainEventBus = createDomainEventBus(coreDomainEvents);
-  for (const definition of deps.domainEvents ?? []) domainEventBus.registry.register(definition);
   const notifications = createNotificationHub({
     db: deps.db,
     redis: deps.redis,
@@ -370,9 +372,16 @@ export function createBackgroundRuntime(deps: CreateBackgroundRuntimeDeps): Back
           defaultChannels: ["in_app", "email"],
           mandatory: true,
         }),
+        jobFailureTopic,
+        exportTopic,
         ...(deps.notifications?.topics ?? []),
       ],
-      definitions: [webhookHealthNotification(deps.db), ...(deps.notifications?.definitions ?? [])],
+      definitions: [
+        webhookHealthNotification(deps.db),
+        jobFailureNotification(deps.db, () => jobAlertEmails),
+        ...exportNotifications,
+        ...(deps.notifications?.definitions ?? []),
+      ],
     },
   });
   domainEventBus.subscribe("notifications", notifications.dispatch);
@@ -440,8 +449,8 @@ export function createBackgroundRuntime(deps: CreateBackgroundRuntimeDeps): Back
     ): Promise<StartedBackgroundWorkers> {
       const logPrefix = options?.logPrefix ?? "[worker]";
       mailer = deps.mail ?? createMailNotificationAdapterFromEnv(env);
-      const recipients = parseEmailRecipients(env.JOB_ALERT_EMAIL_TO);
-      await mailQueue.startWorker(mailer, recipients).waitUntilReady();
+      jobAlertEmails = parseEmailRecipients(env.JOB_ALERT_EMAIL_TO);
+      await mailQueue.startWorker(mailer).waitUntilReady();
       if (options?.enableNotifications !== false)
         await notifications.startWorker().waitUntilReady();
       await metering.startWorker().waitUntilReady();
@@ -454,10 +463,7 @@ export function createBackgroundRuntime(deps: CreateBackgroundRuntimeDeps): Back
       await agentAutomations?.start();
       const scheduledJobsWorker = await reconcileAndStartWorker(
         jobsModule,
-        createJobFailureAlertHandler({
-          enqueue: (message, logId) => mailQueue.addAlert(message, logId),
-          readPreferences: () => getSystemRegionalPreferences(settings),
-        }),
+        (event) => domainEventBus.publish(jobFailed.type, event),
         { logPrefix },
       );
 

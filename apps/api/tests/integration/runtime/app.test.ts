@@ -225,7 +225,7 @@ describe("apps/api HTTP seam integration (Testcontainers PG 17 + Redis 7)", () =
     }
   });
 
-  it("rejects reset mail without a public URL and continues delivering job alerts", async () => {
+  it("requires a public URL for password resets but still sends an external Scheduled Job summary", async () => {
     const env = parseWorkerEnv({
       DATABASE_URL: harness.databaseUrl,
       REDIS_URL: harness.redisUri,
@@ -264,9 +264,25 @@ describe("apps/api HTTP seam integration (Testcontainers PG 17 + Redis 7)", () =
       expect(failed?.name).toBe("password-reset");
       expect(failed?.failedReason).toContain("APP_URL");
 
-      await harness.mailQueue.addAlert({ subject: "Job failed", text: "Failure" }, 1);
-      await waitForCondition(async () => (await queue.getCompletedCount()) === 1);
-      expect(sent).toEqual([{ subject: "Job failed", text: "Failure", to: ["ops@example.com"] }]);
+      expect(sent).toHaveLength(0);
+      await runtime.domainEventBus.publish("job.failed", {
+        jobId: 1,
+        jobName: "Report",
+        jobGroup: "ops",
+        handlerKey: "test.fail",
+        triggerType: "SCHEDULED",
+        logId: 1,
+        attemptsMade: 1,
+        maxAttempts: 1,
+        failedAt: "2026-12-31T00:00:00.000Z",
+        errorMessage: "private",
+        errorStack: "private",
+      });
+      await waitForCondition(() => sent.length === 1);
+      expect(sent).toMatchObject([
+        { to: ["ops@example.com"], subject: expect.stringContaining("Report") },
+      ]);
+      expect(sent[0]?.text).not.toMatch(/private|http/);
     } finally {
       await runtime.close();
     }

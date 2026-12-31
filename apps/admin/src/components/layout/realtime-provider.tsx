@@ -1,7 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "@tanstack/react-router";
 import {
-  type ExportCompletedPayload,
   formatSessionRevocationMessage,
   type ImportCompletedPayload,
   type ImportProgressPayload,
@@ -24,7 +23,6 @@ import { toast } from "@tenson/ui/components/toast";
 import { useEffect, useEffectEvent, useState } from "react";
 import { useTranslations } from "use-intl";
 
-import { triggerBrowserDownload } from "../../lib/api/file-transfer";
 import {
   AUTHZ_QUERY_KEY,
   INVALIDATE_SCOPES,
@@ -49,7 +47,7 @@ export interface RealtimeProviderProps {
 /**
  * Mounts a single authenticated SSE subscription for the active dashboard layout.
  * Handles `session.revoked` forced-logout dialogs, `notice.published` and Notice withdrawal updates,
- * `export.completed` download notifications, async import progress/completion events,
+ * Notification toasts, Export Job refreshes and async import progress/completion events,
  * browser offline indicators, and post-reconnect reconciliation of notices, exports, and permissions.
  */
 export function RealtimeProvider({ sessionId }: RealtimeProviderProps) {
@@ -75,17 +73,6 @@ export function RealtimeProvider({ sessionId }: RealtimeProviderProps) {
   const onNotificationCreated = useEffectEvent((payload: NotificationCreatedPayload) => {
     void restartQueryScope(queryClient, INVALIDATE_SCOPES.notifications);
     if (!payload.silent) toast.info(t("notification.created", { title: payload.title }));
-  });
-  const onExportCompleted = useEffectEvent((payload: ExportCompletedPayload) => {
-    void invalidateQueryScope(queryClient, INVALIDATE_SCOPES.exports);
-    toast.success(t("exports.completedNotification", { fileName: payload.fileName }), {
-      action: {
-        label: t("transfer.download"),
-        onAction: () => {
-          triggerBrowserDownload(payload.downloadUrl);
-        },
-      },
-    });
   });
   const onImportProgress = useEffectEvent((payload: ImportProgressPayload) => {
     emitImportRealtimeEvent({ type: "progress", payload });
@@ -139,7 +126,8 @@ export function RealtimeProvider({ sessionId }: RealtimeProviderProps) {
           onNoticeChange({ type: REALTIME_EVENT_TYPES.NOTICE_PUBLISHED, payload }),
         onNoticeRevoked: (payload) =>
           onNoticeChange({ type: REALTIME_EVENT_TYPES.NOTICE_REVOKED, payload }),
-        onExportCompleted: (payload) => onExportCompleted(payload),
+        // Only notification.created knows whether the recipient requested quiet hours.
+        onExportCompleted: () => void invalidateQueryScope(queryClient, INVALIDATE_SCOPES.exports),
         onImportProgress: (payload) => onImportProgress(payload),
         onImportCompleted: (payload) => onImportCompleted(payload),
       },

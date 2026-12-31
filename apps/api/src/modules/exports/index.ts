@@ -3,6 +3,7 @@ import type { PermissionCode } from "@tenson/shared";
 import type { Redis } from "ioredis";
 
 import { createManagedWorkerPool, type QueueRegistry } from "../../lib/infra/bullmq";
+import type { CoreDomainEventBus } from "../domain-events/core";
 import type { RealtimeEventHub } from "../events/hub";
 import type { SettingsReader } from "../settings/reader";
 import type { FileStorageService } from "../storage";
@@ -48,6 +49,7 @@ export function createExportsModule(deps: {
   readonly db: Database;
   readonly redis: Redis;
   readonly fileStorage: FileStorageService;
+  readonly domainEventBus: CoreDomainEventBus;
   readonly eventHub: RealtimeEventHub;
   readonly registry: ExportDefinitionRegistry;
   readonly settings: SettingsReader;
@@ -59,7 +61,12 @@ export function createExportsModule(deps: {
   const queue = createExportJobsQueueHandle(deps.redis, {
     queueRegistry: deps.queueRegistry,
   });
-  const lifecycle = createExportJobLifecycle(deps.db, queue, deps.onAgentExportJob);
+  const lifecycle = createExportJobLifecycle(
+    deps.db,
+    queue,
+    deps.domainEventBus,
+    deps.onAgentExportJob,
+  );
   const service = createExportJobsService({
     db: deps.db,
     fileStorage: deps.fileStorage,

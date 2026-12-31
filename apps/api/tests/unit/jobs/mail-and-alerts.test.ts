@@ -1,11 +1,9 @@
 import { JOB_TRIGGER_TYPES, REDACTED_VALUE } from "@tenson/shared";
+import { DEFAULT_REGIONAL_PREFERENCES } from "@tenson/shared/i18n";
 import { describe, expect, it, vi } from "vitest";
 
 import { createMailNotificationAdapter, parseEmailRecipients } from "../../../src/lib/infra/mail";
-import {
-  createJobFailureAlertHandler,
-  formatJobFailureAlert,
-} from "../../../src/modules/jobs/alerts";
+import { formatJobFailureAlert } from "../../../src/modules/jobs/alerts";
 import type { JobFinalFailureEvent } from "../../../src/modules/jobs/worker";
 
 const SAMPLE_FAILURE_EVENT: JobFinalFailureEvent = {
@@ -179,56 +177,43 @@ describe("Spec 07-03 — Mail notification adapter & Scheduled Job failure alert
     expect(timedOut.reason).toContain("超时");
   });
 
-  it("formats sanitized and truncated Scheduled Job failure alerts, strips newlines from subject, and never throws", async () => {
-    const formatted = formatJobFailureAlert({
-      ...SAMPLE_FAILURE_EVENT,
-      jobName: "每日对账\r\n注入标题",
-    });
-    expect(formatted.subject).not.toMatch(/[\r\n]/);
-    expect(formatted.subject).toContain("每日对账 注入标题");
-    expect(formatted.subject).toContain("#42");
-    expect(formatted.text).toContain("finance");
-    expect(formatted.text).toContain("system.health-check");
-    expect(formatted.text).toContain("3/3");
-    expect(formatted.text).toContain("#108");
-    expect(formatted.text).not.toContain("raw-db-pass");
-    expect(formatted.text).not.toContain("raw-api-key");
-    expect(formatted.text).not.toContain("redis-secret");
-    expect(formatted.text).toContain(REDACTED_VALUE);
-    expect(formatted.text.length).toBeLessThan(3_500);
-
-    const enqueue = vi.fn(async () => {});
-    const handler = createJobFailureAlertHandler({
-      enqueue,
-      readPreferences: async () => ({ locale: "zh-CN", timezone: "Asia/Shanghai" }),
-    });
-    await expect(handler(SAMPLE_FAILURE_EVENT)).resolves.toBeUndefined();
-    expect(enqueue).toHaveBeenCalledExactlyOnceWith(
-      expect.objectContaining({ context: { jobId: 42, logId: 108, attemptsMade: 3 } }),
-      108,
+  it("formats sanitized and truncated Scheduled Job failure alerts, stripping newlines from the title", () => {
+    const formatted = formatJobFailureAlert(
+      {
+        ...SAMPLE_FAILURE_EVENT,
+        jobName: "每日对账\r\n注入标题",
+      },
+      DEFAULT_REGIONAL_PREFERENCES,
+      { canAct: true },
     );
+    expect(formatted.title).not.toMatch(/[\r\n]/);
+    expect(formatted.title).toContain("每日对账 注入标题");
+    expect(formatted.title).toContain("#42");
+    expect(formatted.body).toContain("finance");
+    expect(formatted.body).toContain("system.health-check");
+    expect(formatted.body).toContain("3/3");
+    expect(formatted.body).toContain("#108");
+    expect(formatted.body).not.toContain("raw-db-pass");
+    expect(formatted.body).not.toContain("raw-api-key");
+    expect(formatted.body).not.toContain("redis-secret");
+    expect(formatted.body).toContain(REDACTED_VALUE);
+    expect(formatted.body.length).toBeLessThan(3_500);
   });
   it.each([
     ["zh-CN", "Asia/Shanghai", "最终失败告警", "失败时间"],
     ["en-US", "America/New_York", "Scheduled job failed", "Failed at"],
     ["ja-JP", "Asia/Tokyo", "スケジュールジョブ失敗", "失敗日時"],
   ] as const)(
-    "delivers alerts in System Setting preferences %s / %s",
-    async (locale, timezone, subject, time) => {
-      const wire = vi.fn(async () => {});
-      const handle = createJobFailureAlertHandler({
-        enqueue: wire,
-        readPreferences: async () => ({ locale, timezone }),
-      });
-      await handle(SAMPLE_FAILURE_EVENT);
-      expect(wire).toHaveBeenCalledWith(
-        expect.objectContaining({
-          subject: expect.stringContaining(subject),
-          text: expect.stringContaining(time),
-        }),
-        108,
+    "renders alerts in recipient preferences %s / %s",
+    (locale, timezone, subject, time) => {
+      const alert = formatJobFailureAlert(
+        SAMPLE_FAILURE_EVENT,
+        { locale, timezone },
+        { canAct: true },
       );
-      expect(JSON.stringify(wire.mock.calls)).toContain(timezone);
+      expect(alert.title).toContain(subject);
+      expect(alert.body).toContain(time);
+      expect(alert.body).toContain(timezone);
     },
   );
 });

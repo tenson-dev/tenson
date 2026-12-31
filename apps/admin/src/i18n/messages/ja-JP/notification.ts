@@ -16,7 +16,7 @@ export default {
   readStatus: "既読状態",
   all: "すべて",
   group: "トピックグループ",
-  groups: { security: "セキュリティ", ops: "運用" },
+  groups: { security: "セキュリティ", task: "タスク", ops: "運用" },
   markAll: "すべて既読にする",
   markGroup: "{group}の通知をすべて既読にする",
   emptyUnread: "未読の通知はありません",

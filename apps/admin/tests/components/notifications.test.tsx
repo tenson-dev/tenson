@@ -6,6 +6,7 @@ import { toast } from "@tenson/ui/components/toast";
 import { act, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, expect, it, vi } from "vitest";
 
+import { HeaderExportCenter } from "@/components/layout/header-export-center";
 import { HeaderNotificationCenter } from "@/components/layout/header-notification-center";
 import { RealtimeProvider } from "@/components/layout/realtime-provider";
 import { UnreadSummaryCard } from "@/components/workbench/unread-summary-card";
@@ -286,6 +287,52 @@ it("updates the open drawer and badge after another tab marks a Notification rea
   await within(sheet).findByText("已读");
   await waitFor(() => expect(screen.queryByTestId("notice-unread-badge")).toBeNull());
   expect(requestPaths("POST")).toEqual([]);
+});
+
+it("refreshes the Export Center but shows only the Notification toast for a completed Export Job", async () => {
+  let activeCount = 1;
+  server.use(
+    api.get("/api/exports", ({ response }) =>
+      response(200).json({
+        items: [],
+        total: 0,
+        activeCount,
+        page: 1,
+        pageSize: 1,
+        syncExportMaxRows: 5000,
+      }),
+    ),
+  );
+  const route = createRoute({
+    getParentRoute: createRootRoute,
+    path: "/",
+    component: () => (
+      <>
+        <RealtimeProvider sessionId="exporter" />
+        <HeaderExportCenter open={false} onOpenChange={() => {}} />
+      </>
+    ),
+  });
+  await renderAgentRoute(route, "/", []);
+  await screen.findByRole("button", { name: "我的导出记录（1 个任务进行中）" });
+  activeCount = 0;
+  push("notification.created", {
+    notificationId: "export-3",
+    topicKey: "task.export",
+    severity: "info",
+    title: "导出任务「report.xlsx」已完成",
+    silent: false,
+  });
+  push("export.completed", {
+    jobId: "3",
+    fileName: "report.xlsx",
+    downloadUrl: "/api/exports/3/download",
+    completedAt: createdAt,
+  });
+  await screen.findByRole("button", { name: "我的导出记录" });
+  expectNamedControls(["我的导出记录"]);
+  expect(await screen.findByText("新通知：导出任务「report.xlsx」已完成")).toBeDefined();
+  expect(screen.getAllByText(/report\.xlsx/)).toHaveLength(1);
 });
 
 it("refreshes silent Notifications without a toast and announces the next non-silent event", async () => {

@@ -6,6 +6,8 @@ import { DEFAULT_REGIONAL_PREFERENCES } from "@tenson/shared/i18n";
 import { describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 
+import { createDomainEventBus } from "../../../src/modules/domain-events";
+import { coreDomainEvents } from "../../../src/modules/domain-events/core";
 import { createExportJobLifecycle } from "../../../src/modules/exports/lifecycle";
 import {
   createExportDefinitionRegistry,
@@ -117,13 +119,17 @@ describe("ExportDefinitionRegistry", () => {
     const service = createExportJobsService({
       db: fakeDb,
       fileStorage: {} as never,
-      lifecycle: createExportJobLifecycle(fakeDb, {
-        queueName: "export-jobs",
-        prefix: "bull",
-        getQueue: () => ({}) as never,
-        enqueue: enqueueSpy,
-        close: async () => {},
-      }),
+      lifecycle: createExportJobLifecycle(
+        fakeDb,
+        {
+          queueName: "export-jobs",
+          prefix: "bull",
+          getQueue: () => ({}) as never,
+          enqueue: enqueueSpy,
+          close: async () => {},
+        },
+        createDomainEventBus(coreDomainEvents),
+      ),
       registry,
       settings: {
         resolve: async () => ({ source: "default", value: 0 }),

@@ -1,3 +1,4 @@
+import { JOB_TRIGGER_TYPE_VALUES } from "@tenson/shared";
 import { z } from "zod";
 
 import { type createDomainEventBus, defineDomainEvent } from "./index";
@@ -43,7 +44,54 @@ export const webhookHealthDegraded = defineDomainEvent({
   }),
 });
 
+export const jobFailed = defineDomainEvent({
+  type: "job.failed",
+  group: "job",
+  webhookSubscribable: false,
+  labelKey: "jobFailureAlert.title",
+  descriptionKey: "jobFailureAlert.description",
+  payloadSchema: z.strictObject({
+    jobId: z.int(),
+    jobName: z.string(),
+    jobGroup: z.string(),
+    handlerKey: z.string(),
+    triggerType: z.enum(JOB_TRIGGER_TYPE_VALUES),
+    logId: z.int(),
+    attemptsMade: z.int(),
+    maxAttempts: z.int(),
+    failedAt: z.iso.datetime(),
+    errorMessage: z.string(),
+    errorStack: z.string(),
+  }),
+});
+
+const exportOutcome = {
+  group: "export",
+  webhookSubscribable: false,
+  descriptionKey: "exportResult.description",
+  payloadSchema: z.strictObject({
+    id: z.int(),
+    fileName: z.string(),
+    createdBy: z.string(),
+    occurredAt: z.date(),
+  }),
+} as const;
+
+export const exportCompleted = defineDomainEvent({
+  ...exportOutcome,
+  type: "export.completed",
+  labelKey: "exportResult.completedLabel",
+});
+export const exportFailed = defineDomainEvent({
+  ...exportOutcome,
+  type: "export.failed",
+  labelKey: "exportResult.failedLabel",
+});
+
 export const coreDomainEvents = [
+  exportCompleted,
+  exportFailed,
+  jobFailed,
   webhookHealthDegraded,
   core("agent.definition.published", publication),
   core("agent.definition.rolled_back", publication),

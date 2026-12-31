@@ -40,5 +40,4 @@ export default {
   remainingMinutes: "剩余 {minutes, number} 分钟",
   queuedWithCount:
     "数据量较大（约 {count, number} 条），已转入后台导出。导出完成后会通知您，也可在「我的导出记录」查看和下载。",
-  completedNotification: "导出任务「{fileName}」已完成",
 };

@@ -438,7 +438,7 @@ export async function createApiTestHarness(
     });
     closeRuntime = appInstance.close;
     const { app, runtime } = appInstance;
-    if (options.mail) await runtime.mailQueue.startWorker(options.mail, []).waitUntilReady();
+    if (options.mail) await runtime.mailQueue.startWorker(options.mail).waitUntilReady();
 
     const seeded = shouldSeed
       ? await seedSystem({

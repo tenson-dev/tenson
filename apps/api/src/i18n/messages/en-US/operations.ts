@@ -104,6 +104,20 @@ export default {
     description: "Urgent updates about account security or compliance.",
   },
   notificationChannels: { email: "Email", inApp: "In-app notifications" },
+  jobFailureAlert: {
+    title: "Scheduled Job failures",
+    description: "Notify me when a Scheduled Job fails with no further retries.",
+  },
+  exportResult: {
+    failedLabel: "Export failed",
+    failedTitle: "Export failed: “{fileName}”",
+    failedBody: "See My exports for details about the failure.",
+    title: "Export results",
+    description: "Notify me when an export completes or fails.",
+    completedLabel: "Export completed",
+    completedTitle: "Export “{fileName}” is ready",
+    completedBody: "Download the file from My exports before it expires.",
+  },
   webhookAlert: {
     description: "The Outbound Webhook delivery failure rate exceeded the configured threshold.",
     title: "Webhook health alerts",

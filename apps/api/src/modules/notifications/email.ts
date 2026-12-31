@@ -50,7 +50,7 @@ export function renderNotificationEmail(
   input: NotificationMessage &
     RegionalPreferences & {
       siteName: string;
-      appUrl: string;
+      appUrl?: string;
       severity: NotificationSeverity;
     },
 ) {
@@ -59,9 +59,9 @@ export function renderNotificationEmail(
   const level = t(`mail.notification.severity.${severity}`);
   const open = t("mail.notification.open");
   const preferences = t("mail.notification.preferences");
-  const preferenceUrl = new URL("/account?tab=notifications", appUrl).href;
+  const preferenceUrl = appUrl && new URL("/account?tab=notifications", appUrl).href;
   if (actionUrl !== undefined) assertNotificationAction(actionUrl);
-  const target = actionUrl && new URL(actionUrl, appUrl).href;
+  const target = appUrl && actionUrl && new URL(actionUrl, appUrl).href;
   const title = input.title.replace(/[\r\n]+/g, " ").trim();
   const subject = `[${siteName}] ${title}`.replace(/[\r\n]+/g, " ");
   const body = notificationBody(input, input);
@@ -70,7 +70,7 @@ export function renderNotificationEmail(
     title,
     body,
     ...(target ? [`${open}: ${target}`] : []),
-    `${preferences}: ${preferenceUrl}`,
+    ...(preferenceUrl ? [`${preferences}: ${preferenceUrl}`] : []),
   ].join("\n\n");
   const color = severityColors[severity];
   const html = `<!doctype html><html lang="${locale}"><body style="background:#f1f5f9;padding:24px;font:16px/1.5 sans-serif;color:#0f172a">
@@ -79,7 +79,7 @@ export function renderNotificationEmail(
     <h1 style="font-size:22px">${escapeHtml(title)}</h1>
     <p>${escapeHtml(body).replaceAll("\n", "<br>")}</p>
     ${target ? `<a style="display:inline-block;padding:10px 16px;border-radius:6px;background:#1d4ed8;color:white;text-decoration:none" href="${escapeHtml(target)}">${escapeHtml(open)}</a>` : ""}
-    <footer style="margin-top:24px;font-size:13px"><a href="${escapeHtml(preferenceUrl)}">${escapeHtml(preferences)}</a></footer>
+    ${preferenceUrl ? `<footer style="margin-top:24px;font-size:13px"><a href="${escapeHtml(preferenceUrl)}">${escapeHtml(preferences)}</a></footer>` : ""}
   </main></body></html>`;
   return { subject, html, text };
 }

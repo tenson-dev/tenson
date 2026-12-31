@@ -6,6 +6,7 @@ import { and, asc, eq, gt, inArray, isNull, notInArray } from "drizzle-orm";
 
 import { createApiTranslator } from "../../lib/http/i18n";
 import type { DatabaseTransaction } from "../authz/service";
+import { type CoreDomainEventBus, exportCompleted, exportFailed } from "../domain-events/core";
 import { type ExportJobsQueueHandle, exportQueueJobId } from "./queue";
 
 export const ACTIVE_EXPORT_JOB_STATUSES = [
@@ -25,29 +26,40 @@ export type AgentExportJobListener = (
 export function createExportJobLifecycle(
   db: Database,
   queue: ExportJobsQueueHandle,
+  domainEventBus: CoreDomainEventBus,
   onAgentExportJob?: AgentExportJobListener,
 ) {
   async function notify(
-    id: number,
-    params: schema.ExportJobRow["queryParams"],
+    {
+      id,
+      fileName,
+      createdBy,
+      queryParams,
+    }: Pick<schema.ExportJobRow, "id" | "fileName" | "createdBy" | "queryParams">,
     status: "completed" | "failed",
+    occurredAt: Date,
   ) {
-    if (!params.agentRun || !onAgentExportJob) return;
-    const run = agentRunSchema.safeParse(params.agentRun);
+    // Only publish committed outcomes. Filters and Agent Run details stay out of the event.
+    const event = status === "completed" ? exportCompleted : exportFailed;
+    await domainEventBus.publish(event.type, { id, fileName, createdBy, occurredAt });
+    if (!queryParams.agentRun || !onAgentExportJob) return;
+    const run = agentRunSchema.safeParse(queryParams.agentRun);
     if (run.success) await onAgentExportJob(run.data, id, status);
   }
+
   async function fail(
     id: number,
     reason: string,
     { expected, errorCode = null }: { expected?: ExportJobStatus; errorCode?: string | null } = {},
   ): Promise<void> {
+    const finishedAt = new Date();
     const [failed] = await db
       .update(jobs)
       .set({
         status: EXPORT_JOB_STATUSES.FAILED,
         errorCode,
         errorMessage: reason.slice(0, 1000),
-        finishedAt: new Date(),
+        finishedAt,
       })
       .where(
         and(
@@ -56,10 +68,13 @@ export function createExportJobLifecycle(
         ),
       )
       .returning({
-        params: jobs.queryParams,
+        id: jobs.id,
+        fileName: jobs.fileName,
+        createdBy: jobs.createdBy,
+        queryParams: jobs.queryParams,
       });
     if (!failed) return;
-    await notify(id, failed.params, "failed");
+    await notify(failed, "failed", finishedAt);
   }
 
   return {

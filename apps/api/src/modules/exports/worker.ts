@@ -178,7 +178,7 @@ export function createExportJobsWorker(
           throw error;
         }
 
-        await lifecycle.notify(exportJobId, row.queryParams, "completed");
+        await lifecycle.notify(row, "completed", finishedAt);
         await eventHub.publishToUser(row.createdBy, {
           type: REALTIME_EVENT_TYPES.EXPORT_COMPLETED,
           payload: {

@@ -45,5 +45,4 @@ export default {
   remainingMinutes: "{minutes, plural, one {# minute} other {# minutes}} left",
   queuedWithCount:
     "This export has about {count, number} rows and will run in the background. We’ll notify you when it’s ready. You can also find it under My exports.",
-  completedNotification: "Export “{fileName}” is ready",
 };

@@ -74,6 +74,17 @@ export default {
   },
   securityCritical: { title: "重要安全通知", description: "涉及账户安全或合规要求的紧急事项。" },
   notificationChannels: { email: "邮件", inApp: "站内通知" },
+  jobFailureAlert: { title: "定时任务失败", description: "定时任务最终失败时通知我。" },
+  exportResult: {
+    failedLabel: "导出失败",
+    failedTitle: "导出任务「{fileName}」失败",
+    failedBody: "请在「我的导出记录」中查看失败原因。",
+    title: "导出结果",
+    description: "导出任务完成或失败时通知我。",
+    completedLabel: "导出完成",
+    completedTitle: "导出任务「{fileName}」已完成",
+    completedBody: "请在文件到期前前往「我的导出记录」下载。",
+  },
   webhookAlert: {
     description: "出站 Webhook 的投递失败率超过设置的阈值。",
     title: "Webhook 健康告警",

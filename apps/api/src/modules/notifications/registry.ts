@@ -30,11 +30,16 @@ interface NotificationDefinition<E extends DomainEventDefinition> {
   topicKey: string;
   severity: NotificationSeverity;
   actionPermission?: PermissionCode;
+  externalEmails?(): readonly string[];
   recipients(data: z.output<E["payloadSchema"]>): readonly string[] | Promise<readonly string[]>;
   dedupeKey?(data: z.output<E["payloadSchema"]>): string;
   cooldownSeconds?: number | ((data: z.output<E["payloadSchema"]>) => number);
   cancellationKey?(data: z.output<E["payloadSchema"]>): string;
-  render(data: z.output<E["payloadSchema"]>, preferences: RegionalPreferences): NotificationMessage;
+  render(
+    data: z.output<E["payloadSchema"]>,
+    preferences: RegionalPreferences,
+    access: { canAct: boolean },
+  ): NotificationMessage;
 }
 
 export function defineNotification<const E extends DomainEventDefinition>(

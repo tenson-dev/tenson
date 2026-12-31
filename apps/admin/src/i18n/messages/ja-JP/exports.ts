@@ -44,5 +44,4 @@ export default {
   remainingMinutes: "残り {minutes, number} 分",
   queuedWithCount:
     "約 {count, number} 行をバックグラウンドでエクスポートします。完了時にお知らせします。ファイルは「自分のエクスポート履歴」からもダウンロードできます。",
-  completedNotification: "「{fileName}」のエクスポートが完了しました",
 };

@@ -97,6 +97,21 @@ export default {
     description: "アカウントの安全性やコンプライアンスに関わる緊急のお知らせです。",
   },
   notificationChannels: { email: "メール", inApp: "アプリ内通知" },
+  jobFailureAlert: {
+    title: "スケジュールジョブの失敗",
+    description: "スケジュールジョブの失敗が確定したときに通知します。",
+  },
+  exportResult: {
+    failedLabel: "エクスポート失敗",
+    failedTitle: "「{fileName}」のエクスポートに失敗しました",
+    failedBody: "「自分のエクスポート履歴」で失敗の原因を確認してください。",
+    title: "エクスポート結果",
+    description: "エクスポートが完了または失敗したときに通知します。",
+    completedLabel: "エクスポート完了",
+    completedTitle: "「{fileName}」のエクスポートが完了しました",
+    completedBody:
+      "有効期限が切れる前に「自分のエクスポート履歴」からファイルをダウンロードしてください。",
+  },
   webhookAlert: {
     description: "送信 Webhook の配信失敗率が設定したしきい値を超えました。",
     title: "Webhook ヘルスアラート",

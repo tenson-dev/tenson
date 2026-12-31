@@ -1,5 +1,7 @@
 import { schema } from "@tenson/db";
 import {
+  DATA_SCOPES,
+  PERMISSIONS,
   JOB_LOG_STATUSES,
   JOB_TRIGGER_TYPES,
   REDACTED_VALUE,
@@ -13,8 +15,9 @@ import { z } from "zod";
 
 import { parseWorkerEnv } from "../../../src/env";
 import {
-  createMailNotificationAdapter,
+  type MailMessage,
   type StructuredNotificationLogEntry,
+  createMailNotificationAdapter,
 } from "../../../src/lib/infra/mail";
 import { createBackgroundRuntime } from "../../../src/lib/runtime/background-runtime";
 import {
@@ -22,9 +25,14 @@ import {
   createBuiltinJobHandlerRegistry,
   defineJobHandler,
 } from "../../../src/modules/jobs/registry";
-import { type ApiTestHarness, createApiTestHarness, waitForCondition } from "../../support/harness";
+import {
+  type ApiTestHarness,
+  createApiTestHarness,
+  TEST_BASE_URL,
+  waitForCondition,
+} from "../../support/harness";
 
-describe("Spec 07-03 — Exhausted-retry failure alerting & credential-free structured-log degradation", () => {
+describe("Scheduled Job failure notifications", () => {
   let harness: ApiTestHarness;
   const observedLocales: Locale[] = [];
 
@@ -34,7 +42,7 @@ describe("Spec 07-03 — Exhausted-retry failure alerting & credential-free stru
       defineJobHandler({
         handlerKey: "test.exhaust-alert",
         name: "测试重试耗尽告警处理器",
-        description: "每次执行均抛错，验证中间重试静默与耗尽后单次降级告警",
+        description: "每次执行均抛错，验证中间重试静默与耗尽后单次告警",
         payloadSchema: z.object({}).strict(),
         defaultPayload: {},
         payloadHint: "{}",
@@ -55,9 +63,9 @@ describe("Spec 07-03 — Exhausted-retry failure alerting & credential-free stru
     await harness?.dispose();
   });
 
-  it("delivers one alert after exhausted retries on a standalone Worker without reset credentials", async () => {
+  it("sends a single localized alert after retries only to active human monitors with log details restricted to log readers", async () => {
     const admin = await harness.signIn("admin", "Admin123!");
-    const degradedLogs: StructuredNotificationLogEntry[] = [];
+    const sent: MailMessage[] = [];
     expect(
       (
         await admin.json("/api/settings/general", "PATCH", {
@@ -67,21 +75,69 @@ describe("Spec 07-03 — Exhausted-retry failure alerting & credential-free stru
       ).status,
     ).toBe(200);
 
-    const mailer = createMailNotificationAdapter(
-      { provider: "none", from: "" },
-      {
-        logger: (entry) => {
-          degradedLogs.push(entry);
-        },
-      },
+    async function role(code: string, permission: string) {
+      const res = await admin.json("/api/roles", "POST", {
+        code,
+        name: code,
+        dataScope: DATA_SCOPES.SELF,
+        permissionCodes: [permission],
+      });
+      expect(res.status).toBe(201);
+      return ((await res.json()) as { id: number }).id;
+    }
+    const readers = await role("log_reader", PERMISSIONS.MONITOR_JOB_LOG_LIST);
+    const monitors = await role("job_monitor", PERMISSIONS.MONITOR_JOB_LIST);
+    async function provision(username: string, roleIds = [readers], service = false) {
+      const res = await admin.json(service ? "/api/service-accounts" : "/api/users", "POST", {
+        username,
+        name: username,
+        email: username + "@example.test",
+        deptId: harness.seeded!.rootDepartment.id,
+        roleIds,
+        ...(service ? {} : { password: "Password123!" }),
+      });
+      expect(res.status).toBe(201);
+      return ((await res.json()) as { id: string }).id;
+    }
+    const readerId = await provision("alert_reader");
+    const monitorId = await provision("alert_monitor", [monitors]);
+    const reader = await harness.signIn("alert_reader", "Password123!");
+    expect(
+      (
+        await reader.json("/api/me/preferences", "PATCH", {
+          locale: "en-US",
+          timezone: "America/New_York",
+        })
+      ).status,
+    ).toBe(200);
+    const banned = await provision("alert_banned");
+    expect((await admin.json(`/api/users/${banned}/status`, "POST", { banned: true })).status).toBe(
+      200,
     );
+    const archived = await provision("alert_archived");
+    expect((await admin.json(`/api/users/${archived}`, "DELETE")).status).toBe(200);
+    await provision("alert_bot", [readers], true);
+    await provision("alert_other", []);
+    const alerts = () =>
+      harness.db
+        .select()
+        .from(schema.sysNotifications)
+        .where(eq(schema.sysNotifications.topicKey, "ops.job_failure"));
 
     const worker = createBackgroundRuntime({
       db: harness.db,
       redis: harness.redis,
       fieldCryptoKeyRing: harness.fieldCryptoKeyRing,
       jobHandlerRegistry: harness.jobsModule.jobHandlerRegistry,
-      mail: mailer,
+      appUrl: TEST_BASE_URL,
+      mail: {
+        provider: "smtp",
+        degraded: false,
+        async sendMail(message) {
+          sent.push(message);
+          return { provider: "smtp", delivered: true, degraded: false };
+        },
+      },
     });
 
     try {
@@ -89,7 +145,6 @@ describe("Spec 07-03 — Exhausted-retry failure alerting & credential-free stru
         parseWorkerEnv({
           DATABASE_URL: harness.databaseUrl,
           REDIS_URL: harness.redisUri,
-          JOB_ALERT_EMAIL_TO: "ops@example.com",
         }),
       );
       const createRes = await admin.json("/api/monitor/jobs", "POST", {
@@ -120,31 +175,34 @@ describe("Spec 07-03 — Exhausted-retry failure alerting & credential-free stru
           .where(eq(schema.sysJobLogs.jobId, failingJob.id));
         return rows.filter((r) => r.status === JOB_LOG_STATUSES.FAILED).length >= 1;
       }, 10_000);
-      expect(degradedLogs).toHaveLength(0);
-
-      // Wait until all 3 retries exhaust -> exactly ONE degraded alert log is emitted
-      await waitForCondition(async () => {
-        const rows = await harness.db
-          .select()
-          .from(schema.sysJobLogs)
-          .where(eq(schema.sysJobLogs.jobId, failingJob.id));
-        return (
-          rows.filter((r) => r.status === JOB_LOG_STATUSES.FAILED).length === 3 &&
-          degradedLogs.length === 1
-        );
-      }, 20_000);
-
+      expect(await alerts()).toHaveLength(0);
+      expect(sent).toHaveLength(0);
+      await waitForCondition(() => observedLocales.length === 3, 20_000);
+      await waitForCondition(async () => (await alerts()).length > 0, 5_000);
+      const snapshots = await alerts();
+      expect(snapshots.map((row) => row.userId).sort()).toEqual(
+        [harness.seeded!.superAdminUserId, readerId, monitorId].sort(),
+      );
+      const readerAlert = snapshots.find((row) => row.userId === readerId)!;
+      expect(readerAlert.title).toContain("Scheduled job failed");
+      expect(readerAlert.body).toContain("America/New_York");
+      expect(readerAlert.body).toContain("3/3");
+      expect(readerAlert.body).toContain(REDACTED_VALUE);
+      expect(readerAlert.actionUrl).toContain("/monitor/jobs?tab=logs");
+      const monitorAlert = snapshots.find((row) => row.userId === monitorId)!;
+      expect(monitorAlert.title).toContain("スケジュールジョブ失敗");
+      expect(monitorAlert.body).toContain("Asia/Tokyo");
+      expect(monitorAlert.body).not.toContain("Attempt #3");
+      expect(monitorAlert.actionUrl).toBeNull();
+      await waitForCondition(() => sent.length === 3, 5_000);
       expect(observedLocales).toEqual(["zh-CN", "zh-CN", "zh-CN"]);
-      expect(degradedLogs).toHaveLength(1);
-      const alertLog = degradedLogs[0]!;
-      expect(alertLog.event).toBe("mail.degraded");
-      expect(String(alertLog.subject)).toContain("三次重试最终告警任务");
-      expect(String(alertLog.subject)).toContain("スケジュールジョブ失敗");
-      expect(String(alertLog.text)).toContain("失敗日時");
-      expect(String(alertLog.text)).toContain("Asia/Tokyo");
-      expect(String(alertLog.text)).toContain("3/3");
-      expect(String(alertLog.text)).not.toContain("leak_me_987");
-      expect(String(alertLog.text)).toContain(REDACTED_VALUE);
+      expect(sent.find((m) => m.to[0] === "alert_reader@example.test")?.text).toContain(
+        "Attempt #3",
+      );
+      expect(sent.find((m) => m.to[0] === "alert_monitor@example.test")?.text).not.toContain(
+        "Attempt #3",
+      );
+      expect(JSON.stringify([snapshots, sent])).not.toContain("leak_me_987");
 
       expect(
         (
@@ -172,10 +230,10 @@ describe("Spec 07-03 — Exhausted-retry failure alerting & credential-free stru
         },
         { attempts: 1 },
       );
-      await waitForCondition(() => degradedLogs.length === 2, 10_000);
+      await waitForCondition(() => sent.length === 6, 10_000);
       expect(observedLocales.at(-1)).toBe("en-US");
-      expect(degradedLogs[1]?.subject).toContain("Scheduled job failed");
-      expect(degradedLogs[1]?.text).toContain("America/New_York");
+      expect(sent.at(-1)?.subject).toContain("Scheduled job failed");
+      expect(sent.at(-1)?.text).toContain("America/New_York");
 
       // Worker remains completely healthy and processes a subsequent succeeding job
       const healthyRes = await admin.json("/api/monitor/jobs", "POST", {
@@ -203,4 +261,135 @@ describe("Spec 07-03 — Exhausted-retry failure alerting & credential-free stru
       await worker.close();
     }
   });
+});
+
+const failure = {
+  jobId: 12,
+  jobName: "Inventory",
+  jobGroup: "ops",
+  handlerKey: "test.fail",
+  triggerType: JOB_TRIGGER_TYPES.SCHEDULED,
+  logId: 34,
+  attemptsMade: 2,
+  maxAttempts: 2,
+  failedAt: "2026-12-31T02:00:00.000Z",
+  errorMessage: "private details",
+  errorStack: "private stack",
+} as const;
+
+it("tracks external-only Scheduled Job alerts without copying a User, leaking an address or creating an inbox item", async () => {
+  const sent: MailMessage[] = [];
+  const logs: StructuredNotificationLogEntry[] = [];
+  const mail = createMailNotificationAdapter(
+    {
+      provider: "resend",
+      from: "noreply@example.test",
+      resendApiKey: "fixture",
+    },
+    {
+      logger: (entry) => logs.push(entry),
+      createResendClient: () => ({
+        emails: {
+          async send(message) {
+            if (logs.length === 0)
+              return { data: null, error: { message: "Rejected " + message.to[0] } };
+            sent.push(message);
+            return { data: { id: "accepted" }, error: null };
+          },
+        },
+      }),
+    },
+  );
+  const h = await createApiTestHarness({ mail });
+  try {
+    await h.createUser({
+      username: "unprivileged",
+      name: "User",
+      email: "member@example.test",
+      password: "Password123!",
+    });
+    await h.startWorkers(
+      parseWorkerEnv({
+        DATABASE_URL: h.databaseUrl,
+        REDIS_URL: h.redisUri,
+        JOB_ALERT_EMAIL_TO: "ops@example.test, invalid; MEMBER@example.test; ops@example.test",
+      }),
+    );
+    await h.domainEventBus.publish("job.failed", failure);
+    const d = schema.sysNotificationDeliveries;
+    const [delivery] = await h.db.select().from(d);
+    expect(delivery).toMatchObject({
+      notificationId: null,
+      recipientUserId: null,
+      channel: "email",
+      topicKey: "ops.job_failure",
+      destinationMasked: "o***@example.test",
+    });
+    await waitForCondition(async () => (await h.db.$count(d, eq(d.status, "delivered"))) === 1);
+    expect(await h.db.select().from(d)).toMatchObject([{ attempts: 2, payloadEncrypted: null }]);
+    expect(await h.db.$count(schema.sysNotifications)).toBe(0);
+    expect(sent).toMatchObject([
+      {
+        to: ["ops@example.test"],
+        subject: expect.stringContaining("最终失败告警"),
+        text: expect.stringContaining("Asia/Shanghai"),
+      },
+    ]);
+    expect(JSON.stringify(sent)).not.toMatch(
+      /private details|private stack|account\?tab=notifications|monitor\/jobs/,
+    );
+    expect(logs).toMatchObject([
+      { event: "mail.send_failed", to: ["o***@example.test"], subject: REDACTED_VALUE },
+    ]);
+    expect(JSON.stringify(logs)).not.toMatch(/ops@example.test|member@example.test|Inventory/);
+  } finally {
+    await h.dispose();
+  }
+});
+
+it("keeps external copies independent from global and per-topic User channel switches", async () => {
+  const sent: string[] = [];
+  const h = await createApiTestHarness({
+    seed: true,
+    mail: {
+      provider: "smtp",
+      degraded: false,
+      async sendMail(message) {
+        sent.push(...message.to);
+        return { delivered: true, provider: "smtp", degraded: false };
+      },
+    },
+  });
+  try {
+    const admin = await h.signIn("admin", "Admin123!");
+    const path = "/api/me/notification-preferences";
+    const update = await admin.json(path, "PATCH", {
+      channelOverrides: { email: false },
+      topicOverrides: { "ops.job_failure": { email: true, in_app: false } },
+    });
+    expect(update.status).toBe(200);
+    await h.startWorkers(
+      parseWorkerEnv({
+        DATABASE_URL: h.databaseUrl,
+        REDIS_URL: h.redisUri,
+        JOB_ALERT_EMAIL_TO: "ops@example.test, ADMIN@example.com",
+      }),
+    );
+    await h.domainEventBus.publish("job.failed", failure);
+    const d = schema.sysNotificationDeliveries;
+    await waitForCondition(async () => (await h.db.$count(d, eq(d.status, "delivered"))) === 1);
+    expect(sent).toEqual(["ops@example.test"]);
+    expect(await h.db.$count(schema.sysNotifications)).toBe(0);
+    const rows = await h.db
+      .select({ channel: d.channel, status: d.status })
+      .from(d)
+      .where(eq(d.recipientUserId, h.seeded!.superAdminUserId))
+      .orderBy(d.channel);
+    expect(rows).toEqual([
+      { channel: "email", status: "skipped_preference" },
+      { channel: "in_app", status: "skipped_preference" },
+    ]);
+  } finally {
+    await h.dispose();
+  }
 });

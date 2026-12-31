@@ -9,7 +9,7 @@ import { createHash, randomUUID } from "node:crypto";
 
 import { type Database, encryptField, type FieldCryptoKeyRing, schema } from "@tenson/db";
 import { siteNameSetting } from "@tenson/shared/settings";
-import { and, eq, inArray, isNull } from "drizzle-orm";
+import { and, eq, inArray, isNull, sql } from "drizzle-orm";
 import type { Redis } from "ioredis";
 
 import { getSystemRegionalPreferences } from "../../lib/http/i18n";
@@ -19,7 +19,7 @@ import {
   QUEUE_NAMES,
   type QueueRegistry,
 } from "../../lib/infra/bullmq";
-import type { MailNotificationAdapter } from "../../lib/infra/mail";
+import { maskMailAddress, type MailNotificationAdapter } from "../../lib/infra/mail";
 import { RELEASE_LOCK_LUA } from "../../lib/redis/lock";
 import { REDIS_KEY_PREFIXES } from "../../lib/redis/namespaces";
 import { findActiveHumanUserIdsWithPermission } from "../authz/bindings";
@@ -44,6 +44,19 @@ import {
 } from "./worker";
 
 const deliveries = schema.sysNotificationDeliveries;
+// A configured mailbox that belongs to any User must never bypass permissions or preferences.
+async function externalRecipients(db: Database, addresses: readonly string[]) {
+  if (!addresses.length) return [];
+  const external = new Map(addresses.map((address) => [address.toLowerCase(), address]));
+  const email = sql<string>`lower(${schema.sysUsers.email})`;
+  const registered = await db
+    .select({ email })
+    .from(schema.sysUsers)
+    .where(inArray(email, [...external.keys()]));
+  for (const user of registered) external.delete(user.email);
+  return [...external.values()];
+}
+
 export function createNotificationHub(deps: {
   db: Database;
   redis: Redis;
@@ -101,7 +114,8 @@ export function createNotificationHub(deps: {
             eq(u.serviceAccount, false),
           ),
         );
-      if (!users.length) continue;
+      const external = await externalRecipients(db, definition.externalEmails?.() ?? []);
+      if (!users.length && !external.length) continue;
       const dedupeKey = definition.dedupeKey?.(data);
       const [defaults, siteName, actionRecipients] = await Promise.all([
         getSystemRegionalPreferences(settings),
@@ -119,18 +133,51 @@ export function createNotificationHub(deps: {
       const snapshots: (typeof schema.sysNotifications.$inferInsert)[] = [];
       const signals: NotificationPayload[] = [];
       const rows: (typeof deliveries.$inferInsert)[] = [];
+      if (external.length) {
+        // External recipients have neither an Account Center nor access to private actions.
+        const severity = definition.severity;
+        const message = definition.render(data, defaults, { canAct: false });
+        const mail =
+          deps.mailer()?.degraded === false
+            ? renderNotificationEmail({ ...message, ...defaults, severity, siteName })
+            : null;
+        for (const address of external) {
+          const id = randomUUID();
+          const payload: NotificationPayload | null = mail && {
+            address,
+            title: mail.subject,
+            body: mail.text,
+            html: mail.html,
+            topicKey,
+            severity,
+          };
+          rows.push({
+            id,
+            eventType: event.type,
+            topicKey,
+            channel: email.key,
+            cancellationKey,
+            dedupeKey,
+            destinationMasked: maskMailAddress(address),
+            status: payload ? "pending" : "skipped_degraded",
+            payloadEncrypted: payload
+              ? encryptField(JSON.stringify(payload), fieldCryptoKeyRing, payloadContext(id))
+              : null,
+          });
+        }
+      }
       for (const user of users) {
         const preferences = {
           locale: user.locale ?? defaults.locale,
           timezone: user.timezone ?? defaults.timezone,
         };
-        const rendered = definition.render(data, preferences);
+        const canAct = !actionRecipients || actionRecipients.has(user.id);
+        const rendered = definition.render(data, preferences, { canAct });
         if (rendered.actionUrl !== undefined) assertNotificationAction(rendered.actionUrl);
         const message = {
           title: rendered.title,
           body: notificationBody(rendered, preferences),
-          actionUrl:
-            actionRecipients && !actionRecipients.has(user.id) ? undefined : rendered.actionUrl,
+          actionUrl: canAct ? rendered.actionUrl : undefined,
         };
         const severity = definition.severity;
         const subscriptions = user.subscriptions ?? defaultNotificationPreferences;
@@ -211,7 +258,7 @@ export function createNotificationHub(deps: {
                 ...preferences,
                 severity,
                 siteName,
-                appUrl: deps.appUrl!,
+                appUrl: deps.appUrl,
               });
               outbound = { ...outbound, title: mail.subject, body: mail.text, html: mail.html };
             }
