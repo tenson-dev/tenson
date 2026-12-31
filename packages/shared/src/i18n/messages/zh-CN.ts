@@ -120,6 +120,8 @@ export default {
     [PERMISSIONS.MONITOR_DIAGNOSTICS_VIEW]: "系统诊断",
     [PERMISSIONS.MONITOR_DIAGNOSTICS_EXPORT]: "导出诊断快照",
     [PERMISSIONS.MONITOR_DIAGNOSTICS_INSPECT]: "触发对象存储巡检",
+    [PERMISSIONS.MONITOR_NOTIFICATION_LIST]: "通知投递",
+    [PERMISSIONS.MONITOR_NOTIFICATION_REPLAY]: "重放通知死信",
     [PERMISSIONS.MONITOR_QUEUE_LIST]: "队列监控",
     [PERMISSIONS.MONITOR_QUEUE_OPERATE]: "重试任务与暂停或恢复队列",
   } satisfies Record<PermissionCode, string>,
@@ -143,6 +145,7 @@ export default {
     "monitor:cache:": "缓存监控",
     "monitor:job:": "定时任务",
     "monitor:diagnostics:": "系统诊断",
+    "monitor:notification:": "通知投递",
     "monitor:queue:": "队列监控",
   } satisfies Record<AuditActionModuleValue, string>,
   cronPresets: Object.fromEntries(

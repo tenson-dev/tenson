@@ -97,24 +97,38 @@ export function startNotificationWorker({
       const now = new Date();
       const retry = !result.delivered && delivery.attempts < delivery.maxAttempts;
       const errorSummary = "Notification transport did not accept the message";
-      await db
-        .update(d)
-        .set({
-          status: result.delivered ? "delivered" : retry ? "failed" : "dead_letter",
-          deliveredAt: result.delivered ? now : null,
-          updatedAt: now,
-          provider: result.provider,
-          providerMessageId: result.messageId,
-          errorSummary: result.delivered ? null : errorSummary,
-          nextAttemptAt: retry
-            ? new Date(now.getTime() + RETRY_DELAY_MS * 2 ** (delivery.attempts - 1))
-            : null,
-          payloadEncrypted: result.delivered ? null : undefined,
-        })
-        .where(and(eq(d.id, deliveryId), eq(d.status, "delivering")))
-        .catch(() => {
-          throw new Error("Could not persist Notification Delivery outcome");
-        });
+      const saveOutcome = (tx: Pick<Database, "update">) =>
+        tx
+          .update(d)
+          .set({
+            status: result.delivered ? "delivered" : retry ? "failed" : "dead_letter",
+            deliveredAt: result.delivered ? now : null,
+            updatedAt: now,
+            provider: result.provider,
+            providerMessageId: result.messageId,
+            errorSummary: result.delivered ? null : errorSummary,
+            nextAttemptAt: retry
+              ? new Date(now.getTime() + RETRY_DELAY_MS * 2 ** (delivery.attempts - 1))
+              : null,
+            payloadEncrypted: result.delivered ? null : undefined,
+          })
+          .where(and(eq(d.id, deliveryId), eq(d.status, "delivering")));
+      const parentId = delivery.replayedFromId;
+      try {
+        if (result.delivered && parentId) {
+          // The receipt and removal of the original retry payload must commit together.
+          await db.transaction(async (tx) => {
+            const receipt = await saveOutcome(tx);
+            if (receipt.rowCount) {
+              await tx.update(d).set({ payloadEncrypted: null }).where(eq(d.id, parentId));
+            }
+          });
+        } else {
+          await saveOutcome(db);
+        }
+      } catch {
+        throw new Error("Could not persist Notification Delivery outcome");
+      }
       if (retry) throw new Error(errorSummary);
     },
     { connection: createBullMQConnectionOptions(redis), prefix: BULLMQ_KEY_PREFIX, concurrency: 4 },

@@ -11,6 +11,7 @@ import files from "./files";
 import metering from "./metering";
 import notice from "./notice";
 import notification from "./notification";
+import notificationDeliveries from "./notification-deliveries";
 import operations from "./operations";
 import preferences from "./preferences";
 import queues from "./queues";
@@ -35,6 +36,7 @@ export default {
   metering,
   notice,
   notification,
+  notificationDeliveries,
   operations,
   preferences,
   queues,

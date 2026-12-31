@@ -328,12 +328,14 @@ describe("RBAC menu derivation, filtering, <Can>, and /403 route permission guar
       "/monitor/cache",
       "/monitor/jobs",
       "/monitor/queues",
+      "/monitor/notifications",
       "/monitor/diagnostics",
     ]);
     expect(monitorChildren.map((child) => child.section)).toEqual([
       "runtime",
       "runtime",
       "runtime",
+      "jobs",
       "jobs",
       "jobs",
       "runtime",

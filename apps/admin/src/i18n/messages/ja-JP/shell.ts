@@ -391,5 +391,6 @@ export default {
   kwJobs: "定期ジョブ, ジョブ, スケジュール",
   kwJobLogs: "ジョブログ, 実行ログ, スタックトレース",
   kwDiagnostics: "システム診断, ヘルスチェック, ストレージ点検, 孤立オブジェクト, スナップショット",
+  kwNotificationDeliveries: "通知, 配信, メール, デッドレター, 再送",
   kwQueues: "キュー, 再試行, 一時停止, 失敗したジョブ",
 };

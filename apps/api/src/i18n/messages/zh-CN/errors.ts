@@ -199,6 +199,8 @@ export default {
   automationNameExists: "你已创建同名自动化",
   agentRunNotFound: "运行记录不存在",
   webhookInvalidEvent: "无效的 Webhook 事件类型",
+  notificationReplayLimit: "每次最多重放 {limit} 条投递，请缩小筛选范围。",
+  notificationReplayUnavailable: "该投递记录当前无法重放。",
   webhookReplayLimit: "一次最多重放 500 条投递，请缩小筛选范围",
   webhookNotFound: "Webhook 订阅不存在",
   webhookDeliveryNotFound: "Webhook 投递记录不存在",

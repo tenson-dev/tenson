@@ -119,6 +119,8 @@ export default {
     [PERMISSIONS.MONITOR_DIAGNOSTICS_VIEW]: "システム診断",
     [PERMISSIONS.MONITOR_DIAGNOSTICS_EXPORT]: "診断スナップショットのエクスポート",
     [PERMISSIONS.MONITOR_DIAGNOSTICS_INSPECT]: "ストレージ検査の開始",
+    [PERMISSIONS.MONITOR_NOTIFICATION_LIST]: "通知配信",
+    [PERMISSIONS.MONITOR_NOTIFICATION_REPLAY]: "デッドレター通知の再送",
     [PERMISSIONS.MONITOR_QUEUE_LIST]: "キュー監視",
     [PERMISSIONS.MONITOR_QUEUE_OPERATE]: "ジョブの再試行とキューの一時停止・再開",
   } satisfies Record<PermissionCode, string>,
@@ -142,6 +144,7 @@ export default {
     "monitor:cache:": "キャッシュ監視",
     "monitor:job:": "定期ジョブ",
     "monitor:diagnostics:": "システム診断",
+    "monitor:notification:": "通知配信",
     "monitor:queue:": "キュー監視",
   } satisfies Record<AuditActionModuleValue, string>,
   cronPresets: {

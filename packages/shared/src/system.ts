@@ -82,5 +82,6 @@ export const NOTICE_STATUS_VALUES = [
 
 export type NoticeStatus = (typeof NOTICE_STATUS_VALUES)[number];
 
+export const MAX_NOTIFICATION_REPLAY_BATCH = 500;
 export const NOTIFICATION_SEVERITIES = ["info", "warning", "error", "critical"] as const;
 export type NotificationSeverity = (typeof NOTIFICATION_SEVERITIES)[number];
