@@ -3,6 +3,7 @@ import {
   Key02Icon,
   LaptopIcon,
   Link01Icon,
+  Notification02Icon,
   Shield01Icon,
   SlidersHorizontalIcon,
   User02Icon,
@@ -30,6 +31,7 @@ import {
 import { LoginDevicesPanel } from "../../components/account/login-devices";
 import { McpAuthorizationsPanel } from "../../components/account/mcp-authorizations-panel";
 import { MfaSecurityPanel } from "../../components/account/mfa-security-panel";
+import { NotificationPreferencesPanel } from "../../components/account/notification-preferences";
 import { PreferencesPanel } from "../../components/account/preferences";
 import { ProfilePanel } from "../../components/account/profile";
 import { useConfirmLeave } from "../../components/form/unsaved-changes";
@@ -40,12 +42,13 @@ import type { DashboardSession } from "../../lib/auth/auth-bootstrap";
 import { useHasPermission } from "../../lib/auth/authz";
 import { useAdminDateTime } from "../../lib/i18n/date";
 
-type AccountTab =
+export type AccountTab =
   | "profile"
   | "security"
   | "devices"
   | "tokens"
   | "preferences"
+  | "notifications"
   | "memories"
   | "mcp";
 
@@ -56,6 +59,7 @@ function normalizeAccountTab(raw: unknown): AccountTab | undefined {
     raw === "devices" ||
     raw === "tokens" ||
     raw === "preferences" ||
+    raw === "notifications" ||
     raw === "mcp" ||
     raw === "memories"
   ) {
@@ -237,6 +241,11 @@ function SecuritySection({
   );
 }
 
+// 邮件深链会直接选中通知偏好，窄屏横向导航需把当前标签带入视口。
+function showSelectedTab(tab: HTMLElement | null) {
+  tab?.scrollIntoView({ block: "nearest", inline: "center" });
+}
+
 interface NavItem {
   id: AccountTab;
   label: string;
@@ -283,6 +292,7 @@ export function AccountView({
     { id: "security", label: t("security"), icon: Shield01Icon },
     { id: "devices", label: t("devices"), icon: LaptopIcon },
     ...(!readOnly ? [{ id: "tokens" as const, label: t("tokens"), icon: Key02Icon }] : []),
+    { id: "notifications", label: t("notifications.title"), icon: Notification02Icon },
     { id: "preferences", label: preferences("title"), icon: SlidersHorizontalIcon },
     ...(showMcp ? [{ id: "mcp" as const, label: mcp("accountTitle"), icon: Link01Icon }] : []),
     ...(showMemories
@@ -326,7 +336,12 @@ export function AccountView({
           variant="line"
         >
           {navItems.map(({ id, label, icon }) => (
-            <TabsTrigger className={triggerClassName} key={id} value={id}>
+            <TabsTrigger
+              className={triggerClassName}
+              key={id}
+              value={id}
+              ref={isMobile && activeTab === id ? showSelectedTab : undefined}
+            >
               <HugeiconsIcon aria-hidden="true" className="size-4 shrink-0" icon={icon} />
               <span>{label}</span>
             </TabsTrigger>
@@ -347,6 +362,12 @@ export function AccountView({
           ) : null}
           {activeTab === "devices" ? <LoginDevicesPanel readOnly={readOnly} /> : null}
           {activeTab === "tokens" && !readOnly ? <ApiKeysPanel /> : null}
+          {activeTab === "notifications" ? (
+            <NotificationPreferencesPanel
+              readOnly={readOnly}
+              openRegionalPreferences={() => selectTab("preferences")}
+            />
+          ) : null}
           {activeTab === "preferences" ? <PreferencesPanel /> : null}
           {activeTab === "mcp" && showMcp ? <McpAuthorizationsPanel /> : null}
           {activeTab === "memories" && showMemories ? <AgentMemoriesPanel /> : null}

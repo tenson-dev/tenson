@@ -9,7 +9,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AgentMemoriesPanel } from "@/components/account/agent-memories-panel";
 import en from "@/i18n/messages/en-US";
 import type { DashboardSession } from "@/lib/auth/auth-bootstrap";
-import { AccountView } from "@/routes/_dashboard/account";
+import { type AccountTab, AccountView } from "@/routes/_dashboard/account";
 
 import { confirmAgentAction } from "../../support/agent-confirmation";
 import { catalogs } from "../../support/locales";
@@ -155,9 +155,7 @@ describe("Agent memories in Account Center", () => {
     );
 
     function Harness({ session = baseSession }: { session?: DashboardSession }) {
-      const [tab, setTab] = useState<
-        "profile" | "security" | "devices" | "tokens" | "preferences" | "memories" | "mcp"
-      >("profile");
+      const [tab, setTab] = useState<AccountTab>("profile");
       return (
         <AccountView
           session={session}

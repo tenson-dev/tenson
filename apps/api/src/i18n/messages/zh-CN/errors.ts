@@ -1,4 +1,5 @@
 export default {
+  invalidNotificationPreference: "无法修改这个通知主题或渠道。",
   queueRetryDenied: "此队列由业务模块管理，无法在此重试。",
   queuePauseDenied: "此队列不允许暂停或恢复。",
   storageInspectionBusy: "已有对象存储巡检正在进行。",

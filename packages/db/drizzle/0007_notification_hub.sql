@@ -38,10 +38,21 @@ CREATE TABLE "sys_notifications" (
 	CONSTRAINT "sys_notifications_severity_chk" CHECK ("sys_notifications"."severity" IN ('info', 'warning', 'error', 'critical'))
 );
 --> statement-breakpoint
+CREATE TABLE "sys_user_notification_preferences" (
+	"user_id" text PRIMARY KEY NOT NULL,
+	"channel_overrides" jsonb NOT NULL,
+	"topic_overrides" jsonb NOT NULL,
+	"quiet_hours_enabled" boolean NOT NULL,
+	"quiet_hours_start" text NOT NULL,
+	"quiet_hours_end" text NOT NULL,
+	"updated_at" timestamp with time zone DEFAULT now() NOT NULL
+);
+--> statement-breakpoint
 ALTER TABLE "sys_notification_deliveries" ADD CONSTRAINT "sys_notification_deliveries_notification_id_sys_notifications_id_fk" FOREIGN KEY ("notification_id") REFERENCES "public"."sys_notifications"("id") ON DELETE set null ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "sys_notification_deliveries" ADD CONSTRAINT "sys_notification_deliveries_recipient_user_id_sys_users_id_fk" FOREIGN KEY ("recipient_user_id") REFERENCES "public"."sys_users"("id") ON DELETE set null ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "sys_notification_deliveries" ADD CONSTRAINT "sys_notification_deliveries_replayed_from_id_sys_notification_deliveries_id_fk" FOREIGN KEY ("replayed_from_id") REFERENCES "public"."sys_notification_deliveries"("id") ON DELETE set null ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "sys_notifications" ADD CONSTRAINT "sys_notifications_user_id_sys_users_id_fk" FOREIGN KEY ("user_id") REFERENCES "public"."sys_users"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "sys_user_notification_preferences" ADD CONSTRAINT "sys_user_notification_preferences_user_id_sys_users_id_fk" FOREIGN KEY ("user_id") REFERENCES "public"."sys_users"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 CREATE INDEX "sys_notification_deliveries_cancellation_idx" ON "sys_notification_deliveries" USING btree ("cancellation_key","status");--> statement-breakpoint
 CREATE INDEX "sys_notification_deliveries_status_created_idx" ON "sys_notification_deliveries" USING btree ("status","created_at" DESC NULLS LAST);--> statement-breakpoint
 CREATE INDEX "sys_notification_deliveries_recipient_created_idx" ON "sys_notification_deliveries" USING btree ("recipient_user_id","created_at" DESC NULLS LAST);--> statement-breakpoint

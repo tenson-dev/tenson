@@ -6361,6 +6361,111 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/me/notification-preferences": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get the current User's notification preferences and available topics */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Notification preferences */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["NotificationPreferences"];
+                    };
+                };
+                /** @description Unauthenticated */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Forbidden */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Update the current User's notification preferences */
+        patch: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["UpdateNotificationPreferences"];
+                };
+            };
+            responses: {
+                /** @description Updated notification preferences */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["NotificationPreferences"];
+                    };
+                };
+                /** @description Validation or domain rule error */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Unauthenticated */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Forbidden */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        trace?: never;
+    };
     "/api/notifications": {
         parameters: {
             query?: never;
@@ -25288,6 +25393,49 @@ export interface components {
             /** @enum {boolean} */
             deleted: true;
             id: number;
+        };
+        NotificationPreferences: {
+            channels: {
+                key: string;
+                enabled: boolean;
+                label: string;
+            }[];
+            groups: {
+                key: string;
+                topics: {
+                    key: string;
+                    label: string;
+                    description: string;
+                    mandatory: boolean;
+                    channels: {
+                        key: string;
+                        enabled: boolean;
+                        effective: boolean;
+                    }[];
+                }[];
+            }[];
+            quietHoursEnabled: boolean;
+            /** Format: time */
+            quietHoursStart: string;
+            /** Format: time */
+            quietHoursEnd: string;
+            timezone: string;
+            usesDefaultTimezone: boolean;
+        };
+        UpdateNotificationPreferences: {
+            channelOverrides?: {
+                [key: string]: boolean;
+            };
+            topicOverrides?: {
+                [key: string]: {
+                    [key: string]: boolean;
+                };
+            };
+            quietHoursEnabled?: boolean;
+            /** Format: time */
+            quietHoursStart?: string;
+            /** Format: time */
+            quietHoursEnd?: string;
         };
         ListNotificationsResponse: {
             items: components["schemas"]["NotificationItem"][];

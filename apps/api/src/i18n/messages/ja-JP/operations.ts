@@ -92,6 +92,10 @@ export default {
       published: { label: "お知らせ公開", description: "管理者がお知らせを公開しました。" },
     },
   },
+  securityCritical: {
+    title: "重要なセキュリティ通知",
+    description: "アカウントの安全性やコンプライアンスに関わる緊急のお知らせです。",
+  },
   notificationChannels: { email: "メール", inApp: "アプリ内通知" },
   webhookAlert: {
     description: "送信 Webhook の配信失敗率が設定したしきい値を超えました。",

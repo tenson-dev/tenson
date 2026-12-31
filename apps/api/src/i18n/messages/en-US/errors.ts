@@ -1,4 +1,5 @@
 export default {
+  invalidNotificationPreference: "This notification topic or channel cannot be changed.",
   queueRetryDenied: "This queue is managed by its owning module. Retries are unavailable here.",
   queuePauseDenied: "This queue cannot be paused or resumed.",
   storageInspectionBusy: "A storage inspection is already in progress.",

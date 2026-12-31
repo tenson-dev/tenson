@@ -16,7 +16,7 @@ export default {
   readStatus: "Read status",
   all: "All",
   group: "Topic group",
-  groups: { ops: "Operations" },
+  groups: { security: "Security", ops: "Operations" },
   markAll: "Mark all as read",
   markGroup: "Mark all in {group} as read",
   emptyUnread: "No unread notifications",

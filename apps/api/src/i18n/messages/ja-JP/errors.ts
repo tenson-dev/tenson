@@ -1,4 +1,5 @@
 export default {
+  invalidNotificationPreference: "この通知トピックまたはチャネルは変更できません。",
   queueRetryDenied: "このキューは担当モジュールが管理しているため、ここでは再試行できません。",
   queuePauseDenied: "このキューは一時停止または再開できません。",
   storageInspectionBusy: "ストレージ検査が進行中です。",

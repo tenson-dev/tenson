@@ -2,9 +2,11 @@ import { NOTIFICATION_SEVERITIES } from "@tenson/shared";
 import { sql } from "drizzle-orm";
 import {
   type AnyPgColumn,
+  boolean,
   check,
   index,
   integer,
+  jsonb,
   pgTable,
   text,
   timestamp,
@@ -106,3 +108,17 @@ export const sysNotificationDeliveries = pgTable(
     ),
   ],
 );
+
+export const sysUserNotificationPreferences = pgTable("sys_user_notification_preferences", {
+  userId: text("user_id")
+    .primaryKey()
+    .references(() => sysUsers.id, { onDelete: "cascade" }),
+  channelOverrides: jsonb("channel_overrides").$type<Record<string, boolean>>().notNull(),
+  topicOverrides: jsonb("topic_overrides")
+    .$type<Record<string, Record<string, boolean>>>()
+    .notNull(),
+  quietHoursEnabled: boolean("quiet_hours_enabled").notNull(),
+  quietHoursStart: text("quiet_hours_start").notNull(),
+  quietHoursEnd: text("quiet_hours_end").notNull(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});

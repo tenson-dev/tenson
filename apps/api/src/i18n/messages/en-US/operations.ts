@@ -99,6 +99,10 @@ export default {
       published: { label: "Notice published", description: "An administrator published a Notice." },
     },
   },
+  securityCritical: {
+    title: "Critical security notifications",
+    description: "Urgent updates about account security or compliance.",
+  },
   notificationChannels: { email: "Email", inApp: "In-app notifications" },
   webhookAlert: {
     description: "The Outbound Webhook delivery failure rate exceeded the configured threshold.",
