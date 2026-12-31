@@ -31,7 +31,13 @@ type NoticeFilter = "all" | "unread";
 type NoticeItem = ApiComponents["schemas"]["NoticeInboxItem"];
 const noticeLabel = (item: NoticeItem) => `${item.title} (#${item.id})`;
 
-export function NoticeInbox({ onNavigate }: { onNavigate: () => void }) {
+export function NoticeInbox({
+  onNavigate,
+  readOnly,
+}: {
+  onNavigate: () => void;
+  readOnly: boolean;
+}) {
   const router = useRouter();
   const labelId = useId();
   const t = useTranslations("notice");
@@ -69,7 +75,7 @@ export function NoticeInbox({ onNavigate }: { onNavigate: () => void }) {
     if (!item.actionUrl) return setPublication(item);
     const href = sanitizeRedirectTarget(item.actionUrl, "");
     if (!href) return;
-    if (!item.isRead) await markRead(item);
+    if (!readOnly && !item.isRead) await markRead(item);
     onNavigate();
     await router.navigate({ href });
   }
@@ -180,30 +186,32 @@ export function NoticeInbox({ onNavigate }: { onNavigate: () => void }) {
                   </p>
                 </Button>
 
-                <div className="flex shrink-0 items-center gap-1.5 pt-0.5">
-                  {!item.isRead ? (
-                    <Button
-                      aria-label={`${t("markRead")} ${noticeLabel(item)}`}
-                      disabled={markingRead}
-                      onClick={() => void markRead(item)}
-                      size="xs"
-                      type="button"
-                      variant="outline"
-                    >
-                      {t("markRead")}
-                    </Button>
-                  ) : (
-                    <span className="inline-flex items-center gap-1 px-1.5 text-[11px] text-muted-foreground">
-                      <HugeiconsIcon
-                        aria-hidden
-                        className="size-3"
-                        icon={Tick02Icon}
-                        strokeWidth={2}
-                      />
-                      {t("read")}
-                    </span>
-                  )}
-                </div>
+                {(item.isRead || !readOnly) && (
+                  <div className="flex shrink-0 items-center gap-1.5 pt-0.5">
+                    {!item.isRead ? (
+                      <Button
+                        aria-label={`${t("markRead")} ${noticeLabel(item)}`}
+                        disabled={markingRead}
+                        onClick={() => void markRead(item)}
+                        size="xs"
+                        type="button"
+                        variant="outline"
+                      >
+                        {t("markRead")}
+                      </Button>
+                    ) : (
+                      <span className="inline-flex items-center gap-1 px-1.5 text-[11px] text-muted-foreground">
+                        <HugeiconsIcon
+                          aria-hidden
+                          className="size-3"
+                          icon={Tick02Icon}
+                          strokeWidth={2}
+                        />
+                        {t("read")}
+                      </span>
+                    )}
+                  </div>
+                )}
               </li>
             ))}
           </ul>
@@ -240,6 +248,7 @@ export function NoticeInbox({ onNavigate }: { onNavigate: () => void }) {
         <NoticeInboxDetailDialog
           // Revocation and reading in the unread view both remove the original trigger.
           finalFocus={() => (trigger.current?.isConnected ? trigger.current : activeFilter.current)}
+          readOnly={readOnly}
           markingRead={markingRead}
           publication={publication}
           onMarkRead={markRead}

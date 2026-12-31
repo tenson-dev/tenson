@@ -120,6 +120,13 @@ function redactMailText(text: string): string {
   );
 }
 
+function mailLogHeaders(message: MailMessage) {
+  return {
+    to: message.to.map(maskMailAddress),
+    subject: message.sensitiveContent ? REDACTED_VALUE : redactMailText(message.subject),
+  };
+}
+
 function defaultMailLogger(entry: StructuredNotificationLogEntry): void {
   const { level, ...fields } = entry;
   if (level === "warn") {
@@ -143,8 +150,7 @@ function emitDegradedMailLog(params: {
     event,
     provider,
     reason,
-    to: message.to.map(maskMailAddress),
-    subject: message.sensitiveContent ? REDACTED_VALUE : redactMailText(message.subject),
+    ...mailLogHeaders(message),
     text: message.sensitiveContent ? REDACTED_VALUE : redactMailText(message.text),
   });
   return {
@@ -217,8 +223,7 @@ function createTransportMailAdapter(params: {
             event: "mail.send_failed",
             provider,
             reason: safeReason,
-            to: message.to.map(maskMailAddress),
-            subject: message.sensitiveContent ? REDACTED_VALUE : redactMailText(message.subject),
+            ...mailLogHeaders(message),
           });
           return { delivered: false, provider, degraded: false, reason: safeReason };
         }
@@ -238,8 +243,7 @@ function createTransportMailAdapter(params: {
           event: "mail.send_exception",
           provider,
           reason: safeReason,
-          to: message.to.map(maskMailAddress),
-          subject: message.sensitiveContent ? REDACTED_VALUE : redactMailText(message.subject),
+          ...mailLogHeaders(message),
         });
         return { delivered: false, provider, degraded: false, reason: safeReason };
       }

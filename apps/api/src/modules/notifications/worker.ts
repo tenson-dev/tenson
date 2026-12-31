@@ -1,15 +1,16 @@
 import { type Database, decryptField, type FieldCryptoKeyRing, schema } from "@tenson/db";
-import { Worker } from "bullmq";
-import { and, eq, inArray, sql } from "drizzle-orm";
+import { type Queue, UnrecoverableError, Worker } from "bullmq";
+import { and, asc, eq, inArray, lte, or, type SQL, sql } from "drizzle-orm";
 import type { Redis } from "ioredis";
 
-import { withTimeout } from "../../lib/async-utils";
+import { startReconciliation, withTimeout } from "../../lib/async-utils";
 import {
   createBullMQConnectionOptions,
   QUEUE_NAMES,
   wrapManagedWorker,
   BULLMQ_KEY_PREFIX,
 } from "../../lib/infra/bullmq";
+import { logger } from "../../lib/infra/observability";
 import type { NotificationRegistry, NotificationChannelAdapter } from "./registry";
 
 export const RETRY_DELAY_MS = 1000;
@@ -19,19 +20,50 @@ export function payloadContext(recordId: string) {
   return { table: "sys_notification_deliveries", column: "payload_encrypted", recordId };
 }
 
+const d = schema.sysNotificationDeliveries;
+type QueuedDelivery = Pick<
+  typeof d.$inferSelect,
+  "id" | "status" | "maxAttempts" | "attempts" | "nextAttemptAt"
+>;
+
+export async function enqueueNotifications(queue: Queue<NotificationJob>, rows: QueuedDelivery[]) {
+  // A stable job ID lets dispatch and recovery race without scheduling a second send.
+  const jobs = rows
+    .filter(({ status }) => status === "pending" || status === "failed" || status === "deferred")
+    .map((row) => ({
+      name: "deliver",
+      data: { deliveryId: row.id },
+      opts: {
+        jobId: row.id,
+        attempts: row.maxAttempts - row.attempts,
+        delay: row.nextAttemptAt ? Math.max(0, row.nextAttemptAt.getTime() - Date.now()) : 0,
+      },
+    }));
+  if (jobs.length) await queue.addBulk(jobs);
+}
+
 export function startNotificationWorker({
   db,
   redis,
   fieldCryptoKeyRing,
   registry,
+  queue,
 }: {
   db: Database;
   redis: Redis;
   fieldCryptoKeyRing: FieldCryptoKeyRing;
   registry: NotificationRegistry;
+  queue: Queue<NotificationJob>;
 }) {
-  const d = schema.sysNotificationDeliveries;
   const queueName = QUEUE_NAMES.NOTIFICATION_DELIVERIES;
+  const uncertain = "Notification Delivery outcome unknown after interruption";
+  // A provider may already have accepted the message. Only an explicit replay can send it again.
+  function closeInterrupted(condition: SQL) {
+    return db
+      .update(d)
+      .set({ status: "dead_letter", errorSummary: uncertain, updatedAt: new Date() })
+      .where(and(eq(d.status, "delivering"), condition));
+  }
   const worker = new Worker<NotificationJob>(
     queueName,
     async ({ data: { deliveryId } }) => {
@@ -45,8 +77,12 @@ export function startNotificationWorker({
         })
         .where(and(eq(d.id, deliveryId), inArray(d.status, ["pending", "deferred", "failed"])))
         .returning();
-      // A cancelled or already-claimed delivery cannot be sent, even if its job was active.
-      if (!delivery) return;
+      if (!delivery) {
+        // BullMQ can retry the same job after the provider receipt failed to persist.
+        const interrupted = await closeInterrupted(eq(d.id, deliveryId));
+        if (interrupted.rowCount) throw new UnrecoverableError(uncertain);
+        return;
+      }
       let result: Awaited<ReturnType<NotificationChannelAdapter["send"]>>;
       try {
         const adapter = registry.channels.get(delivery.channel)!;
@@ -75,10 +111,48 @@ export function startNotificationWorker({
             : null,
           payloadEncrypted: result.delivered ? null : undefined,
         })
-        .where(eq(d.id, deliveryId));
+        .where(and(eq(d.id, deliveryId), eq(d.status, "delivering")))
+        .catch(() => {
+          throw new Error("Could not persist Notification Delivery outcome");
+        });
       if (retry) throw new Error(errorSummary);
     },
     { connection: createBullMQConnectionOptions(redis), prefix: BULLMQ_KEY_PREFIX, concurrency: 4 },
   );
-  return wrapManagedWorker(worker, { logTag: "notifications", queueName });
+  const managed = wrapManagedWorker(worker, { logTag: "notifications", queueName });
+  const stop = startReconciliation(
+    15_000,
+    async () => {
+      // Stale claims outlive the 15 s transport timeout, even if no queue job remains.
+      await closeInterrupted(lte(d.updatedAt, new Date(Date.now() - 30_000)));
+      const due = await db
+        .select({
+          id: d.id,
+          status: d.status,
+          maxAttempts: d.maxAttempts,
+          attempts: d.attempts,
+          nextAttemptAt: d.nextAttemptAt,
+        })
+        .from(d)
+        .where(
+          or(
+            eq(d.status, "pending"),
+            and(inArray(d.status, ["failed", "deferred"]), lte(d.nextAttemptAt, new Date())),
+          ),
+        )
+        .orderBy(asc(d.createdAt))
+        .limit(100);
+      await enqueueNotifications(queue, due);
+    },
+    () =>
+      logger.error({ scope: "notifications", queueName }, "Notification Delivery recovery failed"),
+  );
+
+  return {
+    ...managed,
+    async close() {
+      await stop();
+      await managed.close();
+    },
+  };
 }

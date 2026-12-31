@@ -36,6 +36,7 @@ export function useMarkNoticeRead() {
 
 export interface NoticeInboxDetailDialogProps {
   publication: NoticePublication;
+  readOnly: boolean;
   onClose: () => void;
   finalFocus?: () => HTMLElement | null;
   /** Optional external mark-read handler when a parent shares pending state across inline row buttons. */
@@ -49,6 +50,7 @@ export interface NoticeInboxDetailDialogProps {
  */
 export function NoticeInboxDetailDialog({
   publication,
+  readOnly,
   onClose,
   finalFocus,
   onMarkRead,
@@ -72,7 +74,7 @@ export function NoticeInboxDetailDialog({
       loading={detailQuery.isPending}
       markingRead={markingRead ?? internalMarkRead.pending}
       notice={detailQuery.data ?? null}
-      onMarkRead={handleMarkRead}
+      onMarkRead={readOnly ? undefined : handleMarkRead}
       finalFocus={finalFocus}
       onOpenChange={setOpen}
       onOpenChangeComplete={(visible) => {

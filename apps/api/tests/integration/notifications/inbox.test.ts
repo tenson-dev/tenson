@@ -1,4 +1,5 @@
 import { schema } from "@tenson/db";
+import { getAuditActionModules } from "@tenson/shared";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 
 import { listAuditLogsResponseSchema } from "../../../src/modules/logs/schema";
@@ -61,9 +62,11 @@ describe("Personal Notification inbox", () => {
   afterAll(async () => h?.dispose());
 
   async function readAudit(action: string, requestPath: string) {
-    const list = await admin.request("/api/logs/audit?action=" + action + "&statusCode=200");
+    const module = getAuditActionModules().find(({ value }) => action.startsWith(value));
+    expect(module?.value).toBe("system:notification:");
+    const list = await admin.request("/api/logs/audit?action=" + module!.value + "&statusCode=200");
     const { items } = listAuditLogsResponseSchema.parse(await list.json());
-    // 审计按关键词查询，单条已读的操作名也会匹配全部已读。
+    // Admin filters by module prefix, which includes both single and bulk read actions.
     const records = items.filter((item) => item.action === action);
     expect(records).toMatchObject([{ userId, path: requestPath }]);
     return (await admin.request("/api/logs/audit/" + records[0]!.id)).json();

@@ -90,7 +90,11 @@ export function UnreadSummaryCard({ readOnly = false }: { readOnly?: boolean }) 
         </div>
       )}
       {publication && (
-        <NoticeInboxDetailDialog publication={publication} onClose={() => setPublication(null)} />
+        <NoticeInboxDetailDialog
+          readOnly={readOnly}
+          publication={publication}
+          onClose={() => setPublication(null)}
+        />
       )}
     </section>
   );

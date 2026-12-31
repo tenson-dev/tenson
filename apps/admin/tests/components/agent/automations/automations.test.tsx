@@ -14,7 +14,7 @@ import {
   type AutomationOptions,
 } from "@/components/agent/automations/automation-schedule";
 import { ScheduleLaunch } from "@/components/agent/automations/schedule-launch";
-import { HeaderNoticeBell } from "@/components/layout/header-notice-bell";
+import { HeaderNotificationCenter } from "@/components/layout/header-notification-center";
 import en from "@/i18n/messages/en-US";
 import { AuthzProvider } from "@/lib/auth/authz";
 import { AutomationWorkspace } from "@/routes/_dashboard/agent/automations";
@@ -739,7 +739,7 @@ it("prioritizes pending approvals in the Notification Center and follows an unre
       });
     }),
   );
-  show(<HeaderNoticeBell />);
+  show(<HeaderNotificationCenter />);
   await waitFor(() => expect(screen.getByTestId("notice-unread-badge").textContent).toBe("3"));
   fireEvent.click(screen.getByTestId("notice-unread-badge"));
   expect(await screen.findByRole("tab", { name: "Approvals", selected: true })).toBeDefined();

@@ -1,4 +1,4 @@
-import type { NotificationSeverity } from "@tenson/shared";
+import type { NotificationSeverity, PermissionCode } from "@tenson/shared";
 import type { RegionalPreferences } from "@tenson/shared/i18n";
 import type { z } from "zod";
 
@@ -27,6 +27,7 @@ interface NotificationDefinition<E extends DomainEventDefinition> {
   event: E;
   topicKey: string;
   severity: NotificationSeverity;
+  actionPermission?: PermissionCode;
   recipients(data: z.output<E["payloadSchema"]>): readonly string[] | Promise<readonly string[]>;
   dedupeKey?(data: z.output<E["payloadSchema"]>): string;
   cooldownSeconds?: number | ((data: z.output<E["payloadSchema"]>) => number);

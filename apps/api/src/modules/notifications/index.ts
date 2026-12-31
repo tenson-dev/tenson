@@ -20,7 +20,9 @@ import {
   type QueueRegistry,
 } from "../../lib/infra/bullmq";
 import type { MailNotificationAdapter } from "../../lib/infra/mail";
+import { RELEASE_LOCK_LUA } from "../../lib/redis/lock";
 import { REDIS_KEY_PREFIXES } from "../../lib/redis/namespaces";
+import { findActiveHumanUserIdsWithPermission } from "../authz/bindings";
 import type { DomainEventDefinition, DomainEventRegistry } from "../domain-events";
 import type { RealtimeEventHub } from "../events/hub";
 import type { SettingsReader } from "../settings/reader";
@@ -33,6 +35,7 @@ import {
 } from "./registry";
 import {
   type NotificationJob,
+  enqueueNotifications,
   payloadContext,
   startNotificationWorker,
   RETRY_DELAY_MS,
@@ -64,7 +67,10 @@ export function createNotificationHub(deps: {
     QUEUE_NAMES.NOTIFICATION_DELIVERIES,
     {
       queueRegistry,
-      defaultJobOptions: { backoff: { type: "exponential", delay: RETRY_DELAY_MS } },
+      defaultJobOptions: {
+        removeOnFail: true,
+        backoff: { type: "exponential", delay: RETRY_DELAY_MS },
+      },
     },
   );
 
@@ -87,23 +93,14 @@ export function createNotificationHub(deps: {
         );
       if (!users.length) continue;
       const dedupeKey = definition.dedupeKey?.(data);
-      if (dedupeKey !== undefined) {
-        const ttl =
-          typeof definition.cooldownSeconds === "function"
-            ? definition.cooldownSeconds(data)
-            : definition.cooldownSeconds!;
-        // One cooldown covers the whole audience and every channel. Keep domain keys out of Redis.
-        const suffix = createHash("sha256")
-          .update(JSON.stringify([topicKey, dedupeKey]))
-          .digest("hex");
-        if (
-          !(await redis.set(REDIS_KEY_PREFIXES.notificationCooldown + suffix, "1", "EX", ttl, "NX"))
-        )
-          continue;
-      }
-      const [defaults, siteName] = await Promise.all([
+      const [defaults, siteName, actionRecipients] = await Promise.all([
         getSystemRegionalPreferences(settings),
         topic.defaultChannels.includes(email.key) ? settings.get(siteNameSetting) : undefined,
+        definition.actionPermission
+          ? findActiveHumanUserIdsWithPermission(db, definition.actionPermission).then(
+              (ids) => new Set(ids),
+            )
+          : undefined,
       ]);
       const cancellationKey = definition.cancellationKey?.(data);
       const snapshots: (typeof schema.sysNotifications.$inferInsert)[] = [];
@@ -119,7 +116,8 @@ export function createNotificationHub(deps: {
         const message = {
           title: rendered.title,
           body: notificationBody(rendered, preferences),
-          actionUrl: rendered.actionUrl,
+          actionUrl:
+            actionRecipients && !actionRecipients.has(user.id) ? undefined : rendered.actionUrl,
         };
         const severity = definition.severity;
         const notificationId = topic.defaultChannels.includes(inApp.key) ? randomUUID() : undefined;
@@ -196,22 +194,36 @@ export function createNotificationHub(deps: {
           id: deliveries.id,
           status: deliveries.status,
           maxAttempts: deliveries.maxAttempts,
+          attempts: deliveries.attempts,
+          nextAttemptAt: deliveries.nextAttemptAt,
         });
-      const saved = snapshots.length
-        ? await db.transaction(async (tx) => {
-            await tx.insert(schema.sysNotifications).values(snapshots);
-            return save(tx);
-          })
-        : await save(db);
-      const jobs = saved
-        .filter((row) => row.status === "pending")
-        .map((row) => ({
-          name: "deliver",
-          data: { deliveryId: row.id },
-          opts: { jobId: row.id, attempts: row.maxAttempts },
-        }));
+      let cooldown: { key: string; owner: string } | undefined;
+      if (dedupeKey !== undefined) {
+        const ttl =
+          typeof definition.cooldownSeconds === "function"
+            ? definition.cooldownSeconds(data)
+            : definition.cooldownSeconds!;
+        // One cooldown covers the whole audience and every channel. Keep domain keys out of Redis.
+        const suffix = createHash("sha256")
+          .update(JSON.stringify([topicKey, dedupeKey]))
+          .digest("hex");
+        cooldown = { key: REDIS_KEY_PREFIXES.notificationCooldown + suffix, owner: randomUUID() };
+        if (!(await redis.set(cooldown.key, cooldown.owner, "EX", ttl, "NX"))) continue;
+      }
+      const saved = await (
+        snapshots.length
+          ? db.transaction(async (tx) => {
+              await tx.insert(schema.sysNotifications).values(snapshots);
+              return save(tx);
+            })
+          : save(db)
+      ).catch(async (error: unknown) => {
+        // A rolled-back dispatch must not silence the next event or clear a newer cooldown.
+        if (cooldown) await redis.eval(RELEASE_LOCK_LUA, 1, cooldown.key, cooldown.owner);
+        throw error;
+      });
       await Promise.all([
-        jobs.length && queue.getQueue().addBulk(jobs),
+        enqueueNotifications(queue.getQueue(), saved),
         ...signals.map((payload) => inApp.send(payload, AbortSignal.timeout(15000))),
       ]);
     }
@@ -242,7 +254,15 @@ export function createNotificationHub(deps: {
     queue,
     cancelPending,
     startWorker() {
-      return workers.track(startNotificationWorker({ db, redis, fieldCryptoKeyRing, registry }));
+      return workers.track(
+        startNotificationWorker({
+          db,
+          redis,
+          fieldCryptoKeyRing,
+          registry,
+          queue: queue.getQueue(),
+        }),
+      );
     },
     async close() {
       await workers.drainAll();

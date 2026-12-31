@@ -6,7 +6,7 @@ import { toast } from "@tenson/ui/components/toast";
 import { act, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, expect, it, vi } from "vitest";
 
-import { HeaderNoticeBell } from "@/components/layout/header-notice-bell";
+import { HeaderNotificationCenter } from "@/components/layout/header-notification-center";
 import { RealtimeProvider } from "@/components/layout/realtime-provider";
 import { UnreadSummaryCard } from "@/components/workbench/unread-summary-card";
 import { Route as History } from "@/routes/_dashboard/notifications";
@@ -89,7 +89,7 @@ async function openBell(count = 1, readOnly = false) {
     component: () => (
       <>
         <RealtimeProvider sessionId="reader" />
-        <HeaderNoticeBell approvalsEnabled={false} readOnly={readOnly} />
+        <HeaderNotificationCenter approvalsEnabled={false} readOnly={readOnly} />
       </>
     ),
   });
@@ -435,5 +435,82 @@ it("keeps Notification details readable without read actions during Impersonatio
   await performAgentAction({ ref: expectNamedControls([title], sheet)(title), action: "press" });
   await screen.findByText("只读详情");
   expect(screen.queryByRole("button", { name: "标记为已读" })).toBeNull();
+  expect(requestPaths("POST")).toEqual([]);
+});
+
+it.each(["workbench", "Notification Center"])(
+  "keeps Notices read-only in the %s during Impersonation",
+  async (entry) => {
+    server.use(
+      api.get("/api/notices/inbox", ({ response }) =>
+        response(200).json({
+          items: [notice],
+          total: 1,
+          unreadCount: 1,
+          page: 1,
+          pageSize: 1,
+        }),
+      ),
+      api.get("/api/notices/inbox/{id}", ({ response }) =>
+        response(200).json({
+          ...notice,
+          content: {
+            type: "doc",
+            content: [{ type: "paragraph", content: [{ type: "text", text: "维护详情" }] }],
+          },
+        }),
+      ),
+    );
+    if (entry === "workbench") {
+      const page = createRoute({
+        getParentRoute: createRootRoute,
+        path: "/",
+        component: () => <UnreadSummaryCard readOnly />,
+      });
+      await renderAgentRoute(page, "/", []);
+    } else {
+      const { sheet } = await openBell(2, true);
+      await performAgentAction({
+        ref: expectNamedControls(["通知分区"], sheet)("通知分区"),
+        action: "setValue",
+        args: ["公告"],
+      });
+    }
+    const title = "周末维护 (#7)";
+    await screen.findByRole("button", { name: title });
+    expect(screen.queryByRole("button", { name: /标记已读/ })).toBeNull();
+    await performAgentAction({ ref: expectNamedControls([title])(title), action: "press" });
+    const detail = await screen.findByRole("dialog", { name: notice.title });
+    expect(within(detail).queryByRole("button", { name: "标记为已读" })).toBeNull();
+    expect(requestPaths("POST")).toEqual([]);
+  },
+);
+
+it("navigates linked Notices without sending a read receipt during Impersonation", async () => {
+  const actionUrl = "/?tab=briefing";
+  server.use(
+    api.get("/api/notices/inbox", ({ response }) =>
+      response(200).json({
+        items: [{ ...notice, actionUrl }],
+        total: 1,
+        unreadCount: 1,
+        page: 1,
+        pageSize: 1,
+      }),
+    ),
+    api.post("/api/notices/inbox/{id}/read", () =>
+      Response.json({ message: "Forbidden" }, { status: 403 }),
+    ),
+  );
+  const { sheet, router } = await openBell(2, true);
+  await performAgentAction({
+    ref: expectNamedControls(["通知分区"], sheet)("通知分区"),
+    action: "setValue",
+    args: ["公告"],
+  });
+  const title = "周末维护 (#7)";
+  await within(sheet).findByRole("button", { name: title });
+  await performAgentAction({ ref: expectNamedControls([title], sheet)(title), action: "press" });
+  await waitFor(() => expect(router.state.location.href).toBe(actionUrl));
   expect(requestPaths("POST")).toEqual([]);
 });

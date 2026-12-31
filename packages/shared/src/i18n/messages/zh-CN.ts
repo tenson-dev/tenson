@@ -132,6 +132,7 @@ export default {
     "system:config:": "系统参数",
     "system:setting:": "系统设置",
     "system:notice:": "通知公告",
+    "system:notification:": "个人通知",
     "system:file:": "文件存储",
     "system:webhook:": "Webhook 订阅",
     "agent:": "AI 智能体",

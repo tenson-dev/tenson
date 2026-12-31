@@ -131,6 +131,7 @@ export default {
     "system:config:": "システムパラメーター",
     "system:setting:": "システム設定",
     "system:notice:": "お知らせ",
+    "system:notification:": "個人通知",
     "example:attachment:": "添付ファイルのサンプル",
     "system:file:": "ファイルストレージ",
     "system:webhook:": "Webhook",

@@ -22,7 +22,7 @@ import { NoticeInbox } from "../notices/notice-inbox";
 import { NotificationInbox } from "../notifications/notification-inbox";
 import { notificationPanelClass } from "../notifications/notification-reader";
 
-export function HeaderNoticeBell({
+export function HeaderNotificationCenter({
   approvalsEnabled = true,
   readOnly = false,
 }: {
@@ -161,7 +161,7 @@ export function HeaderNoticeBell({
                 />
               </TabsContent>
               <TabsContent value="notices">
-                <NoticeInbox onNavigate={() => setSheetOpen(false)} />
+                <NoticeInbox readOnly={readOnly} onNavigate={() => setSheetOpen(false)} />
               </TabsContent>
             </SheetBody>
           </Tabs>

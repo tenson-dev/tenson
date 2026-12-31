@@ -19,6 +19,7 @@ export function webhookHealthNotification(db: Database) {
     event: webhookHealthDegraded,
     topicKey: webhookHealthTopic.key,
     severity: "warning",
+    actionPermission: PERMISSIONS.SYSTEM_WEBHOOK_LIST,
     recipients: () => findActiveHumanUserIdsWithPermission(db, PERMISSIONS.SYSTEM_WEBHOOK_UPDATE),
     dedupeKey: ({ subscriptionId }) => String(subscriptionId),
     cooldownSeconds: ({ cooldownSeconds }) => cooldownSeconds,

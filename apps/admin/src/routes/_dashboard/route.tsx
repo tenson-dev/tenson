@@ -43,7 +43,7 @@ import {
 } from "../../components/layout/admin-sidebar";
 import { CommandMenu } from "../../components/layout/command-menu";
 import { HeaderExportCenter } from "../../components/layout/header-export-center";
-import { HeaderNoticeBell } from "../../components/layout/header-notice-bell";
+import { HeaderNotificationCenter } from "../../components/layout/header-notification-center";
 import { RealtimeProvider } from "../../components/layout/realtime-provider";
 import { UserMenu } from "../../components/layout/user-menu";
 import { useAdminPreferences } from "../../i18n/preferences-provider";
@@ -331,7 +331,7 @@ function DashboardShell() {
                       void router.navigate({ hash: "", search: true, replace: true });
                   }}
                 />
-                <HeaderNoticeBell
+                <HeaderNotificationCenter
                   readOnly={!!session.impersonatedBy}
                   approvalsEnabled={canUseCopilot}
                 />

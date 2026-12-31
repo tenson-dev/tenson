@@ -131,6 +131,7 @@ export default {
     "system:config:": "System parameters",
     "system:setting:": "System settings",
     "system:notice:": "Notices",
+    "system:notification:": "Personal notifications",
     "example:attachment:": "Attachment examples",
     "system:file:": "File storage",
     "system:webhook:": "Webhooks",

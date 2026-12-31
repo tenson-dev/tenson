@@ -394,7 +394,10 @@ describe("Domain Event subscriptions and Outbound Webhook operations", () => {
       expect(await list()).toMatchObject({ healthStatus: "healthy", deadLetterCount24h: 0 });
       expect(await inbox(admin)).toMatchObject({ total: 1, unreadCount: 1 });
       const localized = listNotificationsResponseSchema.parse(await inbox(operator));
-      expect(localized).toMatchObject({ total: 1, items: [{ title: "Webhook health alerts" }] });
+      expect(localized).toMatchObject({
+        total: 1,
+        items: [{ title: "Webhook health alerts", actionUrl: null }],
+      });
       expect(
         (
           await operator.json("/api/me/preferences", "PATCH", {
@@ -407,6 +410,7 @@ describe("Domain Event subscriptions and Outbound Webhook operations", () => {
         await (await operator.request(`/api/notifications/${localized.items[0]!.id}`)).json(),
       ).toMatchObject({
         title: "Webhook health alerts",
+        actionUrl: null,
         body: expect.stringContaining("America/New_York"),
       });
       expect(await inbox(reader)).toMatchObject({ total: 0 });
@@ -423,7 +427,9 @@ describe("Domain Event subscriptions and Outbound Webhook operations", () => {
         expect(mail.subject).toContain(title);
         for (const part of [mail.html, mail.text]) {
           expect(part).toContain(zone);
-          expect(part).toContain("http://localhost:3000/system/webhooks");
+          expect(part?.includes("http://localhost:3000/system/webhooks")).toBe(
+            address === "admin@example.com",
+          );
         }
       }
       expect(await (await admin.request("/api/notices/inbox")).json()).toMatchObject({ total: 0 });

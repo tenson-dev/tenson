@@ -460,6 +460,7 @@ export const systemPermissionModule = definePermissionModule({
     { value: "system:config:" },
     { value: "system:setting:" },
     { value: "system:notice:" },
+    { value: "system:notification:" },
     { value: "system:file:" },
     { value: "system:webhook:" },
     { value: "system:export:" },
