@@ -1,4 +1,4 @@
-import { JOB_TRIGGER_TYPE_VALUES } from "@tenson/shared";
+import { agentAutomationDeliverySchema, JOB_TRIGGER_TYPE_VALUES } from "@tenson/shared";
 import { z } from "zod";
 
 import { type createDomainEventBus, defineDomainEvent } from "./index";
@@ -88,7 +88,85 @@ export const exportFailed = defineDomainEvent({
   labelKey: "exportResult.failedLabel",
 });
 
+export const approvalPending = defineDomainEvent({
+  type: "approval.pending",
+  group: "approval",
+  webhookSubscribable: false,
+  labelKey: "approvalPending.title",
+  descriptionKey: "approvalPending.description",
+  payloadSchema: z.strictObject({
+    interruptId: z.string(),
+    userId: z.string(),
+    tool: z.string(),
+    expiresAt: z.date(),
+    actionUrl: z.string().optional(),
+  }),
+});
+
+export const approvalOutcome = defineDomainEvent({
+  type: "approval.outcome",
+  group: "approval",
+  webhookSubscribable: false,
+  labelKey: "approvalOutcome.title",
+  descriptionKey: "approvalOutcome.description",
+  payloadSchema: z.strictObject({
+    interruptId: z.string(),
+    userId: z.string(),
+    decision: z.enum(["approved", "rejected", "expired"]),
+  }),
+});
+
+const automationEvent = {
+  group: "agent",
+  webhookSubscribable: false,
+  descriptionKey: "automationResult.description",
+} as const;
+const automationIdentity = z.strictObject({
+  userId: z.string(),
+  automationId: z.int(),
+  name: z.string(),
+});
+export const automationCompleted = defineDomainEvent({
+  ...automationEvent,
+  type: "agent.automation.completed",
+  labelKey: "automationResult.completed",
+  payloadSchema: automationIdentity.extend({
+    runId: z.string(),
+    summary: z.string(),
+    delivery: agentAutomationDeliverySchema,
+  }),
+});
+
+export const automationFailed = defineDomainEvent({
+  ...automationEvent,
+  type: "agent.automation.failed",
+  labelKey: "automationResult.failed",
+  payloadSchema: automationIdentity.extend({
+    runId: z.string().optional(),
+    reason: z.enum([
+      "automations.accessLost",
+      "automations.agentQuota",
+      "errors.chatPaused",
+      "errors.chatUnconfigured",
+      "automations.agentFailed",
+    ]),
+  }),
+});
+export const automationPaused = defineDomainEvent({
+  ...automationEvent,
+  type: "agent.automation.paused",
+  labelKey: "automationResult.paused",
+  payloadSchema: automationIdentity.extend({
+    reason: z.enum(["automations.accessLost", "automations.failureLimit"]),
+  }),
+});
+
 export const coreDomainEvents = [
+  automationFailed,
+  automationPaused,
+  automationCompleted,
+  approvalOutcome,
+  approvalPending,
   exportCompleted,
   exportFailed,
   jobFailed,

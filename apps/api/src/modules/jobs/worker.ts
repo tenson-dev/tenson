@@ -31,7 +31,7 @@ import type { jobFailed } from "../domain-events/core";
 import type { SettingsReader } from "../settings/reader";
 import type { FileStorageService, ObjectStorageClient } from "../storage";
 import type { ScheduledJobQueuePayload } from "./queue";
-import type { JobHandlerRegistry } from "./registry";
+import type { JobHandlerContext, JobHandlerRegistry } from "./registry";
 
 const MAX_RESULT_SUMMARY_CHARS = 4_000;
 const MAX_ERROR_STACK_CHARS = 16_000;
@@ -57,6 +57,7 @@ export interface CreateScheduledJobsWorkerOptions {
   objectStorage: ObjectStorageClient;
   fileStorage: FileStorageService;
   settings: SettingsReader;
+  notifications: JobHandlerContext["notifications"];
   queueName?: string;
   prefix?: string;
   concurrency?: number;
@@ -191,6 +192,7 @@ export function createScheduledJobsWorker(
                 objectStorage,
                 fileStorage,
                 settings,
+                notifications: options.notifications,
                 registerTimeoutSummary(formatProgress) {
                   formatTimeoutSummary = formatProgress;
                 },

@@ -16,7 +16,7 @@ export default {
   readStatus: "阅读状态",
   all: "全部",
   group: "主题分组",
-  groups: { security: "安全", task: "任务", ops: "运维" },
+  groups: { agent: "智能体", approval: "审批", security: "安全", task: "任务", ops: "运维" },
   markAll: "全部标为已读",
   markGroup: "将{group}通知全部标为已读",
   emptyUnread: "暂无未读通知",

@@ -11,7 +11,12 @@ import {
   BULLMQ_KEY_PREFIX,
 } from "../../lib/infra/bullmq";
 import { logger } from "../../lib/infra/observability";
-import type { NotificationRegistry, NotificationChannelAdapter } from "./registry";
+import type {
+  NotificationRegistry,
+  NotificationChannelAdapter,
+  NotificationReceipt,
+  NotificationPayload,
+} from "./registry";
 
 export const RETRY_DELAY_MS = 1000;
 export type NotificationJob = { deliveryId: string };
@@ -83,12 +88,33 @@ export function startNotificationWorker({
         if (interrupted.rowCount) throw new UnrecoverableError(uncertain);
         return;
       }
+      const binding = registry.definitions
+        .get(delivery.eventType)
+        ?.find((item) => item.topicKey === delivery.topicKey);
+      let receipt: NotificationReceipt | undefined;
       let result: Awaited<ReturnType<NotificationChannelAdapter["send"]>>;
       try {
+        // A delayed job or replay can outlive its source before the next scheduled cleanup.
+        if (
+          delivery.cancellationKey &&
+          binding?.isCurrent &&
+          !(await binding.isCurrent(delivery.cancellationKey))
+        ) {
+          await db
+            .update(d)
+            .set({
+              status: "cancelled",
+              payloadEncrypted: null,
+              updatedAt: new Date(),
+            })
+            .where(eq(d.id, deliveryId));
+          return;
+        }
         const adapter = registry.channels.get(delivery.channel)!;
-        const payload = JSON.parse(
+        const { receipt: source, ...payload } = JSON.parse(
           decryptField(delivery.payloadEncrypted!, fieldCryptoKeyRing, payloadContext(deliveryId)),
-        ) as Parameters<NotificationChannelAdapter["send"]>[0];
+        ) as NotificationPayload & { receipt?: NotificationReceipt };
+        receipt = source;
         result = await withTimeout(15_000, (signal) => adapter.send(payload, signal));
       } catch {
         // A provider exception can echo the entire private message. Never forward it to BullMQ.
@@ -97,11 +123,12 @@ export function startNotificationWorker({
       const now = new Date();
       const retry = !result.delivered && delivery.attempts < delivery.maxAttempts;
       const errorSummary = "Notification transport did not accept the message";
-      const saveOutcome = (tx: Pick<Database, "update">) =>
-        tx
+      const status = result.delivered ? "delivered" : retry ? "failed" : "dead_letter";
+      const saveOutcome = async (tx: Pick<Database, "update">) => {
+        const updated = await tx
           .update(d)
           .set({
-            status: result.delivered ? "delivered" : retry ? "failed" : "dead_letter",
+            status,
             deliveredAt: result.delivered ? now : null,
             updatedAt: now,
             provider: result.provider,
@@ -113,13 +140,18 @@ export function startNotificationWorker({
             payloadEncrypted: result.delivered ? null : undefined,
           })
           .where(and(eq(d.id, deliveryId), eq(d.status, "delivering")));
+        if (updated.rowCount && receipt && !retry) {
+          await binding?.receipt?.record(tx, receipt, { channel: delivery.channel, status });
+        }
+        return updated;
+      };
       const parentId = delivery.replayedFromId;
       try {
-        if (result.delivered && parentId) {
+        if ((result.delivered && parentId) || (receipt && !retry)) {
           // The receipt and removal of the original retry payload must commit together.
           await db.transaction(async (tx) => {
-            const receipt = await saveOutcome(tx);
-            if (receipt.rowCount) {
+            const updated = await saveOutcome(tx);
+            if (updated.rowCount && result.delivered && parentId) {
               await tx.update(d).set({ payloadEncrypted: null }).where(eq(d.id, parentId));
             }
           });

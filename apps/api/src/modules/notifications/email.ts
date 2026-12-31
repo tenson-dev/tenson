@@ -63,7 +63,7 @@ export function renderNotificationEmail(
   if (actionUrl !== undefined) assertNotificationAction(actionUrl);
   const target = appUrl && actionUrl && new URL(actionUrl, appUrl).href;
   const title = input.title.replace(/[\r\n]+/g, " ").trim();
-  const subject = `[${siteName}] ${title}`.replace(/[\r\n]+/g, " ");
+  const subject = (input.emailSubject ?? `[${siteName}] ${title}`).replace(/[\r\n]+/g, " ");
   const body = notificationBody(input, input);
   const text = [
     `${siteName} · ${level}`,

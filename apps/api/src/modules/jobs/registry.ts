@@ -25,6 +25,7 @@ import {
 import { executeExpiredExportsCleanup } from "../exports/cleanup";
 import { cleanupExpiredLogsPayloadSchema, executeExpiredLogsCleanup } from "../logs/cleanup";
 import { rollupUsage } from "../metering/rollup";
+import type { createNotificationHub } from "../notifications";
 import {
   cleanupExpiredAuthRecordsPayloadSchema,
   executeExpiredAuthRecordsCleanup,
@@ -58,6 +59,7 @@ export interface JobHandlerContext {
   readonly objectStorage: ObjectStorageClient;
   readonly fileStorage: FileStorageService;
   readonly settings: SettingsReader;
+  readonly notifications: Pick<ReturnType<typeof createNotificationHub>, "cancelPending">;
   /** Formats confirmed progress synchronously before the Worker aborts the run. */
   readonly registerTimeoutSummary: (formatProgress: () => string) => void;
 }
@@ -277,8 +279,8 @@ export function createBuiltinJobHandlerRegistry(): JobHandlerRegistry {
       metadataKey: "cleanupExpiredApprovals",
       payloadSchema: z.strictObject({}),
       defaultPayload: {},
-      async execute(_payload, { db, signal, locale }) {
-        const count = await expireApprovals(db, signal);
+      async execute(_payload, { db, signal, locale, notifications }) {
+        const count = await expireApprovals(db, signal, notifications);
         return { summary: createApiTranslator(locale)("jobLogs.expiredApprovals", { count }) };
       },
     }),

@@ -184,19 +184,39 @@ export default {
         "Protected, read-only bounded event replay buffers for Last-Event-ID reconnection.",
     },
   },
+  automationResult: {
+    failed: "Automation failed",
+    paused: "Automation paused automatically",
+    failedTitle: "{name} failed",
+    pausedTitle: "{name} was paused automatically",
+    title: "Agent automations",
+    description:
+      "Briefings follow each automation’s delivery settings. Failures and automatic pauses always appear in your inbox.",
+    completed: "Automation completed",
+  },
+  approvalOutcome: {
+    title: "Approval results",
+    description: "Notify me when a request is approved, rejected or expires.",
+    approved: "Request approved",
+    rejected: "Request rejected",
+    expired: "Request expired",
+    body: "Review the decision in your approval history.",
+  },
+  approvalPending: {
+    title: "Pending approvals",
+    description: "Notify me when an action needs my approval.",
+  },
   automations: {
     agentEmailUnavailable: "Email is not configured. Summary not sent.",
     agentEmailFailed: "Email delivery failed",
 
     agentQuota: "Your AI quota has been exhausted",
     approvalTitle: "Approval needed for {tool}",
-    approvalBody:
-      "An agent requested approval to run {tool}. Review by {time} in the approval inbox: {link}",
+    approvalBody: "An agent requested approval to run {tool}. Review by {time}.",
     accessLost: "Automation paused because the User or agent no longer has access.",
     failureLimit: "Automation paused after five consecutive failures.",
     agentFailed: "Agent run failed",
     agentCompleted: "Agent run completed",
-    agentNoticeFailed: "Notice delivery failed",
   },
   jobLogs: {
     expiredApprovals: "Expired approvals cancelled: {count}",

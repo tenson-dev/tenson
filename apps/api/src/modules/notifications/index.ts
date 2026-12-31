@@ -34,6 +34,7 @@ import {
   NotificationRegistry,
   type NotificationOptions,
   type NotificationPayload,
+  type NotificationReceipt,
 } from "./registry";
 import {
   type NotificationJob,
@@ -130,8 +131,10 @@ export function createNotificationHub(deps: {
       const dispatchedAt = new Date();
       const now = options.now?.() ?? dispatchedAt;
       const cancellationKey = definition.cancellationKey?.(data);
+      const intent = definition.channelIntent?.(data);
+      const receipts = new Map<string, NotificationReceipt>();
       const snapshots: (typeof schema.sysNotifications.$inferInsert)[] = [];
-      const signals: NotificationPayload[] = [];
+      const signals: Array<() => Promise<unknown>> = [];
       const rows: (typeof deliveries.$inferInsert)[] = [];
       if (external.length) {
         // External recipients have neither an Account Center nor access to private actions.
@@ -171,6 +174,11 @@ export function createNotificationHub(deps: {
           locale: user.locale ?? defaults.locale,
           timezone: user.timezone ?? defaults.timezone,
         };
+        const receipt = definition.receipt && {
+          reference: definition.receipt.reference(data),
+          locale: preferences.locale,
+        };
+        if (receipt) receipts.set(user.id, receipt);
         const canAct = !actionRecipients || actionRecipients.has(user.id);
         const rendered = definition.render(data, preferences, { canAct });
         if (rendered.actionUrl !== undefined) assertNotificationAction(rendered.actionUrl);
@@ -192,13 +200,17 @@ export function createNotificationHub(deps: {
             : 0;
         const enabled = new Set<string>();
         for (const channel of registry.channels.keys()) {
+          if (intent && !intent.includes(channel)) continue;
           // 只追踪主题声明或用户明确配置的渠道，避免为无关的扩展渠道生成跳过记录。
           if (
             !topic.defaultChannels.includes(channel) &&
             subscriptions.topicOverrides[topicKey]?.[channel] === undefined
           )
             continue;
-          if (topicChannel(topic, channel, subscriptions).effective) {
+          if (
+            definition.requiredChannels?.includes(channel) ||
+            topicChannel(topic, channel, subscriptions).effective
+          ) {
             enabled.add(channel);
           } else {
             rows.push({
@@ -212,7 +224,9 @@ export function createNotificationHub(deps: {
             });
           }
         }
-        const notificationId = enabled.has(inApp.key) ? randomUUID() : undefined;
+        const liveSignal =
+          definition.inAppMode === "live_signal" ? definition.liveSignalEvent : undefined;
+        const notificationId = enabled.has(inApp.key) && !liveSignal ? randomUUID() : undefined;
         const payload = { ...message, severity, notificationId, topicKey };
         if (notificationId) {
           snapshots.push({
@@ -224,7 +238,18 @@ export function createNotificationHub(deps: {
             eventType: event.type,
             dedupeKey,
           });
-          signals.push({ ...payload, address: user.id, silent: delay > 0 });
+        }
+        if (enabled.has(inApp.key)) {
+          // A live task owns its current state. Refresh it without adding a second, stale inbox item.
+          signals.push(
+            liveSignal
+              ? () => deps.eventHub.publishToUser(user.id, liveSignal)
+              : () =>
+                  inApp.send(
+                    { ...payload, address: user.id, silent: delay > 0 },
+                    AbortSignal.timeout(15000),
+                  ),
+          );
           rows.push({
             id: randomUUID(),
             notificationId,
@@ -255,6 +280,7 @@ export function createNotificationHub(deps: {
             if (adapter === email) {
               const mail = renderNotificationEmail({
                 ...message,
+                emailSubject: rendered.emailSubject,
                 ...preferences,
                 severity,
                 siteName,
@@ -276,21 +302,41 @@ export function createNotificationHub(deps: {
             nextAttemptAt: status === "deferred" ? new Date(dispatchedAt.getTime() + delay) : null,
             status,
             payloadEncrypted: outbound
-              ? encryptField(JSON.stringify(outbound), fieldCryptoKeyRing, payloadContext(id))
+              ? encryptField(
+                  JSON.stringify({ ...outbound, receipt }),
+                  fieldCryptoKeyRing,
+                  payloadContext(id),
+                )
               : null,
           });
         }
       }
       if (!rows.length) continue;
       // PostgreSQL is the in-app delivery. Never announce a snapshot before it commits.
-      const save = (tx: Pick<Database, "insert">) =>
-        tx.insert(deliveries).values(rows).returning({
+      const save = async (tx: Pick<Database, "insert" | "update">) => {
+        const saved = await tx.insert(deliveries).values(rows).returning({
+          recipientUserId: deliveries.recipientUserId,
+          channel: deliveries.channel,
           id: deliveries.id,
           status: deliveries.status,
           maxAttempts: deliveries.maxAttempts,
           attempts: deliveries.attempts,
           nextAttemptAt: deliveries.nextAttemptAt,
         });
+        // Queued channels have no provider result until the Worker commits the receipt.
+        if (definition.receipt) {
+          for (const entry of saved) {
+            if (
+              entry.recipientUserId &&
+              entry.status !== "pending" &&
+              entry.status !== "deferred"
+            ) {
+              await definition.receipt.record(tx, receipts.get(entry.recipientUserId)!, entry);
+            }
+          }
+        }
+        return saved;
+      };
       let cooldown: { key: string; owner: string } | undefined;
       if (dedupeKey !== undefined) {
         const ttl =
@@ -305,9 +351,9 @@ export function createNotificationHub(deps: {
         if (!(await redis.set(cooldown.key, cooldown.owner, "EX", ttl, "NX"))) continue;
       }
       const saved = await (
-        snapshots.length
+        snapshots.length || definition.receipt
           ? db.transaction(async (tx) => {
-              await tx.insert(schema.sysNotifications).values(snapshots);
+              if (snapshots.length) await tx.insert(schema.sysNotifications).values(snapshots);
               return save(tx);
             })
           : save(db)
@@ -318,11 +364,11 @@ export function createNotificationHub(deps: {
       });
       await Promise.all([
         enqueueNotifications(queue.getQueue(), saved),
-        ...signals.map((payload) => inApp.send(payload, AbortSignal.timeout(15000))),
+        ...signals.map((send) => send()),
       ]);
     }
   }
-  async function cancelPending(cancellationKey: string) {
+  async function cancelPending(...cancellationKeys: string[]) {
     // The database transition decides whether cancellation or a Worker claim wins.
     const cancelled = await db
       .update(deliveries)
@@ -334,7 +380,7 @@ export function createNotificationHub(deps: {
       })
       .where(
         and(
-          eq(deliveries.cancellationKey, cancellationKey),
+          inArray(deliveries.cancellationKey, cancellationKeys),
           inArray(deliveries.status, ["pending", "deferred"]),
         ),
       )

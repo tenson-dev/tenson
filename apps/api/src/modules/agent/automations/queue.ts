@@ -14,7 +14,6 @@ import {
   type QueueRegistry,
   wrapManagedWorker,
 } from "../../../lib/infra/bullmq";
-import type { MailNotificationAdapter } from "../../../lib/infra/mail";
 import { logger } from "../../../lib/infra/observability";
 import { REDIS_KEY_PREFIXES } from "../../../lib/redis/namespaces";
 import { activeInterrupt } from "../approvals/batch";
@@ -35,7 +34,6 @@ export function createAutomationQueue(
   redis: Redis,
   queueRegistry: QueueRegistry,
   config: AgentConfig,
-  mailer: () => MailNotificationAdapter | undefined,
   services: () => AgentServices,
 ) {
   const locks = redis as Redis & {
@@ -236,7 +234,6 @@ export function createAutomationQueue(
           await executeAutomation(
             services(),
             config,
-            mailer(),
             rule,
             triggerType,
             data.triggerType === "manual" && data.skipDelivery,

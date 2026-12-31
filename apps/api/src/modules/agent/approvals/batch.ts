@@ -8,6 +8,10 @@ const interrupts = schema.agentInterrupts;
 const queuedPrefix = "queued ";
 export const queuedKey = (key: string) => queuedPrefix + key;
 
+const cancellationPrefix = "approval:";
+export const approvalCancellationKey = (id: string) => cancellationPrefix + id;
+export const approvalInterruptId = (key: string) => key.slice(cancellationPrefix.length);
+
 // A decision leaves the inbox immediately. The runtime still counts every
 // pending interrupt until it can consume the whole generation.
 export const pendingInterrupt = eq(interrupts.status, "pending");

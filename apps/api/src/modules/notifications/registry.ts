@@ -1,4 +1,5 @@
-import type { NotificationSeverity, PermissionCode } from "@tenson/shared";
+import type { Database, schema } from "@tenson/db";
+import type { NotificationSeverity, PermissionCode, RealtimeEnvelope } from "@tenson/shared";
 import type { RegionalPreferences } from "@tenson/shared/i18n";
 import type { z } from "zod";
 
@@ -23,18 +24,41 @@ export interface NotificationMessage {
   body: string;
   actionUrl?: string;
   occurredAt?: Date;
+  emailSubject?: string;
+}
+
+type InAppMode =
+  | { inAppMode?: "inbox"; liveSignalEvent?: never }
+  | { inAppMode: "live_signal"; liveSignalEvent: RealtimeEnvelope };
+
+export interface NotificationReceipt {
+  reference: string;
+  locale: RegionalPreferences["locale"];
 }
 
 interface NotificationDefinition<E extends DomainEventDefinition> {
+  inAppMode?: InAppMode["inAppMode"];
+  liveSignalEvent?: RealtimeEnvelope;
   event: E;
   topicKey: string;
   severity: NotificationSeverity;
   actionPermission?: PermissionCode;
+  requiredChannels?: readonly string[];
+  channelIntent?(data: z.output<E["payloadSchema"]>): readonly string[];
+  receipt?: {
+    reference(data: z.output<E["payloadSchema"]>): string;
+    record(
+      tx: Pick<Database, "update">,
+      receipt: NotificationReceipt,
+      delivery: Pick<typeof schema.sysNotificationDeliveries.$inferSelect, "channel" | "status">,
+    ): Promise<void>;
+  };
   externalEmails?(): readonly string[];
   recipients(data: z.output<E["payloadSchema"]>): readonly string[] | Promise<readonly string[]>;
   dedupeKey?(data: z.output<E["payloadSchema"]>): string;
   cooldownSeconds?: number | ((data: z.output<E["payloadSchema"]>) => number);
   cancellationKey?(data: z.output<E["payloadSchema"]>): string;
+  isCurrent?(cancellationKey: string): Promise<boolean>;
   render(
     data: z.output<E["payloadSchema"]>,
     preferences: RegionalPreferences,
@@ -43,12 +67,15 @@ interface NotificationDefinition<E extends DomainEventDefinition> {
 }
 
 export function defineNotification<const E extends DomainEventDefinition>(
-  definition: NotificationDefinition<E>,
-) {
+  definition: NotificationDefinition<E> & InAppMode,
+): NotificationDefinition<E> {
   return definition;
 }
 
-export interface NotificationPayload extends Omit<NotificationMessage, "occurredAt"> {
+export interface NotificationPayload extends Omit<
+  NotificationMessage,
+  "occurredAt" | "emailSubject"
+> {
   html?: string;
   address: string;
   topicKey: string;

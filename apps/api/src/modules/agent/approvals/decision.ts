@@ -14,7 +14,7 @@ import { resolveAgent } from "../definitions/access";
 import { createMcpServerService } from "../mcp/service";
 import { agentPrincipal } from "../policy/principal";
 import { builtinTools } from "../tools/builtins";
-import { awaitingDecision, queuedKey } from "./batch";
+import { approvalCancellationKey, awaitingDecision, queuedKey } from "./batch";
 import type { Decision } from "./schema";
 import { approvalRows, approvalScope, type ApprovalRow } from "./service";
 
@@ -144,6 +144,7 @@ export async function decideApproval(
     if (!claimed) throw DomainError.conflict("errors.approvalHandled");
     await queue.resume(id, key, sessionId);
   });
+  await runtime.notifications.cancelPending(approvalCancellationKey(id));
   await runtime.eventHub?.publishToUser(userId, {
     type: REALTIME_EVENT_TYPES.APPROVAL_CHANGED,
     payload: {},

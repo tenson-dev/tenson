@@ -77,6 +77,7 @@ export interface RuntimeOptions extends Omit<
   "owner" | "traceId" | "onApproval" | "authzSnapshot"
 > {
   onApproval?: (id: string, delay: number) => Promise<void>;
+  onApprovalDecision?: (interruptIds: string[]) => Promise<void>;
   agentId: string;
   definitionVersion: NonNullable<StoreOptions["definitionVersion"]>;
   policy?: RuntimePolicy;

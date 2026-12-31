@@ -1,6 +1,5 @@
 import { randomUUID } from "node:crypto";
 
-import { redactChatText } from "@tenson/agent/server";
 import { schema } from "@tenson/db";
 import {
   automationRunContext,
@@ -9,14 +8,12 @@ import {
 } from "@tenson/shared";
 import type { Locale } from "@tenson/shared/i18n";
 import { defaultLocaleSetting } from "@tenson/shared/settings";
-import { and, eq, isNull, sql, desc } from "drizzle-orm";
-import { z } from "zod";
+import { and, eq, sql, desc } from "drizzle-orm";
+import type { z } from "zod";
 
 import { DomainError } from "../../../lib/errors";
 import { createApiTranslator } from "../../../lib/http/i18n";
-import type { MailNotificationAdapter } from "../../../lib/infra/mail";
-import { logger } from "../../../lib/infra/observability";
-import { createNoticeService } from "../../notices/service";
+import { automationCompleted, automationFailed, automationPaused } from "../../domain-events/core";
 import { createDefinitionRuntime, type AgentServices, type AgentConfig } from "../chat/runtime";
 import { resolveAgent } from "../definitions/access";
 import { agentPrincipal } from "../policy/principal";
@@ -88,23 +85,18 @@ async function automationOptions(
   };
 }
 
-function actionUrl(id: number, runId?: string) {
-  const query = new URLSearchParams({ automationId: String(id) });
-  if (runId) query.set("runId", runId);
-  return "/agent/automations?" + query.toString();
-}
-
 async function failAutomation(
   runtime: AgentServices,
   rule: Rule,
   locale: Locale,
   accessLost: boolean,
-  failure: string,
+  failure: z.input<typeof automationFailed.payloadSchema>["reason"],
   runId?: string,
 ) {
   const t = createApiTranslator(locale);
   const { maxConsecutiveFailures } = await loadAgentAutomationPolicy(runtime.settings);
-  const reason = t(accessLost ? "automations.accessLost" : "automations.failureLimit");
+  const pauseKey = accessLost ? "automations.accessLost" : "automations.failureLimit";
+  const reason = t(pauseKey);
   const pause = sql`${accessLost} OR ${rules.consecutiveFailures} >= ${Math.max(0, maxConsecutiveFailures - 1)}`;
   const [failed] = await runtime.db
     .update(rules)
@@ -122,66 +114,35 @@ async function failAutomation(
     )
     .returning();
   if (!failed) return;
-  const notices = createNoticeService(runtime.db, runtime.eventHub);
-  await notices.publishToUsers(
-    rule.userId,
-    [rule.userId],
-    redactChatText(rule.name),
-    failure,
-    undefined,
-    actionUrl(rule.id, runId),
-  );
+  const automation = { userId: rule.userId, automationId: rule.id, name: rule.name };
+  await runtime.domainEventBus.publish(automationFailed.type, {
+    ...automation,
+    runId,
+    reason: failure,
+  });
   if (failed.pausedReason && !rule.pausedReason) {
-    await notices.publishToUsers(
-      rule.userId,
-      [rule.userId],
-      redactChatText(rule.name),
-      reason,
-      undefined,
-      actionUrl(rule.id),
-    );
+    await runtime.domainEventBus.publish(automationPaused.type, {
+      ...automation,
+      reason: pauseKey,
+    });
     await runtime.agentAutomations?.sync(rule.id);
   }
 }
 async function completeAutomation(
   runtime: AgentServices,
-  mailer: MailNotificationAdapter | undefined,
   rule: Rule,
   context: AutomationRunContext,
   result: Exclude<BackgroundResult, { rejected: number }>,
-  locale: Locale,
-  signal: AbortSignal,
 ) {
   const { db } = runtime;
-  const {
-    id: automationId,
-    userId,
-    delivery: { notice, email },
-  } = rule;
+  const { id: automationId, userId, delivery } = rule;
   const { runId, toolNames, summary } = result;
-  const t = createApiTranslator(locale);
-  const message = summary || t("automations.agentCompleted");
-  const results: ChannelResult[] = [];
-  async function send(
-    channel: ChannelResult["channel"],
-    error: string,
-    deliver: () => Promise<void>,
-  ) {
-    if (context.skipDelivery) {
-      results.push({ channel, status: "skipped" });
-      return;
-    }
-    try {
-      signal.throwIfAborted();
-      await deliver();
-      results.push({ channel, status: "sent" });
-    } catch {
-      // Never expose adapter errors, addresses or the report in the operational console.
-      logger.warn({ automationId, runId, channel }, error);
-      results.push({ channel, status: "failed", error });
-    }
+  const deliveryResults: ChannelResult[] = [];
+  if (context.skipDelivery) {
+    if (delivery.notice?.enabled) deliveryResults.push({ channel: "notice", status: "skipped" });
+    if (delivery.email?.enabled) deliveryResults.push({ channel: "email", status: "skipped" });
   }
-  // Commit the private briefing before contacting delivery providers. A slow mailer must not hide it.
+  // Dispatch only after commit. A receipt updates this Run and the link must open its saved briefing.
   await db.transaction(async (tx) => {
     await tx
       .update(schema.agentAutomations)
@@ -194,63 +155,25 @@ async function completeAutomation(
       );
     await tx
       .update(runs)
-      .set({ details: sql`${runs.details} || ${JSON.stringify({ summary, toolNames })}::jsonb` })
+      .set({
+        details: sql`${runs.details} || ${JSON.stringify({ summary, toolNames, deliveryResults })}::jsonb`,
+      })
       .where(eq(runs.runId, runId));
   });
-  if (notice?.enabled)
-    await send("notice", t("automations.agentNoticeFailed"), async () => {
-      await createNoticeService(db, runtime.eventHub).publishToUsers(
-        userId,
-        [userId],
-        redactChatText(notice.title ?? context.automationName),
-        message,
-        undefined,
-        actionUrl(automationId, runId),
-      );
-    });
-  if (email?.enabled)
-    await send(
-      "email",
-      t(
-        !mailer || mailer.degraded
-          ? "automations.agentEmailUnavailable"
-          : "automations.agentEmailFailed",
-      ),
-      async () => {
-        if (!mailer || mailer.degraded) throw new Error("Mail unavailable");
-        const users = schema.sysUsers;
-        const [owner] = await db
-          .select({ email: users.email })
-          .from(users)
-          .where(and(eq(users.id, userId), isNull(users.deletedAt), eq(users.banned, false)));
-        if (!owner || !z.email().safeParse(owner.email).success)
-          throw new Error("Invalid owner email");
-        signal.throwIfAborted();
-        const sent = await mailer.sendMail(
-          {
-            to: [owner.email],
-            subject: redactChatText(email.subject ?? context.automationName),
-            text: message,
-            sensitiveContent: true,
-          },
-          signal,
-        );
-        if (!sent.delivered) throw new Error("Mail delivery failed");
-      },
-    );
-  if (!results.length) return;
-  await db
-    .update(runs)
-    .set({
-      details: sql`${runs.details} || ${JSON.stringify({ deliveryResults: results })}::jsonb`,
-    })
-    .where(eq(runs.runId, runId));
+  if (context.skipDelivery) return;
+  await runtime.domainEventBus.publish(automationCompleted.type, {
+    automationId,
+    userId,
+    runId,
+    name: context.automationName,
+    summary,
+    delivery,
+  });
 }
 
 export async function executeAutomation(
   runtime: AgentServices,
   config: AgentConfig,
-  mailer: MailNotificationAdapter | undefined,
   rule: Rule,
   triggerType: AutomationRunContext["triggerType"],
   skipDelivery: boolean,
@@ -283,9 +206,7 @@ export async function executeAutomation(
   return runAutomationTurn({
     runtime,
     rule,
-    mailer,
     locale,
-    signal,
     context,
     async run(options) {
       const actor = await db.transaction((tx) =>
@@ -318,18 +239,14 @@ export async function executeAutomation(
 export type AutomationOptionsLoader = () => ReturnType<typeof automationOptions>;
 export async function runAutomationTurn({
   runtime,
-  mailer,
   rule,
   locale,
-  signal,
   run,
   ...turn
 }: {
   runtime: AgentServices;
-  mailer: MailNotificationAdapter | undefined;
   rule: Rule;
   locale: Locale;
-  signal: AbortSignal;
   run: (
     options: AutomationOptionsLoader,
     context: AutomationRunContext,
@@ -376,7 +293,7 @@ export async function runAutomationTurn({
     if (result.status !== "completed") throw new Error(t("automations.agentFailed"));
     // A completed Agent Run can still lose its briefing transaction. Delivery
     // errors are recorded per channel and do not invalidate a committed briefing.
-    await completeAutomation(runtime, mailer, rule, context, result, locale, signal);
+    await completeAutomation(runtime, rule, context, result);
     statusCode = 200;
   } catch (error) {
     if (resume) {
@@ -387,15 +304,16 @@ export async function runAutomationTurn({
     }
     if (error instanceof DomainError) statusCode = error.status;
     const denied = accessLost || statusCode === 403 || statusCode === 404;
-    const failure = denied
-      ? t("automations.accessLost")
+    const failureKey = denied
+      ? "automations.accessLost"
       : statusCode === 402 || statusCode === 429
-        ? t("automations.agentQuota")
+        ? "automations.agentQuota"
         : error instanceof DomainError &&
             (error.messageKey === "errors.chatPaused" ||
               error.messageKey === "errors.chatUnconfigured")
-          ? t(error.messageKey)
-          : t("automations.agentFailed");
+          ? error.messageKey
+          : "automations.agentFailed";
+    const failure = t(failureKey);
     if (owned && context) {
       // The runtime may reject a scheduled turn before reserving its Thread and Run.
       // Keep that attempt visible without duplicating a reserved Run or a resumed turn.
@@ -434,7 +352,7 @@ export async function runAutomationTurn({
       }
     }
     if (owned)
-      await failAutomation(runtime, rule, locale, denied, failure, runId ?? resume?.parentRunId);
+      await failAutomation(runtime, rule, locale, denied, failureKey, runId ?? resume?.parentRunId);
     throw error;
   } finally {
     if (owned)

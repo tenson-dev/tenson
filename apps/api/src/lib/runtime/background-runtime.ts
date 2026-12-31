@@ -4,6 +4,12 @@ import type { PermissionCode } from "@tenson/shared";
 import type { Redis } from "ioredis";
 
 import type { MailAlertEnv } from "../../env";
+import {
+  approvalOutcomeNotification,
+  approvalOutcomeTopic,
+  pendingApprovalNotification,
+  pendingApprovalTopic,
+} from "../../modules/agent/approvals/notification";
 import { createApprovalQueue } from "../../modules/agent/approvals/worker";
 import { purgeDerivatives } from "../../modules/agent/attachments/derivative-cleanup";
 import { agentStoragePrefixes } from "../../modules/agent/attachments/prefixes";
@@ -11,6 +17,11 @@ import { startAttachmentProbeWorker } from "../../modules/agent/attachments/prob
 import { cleanupProviderFiles } from "../../modules/agent/attachments/provider/cleanup";
 import { createTranscription } from "../../modules/agent/attachments/transcription/service";
 import { purgeTranscripts } from "../../modules/agent/attachments/transcription/store";
+import {
+  automationAlerts,
+  automationCompletedNotification,
+  automationTopic,
+} from "../../modules/agent/automations/notification";
 import { createAutomationQueue } from "../../modules/agent/automations/queue";
 import type { AgentConfig } from "../../modules/agent/chat/runtime";
 import { createEvaluations } from "../../modules/agent/evaluations/queue";
@@ -310,16 +321,6 @@ export function createBackgroundRuntime(deps: CreateBackgroundRuntimeDeps): Back
 
   let mailer = deps.mail;
   let jobAlertEmails: readonly string[] = [];
-  const jobsModule = createJobsModule({
-    db: deps.db,
-    redis: deps.redis,
-    objectStorage,
-    fileStorage,
-    settings,
-    queueRegistry,
-    jobHandlerRegistry: deps.jobHandlerRegistry,
-  });
-
   const domainEventBus = createDomainEventBus(coreDomainEvents);
   for (const definition of deps.domainEvents ?? []) domainEventBus.registry.register(definition);
   const exportsModule = createExportsModule({
@@ -374,17 +375,35 @@ export function createBackgroundRuntime(deps: CreateBackgroundRuntimeDeps): Back
         }),
         jobFailureTopic,
         exportTopic,
+        automationTopic,
+        pendingApprovalTopic,
+        approvalOutcomeTopic,
         ...(deps.notifications?.topics ?? []),
       ],
       definitions: [
         webhookHealthNotification(deps.db),
         jobFailureNotification(deps.db, () => jobAlertEmails),
         ...exportNotifications,
+        automationCompletedNotification,
+        ...automationAlerts,
+        pendingApprovalNotification(deps.db),
+        approvalOutcomeNotification,
         ...(deps.notifications?.definitions ?? []),
       ],
     },
   });
   domainEventBus.subscribe("notifications", notifications.dispatch);
+  const jobsModule = createJobsModule({
+    db: deps.db,
+    redis: deps.redis,
+    objectStorage,
+    fileStorage,
+    settings,
+    notifications,
+    queueRegistry,
+    jobHandlerRegistry: deps.jobHandlerRegistry,
+  });
+
   const webhooksModule = createWebhooksModule({
     settings,
     domainEventBus,
@@ -408,11 +427,9 @@ export function createBackgroundRuntime(deps: CreateBackgroundRuntimeDeps): Back
     fieldCryptoKeyRing: deps.fieldCryptoKeyRing,
   });
   const approvals =
-    deps.agent &&
-    createApprovalQueue(deps.redis, queueRegistry, deps.agent, () => mailer, services);
+    deps.agent && createApprovalQueue(deps.redis, queueRegistry, deps.agent, services);
   const agentAutomations =
-    deps.agent &&
-    createAutomationQueue(deps.db, deps.redis, queueRegistry, deps.agent, () => mailer, services);
+    deps.agent && createAutomationQueue(deps.db, deps.redis, queueRegistry, deps.agent, services);
   const runtime: BackgroundRuntime = {
     agentAutomations,
     approvals,

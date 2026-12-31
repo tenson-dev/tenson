@@ -184,7 +184,7 @@ it("marks only the selected Notification Topic group read in the unread drawer",
         unreadCount: read ? 0 : 1,
         page: 1,
         pageSize: 10,
-        groups: ["ops"],
+        groups: ["ops", "agent", "approval"],
       });
     }),
     api.post("/api/notifications/read-all", ({ response }) => {
@@ -199,7 +199,14 @@ it("marks only the selected Notification Topic group read in the unread drawer",
   await within(sheet).findByText(notification.title);
   const options = await agent.query({ within: "主题分组" });
   expect(options).toMatchObject([
-    { items: [{ label: "全部分组" }, { value: "ops", label: "运维" }] },
+    {
+      items: [
+        { label: "全部分组" },
+        { value: "ops", label: "运维" },
+        { value: "agent", label: "智能体" },
+        { value: "approval", label: "审批" },
+      ],
+    },
   ]);
   await performAgentAction({
     ref: expectNamedControls(["主题分组"], sheet)("主题分组"),

@@ -173,6 +173,28 @@ export default {
         "Last-Event-ID 再接続用の有界イベントバッファです。読み取り専用で保護され、機密情報はマスクされます。",
     },
   },
+  automationResult: {
+    failed: "自動化の実行失敗",
+    paused: "自動化の自動停止",
+    failedTitle: "「{name}」の実行に失敗しました",
+    pausedTitle: "「{name}」が自動停止しました",
+    title: "エージェントの自動化",
+    description:
+      "完了報告は各ルールの配信設定に従います。失敗と自動停止は常にアプリ内で通知します。",
+    completed: "自動化が完了しました",
+  },
+  approvalOutcome: {
+    title: "承認結果",
+    description: "申請が承認、却下、または期限切れになったときに通知します。",
+    approved: "承認されました",
+    rejected: "却下されました",
+    expired: "承認期限が切れました",
+    body: "承認履歴で結果を確認できます。",
+  },
+  approvalPending: {
+    title: "承認待ちの通知",
+    description: "承認が必要な操作があるときに通知します。",
+  },
   automations: {
     agentEmailUnavailable: "メールが未設定のため、要約を送信できませんでした",
     agentEmailFailed: "メール配信に失敗しました",
@@ -180,12 +202,11 @@ export default {
     agentQuota: "AI の利用上限に達しました",
     approvalTitle: "承認待ち · {tool}",
     approvalBody:
-      "エージェントが「{tool}」の実行承認を求めています。{time} までに承認受信箱で確認してください：{link}",
+      "エージェントが「{tool}」の実行承認を求めています。{time} までに確認してください。",
     accessLost: "ユーザーの権限またはエージェントが無効のため、自動化を一時停止しました。",
     failureLimit: "5 回連続で失敗したため、自動化を一時停止しました。",
     agentFailed: "エージェントの実行に失敗しました",
     agentCompleted: "実行が完了しました",
-    agentNoticeFailed: "通知を配信できませんでした",
   },
   jobLogs: {
     expiredApprovals: "期限切れの申請を {count} 件取り消しました。",

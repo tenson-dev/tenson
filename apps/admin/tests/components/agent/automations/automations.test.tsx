@@ -643,8 +643,9 @@ it.each([
     expect(writes).toEqual([creation, { id: 42, grantId: 12 }]);
   },
 );
-it("prioritizes pending approvals in the Notification Center and follows an unread Notice", async () => {
+it("prioritizes approvals and marks a personal briefing read before opening its Automation Run", async () => {
   const actionUrl = "/agent/automations?automationId=42&runId=r42";
+  const committed = Promise.withResolvers<void>();
   let read = false;
   let approved = false;
   server.use(
@@ -687,72 +688,57 @@ it("prioritizes pending approvals in the Notification Center and follows an unre
       response(200).json({
         items: [
           {
-            id: "event-1",
-            topicKey: "ops.webhook_health",
-            group: "ops",
-            eventType: "webhook.health_degraded",
-            severity: "warning",
-            title: "Webhook warning",
-            actionUrl: null,
+            id: "briefing",
+            topicKey: "agent.automation",
+            group: "agent",
+            eventType: "agent.automation.completed",
+            severity: "info",
+            title: "Linked briefing",
+            actionUrl,
             createdAt: at,
-            readAt: null,
+            readAt: read ? at : null,
           },
         ],
-        unreadCount: 1,
+        unreadCount: read ? 0 : 1,
         total: 1,
         page: 1,
         pageSize: 1,
-        groups: ["ops"],
+        groups: ["agent"],
       }),
     ),
     api.get("/api/notices/inbox", ({ response }) =>
-      response(200).json({
-        items: [
-          {
-            id: 1,
-            publicationNumber: 1,
-            title: "Linked briefing",
-            noticeType: "notice",
-            actionUrl,
-            excerpt: "Summary",
-            isRead: read,
-            publishedAt: at,
-            publishedByName: null,
-            publishedByArchived: false,
-            readAt: null,
-          },
-        ],
-        total: 1,
-        unreadCount: read ? 0 : 1,
-        page: 1,
-        pageSize: 10,
-      }),
+      response(200).json({ items: [], total: 0, unreadCount: 0, page: 1, pageSize: 1 }),
     ),
-    api.post("/api/notices/inbox/{id}/read", ({ response }) => {
+    api.post("/api/notifications/{id}/read", async ({ response }) => {
+      await committed.promise;
       read = true;
-      return response(200).json({
-        noticeId: 1,
-        publicationNumber: 1,
-        read: true,
-        readAt: at,
-        unreadCount: 0,
-      });
+      return response(200).json({ unreadCount: 0 });
     }),
   );
   show(<HeaderNotificationCenter />);
-  await waitFor(() => expect(screen.getByTestId("notice-unread-badge").textContent).toBe("3"));
+  await waitFor(() => expect(screen.getByTestId("notice-unread-badge").textContent).toBe("2"));
   fireEvent.click(screen.getByTestId("notice-unread-badge"));
   expect(await screen.findByRole("tab", { name: "Approvals", selected: true })).toBeDefined();
   fireEvent.click(await screen.findByText(/createNoticeDraft/));
   fireEvent.click(await screen.findByRole("button", { name: "Approve" }));
-  await waitFor(() => expect(screen.getByTestId("notice-unread-badge").textContent).toBe("2"));
+  await waitFor(() => expect(screen.getByTestId("notice-unread-badge").textContent).toBe("1"));
   fireEvent.click(screen.getByTestId("notice-unread-badge"));
   expect(await screen.findByRole("tab", { name: "Notifications", selected: true })).toBeDefined();
-  fireEvent.click(screen.getByRole("tab", { name: "Notices" }));
   await screen.findByText("Linked briefing");
   expect(screen.queryByRole("heading", { name: en.agent.automations.pending })).toBeNull();
   expect(screen.queryByText(/createNoticeDraft/)).toBeNull();
-  fireEvent.click(screen.getByText("Linked briefing"));
+  await performAgentAction({ ref: "Linked briefing (#briefing)", action: "press" });
+  await waitFor(() =>
+    expect(
+      calls.some(
+        (call) =>
+          call.method === "POST" &&
+          new URL(call.url).pathname === "/api/notifications/briefing/read",
+      ),
+    ).toBe(true),
+  );
+  expect(navigate).not.toHaveBeenCalled();
+  committed.resolve();
   await waitFor(() => expect(navigate).toHaveBeenCalledWith({ href: actionUrl }));
   expect(read).toBe(true);
 });

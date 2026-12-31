@@ -1,35 +1,91 @@
 import { redactChatText } from "@tenson/agent/server";
-import { schema, withDataScope } from "@tenson/db";
+import { type Database, schema } from "@tenson/db";
 import { PERMISSIONS, REALTIME_EVENT_TYPES } from "@tenson/shared";
 import { and, eq, isNull } from "drizzle-orm";
 
 import { DomainError } from "../../../lib/errors";
-import {
-  createApiTranslator,
-  createApiFormatter,
-  getSystemRegionalPreferences,
-} from "../../../lib/http/i18n";
-import type { MailNotificationAdapter } from "../../../lib/infra/mail";
-import { logger } from "../../../lib/infra/observability";
-import { withUserSnapshots } from "../../authz/service";
+import { createApiTranslator, createApiFormatter } from "../../../lib/http/i18n";
+import { approvalOutcome, approvalPending } from "../../domain-events/core";
+import { defineNotification, defineNotificationTopic } from "../../notifications/registry";
+import { automationUrl } from "../automations/notification";
 import type { AgentConfig, AgentServices } from "../chat/runtime";
-import { awaitingDecision } from "./batch";
-import { assertApprovalTool } from "./decision";
-import { approvalRows } from "./service";
+import { approvalCancellationKey, approvalInterruptId, awaitingDecision } from "./batch";
+import { assertApprovalTool, checkApprover } from "./decision";
 
-const {
-  agentInterrupts: interrupts,
-  sysUsers: usersTable,
-  sysDepartments: departments,
-  agentThreads: threads,
-} = schema;
+const { agentInterrupts: interrupts, agentThreads: threads } = schema;
+export const pendingApprovalTopic = defineNotificationTopic({
+  key: "approval.pending",
+  group: "approval",
+  labelKey: approvalPending.labelKey,
+  descriptionKey: approvalPending.descriptionKey,
+  defaultChannels: ["in_app", "email"],
+});
+
+export function pendingApprovalNotification(db: Database) {
+  return defineNotification({
+    event: approvalPending,
+    topicKey: pendingApprovalTopic.key,
+    severity: "info",
+    inAppMode: "live_signal",
+    liveSignalEvent: { type: REALTIME_EVENT_TYPES.APPROVAL_CHANGED, payload: {} },
+    recipients: ({ userId }) => [userId],
+    cancellationKey: ({ interruptId }) => approvalCancellationKey(interruptId),
+    async isCurrent(key) {
+      return (
+        (await db.$count(
+          interrupts,
+          and(eq(interrupts.interruptId, approvalInterruptId(key)), awaitingDecision),
+        )) > 0
+      );
+    },
+    render({ tool, expiresAt, actionUrl }, preferences) {
+      const t = createApiTranslator(preferences.locale);
+      return {
+        title: t("automations.approvalTitle", { tool }),
+        body: t("automations.approvalBody", {
+          tool,
+          time: createApiFormatter(preferences).dateTime(expiresAt, {
+            dateStyle: "medium",
+            timeStyle: "long",
+          }),
+        }),
+        actionUrl,
+      };
+    },
+  });
+}
+
+export const approvalOutcomeTopic = defineNotificationTopic({
+  key: "approval.outcome",
+  group: "approval",
+  labelKey: approvalOutcome.labelKey,
+  descriptionKey: approvalOutcome.descriptionKey,
+  defaultChannels: ["in_app", "email"],
+});
+
+export const approvalOutcomeNotification = defineNotification({
+  event: approvalOutcome,
+  topicKey: approvalOutcomeTopic.key,
+  severity: "info",
+  inAppMode: "inbox",
+  actionPermission: PERMISSIONS.AGENT_RUN_LIST,
+  recipients: ({ userId }) => [userId],
+  render({ decision, interruptId }, { locale }) {
+    const t = createApiTranslator(locale);
+    return {
+      title: t(`approvalOutcome.${decision}`),
+      body: t("approvalOutcome.body"),
+      actionUrl: "/agent/runs?view=approvals&interruptId=" + encodeURIComponent(interruptId),
+    };
+  },
+});
+
 export type NotifyJob = { id: string };
 
 export async function notifyApproval(
   runtime: AgentServices,
   config: AgentConfig,
   { id }: NotifyJob,
-  mailer: MailNotificationAdapter | undefined,
   signal: AbortSignal,
 ) {
   const { db } = runtime;
@@ -38,92 +94,39 @@ export async function notifyApproval(
     awaitingDecision,
     isNull(interrupts.notifiedAt),
   );
-  const [row] = await approvalRows(db).where(pending);
-  if (!row) return;
-  // Pending approvals belong in the live bell track (SSE + /pending-mine), never as stale Notice rows.
-  if (row.automation) {
-    if (row.rule?.userId !== row.userId) return;
-    const claimed = await db
-      .update(interrupts)
-      .set({ notifiedAt: new Date() })
-      .where(pending)
-      .returning({ id: interrupts.interruptId });
-    if (claimed.length !== 1) return;
-    await runtime.eventHub?.publishToUser(row.userId, {
-      type: REALTIME_EVENT_TYPES.APPROVAL_CHANGED,
-      payload: {},
-    });
-    return;
-  }
-  const users = await db
-    .select({
-      id: usersTable.id,
-      email: usersTable.email,
-      deptId: usersTable.deptId,
-      deptName: departments.name,
-      deptPath: departments.path,
-    })
-    .from(usersTable)
-    .innerJoin(departments, eq(usersTable.deptId, departments.id))
-    .where(
-      and(
-        eq(usersTable.id, row.userId),
-        eq(departments.status, "active"),
-        isNull(usersTable.deletedAt),
-        eq(usersTable.banned, false),
-        eq(usersTable.serviceAccount, false),
-      ),
-    );
-  const [owner] = await withUserSnapshots(db, users);
-  if (!owner?.snapshot.permissions.includes(PERMISSIONS.AGENT_RUN_LIST)) return;
-  if (
-    !(await db.$count(
-      threads,
-      withDataScope(
-        { deptId: threads.deptId, createdBy: threads.userId },
-        owner.snapshot,
-        eq(threads.id, row.interrupt.threadId),
-      ),
-    ))
-  )
-    return;
+  const [owner] = await db
+    .select({ userId: threads.userId })
+    .from(interrupts)
+    .innerJoin(threads, eq(threads.id, interrupts.threadId))
+    .where(pending);
+  if (!owner) return;
   signal.throwIfAborted();
+  // An automation owner can decide without Agent Run list access. Use the same scope as the decision endpoint.
+  let approval;
   try {
-    await assertApprovalTool(runtime, row, config.mcpAllowedHosts);
+    approval = await db.transaction((tx) => checkApprover(tx, runtime, owner.userId, id));
+    await assertApprovalTool(runtime, approval.row, config.mcpAllowedHosts);
   } catch (error) {
-    if (error instanceof DomainError && error.status === 403) return;
+    if (error instanceof DomainError && (error.status === 403 || error.status === 404)) return;
     throw error;
   }
+  const { row, actor } = approval;
+  signal.throwIfAborted();
   const claimed = await db
     .update(interrupts)
     .set({ notifiedAt: new Date() })
     .where(pending)
     .returning({ id: interrupts.interruptId });
   if (claimed.length !== 1) return;
-  await runtime.eventHub?.publishToUser(row.userId, {
-    type: REALTIME_EVENT_TYPES.APPROVAL_CHANGED,
-    payload: {},
+  await runtime.domainEventBus.publish(approvalPending.type, {
+    interruptId: id,
+    userId: row.userId,
+    tool: redactChatText(row.interrupt.toolName!).slice(0, 120),
+    expiresAt: row.interrupt.expiresAt!,
+    actionUrl: row.rule
+      ? actor.permissions.includes(PERMISSIONS.AGENT_AUTOMATION_LIST)
+        ? automationUrl(row.rule.id, row.interrupt.runId)
+        : undefined
+      : "/agent/runs?view=approvals&interruptId=" + encodeURIComponent(id),
   });
-  const preferences = await getSystemRegionalPreferences(runtime.settings);
-  const t = createApiTranslator(preferences.locale);
-  if (!mailer || mailer.degraded) {
-    logger.warn({ scope: "agent:approvals", id }, t("automations.agentEmailUnavailable"));
-    return;
-  }
-  const tool = redactChatText(row.interrupt.toolName!).slice(0, 120);
-  const title = t("automations.approvalTitle", { tool });
-  const text = t("automations.approvalBody", {
-    tool,
-    time: createApiFormatter(preferences).dateTime(row.interrupt.expiresAt!, {
-      dateStyle: "medium",
-      timeStyle: "long",
-    }),
-    link: "/agent/runs?view=approvals&interruptId=" + encodeURIComponent(id),
-  });
-  signal.throwIfAborted();
-  const result = await mailer
-    .sendMail({ to: [owner.email], subject: title, text, sensitiveContent: true }, signal)
-    .catch(() => null);
-  if (!result?.delivered)
-    logger.warn({ scope: "agent:approvals", id }, t("automations.agentEmailFailed"));
 }
