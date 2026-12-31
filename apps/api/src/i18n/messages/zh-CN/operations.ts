@@ -184,6 +184,8 @@ export default {
       audit: "操作审计日志",
       login: "登录日志",
       job: "任务日志",
+      notification: "个人通知",
+      delivery: "通知投递记录",
       unknownRetention: "留存期未确定",
       pending: "未处理",
       processing: "处理中",
@@ -235,7 +237,8 @@ export default {
     },
     cleanupExpiredLogs: {
       name: "清理过期日志",
-      description: "按留存天数分批清理过期的操作审计日志、登录日志和终态任务日志",
+      description:
+        "按保留天数分批清理过期的操作审计日志、登录日志、个人通知，以及已结束的任务日志和通知投递记录。",
       payloadHint:
         "将 dryRun 设为 true 进行试运行。可选 auditRetentionDays、loginRetentionDays、jobRetentionDays、batchSize 和 maxDeletePerTable。",
     },

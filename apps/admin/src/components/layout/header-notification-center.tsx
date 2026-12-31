@@ -161,7 +161,7 @@ export function HeaderNotificationCenter({
                 />
               </TabsContent>
               <TabsContent value="notices">
-                <NoticeInbox readOnly={readOnly} onNavigate={() => setSheetOpen(false)} />
+                <NoticeInbox readOnly={readOnly} />
               </TabsContent>
             </SheetBody>
           </Tabs>

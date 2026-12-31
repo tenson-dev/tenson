@@ -272,6 +272,14 @@ export default {
         label: "任务日志保留天数",
         description: "请输入 0 至 3650 之间的整数。0 表示永久保留任务日志。",
       },
+      notificationRetentionDays: {
+        label: "个人通知保留天数",
+        description: "从创建之日起保留 0 至 3650 天。0 表示永久保留。此设置不影响公告。",
+      },
+      notificationDeliveryRetentionDays: {
+        label: "通知投递记录保留天数",
+        description: "从创建之日起保留 0 至 3650 天。只清理已结束的投递记录。0 表示永久保留。",
+      },
       agentRunsRetentionDays: {
         label: "智能体运行记录保留天数",
         description:

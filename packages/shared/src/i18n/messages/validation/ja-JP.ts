@@ -17,7 +17,7 @@ export default {
   exportRetentionDaysRange: "エクスポートファイルの保持日数には 1～365 の整数を入力してください。",
   exportMaxRowsRange: "1 回のエクスポート最大行数には 0 以上の整数を入力してください。",
   storageMaxBytesRange: "管理対象ファイルストレージ上限には 0 以上の整数を入力してください。",
-  logRetentionDaysRange: "ログの保持日数には 0～3650 の整数を入力してください。",
+  retentionDaysRange: "保持日数には 0～3650 の整数を入力してください。",
   logColdArchivePrefixFormat:
     "アーカイブプレフィックスには英数字、/、_、- のみ使用でき、先頭スラッシュや「..」は指定できません。",
   passwordMinLengthRange: "8～64 の整数を入力してください",

@@ -226,6 +226,8 @@ export default {
       audit: "監査ログ",
       login: "ログインログ",
       job: "ジョブログ",
+      notification: "個人通知",
+      delivery: "通知配信記録",
       unknownRetention: "保持期間未確定",
       pending: "未処理",
       processing: "処理中",
@@ -282,7 +284,7 @@ export default {
     cleanupExpiredLogs: {
       name: "期限切れログのクリーンアップ",
       description:
-        "保持期間を過ぎた操作監査ログ、ログインログ、終了済みジョブログをバッチで削除します。",
+        "保持期間を過ぎた監査ログ、ログインログ、個人通知と、終了済みのジョブログおよび通知配信記録をバッチで削除します。",
       payloadHint:
         "dryRun を true にすると試行できます。auditRetentionDays、loginRetentionDays、jobRetentionDays、batchSize、maxDeletePerTable は省略できます。",
     },

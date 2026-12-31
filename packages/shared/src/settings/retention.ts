@@ -4,9 +4,12 @@ import { validationMessage } from "../validation";
 import { defineSetting, defineSettingGroup } from "./registry";
 
 const exportDaysRange = validationMessage("validation.exportRetentionDaysRange");
-const logDaysRange = validationMessage("validation.logRetentionDaysRange");
+const retentionDaysRange = validationMessage("validation.retentionDaysRange");
 const coldArchivePrefixFormat = validationMessage("validation.logColdArchivePrefixFormat");
-const logRetentionSchema = z.int(logDaysRange).min(0, logDaysRange).max(3_650, logDaysRange);
+const retentionDaysSchema = z
+  .int(retentionDaysRange)
+  .min(0, retentionDaysRange)
+  .max(3_650, retentionDaysRange);
 
 export const exportRetentionDaysSetting = defineSetting({
   key: "sys.export.retentionDays",
@@ -27,7 +30,7 @@ export const logRetentionDaysSettings = {
     group: "retention",
     name: "操作审计日志保留天数",
     type: "integer",
-    schema: logRetentionSchema,
+    schema: retentionDaysSchema,
     defaultValue: 180,
     labelKey: "settings.fields.auditRetentionDays.label",
     descriptionKey: "settings.fields.auditRetentionDays.description",
@@ -39,7 +42,7 @@ export const logRetentionDaysSettings = {
     group: "retention",
     name: "登录日志保留天数",
     type: "integer",
-    schema: logRetentionSchema,
+    schema: retentionDaysSchema,
     defaultValue: 90,
     labelKey: "settings.fields.loginRetentionDays.label",
     descriptionKey: "settings.fields.loginRetentionDays.description",
@@ -51,10 +54,39 @@ export const logRetentionDaysSettings = {
     group: "retention",
     name: "任务日志保留天数",
     type: "integer",
-    schema: logRetentionSchema,
+    schema: retentionDaysSchema,
     defaultValue: 30,
     labelKey: "settings.fields.jobRetentionDays.label",
     descriptionKey: "settings.fields.jobRetentionDays.description",
+    visibility: "internal",
+    readPolicy: "strict-db",
+  }),
+};
+
+export const notificationRetentionDaysSettings = {
+  inbox: defineSetting({
+    key: "sys.notification.retentionDays",
+    group: "retention",
+    name: "个人通知保留天数",
+    type: "integer",
+    schema: retentionDaysSchema,
+    numberRange: { min: 0, max: 3_650, step: 1 },
+    defaultValue: 90,
+    labelKey: "settings.fields.notificationRetentionDays.label",
+    descriptionKey: "settings.fields.notificationRetentionDays.description",
+    visibility: "internal",
+    readPolicy: "strict-db",
+  }),
+  delivery: defineSetting({
+    key: "sys.notification.deliveryRetentionDays",
+    group: "retention",
+    name: "通知投递记录保留天数",
+    type: "integer",
+    schema: retentionDaysSchema,
+    numberRange: { min: 0, max: 3_650, step: 1 },
+    defaultValue: 30,
+    labelKey: "settings.fields.notificationDeliveryRetentionDays.label",
+    descriptionKey: "settings.fields.notificationDeliveryRetentionDays.description",
     visibility: "internal",
     readPolicy: "strict-db",
   }),
@@ -66,7 +98,7 @@ export const agentRetentionDaysSettings = {
     group: "retention",
     name: "智能体运行记录保留天数",
     type: "integer",
-    schema: logRetentionSchema,
+    schema: retentionDaysSchema,
     numberRange: { min: 0, max: 3_650, step: 1 },
     defaultValue: 0,
     labelKey: "settings.fields.agentRunsRetentionDays.label",
@@ -79,7 +111,7 @@ export const agentRetentionDaysSettings = {
     group: "retention",
     name: "智能体评估记录保留天数",
     type: "integer",
-    schema: logRetentionSchema,
+    schema: retentionDaysSchema,
     numberRange: { min: 0, max: 3_650, step: 1 },
     defaultValue: 0,
     labelKey: "settings.fields.agentEvaluationsRetentionDays.label",
@@ -92,7 +124,7 @@ export const agentRetentionDaysSettings = {
     group: "retention",
     name: "已归档对话保留天数",
     type: "integer",
-    schema: logRetentionSchema,
+    schema: retentionDaysSchema,
     numberRange: { min: 0, max: 3_650, step: 1 },
     defaultValue: 0,
     labelKey: "settings.fields.agentArchivedThreadsRetentionDays.label",
@@ -148,6 +180,8 @@ export const retentionSettings = defineSettingGroup({
         "sys.log.auditRetentionDays",
         "sys.log.loginRetentionDays",
         "sys.log.jobRetentionDays",
+        notificationRetentionDaysSettings.inbox.key,
+        notificationRetentionDaysSettings.delivery.key,
       ],
     },
     {
@@ -168,6 +202,7 @@ export const retentionSettings = defineSettingGroup({
   settings: [
     exportRetentionDaysSetting,
     ...Object.values(logRetentionDaysSettings),
+    ...Object.values(notificationRetentionDaysSettings),
     ...Object.values(agentRetentionDaysSettings),
     logColdArchiveEnabledSetting,
     logColdArchivePrefixSetting,

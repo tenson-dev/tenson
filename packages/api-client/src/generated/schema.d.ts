@@ -25533,7 +25533,6 @@ export interface components {
             title: string;
             /** @enum {string} */
             noticeType: "notice" | "announcement";
-            actionUrl: string | null;
             excerpt: string;
             publicationNumber: number;
             publishedAt: string | null;

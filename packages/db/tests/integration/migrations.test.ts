@@ -159,6 +159,121 @@ describe("@tenson/db standalone production migration CLI", () => {
     }
   });
 
+  it("upgrades 0006 targeted publications to per-User Notifications without changing Notices or their receipts", async () => {
+    const admin = createDbPool(databaseUrl, { max: 1 });
+    try {
+      await admin.query("CREATE DATABASE notification_upgrade");
+    } finally {
+      await admin.end();
+    }
+    const pool = createDbPool(new URL("/notification_upgrade", databaseUrl).href, { max: 1 });
+    const migrations = resolveMigrationsFolder();
+    const apply = async (file: string) =>
+      pool.query(await readFile(resolve(migrations, file), "utf8"));
+    try {
+      for (const file of [
+        "0000_initial.sql",
+        "0001_knowledge_sections.sql",
+        "0002_colorful_champions.sql",
+        "0003_careless_rictor.sql",
+        "0004_optimal_amazoness.sql",
+        "0005_damp_black_widow.sql",
+        "0006_known_richard_fisk.sql",
+      ])
+        await apply(file);
+
+      await pool.query(`
+        INSERT INTO sys_users (id, username, name, email) VALUES
+          ('alice', 'alice', 'Alice', 'alice@example.test'),
+          ('bob', 'bob', 'Bob', 'bob@example.test');
+        INSERT INTO sys_notices
+          (title, status, publication_number, recipient_user_ids, action_url, content, published_at)
+        VALUES
+          ('News', 'published', 2, NULL, NULL,
+           '{"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"Everyone"}]}]}',
+           '2026-05-01T00:00:00Z'),
+          ('Health', 'published', 1, '{alice,bob}', '/system/webhooks',
+           '{"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"Unhealthy"}]}]}',
+           '2026-05-02T00:00:00Z'),
+          ('Briefing', 'published', 1, '{alice}', '/agent/automations?automationId=3&runId=7',
+           '{"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"第一段"}]},
+             {"type":"paragraph"},{"type":"paragraph","content":[{"type":"text","text":"末段"}]}]}',
+           '2026-05-03T00:00:00Z'),
+          ('History', 'published', 1, '{bob}', NULL,
+           '{"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"No link"}]}]}',
+           '2026-05-04T00:00:00Z');
+        INSERT INTO sys_notice_reads (notice_id, publication_number, user_id, read_at)
+          SELECT id, publication_number, 'alice', '2026-05-05T01:02:03.456Z'
+          FROM sys_notices WHERE title IN ('News', 'Health');
+      `);
+      await apply("0007_notification_hub.sql");
+
+      const db = createDb(pool);
+      const {
+        sysNotifications: notifications,
+        sysNotices: notices,
+        sysNoticeReads: reads,
+      } = schema;
+      const health = {
+        topicKey: "ops.webhook_health",
+        severity: "warning",
+        title: "Health",
+        body: "Unhealthy",
+        actionUrl: "/system/webhooks",
+        createdAt: new Date("2026-05-02T00:00:00Z"),
+      };
+      const readAt = new Date("2026-05-05T01:02:03.456Z");
+      expect(
+        await db
+          .select()
+          .from(notifications)
+          .orderBy(notifications.createdAt, notifications.userId),
+      ).toMatchObject([
+        { ...health, userId: "alice", readAt },
+        { ...health, userId: "bob", readAt: null },
+        {
+          title: "Briefing",
+          userId: "alice",
+          topicKey: "agent.automation",
+          body: "第一段\n\n末段",
+          actionUrl: "/agent/automations?automationId=3&runId=7",
+          createdAt: new Date("2026-05-03T00:00:00Z"),
+          readAt: null,
+        },
+        {
+          title: "History",
+          userId: "bob",
+          topicKey: "legacy.notice",
+          body: "No link",
+          actionUrl: null,
+          createdAt: new Date("2026-05-04T00:00:00Z"),
+          readAt: null,
+        },
+      ]);
+      expect(await db.select().from(notices)).toMatchObject([
+        {
+          title: "News",
+          publicationNumber: 2,
+          status: "published",
+          content: { content: [{ content: [{ text: "Everyone" }] }] },
+        },
+      ]);
+      expect(await db.select().from(reads)).toMatchObject([
+        { publicationNumber: 2, userId: "alice", readAt },
+      ]);
+      expect(
+        (
+          await pool.query(`
+        SELECT column_name FROM information_schema.columns
+        WHERE table_name = 'sys_notices' AND column_name IN ('recipient_user_ids', 'action_url')
+      `)
+        ).rows,
+      ).toEqual([]);
+    } finally {
+      await pool.end();
+    }
+  });
+
   it("upgrades 0003 bindings and preserves run attribution after thread deletion", async () => {
     const admin = createDbPool(databaseUrl, { max: 1 });
     try {

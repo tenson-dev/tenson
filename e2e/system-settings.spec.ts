@@ -81,13 +81,15 @@ test("系统设置从默认值初始化，站点名称跨页面即时生效并�
   for (const [tab, count] of [
     ["基础设置", 3],
     ["安全策略", 8],
-    ["数据留存", 9],
+    ["数据留存", 11],
   ] as const) {
     await selectTab(page.getByRole("tab", { name: tab, exact: true }));
     const panel = page.getByRole("tabpanel", { name: tab });
     await expect(panel.locator('[data-slot="field"]')).toHaveCount(count);
     await expect(panel.getByRole("button", { name: "恢复本组默认" })).toBeDisabled();
   }
+  await expect(page.getByRole("textbox", { name: "个人通知保留天数" })).toHaveValue("90");
+  await expect(page.getByRole("textbox", { name: "通知投递记录保留天数" })).toHaveValue("30");
 
   try {
     await selectTab(page.getByRole("tab", { name: "基础设置", exact: true }));

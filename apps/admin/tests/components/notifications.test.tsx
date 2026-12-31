@@ -49,7 +49,6 @@ const notice: ApiComponents["schemas"]["NoticeInboxItem"] = {
   publicationNumber: 1,
   title: "周末维护",
   noticeType: "notice",
-  actionUrl: null,
   excerpt: "维护摘要",
   isRead: false,
   publishedAt: createdAt,
@@ -540,29 +539,25 @@ it.each(["workbench", "Notification Center"])(
   },
 );
 
-it("navigates linked Notices without sending a read receipt during Impersonation", async () => {
-  const actionUrl = "/?tab=briefing";
+it("navigates linked Notifications without sending a read receipt during Impersonation", async () => {
+  const actionUrl = "/?tab=deliveries";
   server.use(
-    api.get("/api/notices/inbox", ({ response }) =>
+    api.get("/api/notifications", ({ response }) =>
       response(200).json({
-        items: [{ ...notice, actionUrl }],
+        items: [{ ...notification, actionUrl }],
+        groups: ["ops"],
         total: 1,
         unreadCount: 1,
         page: 1,
         pageSize: 1,
       }),
     ),
-    api.post("/api/notices/inbox/{id}/read", () =>
+    api.post("/api/notifications/{id}/read", () =>
       Response.json({ message: "Forbidden" }, { status: 403 }),
     ),
   );
-  const { sheet, router } = await openBell(2, true);
-  await performAgentAction({
-    ref: expectNamedControls(["通知分区"], sheet)("通知分区"),
-    action: "setValue",
-    args: ["公告"],
-  });
-  const title = "周末维护 (#7)";
+  const { sheet, router } = await openBell(1, true);
+  const title = "Webhook 投递异常 (#event-1)";
   await within(sheet).findByRole("button", { name: title });
   await performAgentAction({ ref: expectNamedControls([title], sheet)(title), action: "press" });
   await waitFor(() => expect(router.state.location.href).toBe(actionUrl));

@@ -40,6 +40,7 @@ export {
   logColdArchiveEnabledSetting,
   logColdArchivePrefixSetting,
   logRetentionDaysSettings,
+  notificationRetentionDaysSettings,
   retentionSettings,
 } from "./retention";
 export {

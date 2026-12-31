@@ -291,6 +291,16 @@ export default {
         description:
           "0～3650 の整数を入力してください。0 を指定するとジョブログを無期限に保持します。",
       },
+      notificationRetentionDays: {
+        label: "個人通知の保持日数",
+        description:
+          "作成日からの保持日数を 0～3650 の整数で指定します。0 で無期限に保持します。お知らせは対象外です。",
+      },
+      notificationDeliveryRetentionDays: {
+        label: "通知配信記録の保持日数",
+        description:
+          "作成日からの保持日数を 0～3650 の整数で指定します。終了した配信の記録だけを削除します。0 で無期限に保持します。",
+      },
       agentRunsRetentionDays: {
         label: "エージェント実行履歴の保持日数",
         description:

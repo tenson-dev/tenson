@@ -1,5 +1,5 @@
 {
-  "id": "e252b1a8-1bf3-4b03-b565-939a594e1e8f",
+  "id": "12b820a8-2427-4748-9be8-040fd133f899",
   "prevId": "331c3a07-36ff-42b8-b67b-bdacd5f6768e",
   "version": "7",
   "dialect": "postgresql",
@@ -8323,23 +8323,11 @@
             "cycle": false
           }
         },
-        "action_url": {
-          "name": "action_url",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
         "title": {
           "name": "title",
           "type": "text",
           "primaryKey": false,
           "notNull": true
-        },
-        "recipient_user_ids": {
-          "name": "recipient_user_ids",
-          "type": "text[]",
-          "primaryKey": false,
-          "notNull": false
         },
         "notice_type": {
           "name": "notice_type",

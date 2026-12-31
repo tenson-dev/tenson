@@ -161,6 +161,8 @@ describe("System Setting management and runtime delivery", () => {
     const reset = "/api/settings/retention/reset";
     const { audit, login } = logRetentionDaysSettings;
     const exportDays = exportRetentionDaysSetting;
+    const inbox = "sys.notification.retentionDays";
+    const delivery = "sys.notification.deliveryRetentionDays";
     const overrides = () =>
       harness.db
         .select({ key: schema.sysConfigs.configKey, value: schema.sysConfigs.configValue })
@@ -176,25 +178,40 @@ describe("System Setting management and runtime delivery", () => {
     expect(initial.status).toBe(200);
     const allSettings = listSettingsResponseSchema.parse(await initial.json());
     expect(allSettings.groups.map(({ id }) => id)).not.toContain("agent");
-    expect(allSettings.groups.flatMap(({ items }) => items)).toEqual(
+    const items = allSettings.groups.flatMap(({ items }) => items);
+    expect(items).toEqual(
       systemSettings.groups.flatMap(({ settings }) =>
         settings.map(({ key }) =>
           expect.objectContaining({ key, source: "default", configured: false }),
         ),
       ),
     );
+    expect(items.find(({ key }) => key === inbox)).toMatchObject({ source: "default", value: 90 });
+    expect(items.find(({ key }) => key === delivery)).toMatchObject({
+      source: "default",
+      value: 30,
+    });
     expect(await overrides()).toEqual([]);
 
     const invalid = await admin.json(path, "PATCH", { [audit.key]: 0, [exportDays.key]: 366 });
     expect(invalid.status).toBe(400);
     expect(await overrides()).toEqual([]);
 
-    const saved = await admin.json(path, "PATCH", { [audit.key]: 0, [exportDays.key]: 14 });
+    const saved = await admin.json(path, "PATCH", {
+      [audit.key]: 0,
+      [exportDays.key]: 14,
+      [inbox]: 0,
+      [delivery]: 3_650,
+    });
     expect(saved.status).toBe(200);
+    expect(await readItem(inbox)).toMatchObject({ source: "config", value: 0 });
+    expect(await readItem(delivery)).toMatchObject({ source: "config", value: 3_650 });
     expect(await overrides()).toEqual(
       expect.arrayContaining([
         { key: audit.key, value: "0" },
         { key: exportDays.key, value: "14" },
+        { key: inbox, value: "0" },
+        { key: delivery, value: "3650" },
       ]),
     );
     expect(await (await anonymous.request(publicPath)).json()).toEqual(publicSettingsDefaults);

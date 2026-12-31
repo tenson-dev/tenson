@@ -287,6 +287,16 @@ export default {
         label: "Job Log retention days",
         description: "Enter a whole number from 0 to 3650. Use 0 to keep Job Logs indefinitely.",
       },
+      notificationRetentionDays: {
+        label: "Personal Notification retention days",
+        description:
+          "Keep Notifications for 0 to 3650 days from creation. Use 0 to keep them indefinitely. This setting does not affect Notices.",
+      },
+      notificationDeliveryRetentionDays: {
+        label: "Notification Delivery retention days",
+        description:
+          "Keep records for 0 to 3650 days from creation. Only deliveries in a terminal state are removed. Use 0 to keep them indefinitely.",
+      },
       agentRunsRetentionDays: {
         label: "Agent Run retention days",
         description:

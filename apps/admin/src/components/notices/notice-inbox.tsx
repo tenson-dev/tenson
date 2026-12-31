@@ -1,6 +1,5 @@
 import { Notification02Icon, Tick02Icon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
-import { useRouter } from "@tanstack/react-router";
 import type { ApiComponents } from "@tenson/api-client";
 import { DICT_CODES } from "@tenson/shared";
 import { DictBadge } from "@tenson/ui/blocks/dict-badge";
@@ -17,7 +16,6 @@ import { useId, useRef, useState } from "react";
 import { useTranslations } from "use-intl";
 
 import { $api } from "../../lib/api/client";
-import { sanitizeRedirectTarget } from "../../lib/auth/redirect";
 import { usePageBounds } from "../../lib/hooks/use-page-bounds";
 import type { NoticePublication } from "../../lib/notices/inbox";
 import { QueryErrorAlert } from "../feedback/query-error-alert";
@@ -31,14 +29,7 @@ type NoticeFilter = "all" | "unread";
 type NoticeItem = ApiComponents["schemas"]["NoticeInboxItem"];
 const noticeLabel = (item: NoticeItem) => `${item.title} (#${item.id})`;
 
-export function NoticeInbox({
-  onNavigate,
-  readOnly,
-}: {
-  onNavigate: () => void;
-  readOnly: boolean;
-}) {
-  const router = useRouter();
+export function NoticeInbox({ readOnly }: { readOnly: boolean }) {
   const labelId = useId();
   const t = useTranslations("notice");
   const [page, setPage] = useState(1);
@@ -70,15 +61,6 @@ export function NoticeInbox({
     inboxQuery.data?.total,
     setPage,
   );
-
-  async function openNotice(item: NoticeItem) {
-    if (!item.actionUrl) return setPublication(item);
-    const href = sanitizeRedirectTarget(item.actionUrl, "");
-    if (!href) return;
-    if (!readOnly && !item.isRead) await markRead(item);
-    onNavigate();
-    await router.navigate({ href });
-  }
 
   return (
     <div className="space-y-3 py-2">
@@ -154,7 +136,7 @@ export function NoticeInbox({
                   className="block min-w-0 flex-1 space-y-1 text-start"
                   onClick={(event) => {
                     trigger.current = event.currentTarget;
-                    void openNotice(item);
+                    setPublication(item);
                   }}
                   onFocus={preloadNoticePreview}
                   onPointerEnter={preloadNoticePreview}

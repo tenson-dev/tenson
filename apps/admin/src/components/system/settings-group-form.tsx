@@ -331,6 +331,7 @@ function SettingControl({
       return (
         <NumberInput
           {...inputAttrs}
+          className="[--input:var(--muted-foreground)] [--ring:var(--foreground)] [&_[data-slot=number-input-group]]:focus-within:ring-foreground"
           disabled={disabled}
           inputId={id}
           max={definition.numberRange?.max}

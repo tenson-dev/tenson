@@ -236,6 +236,8 @@ export default {
       audit: "Audit Logs",
       login: "Login Logs",
       job: "Job Logs",
+      notification: "Personal Notifications",
+      delivery: "Notification Deliveries",
       unknownRetention: "Retention period undetermined",
       pending: "Pending",
       processing: "In progress",
@@ -292,7 +294,7 @@ export default {
     cleanupExpiredLogs: {
       name: "Clean up expired logs",
       description:
-        "Deletes expired Audit Logs, Login Logs, and completed Job Logs in batches according to their retention periods.",
+        "Deletes expired Audit Logs, Login Logs, personal Notifications, and terminal Job Logs and Notification Deliveries in batches.",
       payloadHint:
         "Set dryRun to true to preview the cleanup. Optional fields are auditRetentionDays, loginRetentionDays, jobRetentionDays, batchSize, and maxDeletePerTable.",
     },
