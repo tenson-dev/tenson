@@ -37,6 +37,43 @@ describe("Notification Delivery", () => {
   let h: ApiTestHarness;
   afterEach(async () => h?.dispose());
 
+  it("does not mark a live signal delivered when Redis rejects publication", async () => {
+    h = await createApiTestHarness({
+      seed: true,
+      domainEvents: [changed],
+      notifications: {
+        topics: [{ ...topic, defaultChannels: ["in_app"] }],
+        definitions: [
+          defineNotification({
+            ...definition,
+            inAppMode: "live_signal",
+            liveSignalEvent: { type: "agent.approval.changed", payload: {} },
+          }),
+        ],
+      },
+    });
+    const user = crypto.randomUUID();
+    await h.redis.acl("SETUSER", user, "on", "nopass", "~*", "&*", "+@all", "-publish");
+    try {
+      await h.redis.auth(user, "");
+      await h.domainEventBus.publish(changed.type, {
+        users: [h.seeded!.superAdminUserId],
+        message: "Refresh",
+      });
+      expect(await h.db.select().from(deliveries)).toMatchObject([
+        {
+          channel: "in_app",
+          status: "dead_letter",
+          deliveredAt: null,
+          errorSummary: "transport_rejected",
+        },
+      ]);
+    } finally {
+      await h.redis.auth("default", "");
+      await h.redis.acl("DELUSER", user);
+    }
+  });
+
   it("keeps a failed insert private and applies the cooldown only to committed Notifications", async () => {
     h = await createApiTestHarness({
       seed: true,
@@ -165,6 +202,141 @@ describe("Notification Delivery", () => {
       )
       .toMatchObject({ status: "delivered", payloadEncrypted: null, attempts: 1 });
     expect(received).toEqual(["Next report"]);
+  });
+
+  it("cancels queued email when a recipient is disabled or the original address no longer belongs to them", async () => {
+    const sent: string[] = [];
+    h = await createApiTestHarness({
+      seed: true,
+      domainEvents: [changed],
+      notifications: {
+        topics: [{ ...topic, defaultChannels: ["email"] }],
+        definitions: [definition],
+      },
+      mail: {
+        provider: "smtp",
+        degraded: false,
+        async sendMail(message) {
+          sent.push(...message.to);
+          return { delivered: true, provider: "smtp", degraded: false };
+        },
+      },
+    });
+    const users = schema.sysUsers;
+    const create = (username: string) =>
+      h.createUser({
+        username,
+        name: username,
+        password: "Password123!",
+        email: username + "@example.test",
+        deptId: h.seeded!.rootDepartment.id,
+      });
+    const disabled = await create("disabled");
+    const moved = await create("moved");
+    await h.domainEventBus.publish(changed.type, {
+      users: [disabled.id, moved.id],
+      message: "Private report",
+    });
+    await h.db.update(users).set({ banned: true }).where(eq(users.id, disabled.id));
+    await h.db
+      .update(users)
+      .set({ email: "replacement@example.test" })
+      .where(eq(users.id, moved.id));
+    await h.notifications.startWorker().waitUntilReady();
+    await expect
+      .poll(async () =>
+        h.db
+          .select({ status: deliveries.status, payload: deliveries.payloadEncrypted })
+          .from(deliveries),
+      )
+      .toEqual([
+        { status: "cancelled", payload: null },
+        { status: "cancelled", payload: null },
+      ]);
+    expect(sent).toEqual([]);
+  });
+
+  it("records a preparation failure without consuming transport attempts for unreadable ciphertext", async () => {
+    const sent: string[] = [];
+    h = await createApiTestHarness({
+      mail: {
+        provider: "smtp",
+        degraded: false,
+        async sendMail(message) {
+          sent.push(message.text);
+          return { delivered: true, provider: "smtp", degraded: false };
+        },
+      },
+    });
+    await h.db.insert(deliveries).values({
+      id: crypto.randomUUID(),
+      topicKey: "ops.webhook_health",
+      eventType: "webhook.health_degraded",
+      channel: "email",
+      status: "pending",
+      payloadEncrypted: "invalid-ciphertext",
+    });
+    await h.notifications.startWorker().waitUntilReady();
+    await waitForCondition(
+      async () => (await h.db.$count(deliveries, eq(deliveries.status, "dead_letter"))) === 1,
+      6000,
+    );
+    expect(await h.db.select().from(deliveries)).toMatchObject([
+      {
+        attempts: 0,
+        errorSummary: "preparation_failed",
+      },
+    ]);
+    expect(sent).toEqual([]);
+  });
+
+  it("closes a lost claim without discarding the receipt of an equally old active job", async () => {
+    const gate = Promise.withResolvers<void>();
+    const sent: string[] = [];
+    h = await createApiTestHarness({
+      seed: true,
+      domainEvents: [changed],
+      notifications: {
+        topics: [{ ...topic, defaultChannels: ["email"] }],
+        definitions: [definition],
+      },
+      mail: {
+        provider: "smtp",
+        degraded: false,
+        async sendMail(message) {
+          sent.push(message.text);
+          await gate.promise;
+          return { delivered: true, provider: "smtp", degraded: false };
+        },
+      },
+    });
+    const publish = (message: string) =>
+      h.domainEventBus.publish(changed.type, { users: [h.seeded!.superAdminUserId], message });
+    await publish("Lost");
+    const queue = h.notifications.queue.getQueue();
+    const [lost] = await queue.getWaiting();
+    await lost!.remove();
+    await h.db.update(deliveries).set({ status: "delivering", attempts: 1 });
+    await publish("Active");
+    const [active] = await queue.getWaiting();
+    const read = async (id: string) =>
+      (await h.db.select().from(deliveries).where(eq(deliveries.id, id)))[0]!;
+    try {
+      await h.notifications.startWorker().waitUntilReady();
+      await waitForCondition(() => sent.length === 1);
+      await h.db.update(deliveries).set({ updatedAt: new Date(Date.now() - 60_000) });
+      await h.notifications.startWorker().waitUntilReady();
+      await waitForCondition(
+        async () => (await read(lost!.data.deliveryId)).status === "dead_letter",
+      );
+      expect((await read(active!.data.deliveryId)).status).toBe("delivering");
+    } finally {
+      gate.resolve();
+    }
+    await expect
+      .poll(() => read(active!.data.deliveryId))
+      .toMatchObject({ status: "delivered", attempts: 1 });
+    expect(sent).toEqual([expect.stringContaining("Active")]);
   });
 
   it("retains uncertain deliveries as dead letters without repeating a possible send", async () => {

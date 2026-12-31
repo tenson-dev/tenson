@@ -1,11 +1,12 @@
 import { type Database, matchesKeyword, schema } from "@tenson/db";
 import { REALTIME_EVENT_TYPES } from "@tenson/shared";
-import { and, desc, eq, inArray, isNull } from "drizzle-orm";
+import { and, desc, eq, inArray, isNull, notInArray } from "drizzle-orm";
 import type { z } from "zod";
 
 import { DomainError } from "../../lib/errors";
 import { recordCommittedAuditDiff } from "../../middlewares/audit";
 import type { RealtimeEventHub } from "../events/hub";
+import type { CurrentSessionDto } from "../sessions/schema";
 import type { NotificationTopic } from "./registry";
 import type { listNotificationsQuerySchema } from "./schema";
 
@@ -19,6 +20,18 @@ export function createNotificationService(
   eventHub: RealtimeEventHub,
 ) {
   const groupedTopics = Map.groupBy(topics.values(), (topic) => topic.group);
+
+  const privateTopics = [...topics.values()]
+    .filter((topic) => topic.ownerOnly)
+    .map((topic) => topic.key);
+
+  function visibleTo({ userId, impersonatedBy }: CurrentSessionDto) {
+    // 历史简报沿用原主题，迁移后的事件类型不能用来判断可见性。
+    return and(
+      eq(notifications.userId, userId),
+      impersonatedBy ? notInArray(topicKey, privateTopics) : undefined,
+    );
+  }
 
   function toItem(row: Pick<typeof notifications.$inferSelect, keyof typeof summary>) {
     return {
@@ -39,10 +52,10 @@ export function createNotificationService(
 
   return {
     async list(
-      userId: string,
+      session: CurrentSessionDto,
       { page, pageSize, keyword, group, unreadOnly }: z.output<typeof listNotificationsQuerySchema>,
     ) {
-      const owner = eq(notifications.userId, userId);
+      const owner = visibleTo(session);
       const filter = and(
         owner,
         inGroup(group),
@@ -68,11 +81,11 @@ export function createNotificationService(
       );
     },
 
-    async get(userId: string, notificationId: string) {
+    async get(session: CurrentSessionDto, notificationId: string) {
       const [row] = await db
         .select({ ...summary, body: notifications.body })
         .from(notifications)
-        .where(and(eq(notifications.userId, userId), eq(id, notificationId)));
+        .where(and(visibleTo(session), eq(id, notificationId)));
       if (!row) throw DomainError.notFound("errors.notFound");
       return { ...toItem(row), body: row.body };
     },

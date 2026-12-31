@@ -26,6 +26,7 @@ import {
 import { ConfirmActionDialog } from "../feedback/confirm-action-dialog";
 import { RefreshButton } from "../feedback/refresh-button";
 import { LogDateRangeFilter } from "../logs/log-date-range-filter";
+import { useGroupLabel } from "../notifications/notification-inbox";
 import { AdminPage, ServerDataTable } from "../table/server-data-table";
 
 type Delivery = ApiComponents["schemas"]["NotificationDeliveryItem"];
@@ -173,10 +174,15 @@ export function NotificationDeliveries({ query, tableState, updateSearch }: Deli
   const list = $api.useQuery("get", "/api/monitor/notifications/deliveries", { params: { query } });
   const channels = new Map(list.data?.channels.map(({ key, label }) => [key, label]));
   const topics = new Map(list.data?.topics.map(({ key, label }) => [key, label]));
+  const groupLabel = useGroupLabel();
   const facets = {
     status: statuses.map((value) => ({ value, label: t(`states.${value}`) })),
     channel: Array.from(channels, ([value, label]) => ({ value, label })),
-    topicKey: Array.from(topics, ([value, label]) => ({ value, label })),
+    topicKey: (list.data?.topics ?? []).map(({ key, label, group }) => ({
+      value: key,
+      label,
+      group: groupLabel(group),
+    })),
     eventType: (list.data?.eventTypes ?? []).map((value) => ({ value, label: value })),
   };
   const columns: DataTableColumnDefList<Delivery> = [
@@ -353,15 +359,12 @@ export function NotificationDeliveries({ query, tableState, updateSearch }: Deli
             ))}
             <LogDateRangeFilter
               startAt={query.createdFrom}
-              endAt={query.createdTo}
+              endBefore={query.createdTo}
               onChange={({ startAt, endBefore }) =>
                 updateSearch({
                   page: 1,
                   createdFrom: startAt,
-                  // The picker emits the next midnight. Delivery filters include the upper bound.
-                  createdTo: endBefore
-                    ? new Date(Date.parse(endBefore) - 1).toISOString()
-                    : undefined,
+                  createdTo: endBefore,
                 })
               }
             />

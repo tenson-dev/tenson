@@ -88,6 +88,9 @@ export function createEventsRoute(
         runtime.eventHub.attachStream(stream, {
           userId: authCtx.userId,
           sessionId: authCtx.sessionId,
+          canReceive: authCtx.impersonatedBy
+            ? runtime.notifications.visibleDuringImpersonation
+            : undefined,
           locale: getRequestPreferences(c).locale,
           signal: c.req.raw.signal,
           heartbeatMs: options?.heartbeatMs,

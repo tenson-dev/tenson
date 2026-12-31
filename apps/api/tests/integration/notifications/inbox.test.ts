@@ -213,7 +213,55 @@ describe("Personal Notification inbox", () => {
     }
   });
 
+  it("keeps private Notification events and owner counts out of live and replayed Impersonation streams", async () => {
+    const operator = await h.signIn("admin", "Admin123!");
+    operator.applyResponse(await operator.json("/api/users/" + userId + "/impersonate", "POST"));
+    const stream = await operator.openSseStream();
+    const first = await stream.nextEvent("connected");
+    const created = (topicKey: string) =>
+      h.eventHub.publishToUser(userId, {
+        type: "notification.created",
+        payload: {
+          topicKey,
+          title: topicKey,
+          severity: "info",
+          notificationId: topicKey,
+          silent: false,
+        },
+      });
+    try {
+      await created("agent.automation");
+      await reader.json(path + "/n1/read", "POST");
+      await created(notification.topicKey);
+      expect(await stream.nextChunk()).toMatchObject({
+        event: "notification.created",
+        data: expect.stringContaining(notification.topicKey),
+      });
+    } finally {
+      await stream.close();
+    }
+    const replay = await operator.openSseStream(undefined, { "last-event-id": first.id! });
+    try {
+      await replay.nextEvent("connected");
+      expect(await replay.nextChunk()).toMatchObject({
+        event: "notification.created",
+        data: expect.stringContaining(notification.topicKey),
+      });
+    } finally {
+      await replay.close();
+    }
+  });
+
   it("keeps the target User's inbox read-only during Impersonation", async () => {
+    await h.db.insert(schema.sysNotifications).values({
+      ...notification,
+      id: "briefing",
+      userId,
+      topicKey: "agent.automation",
+      eventType: "notice.migrated",
+      body: "Confidential briefing",
+      actionUrl: "/agent/automations",
+    });
     const operator = await h.signIn("admin", "Admin123!");
     const response = operator.applyResponse(
       await operator.json("/api/users/" + userId + "/impersonate", "POST"),
@@ -221,8 +269,17 @@ describe("Personal Notification inbox", () => {
     expect(response.status).toBe(200);
     expect(await (await operator.request(path)).json()).toMatchObject({ total: 2, unreadCount: 2 });
     expect((await operator.request(path + "/n1")).status).toBe(200);
+    expect((await operator.request(path + "/briefing")).status).toBe(404);
+    expect(await (await operator.request(path + "?keyword=Confidential")).json()).toMatchObject({
+      items: [],
+      total: 0,
+      unreadCount: 2,
+    });
+    expect(await (await reader.request(path + "/briefing")).json()).toMatchObject({
+      body: "Confidential briefing",
+    });
     expect((await operator.json(path + "/n1/read", "POST")).status).toBe(403);
     expect((await operator.json(path + "/read-all", "POST")).status).toBe(403);
-    expect(await (await reader.request(path)).json()).toMatchObject({ unreadCount: 2 });
+    expect(await (await reader.request(path)).json()).toMatchObject({ unreadCount: 3 });
   });
 });

@@ -1,5 +1,5 @@
 import type { ApiComponents } from "@tenson/api-client";
-import { validationMessage } from "@tenson/shared";
+import { quietHoursTimeSchema } from "@tenson/shared";
 import { Button } from "@tenson/ui/components/button";
 import {
   Card,
@@ -20,7 +20,6 @@ import {
 } from "@tenson/ui/components/table";
 import { cn } from "@tenson/ui/lib/utils";
 import { useTranslations } from "use-intl";
-import { z } from "zod";
 
 import { useApiAction } from "../../lib/api/api-action";
 import { $api } from "../../lib/api/client";
@@ -32,8 +31,7 @@ import { notificationPanelClass } from "../notifications/notification-reader";
 
 type Preferences = ApiComponents["schemas"]["NotificationPreferences"];
 type Props = { readOnly: boolean; openRegionalPreferences: () => void };
-const time = z.iso.time({ precision: -1, error: validationMessage("validation.quietHoursTime") });
-const timeValidators = { onBlur: time, onSubmit: time };
+const timeValidators = { onBlur: quietHoursTimeSchema, onSubmit: quietHoursTimeSchema };
 
 function switches(channels: Pick<Preferences["channels"][number], "key" | "enabled">[]) {
   return Object.fromEntries(channels.map(({ key, enabled }) => [key, enabled]));

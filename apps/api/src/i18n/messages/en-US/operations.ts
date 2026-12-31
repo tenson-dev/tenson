@@ -103,6 +103,11 @@ export default {
     title: "Critical security notifications",
     description: "Urgent updates about account security or compliance.",
   },
+  notificationDeliveryErrors: {
+    transportRejected: "Notification transport did not accept the message",
+    outcomeUnknown: "Notification Delivery outcome unknown after interruption",
+    preparationFailed: "Failed to prepare the notification for delivery.",
+  },
   notificationChannels: { email: "Email", inApp: "In-app notifications" },
   jobFailureAlert: {
     title: "Scheduled Job failures",

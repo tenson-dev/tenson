@@ -8,8 +8,9 @@ export {
 import { createHash, randomUUID } from "node:crypto";
 
 import { type Database, encryptField, type FieldCryptoKeyRing, schema } from "@tenson/db";
+import { REALTIME_EVENT_TYPES, type RealtimeEnvelope } from "@tenson/shared";
 import { siteNameSetting } from "@tenson/shared/settings";
-import { and, eq, inArray, isNull, sql } from "drizzle-orm";
+import { and, eq, inArray, sql } from "drizzle-orm";
 import type { Redis } from "ioredis";
 
 import { getSystemRegionalPreferences } from "../../lib/http/i18n";
@@ -27,7 +28,7 @@ import type { DomainEventDefinition, DomainEventRegistry } from "../domain-event
 import type { RealtimeEventHub } from "../events/hub";
 import type { SettingsReader } from "../settings/reader";
 import { inAppChannel, emailChannel } from "./channels";
-import { assertNotificationAction, notificationBody, renderNotificationEmail } from "./email";
+import { renderNotification, renderNotificationEmail } from "./email";
 import { defaultNotificationPreferences, topicChannel } from "./preferences";
 import { quietHoursDelay } from "./quiet-hours";
 import {
@@ -38,8 +39,10 @@ import {
 } from "./registry";
 import {
   type NotificationJob,
+  activeRecipient,
   enqueueNotifications,
   payloadContext,
+  queuedDeliveryColumns,
   startNotificationWorker,
   RETRY_DELAY_MS,
 } from "./worker";
@@ -62,13 +65,13 @@ export function createNotificationHub(deps: {
   db: Database;
   redis: Redis;
   queueRegistry: QueueRegistry;
-  fieldCryptoKeyRing: FieldCryptoKeyRing;
+  fieldCryptoKeyRing: FieldCryptoKeyRing | undefined;
   events: DomainEventRegistry;
   settings: SettingsReader;
   eventHub: RealtimeEventHub;
   appUrl?: string;
   mailer: () => MailNotificationAdapter | undefined;
-  options: NotificationOptions;
+  options: NotificationOptions & Required<Pick<NotificationOptions, "topics" | "definitions">>;
 }) {
   const { db, redis, queueRegistry, fieldCryptoKeyRing, events, settings, options } = deps;
   const inApp = inAppChannel(deps.eventHub);
@@ -107,14 +110,7 @@ export function createNotificationHub(deps: {
         })
         .from(u)
         .leftJoin(p, eq(p.userId, u.id))
-        .where(
-          and(
-            inArray(u.id, ids),
-            isNull(u.deletedAt),
-            eq(u.banned, false),
-            eq(u.serviceAccount, false),
-          ),
-        );
+        .where(and(inArray(u.id, ids), activeRecipient));
       const external = await externalRecipients(db, definition.externalEmails?.() ?? []);
       if (!users.length && !external.length) continue;
       const dedupeKey = definition.dedupeKey?.(data);
@@ -141,7 +137,7 @@ export function createNotificationHub(deps: {
         const severity = definition.severity;
         const message = definition.render(data, defaults, { canAct: false });
         const mail =
-          deps.mailer()?.degraded === false
+          fieldCryptoKeyRing && deps.mailer()?.degraded === false
             ? renderNotificationEmail({ ...message, ...defaults, severity, siteName })
             : null;
         for (const address of external) {
@@ -164,7 +160,7 @@ export function createNotificationHub(deps: {
             destinationMasked: maskMailAddress(address),
             status: payload ? "pending" : "skipped_degraded",
             payloadEncrypted: payload
-              ? encryptField(JSON.stringify(payload), fieldCryptoKeyRing, payloadContext(id))
+              ? encryptField(JSON.stringify(payload), fieldCryptoKeyRing!, payloadContext(id))
               : null,
           });
         }
@@ -181,13 +177,15 @@ export function createNotificationHub(deps: {
         if (receipt) receipts.set(user.id, receipt);
         const canAct = !actionRecipients || actionRecipients.has(user.id);
         const rendered = definition.render(data, preferences, { canAct });
-        if (rendered.actionUrl !== undefined) assertNotificationAction(rendered.actionUrl);
-        const message = {
-          title: rendered.title,
-          body: notificationBody(rendered, preferences),
-          actionUrl: canAct ? rendered.actionUrl : undefined,
-        };
         const severity = definition.severity;
+        const { message, email: formatEmail } = renderNotification({
+          ...rendered,
+          ...preferences,
+          actionUrl: canAct ? rendered.actionUrl : undefined,
+          severity,
+          siteName,
+          appUrl: deps.appUrl,
+        });
         const subscriptions = user.subscriptions ?? defaultNotificationPreferences;
         const delay =
           subscriptions.quietHoursEnabled && !topic.mandatory
@@ -241,27 +239,37 @@ export function createNotificationHub(deps: {
         }
         if (enabled.has(inApp.key)) {
           // A live task owns its current state. Refresh it without adding a second, stale inbox item.
-          signals.push(
-            liveSignal
-              ? () => deps.eventHub.publishToUser(user.id, liveSignal)
-              : () =>
-                  inApp.send(
-                    { ...payload, address: user.id, silent: delay > 0 },
-                    AbortSignal.timeout(15000),
-                  ),
-          );
+          const id = randomUUID();
+          if (liveSignal) {
+            // 实时信号没有收件箱快照，Redis 接受发布才算送达。
+            signals.push(async () => {
+              const accepted = await deps.eventHub.publishToUser(user.id, liveSignal);
+              const now = new Date();
+              await db
+                .update(deliveries)
+                .set({
+                  status: accepted ? "delivered" : "dead_letter",
+                  deliveredAt: accepted ? now : null,
+                  errorSummary: accepted ? null : "transport_rejected",
+                  updatedAt: now,
+                })
+                .where(eq(deliveries.id, id));
+            });
+          } else {
+            signals.push(() => inApp.send({ ...payload, address: user.id, silent: delay > 0 }));
+          }
           rows.push({
-            id: randomUUID(),
+            id,
             notificationId,
             eventType: event.type,
             topicKey,
             channel: inApp.key,
             recipientUserId: user.id,
             dedupeKey,
-            status: "delivered",
+            status: liveSignal ? "delivering" : "delivered",
             attempts: 1,
             maxAttempts: 1,
-            deliveredAt: new Date(),
+            deliveredAt: liveSignal ? null : new Date(),
           });
         }
         for (const channel of enabled) {
@@ -272,20 +280,13 @@ export function createNotificationHub(deps: {
           let status: typeof deliveries.$inferSelect.status;
           if (delay && topic.quietHoursPolicy === "suppress") status = "skipped_quiet_hours";
           else if (!destination) status = "skipped_no_destination";
-          else if (!adapter.available()) status = "skipped_degraded";
+          else if (!fieldCryptoKeyRing || !adapter.available()) status = "skipped_degraded";
           else status = delay ? "deferred" : "pending";
           let outbound: NotificationPayload | undefined;
           if (status === "pending" || status === "deferred") {
             outbound = { ...payload, address: destination!.address };
             if (adapter === email) {
-              const mail = renderNotificationEmail({
-                ...message,
-                emailSubject: rendered.emailSubject,
-                ...preferences,
-                severity,
-                siteName,
-                appUrl: deps.appUrl,
-              });
+              const mail = formatEmail();
               outbound = { ...outbound, title: mail.subject, body: mail.text, html: mail.html };
             }
           }
@@ -304,7 +305,7 @@ export function createNotificationHub(deps: {
             payloadEncrypted: outbound
               ? encryptField(
                   JSON.stringify({ ...outbound, receipt }),
-                  fieldCryptoKeyRing,
+                  fieldCryptoKeyRing!,
                   payloadContext(id),
                 )
               : null,
@@ -314,15 +315,14 @@ export function createNotificationHub(deps: {
       if (!rows.length) continue;
       // PostgreSQL is the in-app delivery. Never announce a snapshot before it commits.
       const save = async (tx: Pick<Database, "insert" | "update">) => {
-        const saved = await tx.insert(deliveries).values(rows).returning({
-          recipientUserId: deliveries.recipientUserId,
-          channel: deliveries.channel,
-          id: deliveries.id,
-          status: deliveries.status,
-          maxAttempts: deliveries.maxAttempts,
-          attempts: deliveries.attempts,
-          nextAttemptAt: deliveries.nextAttemptAt,
-        });
+        const saved = await tx
+          .insert(deliveries)
+          .values(rows)
+          .returning({
+            recipientUserId: deliveries.recipientUserId,
+            channel: deliveries.channel,
+            ...queuedDeliveryColumns,
+          });
         // Queued channels have no provider result until the Worker commits the receipt.
         if (definition.receipt) {
           for (const entry of saved) {
@@ -392,6 +392,14 @@ export function createNotificationHub(deps: {
     topics: registry.topics,
     channels: registry.channels,
     eventTypes: [...registry.definitions.keys()],
+    visibleDuringImpersonation: (event: RealtimeEnvelope) => {
+      // 标读事件携带本人完整的未读总数，只有本人的标签页能共享它。
+      if (event.type === REALTIME_EVENT_TYPES.NOTIFICATION_READ) return false;
+      return (
+        event.type !== REALTIME_EVENT_TYPES.NOTIFICATION_CREATED ||
+        !registry.topics.get(event.payload.topicKey)?.ownerOnly
+      );
+    },
     dispatch,
     queue,
     cancelPending,
@@ -400,7 +408,7 @@ export function createNotificationHub(deps: {
         startNotificationWorker({
           db,
           redis,
-          fieldCryptoKeyRing,
+          fieldCryptoKeyRing: fieldCryptoKeyRing!,
           registry,
           queue: queue.getQueue(),
         }),

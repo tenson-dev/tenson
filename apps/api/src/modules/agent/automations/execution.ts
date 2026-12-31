@@ -113,14 +113,14 @@ async function failAutomation(
       ),
     )
     .returning();
-  if (!failed) return;
+  // 规则更新只隔离计数和暂停状态，已归属的运行仍要报告自己的失败。
   const automation = { userId: rule.userId, automationId: rule.id, name: rule.name };
   await runtime.domainEventBus.publish(automationFailed.type, {
     ...automation,
     runId,
     reason: failure,
   });
-  if (failed.pausedReason && !rule.pausedReason) {
+  if (failed?.pausedReason && !rule.pausedReason) {
     await runtime.domainEventBus.publish(automationPaused.type, {
       ...automation,
       reason: pauseKey,

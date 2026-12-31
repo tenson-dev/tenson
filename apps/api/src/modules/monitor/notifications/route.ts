@@ -78,12 +78,27 @@ export function createNotificationMonitorRoute(runtime: ApiRuntime) {
     });
   router.openapi(
     { ...replay, middleware: protectReplay("monitor:notification:replay") },
-    async (c) => c.json(await service.replay(requireAuthzContext(c), c.req.valid("param").id), 200),
+    async (c) =>
+      c.json(
+        await service.replay(
+          requireAuthzContext(c),
+          c.req.valid("param").id,
+          getRequestPreferences(c).locale,
+        ),
+        200,
+      ),
   );
   router.openapi(
     { ...batchReplay, middleware: protectReplay("monitor:notification:batch-replay") },
     async (c) =>
-      c.json(await service.batchReplay(requireAuthzContext(c), c.req.valid("json")), 200),
+      c.json(
+        await service.batchReplay(
+          requireAuthzContext(c),
+          c.req.valid("json"),
+          getRequestPreferences(c).locale,
+        ),
+        200,
+      ),
   );
   return router;
 }

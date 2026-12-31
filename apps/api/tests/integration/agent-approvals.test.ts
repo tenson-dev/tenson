@@ -194,6 +194,25 @@ it("delivers a private, redacted reminder when a durable chat disconnects", asyn
   });
 });
 
+it("retries the original approval reminder when its first delivery insert rolls back", async () => {
+  // PostgreSQL 序列不随事务回滚，仅让第一次投递写入失败。
+  await h.pool.query(`create sequence reminder_attempt;
+    alter table sys_notification_deliveries add constraint reject_first_reminder
+    check (event_type <> 'approval.pending' or nextval('reminder_attempt') > 1) not valid`);
+  try {
+    const id = await offlineApproval("retry-reminder");
+    await waitForCondition(async () => (await pendingEmail(id)).status === "delivered");
+    expect(mail.filter((message) => message.text.includes(id))).toHaveLength(1);
+    expect(await (await admin.request("/api/agent/runs/retry-reminder")).json()).toMatchObject({
+      interrupts: [{ notifiedAt: expect.any(String) }],
+    });
+  } finally {
+    await h.pool
+      .query(`alter table sys_notification_deliveries drop constraint reject_first_reminder;
+      drop sequence reminder_attempt`);
+  }
+});
+
 const preferencePath = "/api/me/notification-preferences";
 async function pendingEmail(interruptId: string) {
   const d = schema.sysNotificationDeliveries;
@@ -232,6 +251,29 @@ it("cancels a deferred reminder when a User decides during quiet hours", async (
           .status === "completed",
     );
   } finally {
+    await admin.json(preferencePath, "PATCH", { quietHoursEnabled: false });
+  }
+});
+
+it("audits an accepted decision as 202 even if cancelling a deferred reminder fails", async () => {
+  await admin.json(preferencePath, "PATCH", { quietHoursEnabled: true });
+  const id = await offlineApproval("committed");
+  const decide = path + "/" + id + "/decide";
+  await h.pool.query(
+    "alter table sys_notification_deliveries add constraint reject_cancel check (status <> 'cancelled') not valid",
+  );
+  try {
+    adapter.setResponses([{ text: "Rejected" }]);
+    expect((await admin.json(decide, "POST", { decision: "reject" })).status).toBe(500);
+    const logs = schema.sysAuditLogs;
+    const [audit] = await h.db.select().from(logs).where(eq(logs.path, decide));
+    expect(audit).toMatchObject({
+      statusCode: 202,
+      payload: { meta: { interruptId: id, runId: "committed", decision: "rejected" } },
+    });
+  } finally {
+    await h.pool.query("alter table sys_notification_deliveries drop constraint reject_cancel");
+    await h.notifications.cancelPending("approval:" + id);
     await admin.json(preferencePath, "PATCH", { quietHoursEnabled: false });
   }
 });

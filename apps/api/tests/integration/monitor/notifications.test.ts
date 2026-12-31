@@ -59,7 +59,7 @@ describe("Notification Delivery monitor", () => {
       status: "dead_letter",
       attempts: 3,
       destinationMasked: "s***@example.test",
-      errorSummary: "Notification transport did not accept the message",
+      errorSummary: "transport_rejected",
       providerMessageId: "secret@example.test",
       cancellationKey: "Confidential",
       dedupeKey: "Confidential",
@@ -209,7 +209,9 @@ describe("Notification Delivery monitor", () => {
         },
       ],
       channels: expect.arrayContaining([{ key: "email", label: "Email" }]),
-      topics: expect.arrayContaining([expect.objectContaining({ key: "ops.webhook_health" })]),
+      topics: expect.arrayContaining([
+        expect.objectContaining({ key: "ops.webhook_health", group: "ops" }),
+      ]),
       eventTypes: expect.arrayContaining(["webhook.health_degraded"]),
     });
     expect(JSON.stringify(body)).not.toMatch(
@@ -221,6 +223,77 @@ describe("Notification Delivery monitor", () => {
     });
     params.set("keyword", "secret@example.test");
     expect(await (await admin.request(base + "?" + params)).json()).toMatchObject({ total: 0 });
+  });
+
+  it("searches the displayed delivery diagnosis in the request language for both listing and replay", async () => {
+    await h.db
+      .insert(deliveries)
+      .values([
+        deadLetter("rejected"),
+        { ...deadLetter("interrupted"), errorSummary: "outcome_unknown" },
+        { ...deadLetter("unreadable"), errorSummary: "preparation_failed" },
+      ]);
+    for (const [locale, id, keyword] of [
+      ["zh-CN", "rejected", "通知渠道未接收消息"],
+      ["ja-JP", "interrupted", "送信が中断され、配信結果は不明です。"],
+      ["en-US", "unreadable", "Failed to prepare the notification for delivery."],
+    ] as const) {
+      const headers = { "accept-language": locale };
+      const list = await admin.request(base + "?" + new URLSearchParams({ keyword }), { headers });
+      expect(await list.json()).toMatchObject({ total: 1, items: [{ id, errorSummary: keyword }] });
+      const preview = await admin.json(
+        base + "/batch-replay",
+        "POST",
+        { filters: { keyword }, dryRun: true },
+        headers,
+      );
+      expect(await preview.json()).toMatchObject({ matched: 1 });
+    }
+  });
+
+  it("explains a reversed date range at the end field for listing and replay", async () => {
+    const filters = { createdFrom: "2026-02-02T00:00:00Z", createdTo: "2026-02-01T00:00:00Z" };
+    const headers = { "accept-language": "en-US" };
+    const list = await admin.request(base + "?" + new URLSearchParams(filters), { headers });
+    const replay = await admin.json(
+      base + "/batch-replay",
+      "POST",
+      { filters, dryRun: true },
+      headers,
+    );
+    const message = "The end date must not precede the start date.";
+    for (const [response, path] of [
+      [list, ["createdTo"]],
+      [replay, ["filters", "createdTo"]],
+    ] as const) {
+      expect(response.status).toBe(400);
+      expect(await response.json()).toMatchObject({ message, details: [{ path, message }] });
+    }
+  });
+
+  it("includes the last microseconds of a day and excludes the next midnight in listings and replays", async () => {
+    await h.db
+      .insert(deliveries)
+      .values([
+        deadLetter("end-of-day"),
+        { ...deadLetter("midnight"), createdAt: new Date("2026-02-01T00:00:00Z") },
+      ]);
+    await h.pool.query(
+      "update sys_notification_deliveries set created_at = '2026-01-31 23:59:59.999500+00' where id = 'end-of-day'",
+    );
+    const filters = { createdFrom: "2026-01-31T00:00:00Z", createdTo: "2026-02-01T00:00:00Z" };
+    expect(
+      await (await admin.request(base + "?" + new URLSearchParams(filters))).json(),
+    ).toMatchObject({
+      total: 1,
+      items: [{ id: "end-of-day" }],
+    });
+    const replay = (dryRun: boolean) =>
+      admin.json(base + "/batch-replay", "POST", { filters, dryRun });
+    expect(await (await replay(true)).json()).toMatchObject({ matched: 1 });
+    expect(await (await replay(false)).json()).toMatchObject({ matched: 1, enqueued: 1 });
+    const [child] = await h.db.select().from(deliveries).where(eq(deliveries.status, "pending"));
+    expect(child?.replayedFromId).toBe("end-of-day");
   });
 
   it("authorizes a single replay, binds its ciphertext to one child under contention and audits the committed pair", async () => {
@@ -309,6 +382,46 @@ describe("Notification Delivery monitor", () => {
       expect.arrayContaining([
         { id: original.id, status: "dead_letter", payload: null },
         { id, status: "delivered", payload: null },
+      ]),
+    );
+  });
+
+  it("offers only the last dead letter for replay and erases the full chain on success", async () => {
+    const first = deadLetter("first");
+    const last = { ...deadLetter("last"), replayedFromId: first.id };
+    await h.db.insert(deliveries).values([first, last]);
+    const filters = { channel: "email" };
+    const batch = (dryRun: boolean) =>
+      admin.json(base + "/batch-replay", "POST", { filters, dryRun });
+    expect(await (await batch(true)).json()).toMatchObject({ matched: 1 });
+    expect(await (await admin.request(base)).json()).toMatchObject({
+      items: expect.arrayContaining([
+        expect.objectContaining({ id: "first", replayable: false }),
+        expect.objectContaining({ id: "last", replayable: true }),
+      ]),
+    });
+    expect((await admin.json(base + "/first/replay", "POST")).status).toBe(409);
+    const results = await Promise.all([batch(false), batch(false)]);
+    expect(await Promise.all(results.map((response) => response.json()))).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ enqueued: 1 }),
+        expect.objectContaining({ enqueued: 0 }),
+      ]),
+    );
+    await h.notifications.startWorker().waitUntilReady();
+    await waitForCondition(
+      async () => (await h.db.$count(deliveries, eq(deliveries.status, "delivered"))) === 1,
+    );
+    expect(sent).toEqual(["Private report"]);
+    expect(
+      await h.db
+        .select({ parent: deliveries.replayedFromId, payload: deliveries.payloadEncrypted })
+        .from(deliveries),
+    ).toEqual(
+      expect.arrayContaining([
+        { parent: null, payload: null },
+        { parent: first.id, payload: null },
+        { parent: last.id, payload: null },
       ]),
     );
   });

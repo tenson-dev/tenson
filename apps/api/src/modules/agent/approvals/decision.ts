@@ -7,7 +7,7 @@ import { and, eq } from "drizzle-orm";
 
 import { DomainError } from "../../../lib/errors";
 import type { ApiRuntime } from "../../../lib/runtime/api";
-import { recordAuditDiff } from "../../../middlewares/audit";
+import { recordCommittedAuditDiff } from "../../../middlewares/audit";
 import { canRunAutomation } from "../automations/access";
 import type { AgentServices } from "../chat/runtime";
 import { resolveAgent } from "../definitions/access";
@@ -144,18 +144,21 @@ export async function decideApproval(
     if (!claimed) throw DomainError.conflict("errors.approvalHandled");
     await queue.resume(id, key, sessionId);
   });
+  await recordCommittedAuditDiff(
+    {
+      meta: {
+        interruptId: id,
+        runId: row.interrupt.runId,
+        decision,
+        edited: body.editedArgs !== undefined,
+        reason: body.reason && redactChatText(body.reason),
+      },
+    },
+    202,
+  );
   await runtime.notifications.cancelPending(approvalCancellationKey(id));
   await runtime.eventHub?.publishToUser(userId, {
     type: REALTIME_EVENT_TYPES.APPROVAL_CHANGED,
     payload: {},
-  });
-  recordAuditDiff({
-    meta: {
-      interruptId: id,
-      runId: row.interrupt.runId,
-      decision,
-      edited: body.editedArgs !== undefined,
-      reason: body.reason && redactChatText(body.reason),
-    },
   });
 }

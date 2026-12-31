@@ -108,7 +108,6 @@ export interface StartBackgroundWorkersOptions {
   readonly enableImports?: boolean;
   readonly importConcurrency?: number;
   readonly enableWebhooks?: boolean;
-  readonly enableNotifications?: boolean;
   readonly webhookConcurrency?: number;
   /**
    * Whether to start the Agent evaluation BullMQ consumer.
@@ -197,6 +196,7 @@ export interface CreateBackgroundRuntimeDeps {
   readonly enableDemoModules?: boolean;
   readonly domainEvents?: readonly DomainEventDefinition[];
   readonly notifications?: NotificationOptions;
+  readonly enableOutboundNotifications?: boolean;
   readonly webhooks?: WebhooksModuleConfig;
   readonly ollamaBaseUrl?: string;
   readonly modelAllowedHosts?: readonly string[];
@@ -351,10 +351,12 @@ export function createBackgroundRuntime(deps: CreateBackgroundRuntimeDeps): Back
     asyncImportThresholdBytes: deps.asyncImportThresholdBytes,
   });
 
+  const notificationKeyRing =
+    deps.enableOutboundNotifications === false ? undefined : deps.fieldCryptoKeyRing;
   const notifications = createNotificationHub({
     db: deps.db,
     redis: deps.redis,
-    fieldCryptoKeyRing: deps.fieldCryptoKeyRing,
+    fieldCryptoKeyRing: notificationKeyRing,
     settings,
     queueRegistry,
     events: domainEventBus.registry,
@@ -468,8 +470,7 @@ export function createBackgroundRuntime(deps: CreateBackgroundRuntimeDeps): Back
       mailer = deps.mail ?? createMailNotificationAdapterFromEnv(env);
       jobAlertEmails = parseEmailRecipients(env.JOB_ALERT_EMAIL_TO);
       await mailQueue.startWorker(mailer).waitUntilReady();
-      if (options?.enableNotifications !== false)
-        await notifications.startWorker().waitUntilReady();
+      if (notificationKeyRing) await notifications.startWorker().waitUntilReady();
       await metering.startWorker().waitUntilReady();
       await approvals?.startWorker().waitUntilReady();
       await agentAudit.startWorker().waitUntilReady();

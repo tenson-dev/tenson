@@ -11,6 +11,7 @@ import { defineNotification, defineNotificationTopic } from "../../notifications
 export const automationTopic = defineNotificationTopic({
   key: "agent.automation",
   group: "agent",
+  ownerOnly: true,
   labelKey: "automationResult.title",
   descriptionKey: "automationResult.description",
   defaultChannels: ["in_app", "email"],

@@ -1,6 +1,6 @@
 import { type Database, decryptField, type FieldCryptoKeyRing, schema } from "@tenson/db";
 import { type Queue, UnrecoverableError, Worker } from "bullmq";
-import { and, asc, eq, inArray, lte, or, type SQL, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, isNotNull, isNull, lte, or, type SQL, sql } from "drizzle-orm";
 import type { Redis } from "ioredis";
 
 import { startReconciliation, withTimeout } from "../../lib/async-utils";
@@ -26,10 +26,38 @@ export function payloadContext(recordId: string) {
 }
 
 const d = schema.sysNotificationDeliveries;
-type QueuedDelivery = Pick<
-  typeof d.$inferSelect,
-  "id" | "status" | "maxAttempts" | "attempts" | "nextAttemptAt"
->;
+const users = schema.sysUsers;
+export const activeRecipient = and(
+  isNull(users.deletedAt),
+  eq(users.banned, false),
+  eq(users.serviceAccount, false),
+);
+
+async function ownsDestination(
+  db: Database,
+  adapter: NotificationChannelAdapter,
+  userId: string,
+  address: string,
+) {
+  const [user] = await db
+    .select({ id: users.id, email: users.email })
+    .from(users)
+    .where(and(eq(users.id, userId), activeRecipient));
+  if (!user) return false;
+  // 邮箱归属不区分大小写，投递仍使用派发时的原地址。
+  return adapter.key === "email"
+    ? user.email.toLowerCase() === address.toLowerCase()
+    : adapter.destination(user)?.address === address;
+}
+
+export const queuedDeliveryColumns = {
+  id: d.id,
+  status: d.status,
+  attempts: d.attempts,
+  maxAttempts: d.maxAttempts,
+  nextAttemptAt: d.nextAttemptAt,
+};
+type QueuedDelivery = Pick<typeof d.$inferSelect, keyof typeof queuedDeliveryColumns>;
 
 export async function enqueueNotifications(queue: Queue<NotificationJob>, rows: QueuedDelivery[]) {
   // A stable job ID lets dispatch and recovery race without scheduling a second send.
@@ -61,7 +89,7 @@ export function startNotificationWorker({
   queue: Queue<NotificationJob>;
 }) {
   const queueName = QUEUE_NAMES.NOTIFICATION_DELIVERIES;
-  const uncertain = "Notification Delivery outcome unknown after interruption";
+  const uncertain = "outcome_unknown";
   // A provider may already have accepted the message. Only an explicit replay can send it again.
   function closeInterrupted(condition: SQL) {
     return db
@@ -92,29 +120,48 @@ export function startNotificationWorker({
         .get(delivery.eventType)
         ?.find((item) => item.topicKey === delivery.topicKey);
       let receipt: NotificationReceipt | undefined;
-      let result: Awaited<ReturnType<NotificationChannelAdapter["send"]>>;
+      let payload: NotificationPayload;
+      const adapter = registry.channels.get(delivery.channel)!;
       try {
-        // A delayed job or replay can outlive its source before the next scheduled cleanup.
+        const { receipt: source, ...message } = JSON.parse(
+          decryptField(delivery.payloadEncrypted!, fieldCryptoKeyRing, payloadContext(deliveryId)),
+        ) as NotificationPayload & { receipt?: NotificationReceipt };
+        payload = message;
+        receipt = source;
+        // 延迟和重放都可能晚于来源过期、账号停用或原地址转让。
         if (
-          delivery.cancellationKey &&
-          binding?.isCurrent &&
-          !(await binding.isCurrent(delivery.cancellationKey))
+          (delivery.cancellationKey &&
+            binding?.isCurrent &&
+            !(await binding.isCurrent(delivery.cancellationKey))) ||
+          (delivery.recipientUserId &&
+            !(await ownsDestination(db, adapter, delivery.recipientUserId, payload.address)))
         ) {
           await db
             .update(d)
             .set({
               status: "cancelled",
+              attempts: delivery.attempts - 1,
               payloadEncrypted: null,
               updatedAt: new Date(),
             })
             .where(eq(d.id, deliveryId));
           return;
         }
-        const adapter = registry.channels.get(delivery.channel)!;
-        const { receipt: source, ...payload } = JSON.parse(
-          decryptField(delivery.payloadEncrypted!, fieldCryptoKeyRing, payloadContext(deliveryId)),
-        ) as NotificationPayload & { receipt?: NotificationReceipt };
-        receipt = source;
+      } catch {
+        // 尚未调用渠道，释放本次领取的发送次数，不把载荷或数据库错误写进队列。
+        await db
+          .update(d)
+          .set({
+            status: "dead_letter",
+            attempts: delivery.attempts - 1,
+            errorSummary: "preparation_failed",
+            updatedAt: new Date(),
+          })
+          .where(eq(d.id, deliveryId));
+        return;
+      }
+      let result: Awaited<ReturnType<NotificationChannelAdapter["send"]>>;
+      try {
         result = await withTimeout(15_000, (signal) => adapter.send(payload, signal));
       } catch {
         // A provider exception can echo the entire private message. Never forward it to BullMQ.
@@ -122,7 +169,7 @@ export function startNotificationWorker({
       }
       const now = new Date();
       const retry = !result.delivered && delivery.attempts < delivery.maxAttempts;
-      const errorSummary = "Notification transport did not accept the message";
+      const errorSummary = "transport_rejected";
       const status = result.delivered ? "delivered" : retry ? "failed" : "dead_letter";
       const saveOutcome = async (tx: Pick<Database, "update">) => {
         const updated = await tx
@@ -152,7 +199,15 @@ export function startNotificationWorker({
           await db.transaction(async (tx) => {
             const updated = await saveOutcome(tx);
             if (updated.rowCount && result.delivered && parentId) {
-              await tx.update(d).set({ payloadEncrypted: null }).where(eq(d.id, parentId));
+              // 连续死信只保留审计链，成功后一次擦除所有祖先的临时载荷。
+              await tx.update(d).set({ payloadEncrypted: null }).where(sql`${d.id} in (
+                with recursive parents(id) as (
+                  select ${parentId}::text
+                  union all
+                  select ${d.replayedFromId} from ${d} join parents on ${d.id} = parents.id
+                )
+                select id from parents
+              )`);
             }
           });
         } else {
@@ -169,16 +224,24 @@ export function startNotificationWorker({
   const stop = startReconciliation(
     15_000,
     async () => {
-      // Stale claims outlive the 15 s transport timeout, even if no queue job remains.
-      await closeInterrupted(lte(d.updatedAt, new Date(Date.now() - 30_000)));
+      // 发送时限不包括资格查询和回执提交，只有真正脱队的出站投递才能判为中断。
+      const claims = await db
+        .select({ id: d.id })
+        .from(d)
+        .where(
+          and(
+            eq(d.status, "delivering"),
+            isNotNull(d.payloadEncrypted),
+            lte(d.updatedAt, new Date(Date.now() - 30_000)),
+          ),
+        )
+        .orderBy(asc(d.updatedAt))
+        .limit(100);
+      for (const { id } of claims) {
+        if ((await queue.getJobState(id)) === "unknown") await closeInterrupted(eq(d.id, id));
+      }
       const due = await db
-        .select({
-          id: d.id,
-          status: d.status,
-          maxAttempts: d.maxAttempts,
-          attempts: d.attempts,
-          nextAttemptAt: d.nextAttemptAt,
-        })
+        .select(queuedDeliveryColumns)
         .from(d)
         .where(
           or(

@@ -6462,6 +6462,15 @@ export interface paths {
                         "application/json": components["schemas"]["ErrorResponse"];
                     };
                 };
+                /** @description Resource not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
             };
         };
         trace?: never;
@@ -8501,6 +8510,7 @@ export interface paths {
                     eventType?: string;
                     keyword?: string;
                     createdFrom?: string;
+                    /** @description Exclusive upper bound for the creation time */
                     createdTo?: string;
                     status?: "pending" | "deferred" | "delivering" | "delivered" | "failed" | "dead_letter" | "cancelled" | "skipped_preference" | "skipped_quiet_hours" | "skipped_degraded" | "skipped_no_destination";
                 };
@@ -25949,6 +25959,7 @@ export interface components {
             topics: {
                 key: string;
                 label: string;
+                group: string;
             }[];
             eventTypes: string[];
             items: components["schemas"]["NotificationDeliveryItem"][];
@@ -25993,7 +26004,10 @@ export interface components {
                 keyword?: string;
                 /** Format: date-time */
                 createdFrom?: string;
-                /** Format: date-time */
+                /**
+                 * Format: date-time
+                 * @description Exclusive upper bound for the creation time
+                 */
                 createdTo?: string;
                 /** @enum {string} */
                 status?: "dead_letter";

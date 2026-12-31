@@ -13,7 +13,19 @@ import {
 } from "@tenson/db";
 import { type AuthzSnapshot, MAX_NOTIFICATION_REPLAY_BATCH } from "@tenson/shared";
 import type { Locale } from "@tenson/shared/i18n";
-import { and, asc, desc, eq, gte, inArray, isNotNull, lte, notExists } from "drizzle-orm";
+import {
+  and,
+  asc,
+  desc,
+  eq,
+  gte,
+  inArray,
+  isNotNull,
+  lt,
+  notExists,
+  type SQL,
+  sql,
+} from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import type { z } from "zod";
 
@@ -21,27 +33,35 @@ import { DomainError } from "../../../lib/errors";
 import { createApiTranslator } from "../../../lib/http/i18n";
 import { recordCommittedAuditDiff } from "../../../middlewares/audit";
 import type { createNotificationHub } from "../../notifications";
-import { enqueueNotifications, payloadContext } from "../../notifications/worker";
+import {
+  enqueueNotifications,
+  payloadContext,
+  queuedDeliveryColumns,
+} from "../../notifications/worker";
 import type { replayRequest, listQuery } from "./schema";
 
 const d = schema.sysNotificationDeliveries;
 
-function deliveryFilter(input: Omit<z.output<typeof listQuery>, "page" | "pageSize">) {
+function localizedError(t: ReturnType<typeof createApiTranslator>) {
+  return sql<string | null>`case ${d.errorSummary}
+    when 'transport_rejected' then ${t("notificationDeliveryErrors.transportRejected")}
+    when 'outcome_unknown' then ${t("notificationDeliveryErrors.outcomeUnknown")}
+    when 'preparation_failed' then ${t("notificationDeliveryErrors.preparationFailed")}
+  end`;
+}
+
+function deliveryFilter(
+  input: Omit<z.output<typeof listQuery>, "page" | "pageSize">,
+  errorSummary: SQL,
+) {
   return and(
     input.status && eq(d.status, input.status),
     input.channel ? eq(d.channel, input.channel) : undefined,
     input.topicKey ? eq(d.topicKey, input.topicKey) : undefined,
     input.eventType ? eq(d.eventType, input.eventType) : undefined,
     input.createdFrom ? gte(d.createdAt, new Date(input.createdFrom)) : undefined,
-    input.createdTo ? lte(d.createdAt, new Date(input.createdTo)) : undefined,
-    matchesKeyword(
-      input.keyword,
-      d.id,
-      d.destinationMasked,
-      d.eventType,
-      d.topicKey,
-      d.errorSummary,
-    ),
+    input.createdTo ? lt(d.createdAt, new Date(input.createdTo)) : undefined,
+    matchesKeyword(input.keyword, d.id, d.destinationMasked, d.eventType, d.topicKey, errorSummary),
   );
 }
 
@@ -51,20 +71,11 @@ export function createNotificationMonitorService(
   keyRing: FieldCryptoKeyRing,
 ) {
   const child = alias(d, "replayed");
+  // 每次重放都延续同一条投递链，只有末尾死信可以再次提交。
   const replayable = and(
     eq(d.status, "dead_letter"),
     isNotNull(d.payloadEncrypted),
-    notExists(
-      db
-        .select({ id: child.id })
-        .from(child)
-        .where(
-          and(
-            eq(child.replayedFromId, d.id),
-            inArray(child.status, ["pending", "deferred", "delivering", "failed", "delivered"]),
-          ),
-        ),
-    ),
+    notExists(db.select({ id: child.id }).from(child).where(eq(child.replayedFromId, d.id))),
   )!;
 
   function visibleTo(actor: AuthzSnapshot) {
@@ -117,11 +128,17 @@ export function createNotificationMonitorService(
     };
   }
 
-  async function replay(actor: AuthzSnapshot, input: z.output<typeof replayRequest>) {
+  async function replay(
+    actor: AuthzSnapshot,
+    input: z.output<typeof replayRequest>,
+    locale: Locale,
+  ) {
     const ids = "deliveryIds" in input ? [...new Set(input.deliveryIds)] : undefined;
     const where = and(
       visibleTo(actor),
-      "filters" in input ? deliveryFilter(input.filters) : inArray(d.id, ids!),
+      "filters" in input
+        ? deliveryFilter(input.filters, localizedError(createApiTranslator(locale)))
+        : inArray(d.id, ids!),
     );
     const eligible = and(where, replayable);
     if (input.dryRun) {
@@ -153,12 +170,8 @@ export function createNotificationMonitorService(
         .values(originals.map(({ row }) => createChild(row)))
         .onConflictDoNothing()
         .returning({
-          id: d.id,
+          ...queuedDeliveryColumns,
           replayedFromId: d.replayedFromId,
-          status: d.status,
-          attempts: d.attempts,
-          maxAttempts: d.maxAttempts,
-          nextAttemptAt: d.nextAttemptAt,
         });
       if (ids && saved.length !== matched)
         throw DomainError.conflict("errors.notificationReplayUnavailable");
@@ -177,12 +190,12 @@ export function createNotificationMonitorService(
   }
 
   return {
-    async replay(actor: AuthzSnapshot, id: string) {
-      const { saved } = await replay(actor, { deliveryIds: [id], dryRun: false });
+    async replay(actor: AuthzSnapshot, id: string, locale: Locale) {
+      const { saved } = await replay(actor, { deliveryIds: [id], dryRun: false }, locale);
       return { id: saved[0]!.id };
     },
-    async batchReplay(actor: AuthzSnapshot, input: z.output<typeof replayRequest>) {
-      const { matched, saved } = await replay(actor, input);
+    async batchReplay(actor: AuthzSnapshot, input: z.output<typeof replayRequest>, locale: Locale) {
+      const { matched, saved } = await replay(actor, input, locale);
       return { matched, enqueued: saved.length, limit: MAX_NOTIFICATION_REPLAY_BATCH };
     },
     async list(
@@ -190,8 +203,9 @@ export function createNotificationMonitorService(
       { page, pageSize, ...filters }: z.output<typeof listQuery>,
       locale: Locale,
     ) {
-      const where = and(visibleTo(actor), deliveryFilter(filters));
       const t = createApiTranslator(locale);
+      const errorSummary = localizedError(t);
+      const where = and(visibleTo(actor), deliveryFilter(filters, errorSummary));
       const choice = ({ key, labelKey }: { key: string; labelKey: string }) => ({
         key,
         label: t(labelKey as Parameters<typeof t>[0]),
@@ -205,7 +219,7 @@ export function createNotificationMonitorService(
             channel: d.channel,
             status: d.status,
             destinationMasked: d.destinationMasked,
-            errorSummary: d.errorSummary,
+            errorSummary,
             attempts: d.attempts,
             maxAttempts: d.maxAttempts,
             createdAt: d.createdAt,
@@ -232,7 +246,10 @@ export function createNotificationMonitorService(
         page,
         pageSize,
         channels: Array.from(notifications.channels.values(), choice),
-        topics: Array.from(notifications.topics.values(), choice),
+        topics: Array.from(notifications.topics.values(), (topic) => ({
+          ...choice(topic),
+          group: topic.group,
+        })),
         eventTypes: notifications.eventTypes,
       };
     },

@@ -36,6 +36,7 @@ export default {
   scaffoldShortTextMax: "200 文字以内で入力してください。",
   scaffoldLongTextMax: "2000 文字以内で入力してください。",
   preferencesRequired: "設定を 1 項目以上指定してください。",
+  dateRangeOrder: "終了日は開始日以降の日付を指定してください。",
   quietHoursTime: "時刻を24時間制のHH:mm形式で入力してください。",
   invalidTimeZone: "有効な IANA タイムゾーンを選択してください。",
   quotaCostMetric: "月額費用の上限を設定できる指標を選択してください。",

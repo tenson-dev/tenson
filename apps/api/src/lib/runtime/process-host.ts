@@ -270,7 +270,7 @@ export async function startWorkerProcess(
   const knowledge = await knowledgeConfig(env, stores);
   const objectStorage = env.storage ? createS3ObjectStorageClient(env.storage) : undefined;
   const fieldCryptoKeyRing = resolveFieldCryptoKeyRing(env.fieldCryptoKeyRing, {
-    // Without S3, Export Jobs are disabled so the Worker never uses the development key ring.
+    // 无 S3 时导出、导入消费者不启动。通知是否能出站只认实际配置的密钥。
     allowDevFallback: !env.storage,
   });
 
@@ -283,6 +283,7 @@ export async function startWorkerProcess(
   }
 
   const background = createBackgroundRuntime({
+    enableOutboundNotifications: canDecryptSecrets,
     agent: canDecryptSecrets
       ? {
           ...createAgentModelSource(
@@ -310,7 +311,6 @@ export async function startWorkerProcess(
 
   await background.startWorkers(env, {
     logPrefix,
-    enableNotifications: canDecryptSecrets,
     enableWebhooks: canDecryptSecrets,
     enableEvaluations: false,
   });

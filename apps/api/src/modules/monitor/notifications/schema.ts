@@ -1,6 +1,6 @@
 import { z } from "@hono/zod-openapi";
 import { schema } from "@tenson/db";
-import { MAX_NOTIFICATION_REPLAY_BATCH } from "@tenson/shared";
+import { MAX_NOTIFICATION_REPLAY_BATCH, validationMessage } from "@tenson/shared";
 
 import { paginationQueryFields } from "../../../lib/http/list-query";
 
@@ -12,15 +12,23 @@ const filters = {
   eventType: key.optional(),
   keyword: z.string().optional(),
   createdFrom: z.iso.datetime({ offset: true }).optional(),
-  createdTo: z.iso.datetime({ offset: true }).optional(),
+  createdTo: z.iso
+    .datetime({ offset: true })
+    .openapi({ description: "Exclusive upper bound for the creation time" })
+    .optional(),
 };
 
 function orderedDates({ createdFrom, createdTo }: { createdFrom?: string; createdTo?: string }) {
   return !createdFrom || !createdTo || Date.parse(createdFrom) <= Date.parse(createdTo);
 }
+const dateOrderError = {
+  path: ["createdTo"],
+  error: validationMessage("validation.dateRangeOrder"),
+};
+
 export const listQuery = z
   .object({ ...paginationQueryFields(), ...filters, status: status.optional() })
-  .refine(orderedDates);
+  .refine(orderedDates, dateOrderError);
 
 const choice = z.object({ key: z.string(), label: z.string() });
 const item = z
@@ -45,7 +53,7 @@ const item = z
 export const listResponse = z
   .object({
     channels: z.array(choice),
-    topics: z.array(choice),
+    topics: z.array(choice.extend({ group: key })),
     eventTypes: z.array(z.string()),
     items: z.array(item),
     total: z.int().nonnegative(),
@@ -63,7 +71,7 @@ export const replayRequest = z
     z.strictObject({
       filters: z
         .strictObject({ ...filters, status: z.literal("dead_letter").optional() })
-        .refine(orderedDates),
+        .refine(orderedDates, dateOrderError),
       dryRun,
     }),
   ])

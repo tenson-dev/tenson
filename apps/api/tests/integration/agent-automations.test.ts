@@ -623,6 +623,36 @@ it("starts independent threads with local and ISO context, skips all delivery on
   }
 });
 
+it("reports the failed run without counting it against a renamed automation", async () => {
+  const gate = Promise.withResolvers<void>();
+  adapter.setResponses([
+    async () => {
+      await gate.promise;
+      throw new Error("Unavailable");
+    },
+  ]);
+  const id = await create("Before rename", { status: "enabled" });
+  const running = tick(id, "failed");
+  try {
+    await waitForCondition(async () => (await history(id))[0]?.status === "running");
+    expect((await admin.json(path(id), "PATCH", { name: "After rename" })).status).toBe(200);
+  } finally {
+    gate.resolve();
+  }
+  await running;
+  expect(await (await admin.request(path(id))).json()).toMatchObject({
+    name: "After rename",
+    status: "enabled",
+    consecutiveFailures: 0,
+  });
+  expect(
+    await (await admin.request("/api/notifications?group=agent&keyword=Before%20rename")).json(),
+  ).toMatchObject({
+    items: [{ eventType: "agent.automation.failed" }],
+  });
+  await admin.json(path(id), "DELETE");
+});
+
 it("rejects concurrent manual requests while the first is running", async () => {
   const gate = Promise.withResolvers<void>();
   adapter.setResponses([

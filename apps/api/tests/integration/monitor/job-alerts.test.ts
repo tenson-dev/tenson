@@ -277,6 +277,51 @@ const failure = {
   errorStack: "private stack",
 } as const;
 
+it("keeps in-app alerts without encrypting outbound copies on a production Worker without a field key", async () => {
+  const h = await createApiTestHarness({ seed: true });
+  const env = parseWorkerEnv({
+    NODE_ENV: "production",
+    DATABASE_URL: h.databaseUrl,
+    REDIS_URL: h.redisUri,
+    APP_URL: TEST_BASE_URL,
+    JOB_ALERT_EMAIL_TO: "ops@example.test",
+  });
+  const sent: string[] = [];
+  const worker = createBackgroundRuntime({
+    db: h.db,
+    redis: h.redis,
+    fieldCryptoKeyRing: h.fieldCryptoKeyRing,
+    enableOutboundNotifications: Boolean(env.fieldCryptoKeyRing),
+    appUrl: env.APP_URL,
+    mail: {
+      provider: "smtp",
+      degraded: false,
+      async sendMail(message) {
+        sent.push(...message.to);
+        return { delivered: true, provider: "smtp", degraded: false };
+      },
+    },
+  });
+  try {
+    await worker.startWorkers(env, { enableWebhooks: false });
+    await worker.domainEventBus.publish("job.failed", failure);
+    expect(await h.db.$count(schema.sysNotifications)).toBe(1);
+    const d = schema.sysNotificationDeliveries;
+    const rows = await h.db
+      .select({ status: d.status, payload: d.payloadEncrypted })
+      .from(d)
+      .where(eq(d.channel, "email"));
+    expect(rows).toEqual([
+      { status: "skipped_degraded", payload: null },
+      { status: "skipped_degraded", payload: null },
+    ]);
+    expect(sent).toEqual([]);
+  } finally {
+    await worker.close();
+    await h.dispose();
+  }
+});
+
 it("tracks external-only Scheduled Job alerts without copying a User, leaking an address or creating an inbox item", async () => {
   const sent: MailMessage[] = [];
   const logs: StructuredNotificationLogEntry[] = [];

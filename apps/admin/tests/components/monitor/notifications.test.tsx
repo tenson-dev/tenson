@@ -2,6 +2,7 @@
 import type { ApiComponents } from "@tenson/api-client";
 import { PERMISSIONS } from "@tenson/shared";
 import { screen, waitFor, fireEvent } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { beforeEach, expect, it, vi } from "vitest";
 
 import { Route } from "@/routes/_dashboard/monitor/notifications";
@@ -37,7 +38,10 @@ beforeEach(() => {
           { key: "email", label: "Email" },
           { key: "in_app", label: "In app" },
         ],
-        topics: [{ key: "ops.webhook_health", label: "Webhook health" }],
+        topics: [
+          { key: "ops.webhook_health", label: "Webhook health", group: "ops" },
+          { key: "approval.pending", label: "Approval pending", group: "approval" },
+        ],
         eventTypes: ["webhook.health_degraded"],
         items: [
           delivery,
@@ -60,6 +64,9 @@ it("shows masked recipients and composes server-side facets without granting rep
   expect(agent.snapshot().filter((item) => /replay/i.test(item.label ?? ""))).toHaveLength(0);
   await chooseAgentFilter("Status", "Dead letter", "dead_letter");
   await chooseAgentFilter("Channel", "Email", "email");
+  await userEvent.click(screen.getByRole("button", { name: "Topic" }));
+  expect(screen.getByRole("menu").textContent).toContain("Operations");
+  await userEvent.keyboard("{Escape}");
   await chooseAgentFilter("Topic", "Webhook health", "ops.webhook_health");
   await chooseAgentFilter("Event type", "webhook.health_degraded", "webhook.health_degraded");
   await waitFor(() => {

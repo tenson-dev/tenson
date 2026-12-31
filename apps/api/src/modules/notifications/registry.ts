@@ -11,6 +11,7 @@ export interface NotificationTopic {
   readonly labelKey: string;
   readonly descriptionKey: string;
   readonly defaultChannels: readonly string[];
+  readonly ownerOnly?: boolean;
   readonly mandatory?: boolean;
   readonly quietHoursPolicy?: "defer" | "suppress";
 }
@@ -107,20 +108,23 @@ export class NotificationRegistry {
   readonly channels = new Map<string, NotificationChannelAdapter>();
   readonly definitions = new Map<string, NotificationDefinition<DomainEventDefinition>[]>();
 
-  constructor(events: DomainEventRegistry, options: NotificationOptions) {
-    for (const channel of options.channels ?? []) {
+  constructor(
+    events: DomainEventRegistry,
+    options: Required<Pick<NotificationOptions, "topics" | "channels" | "definitions">>,
+  ) {
+    for (const channel of options.channels) {
       if (this.channels.has(channel.key))
         throw new Error(`Duplicate notification channel: ${channel.key}`);
       this.channels.set(channel.key, channel);
     }
-    for (const topic of options.topics ?? []) {
+    for (const topic of options.topics) {
       if (this.topics.has(topic.key)) throw new Error(`Duplicate Notification Topic: ${topic.key}`);
       for (const key of topic.defaultChannels) {
         if (!this.channels.has(key)) throw new Error(`Unknown notification channel: ${key}`);
       }
       this.topics.set(topic.key, topic);
     }
-    for (const definition of options.definitions ?? []) {
+    for (const definition of options.definitions) {
       const { event, topicKey } = definition;
       // The bus has parsed the payload with this exact schema before invoking a subscriber.
       if (events.get(event.type) !== event)

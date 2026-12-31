@@ -33,6 +33,7 @@ export default {
   scaffoldShortTextMax: "内容不能超过 200 个字符",
   scaffoldLongTextMax: "内容不能超过 2000 个字符",
   preferencesRequired: "至少提供一项偏好设置",
+  dateRangeOrder: "结束日期不能早于开始日期。",
   quietHoursTime: "请输入 24 小时制时间，格式为 HH:mm。",
   invalidTimeZone: "请选择有效的 IANA 时区",
   quotaCostMetric: "请选择支持月度费用上限的计量指标",

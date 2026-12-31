@@ -1,5 +1,5 @@
 import { z } from "@hono/zod-openapi";
-import { NOTIFICATION_SEVERITIES, validationMessage } from "@tenson/shared";
+import { NOTIFICATION_SEVERITIES, quietHoursTimeSchema, validationMessage } from "@tenson/shared";
 
 import { paginationQueryFields } from "../../lib/http/list-query";
 
@@ -53,7 +53,6 @@ export const markNotificationsReadResponseSchema = z
   })
   .openapi("MarkNotificationsReadResponse");
 
-const time = z.iso.time({ precision: -1, error: validationMessage("validation.quietHoursTime") });
 const channelPreference = z.object({ key: z.string(), enabled: z.boolean() });
 const topicPreference = z.object({
   key: z.string(),
@@ -68,8 +67,8 @@ export const notificationPreferencesSchema = z
     channels: z.array(channelPreference.extend({ label: z.string() })),
     groups: z.array(z.object({ key: z.string(), topics: z.array(topicPreference) })),
     quietHoursEnabled: z.boolean(),
-    quietHoursStart: time,
-    quietHoursEnd: time,
+    quietHoursStart: quietHoursTimeSchema,
+    quietHoursEnd: quietHoursTimeSchema,
     timezone: z.string(),
     usesDefaultTimezone: z.boolean(),
   })
@@ -81,8 +80,8 @@ export const updateNotificationPreferencesSchema = z
     channelOverrides,
     topicOverrides: z.record(z.string(), channelOverrides),
     quietHoursEnabled: z.boolean(),
-    quietHoursStart: time,
-    quietHoursEnd: time,
+    quietHoursStart: quietHoursTimeSchema,
+    quietHoursEnd: quietHoursTimeSchema,
   })
   .partial()
   .refine((body) => Object.keys(body).length > 0, {

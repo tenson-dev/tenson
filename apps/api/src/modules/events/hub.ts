@@ -55,6 +55,7 @@ export interface AttachRealtimeStreamOptions {
   lastEventId?: string | null;
   slot?: RealtimeConnectionSlot;
   verifySessionActive?: () => Promise<boolean>;
+  canReceive?: (event: RealtimeEnvelope) => boolean;
   sessionCheckIntervalMs?: number;
 }
 
@@ -68,7 +69,7 @@ export interface CreateRealtimeEventHubOptions extends ConnectionLimits, ReplayO
 export interface RealtimeEventHub {
   readonly channels: RealtimeChannelNames;
   publishBroadcast: (event: RealtimeEnvelope) => Promise<void>;
-  publishToUser: (userId: string, event: RealtimeEnvelope) => Promise<void>;
+  publishToUser: (userId: string, event: RealtimeEnvelope) => Promise<boolean>;
   publishToSession: (sessionId: string, event: RealtimeEnvelope) => Promise<void>;
   /**
    * Reserves a cluster-wide per-User and global concurrent SSE connection slot in Redis before
@@ -128,8 +129,8 @@ export function createRealtimeEventHub(options: CreateRealtimeEventHubOptions): 
     },
 
     async publishToUser(userId, event) {
-      if (!userId) return;
-      await publishToScope(channels.user(userId), `user:${userId}`, event);
+      if (!userId) return false;
+      return publishToScope(channels.user(userId), `user:${userId}`, event);
     },
 
     async publishToSession(sessionId, event) {
@@ -234,6 +235,7 @@ export function createRealtimeEventHub(options: CreateRealtimeEventHubOptions): 
       const bufferedLive: WireRealtimeMessage[] = [];
 
       const deliverWireMessage = (wire: WireRealtimeMessage) => {
+        if (streamOptions.canReceive && !streamOptions.canReceive(wire.event)) return;
         if (wire.eventId) {
           if (emittedEventIds.has(wire.eventId)) return;
           emittedEventIds.add(wire.eventId);

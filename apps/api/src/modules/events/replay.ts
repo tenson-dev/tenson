@@ -180,9 +180,9 @@ export function createRealtimeReplay(
     channel: string,
     scope: "broadcast" | `user:${string}` | `session:${string}`,
     event: RealtimeEnvelope,
-  ): Promise<void> {
+  ): Promise<boolean> {
     if (state.closed || typeof redis.publish !== "function") {
-      return;
+      return false;
     }
     try {
       let seq: number | null = null;
@@ -220,6 +220,7 @@ export function createRealtimeReplay(
       }
 
       await redis.publish(channel, wireJson);
+      return true;
     } catch (error) {
       logger.error(
         {
@@ -230,6 +231,7 @@ export function createRealtimeReplay(
         },
         "[sse-hub] Failed to publish realtime event to Redis",
       );
+      return false;
     }
   }
 

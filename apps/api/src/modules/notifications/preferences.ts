@@ -1,7 +1,7 @@
 import { schema } from "@tenson/db";
 import type { Locale } from "@tenson/shared/i18n";
 import { defaultTimezoneSetting } from "@tenson/shared/settings";
-import { eq, getTableColumns } from "drizzle-orm";
+import { and, eq, getTableColumns, isNull } from "drizzle-orm";
 import type { z } from "zod";
 
 import { DomainError } from "../../lib/errors";
@@ -53,7 +53,12 @@ export function createNotificationPreferences({
       }
       const diff = await db.transaction(async (tx) => {
         // 首次写入时还没有偏好记录。按用户串行合并，保证不同设备的部分修改及审计前值一致。
-        await tx.select({ id: users.id }).from(users).where(eq(users.id, userId)).for("update");
+        const [user] = await tx
+          .select({ id: users.id })
+          .from(users)
+          .where(and(eq(users.id, userId), isNull(users.deletedAt)))
+          .for("update");
+        if (!user) throw DomainError.notFound("errors.userNotFound");
         const [saved] = await tx
           .select(fields)
           .from(preferences)

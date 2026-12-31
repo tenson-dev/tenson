@@ -4,7 +4,7 @@ import { maskMailAddress, type MailNotificationAdapter } from "../../lib/infra/m
 import type { RealtimeEventHub } from "../events/hub";
 import type { NotificationChannelAdapter } from "./registry";
 
-export function inAppChannel(eventHub: RealtimeEventHub): NotificationChannelAdapter {
+export function inAppChannel(eventHub: RealtimeEventHub) {
   return {
     key: "in_app",
     labelKey: "notificationChannels.inApp",
@@ -17,7 +17,7 @@ export function inAppChannel(eventHub: RealtimeEventHub): NotificationChannelAda
       });
       return { delivered: true };
     },
-  };
+  } satisfies NotificationChannelAdapter;
 }
 
 export function emailChannel(

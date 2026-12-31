@@ -1,5 +1,5 @@
 import { schema } from "@tenson/db";
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { z } from "zod";
 
@@ -307,4 +307,35 @@ describe("User notification preferences", () => {
       .poll(readEmail)
       .toMatchObject({ status: "delivered", payloadEncrypted: null, attempts: 1 });
   });
+});
+
+it("rejects a preference change if the User is archived while the request waits for the lock", async ({
+  onTestFinished,
+}) => {
+  const h = await createApiTestHarness({ seed: true });
+  onTestFinished(() => h.dispose());
+  const { id } = await h.createUser({
+    username: "departing",
+    name: "Departing",
+    email: "departing@example.test",
+    password: "Password123!",
+    deptId: h.seeded!.rootDepartment.id,
+  });
+  const session = await h.signIn("departing", "Password123!");
+  let request: Promise<Response>;
+  await h.db.transaction(async (tx) => {
+    await tx
+      .update(schema.sysUsers)
+      .set({ deletedAt: new Date(), banned: true })
+      .where(eq(schema.sysUsers.id, id));
+    request = session.json(path, "PATCH", { quietHoursEnabled: true });
+    await waitForCondition(async () => {
+      const waiters = await tx.execute(sql`select 1 from pg_stat_activity
+        where datname = current_database() and pg_backend_pid() = any(pg_blocking_pids(pid))`);
+      return waiters.rows.length > 0;
+    });
+  });
+  expect((await request!).status).toBe(404);
+  const preferences = schema.sysUserNotificationPreferences;
+  expect(await h.db.$count(preferences, eq(preferences.userId, id))).toBe(0);
 });

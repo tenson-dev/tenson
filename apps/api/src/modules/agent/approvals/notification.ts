@@ -21,6 +21,10 @@ export const pendingApprovalTopic = defineNotificationTopic({
   defaultChannels: ["in_app", "email"],
 });
 
+function unnotifiedApproval(id: string) {
+  return and(eq(interrupts.interruptId, id), awaitingDecision, isNull(interrupts.notifiedAt));
+}
+
 export function pendingApprovalNotification(db: Database) {
   return defineNotification({
     event: approvalPending,
@@ -30,6 +34,18 @@ export function pendingApprovalNotification(db: Database) {
     liveSignalEvent: { type: REALTIME_EVENT_TYPES.APPROVAL_CHANGED, payload: {} },
     recipients: ({ userId }) => [userId],
     cancellationKey: ({ interruptId }) => approvalCancellationKey(interruptId),
+    receipt: {
+      reference: ({ interruptId }) => interruptId,
+      async record(tx, { reference }, { channel }) {
+        // 每次提醒都有一条站内投递（含偏好跳过），用它在同一事务内领取审批。
+        if (channel !== "in_app") return;
+        const claimed = await tx
+          .update(interrupts)
+          .set({ notifiedAt: new Date() })
+          .where(unnotifiedApproval(reference));
+        if (!claimed.rowCount) throw new Error("Approval reminder no longer pending");
+      },
+    },
     async isCurrent(key) {
       return (
         (await db.$count(
@@ -89,11 +105,7 @@ export async function notifyApproval(
   signal: AbortSignal,
 ) {
   const { db } = runtime;
-  const pending = and(
-    eq(interrupts.interruptId, id),
-    awaitingDecision,
-    isNull(interrupts.notifiedAt),
-  );
+  const pending = unnotifiedApproval(id);
   const [owner] = await db
     .select({ userId: threads.userId })
     .from(interrupts)
@@ -112,12 +124,6 @@ export async function notifyApproval(
   }
   const { row, actor } = approval;
   signal.throwIfAborted();
-  const claimed = await db
-    .update(interrupts)
-    .set({ notifiedAt: new Date() })
-    .where(pending)
-    .returning({ id: interrupts.interruptId });
-  if (claimed.length !== 1) return;
   await runtime.domainEventBus.publish(approvalPending.type, {
     interruptId: id,
     userId: row.userId,
@@ -129,4 +135,6 @@ export async function notifyApproval(
         : undefined
       : "/agent/runs?view=approvals&interruptId=" + encodeURIComponent(id),
   });
+  // 总线隔离订阅失败。仍在等待且未落库时，由原审批任务重试。
+  if (await db.$count(interrupts, pending)) throw new Error("Approval reminder was not persisted");
 }

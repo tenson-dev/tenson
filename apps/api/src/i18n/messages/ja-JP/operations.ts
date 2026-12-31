@@ -96,6 +96,11 @@ export default {
     title: "重要なセキュリティ通知",
     description: "アカウントの安全性やコンプライアンスに関わる緊急のお知らせです。",
   },
+  notificationDeliveryErrors: {
+    transportRejected: "通知チャネルがメッセージを受け付けませんでした。",
+    outcomeUnknown: "送信が中断され、配信結果は不明です。",
+    preparationFailed: "通知の送信準備に失敗しました。",
+  },
   notificationChannels: { email: "メール", inApp: "アプリ内通知" },
   jobFailureAlert: {
     title: "スケジュールジョブの失敗",

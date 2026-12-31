@@ -92,7 +92,7 @@ const updatePreferencesRoute = createRoute({
   request: { body: requiredJsonBody(updateNotificationPreferencesSchema) },
   responses: {
     200: jsonResponse("Updated notification preferences", notificationPreferencesSchema),
-    ...errorResponses(400, 401, 403),
+    ...errorResponses(400, 401, 403, 404),
   },
 });
 
@@ -137,10 +137,10 @@ export function createNotificationsRoute(runtime: ApiRuntime) {
   );
 
   router.openapi({ ...listNotificationsRoute, middleware: runtime.protect() }, async (c) => {
-    return c.json(await service.list(requireAuthContext(c).userId, c.req.valid("query")), 200);
+    return c.json(await service.list(requireAuthContext(c), c.req.valid("query")), 200);
   });
   router.openapi({ ...getNotificationRoute, middleware: runtime.protect() }, async (c) => {
-    return c.json(await service.get(requireAuthContext(c).userId, c.req.valid("param").id), 200);
+    return c.json(await service.get(requireAuthContext(c), c.req.valid("param").id), 200);
   });
   router.openapi(
     {

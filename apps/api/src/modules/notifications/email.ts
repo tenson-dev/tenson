@@ -20,7 +20,7 @@ function escapeHtml(value: string) {
     .replaceAll("'", "&#39;");
 }
 
-export function assertNotificationAction(actionUrl: string) {
+function assertNotificationAction(actionUrl: string) {
   const origin = "https://tenson.invalid";
   const target = URL.parse(actionUrl, origin);
   if (
@@ -34,37 +34,47 @@ export function assertNotificationAction(actionUrl: string) {
   }
 }
 
-export function notificationBody(
-  { body, occurredAt }: NotificationMessage,
-  preferences: RegionalPreferences,
-) {
+function notificationBody(input: RenderInput) {
+  const { body, occurredAt, timezone } = input;
   if (!occurredAt) return body;
-  const time = createApiFormatter(preferences).dateTime(occurredAt, {
+  const time = createApiFormatter(input).dateTime(occurredAt, {
     dateStyle: "medium",
     timeStyle: "medium",
   });
-  return `${body}\n${time} (${preferences.timezone})`;
+  return `${body}\n${time} (${timezone})`;
 }
 
-export function renderNotificationEmail(
-  input: NotificationMessage &
-    RegionalPreferences & {
-      siteName: string;
-      appUrl?: string;
-      severity: NotificationSeverity;
-    },
-) {
+type RenderInput = NotificationMessage &
+  RegionalPreferences & {
+    siteName: string;
+    appUrl?: string;
+    severity: NotificationSeverity;
+  };
+
+export function renderNotification(input: RenderInput) {
+  if (input.actionUrl !== undefined) assertNotificationAction(input.actionUrl);
+  const message = {
+    title: input.title,
+    body: notificationBody(input),
+    actionUrl: input.actionUrl,
+  };
+  return { message, email: () => formatEmail(input, message.body) };
+}
+
+export function renderNotificationEmail(input: RenderInput) {
+  return renderNotification(input).email();
+}
+
+function formatEmail(input: RenderInput, body: string) {
   const { siteName, appUrl, severity, actionUrl, locale } = input;
   const t = createApiTranslator(locale);
   const level = t(`mail.notification.severity.${severity}`);
   const open = t("mail.notification.open");
   const preferences = t("mail.notification.preferences");
   const preferenceUrl = appUrl && new URL("/account?tab=notifications", appUrl).href;
-  if (actionUrl !== undefined) assertNotificationAction(actionUrl);
   const target = appUrl && actionUrl && new URL(actionUrl, appUrl).href;
   const title = input.title.replace(/[\r\n]+/g, " ").trim();
   const subject = (input.emailSubject ?? `[${siteName}] ${title}`).replace(/[\r\n]+/g, " ");
-  const body = notificationBody(input, input);
   const text = [
     `${siteName} · ${level}`,
     title,

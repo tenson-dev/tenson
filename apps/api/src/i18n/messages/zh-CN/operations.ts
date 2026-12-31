@@ -73,6 +73,11 @@ export default {
     notice: { published: { label: "通知已发布", description: "管理员发布了一条通知。" } },
   },
   securityCritical: { title: "重要安全通知", description: "涉及账户安全或合规要求的紧急事项。" },
+  notificationDeliveryErrors: {
+    transportRejected: "通知渠道未接收消息",
+    outcomeUnknown: "发送中断，无法确认投递结果。",
+    preparationFailed: "通知发送准备失败。",
+  },
   notificationChannels: { email: "邮件", inApp: "站内通知" },
   jobFailureAlert: { title: "定时任务失败", description: "定时任务最终失败时通知我。" },
   exportResult: {
