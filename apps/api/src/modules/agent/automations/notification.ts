@@ -49,7 +49,11 @@ export const automationCompletedNotification = defineNotification({
       const channel = delivery.channel === "in_app" ? "notice" : "email";
       const t = createApiTranslator(locale);
       const result: z.output<typeof automationDeliveryResult> = { channel, status: "sent" };
-      if (delivery.status === "skipped_preference" || delivery.status === "skipped_quiet_hours") {
+      if (
+        delivery.status === "skipped_preference" ||
+        delivery.status === "skipped_quiet_hours" ||
+        delivery.status === "cancelled"
+      ) {
         result.status = "skipped";
       } else if (delivery.status !== "delivered") {
         result.status = "failed";

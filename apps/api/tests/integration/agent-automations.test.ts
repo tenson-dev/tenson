@@ -1048,12 +1048,19 @@ it("intersects rule delivery with global and per-topic channel preferences", asy
     await admin.json(path(id), "DELETE");
   }
 });
-it("keeps the briefing silent in quiet hours and records email only after actual delivery", async () => {
+it.each([
+  { status: "delivered", receipt: "sent", attempts: 1 },
+  { status: "cancelled", receipt: "skipped", attempts: 0 },
+])("keeps the briefing silent in quiet hours ($status)", async ({ status, receipt, attempts }) => {
+  const users = schema.sysUsers;
+  const owner = eq(users.id, h.seeded!.superAdminUserId);
+  const [before] = await h.db.select({ email: users.email }).from(users).where(owner);
+  const subject = "Midnight digest " + status;
   const id = await create("Midnight", {
     status: "enabled",
     delivery: {
       notice: { enabled: true, title: "Quiet report" },
-      email: { enabled: true, subject: "Midnight digest" },
+      email: { enabled: true, subject },
     },
   });
   const queue = h.notifications.queue.getQueue();
@@ -1096,25 +1103,36 @@ it("keeps the briefing silent in quiet hours and records email only after actual
     expect((await history(id))[0]?.deliveryResults).toEqual([
       { channel: "notice", status: "sent" },
     ]);
-    const digest = () => emails.filter((message) => message.subject === "Midnight digest");
+    const digest = () => emails.filter((message) => message.subject === subject);
     expect(digest()).toHaveLength(0);
+    if (status === "cancelled") {
+      await h.db.update(users).set({ email: "changed@example.test" }).where(owner);
+    }
     await queue.resume();
     await expect
       .poll(async () => (await read())[0], { timeout: 8000 })
       .toMatchObject({
-        status: "delivered",
+        status,
         payloadEncrypted: null,
-        attempts: 1,
+        attempts,
       });
-    expect((await history(id))[0]?.deliveryResults).toContainEqual({
-      channel: "email",
-      status: "sent",
-    });
-    expect(digest()).toHaveLength(1);
+    await expect.poll(() => queue.getJobState(deliveries[0]!.id)).toBe("completed");
+    expect((await queue.getJob(deliveries[0]!.id))?.attemptsMade).toBe(1);
+    expect(digest()).toHaveLength(attempts);
+    expect((await history(id))[0]?.deliveryResults).toEqual([
+      { channel: "notice", status: "sent" },
+      { channel: "email", status: receipt },
+    ]);
   } finally {
+    if (status === "cancelled") {
+      await h.db.update(users).set({ email: before!.email }).where(owner);
+    }
     await queue.resume();
     await stream.close();
-    await admin.json(preferencePath, "PATCH", { quietHoursEnabled: false, quietHoursEnd: "08:00" });
+    await admin.json(preferencePath, "PATCH", {
+      quietHoursEnabled: false,
+      quietHoursEnd: "08:00",
+    });
     await admin.json(path(id), "DELETE");
   }
 });

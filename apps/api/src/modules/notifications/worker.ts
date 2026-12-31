@@ -121,6 +121,7 @@ export function startNotificationWorker({
         ?.find((item) => item.topicKey === delivery.topicKey);
       let receipt: NotificationReceipt | undefined;
       let payload: NotificationPayload;
+      let cancelled: boolean;
       const adapter = registry.channels.get(delivery.channel)!;
       try {
         const { receipt: source, ...message } = JSON.parse(
@@ -129,24 +130,13 @@ export function startNotificationWorker({
         payload = message;
         receipt = source;
         // 延迟和重放都可能晚于来源过期、账号停用或原地址转让。
-        if (
+        cancelled = Boolean(
           (delivery.cancellationKey &&
             binding?.isCurrent &&
             !(await binding.isCurrent(delivery.cancellationKey))) ||
           (delivery.recipientUserId &&
-            !(await ownsDestination(db, adapter, delivery.recipientUserId, payload.address)))
-        ) {
-          await db
-            .update(d)
-            .set({
-              status: "cancelled",
-              attempts: delivery.attempts - 1,
-              payloadEncrypted: null,
-              updatedAt: new Date(),
-            })
-            .where(eq(d.id, deliveryId));
-          return;
-        }
+            !(await ownsDestination(db, adapter, delivery.recipientUserId, payload.address))),
+        );
       } catch {
         // 尚未调用渠道，释放本次领取的发送次数，不把载荷或数据库错误写进队列。
         await db
@@ -160,31 +150,49 @@ export function startNotificationWorker({
           .where(eq(d.id, deliveryId));
         return;
       }
-      let result: Awaited<ReturnType<NotificationChannelAdapter["send"]>>;
-      try {
-        result = await withTimeout(15_000, (signal) => adapter.send(payload, signal));
-      } catch {
-        // A provider exception can echo the entire private message. Never forward it to BullMQ.
-        result = { delivered: false };
+      const errorSummary = "transport_rejected";
+      let outcome: Partial<typeof d.$inferInsert> & Pick<typeof d.$inferSelect, "status">;
+      if (cancelled) {
+        // 取消未尝试发送，仍须随投递终态向来源写回该渠道的结果。
+        outcome = {
+          status: "cancelled",
+          attempts: delivery.attempts - 1,
+          payloadEncrypted: null,
+          errorSummary: null,
+        };
+      } else {
+        let result: Awaited<ReturnType<NotificationChannelAdapter["send"]>>;
+        try {
+          result = await withTimeout(15_000, (signal) => adapter.send(payload, signal));
+        } catch {
+          // A provider exception can echo the entire private message. Never forward it to BullMQ.
+          result = { delivered: false };
+        }
+        outcome = {
+          status: result.delivered
+            ? "delivered"
+            : delivery.attempts < delivery.maxAttempts
+              ? "failed"
+              : "dead_letter",
+          provider: result.provider,
+          providerMessageId: result.messageId,
+          errorSummary: result.delivered ? null : errorSummary,
+          payloadEncrypted: result.delivered ? null : undefined,
+        };
       }
       const now = new Date();
-      const retry = !result.delivered && delivery.attempts < delivery.maxAttempts;
-      const errorSummary = "transport_rejected";
-      const status = result.delivered ? "delivered" : retry ? "failed" : "dead_letter";
+      const { status } = outcome;
+      const retry = status === "failed";
       const saveOutcome = async (tx: Pick<Database, "update">) => {
         const updated = await tx
           .update(d)
           .set({
-            status,
-            deliveredAt: result.delivered ? now : null,
+            ...outcome,
             updatedAt: now,
-            provider: result.provider,
-            providerMessageId: result.messageId,
-            errorSummary: result.delivered ? null : errorSummary,
+            deliveredAt: status === "delivered" ? now : null,
             nextAttemptAt: retry
               ? new Date(now.getTime() + RETRY_DELAY_MS * 2 ** (delivery.attempts - 1))
               : null,
-            payloadEncrypted: result.delivered ? null : undefined,
           })
           .where(and(eq(d.id, deliveryId), eq(d.status, "delivering")));
         if (updated.rowCount && receipt && !retry) {
@@ -192,13 +200,13 @@ export function startNotificationWorker({
         }
         return updated;
       };
-      const parentId = delivery.replayedFromId;
+      const parentId = status === "delivered" ? delivery.replayedFromId : null;
       try {
-        if ((result.delivered && parentId) || (receipt && !retry)) {
+        if (parentId || (receipt && !retry)) {
           // The receipt and removal of the original retry payload must commit together.
           await db.transaction(async (tx) => {
             const updated = await saveOutcome(tx);
-            if (updated.rowCount && result.delivered && parentId) {
+            if (updated.rowCount && parentId) {
               // 连续死信只保留审计链，成功后一次擦除所有祖先的临时载荷。
               await tx.update(d).set({ payloadEncrypted: null }).where(sql`${d.id} in (
                 with recursive parents(id) as (
