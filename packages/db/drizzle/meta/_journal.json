@@ -50,6 +50,13 @@
       "when": 1798508417504,
       "tag": "0006_known_richard_fisk",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1798716334968,
+      "tag": "0007_notification_hub",
+      "breakpoints": true
     }
   ]
 }

@@ -43,6 +43,7 @@ import type { JobHandlerRegistry } from "../../modules/jobs/registry";
 import type { ScheduledJobsWorkerHandle } from "../../modules/jobs/worker";
 import { createMetering } from "../../modules/metering/ingest";
 import { createStorageInspections } from "../../modules/monitor/diagnostics/inspections";
+import { createNotificationHub, type NotificationOptions } from "../../modules/notifications";
 import { createLoginLockout } from "../../modules/sessions/login-lockout";
 import { createSessionGovernanceService } from "../../modules/sessions/service";
 import { createSettingsReader, type SettingsReader } from "../../modules/settings/reader";
@@ -61,6 +62,7 @@ import {
   type WebhooksModuleConfig,
   type WebhookWorkerHandle,
 } from "../../modules/webhooks";
+import { webhookHealthNotification, webhookHealthTopic } from "../../modules/webhooks/notification";
 import { startReconciliation } from "../async-utils";
 import { getSystemRegionalPreferences } from "../http/i18n";
 import { createQueueRegistry } from "../infra/bullmq";
@@ -91,6 +93,7 @@ export interface StartBackgroundWorkersOptions {
   readonly enableImports?: boolean;
   readonly importConcurrency?: number;
   readonly enableWebhooks?: boolean;
+  readonly enableNotifications?: boolean;
   readonly webhookConcurrency?: number;
   /**
    * Whether to start the Agent evaluation BullMQ consumer.
@@ -123,6 +126,7 @@ export interface BackgroundRuntime {
   readonly exportsModule: ExportsModule;
   readonly importsModule: ImportsModule;
   readonly domainEventBus: ReturnType<typeof createDomainEventBus<typeof coreDomainEvents>>;
+  readonly notifications: ReturnType<typeof createNotificationHub>;
   readonly webhooksModule: WebhooksModule;
   readonly mailConfigured: boolean;
   readonly mailQueue: ReturnType<typeof createMailQueue>;
@@ -177,6 +181,7 @@ export interface CreateBackgroundRuntimeDeps {
   readonly permissionCodes?: readonly PermissionCode[];
   readonly enableDemoModules?: boolean;
   readonly domainEvents?: readonly DomainEventDefinition[];
+  readonly notifications?: NotificationOptions;
   readonly webhooks?: WebhooksModuleConfig;
   readonly ollamaBaseUrl?: string;
   readonly modelAllowedHosts?: readonly string[];
@@ -339,10 +344,26 @@ export function createBackgroundRuntime(deps: CreateBackgroundRuntimeDeps): Back
 
   const domainEventBus = createDomainEventBus(coreDomainEvents);
   for (const definition of deps.domainEvents ?? []) domainEventBus.registry.register(definition);
+  const notifications = createNotificationHub({
+    db: deps.db,
+    redis: deps.redis,
+    fieldCryptoKeyRing: deps.fieldCryptoKeyRing,
+    settings,
+    queueRegistry,
+    events: domainEventBus.registry,
+    eventHub,
+    appUrl: deps.appUrl,
+    mailer: () => mailer,
+    options: {
+      ...deps.notifications,
+      topics: [webhookHealthTopic, ...(deps.notifications?.topics ?? [])],
+      definitions: [webhookHealthNotification(deps.db), ...(deps.notifications?.definitions ?? [])],
+    },
+  });
+  domainEventBus.subscribe("notifications", notifications.dispatch);
   const webhooksModule = createWebhooksModule({
     settings,
-    eventHub,
-    registry: domainEventBus.registry,
+    domainEventBus,
     db: deps.db,
     redis: deps.redis,
     fieldCryptoKeyRing: deps.fieldCryptoKeyRing,
@@ -387,6 +408,7 @@ export function createBackgroundRuntime(deps: CreateBackgroundRuntimeDeps): Back
     exportsModule,
     importsModule,
     domainEventBus,
+    notifications,
     webhooksModule,
     agentAudit,
     datasetRuns,
@@ -405,6 +427,8 @@ export function createBackgroundRuntime(deps: CreateBackgroundRuntimeDeps): Back
       mailer = deps.mail ?? createMailNotificationAdapterFromEnv(env);
       const recipients = parseEmailRecipients(env.JOB_ALERT_EMAIL_TO);
       await mailQueue.startWorker(mailer, recipients).waitUntilReady();
+      if (options?.enableNotifications !== false)
+        await notifications.startWorker().waitUntilReady();
       await metering.startWorker().waitUntilReady();
       await approvals?.startWorker().waitUntilReady();
       await agentAudit.startWorker().waitUntilReady();
@@ -601,6 +625,12 @@ export function createBackgroundRuntime(deps: CreateBackgroundRuntimeDeps): Back
           });
           await metering.close().catch((err) => {
             logger.error({ scope: "metering", err }, "Could not drain usage ingestion");
+          });
+          await notifications.close().catch((err) => {
+            logger.error(
+              { scope: "notifications", err },
+              "Could not close notification deliveries",
+            );
           });
           await mailQueue.close().catch((error) => {
             logger.error({ scope: "[runtime]", err: error }, "[runtime] error closing mail queue");

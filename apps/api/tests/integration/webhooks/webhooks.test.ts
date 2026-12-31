@@ -641,7 +641,7 @@ describe("Outbound Webhooks — SSRF Guard, HMAC-SHA256 Signing, Retries, Dead-L
     const outageWorker = createWebhookDeliveriesWorker({
       db: flakyDb,
       settings: harness.settings,
-      eventHub: harness.eventHub,
+      domainEventBus: harness.domainEventBus,
       redis: harness.redis,
       fieldCryptoKeyRing: harness.fieldCryptoKeyRing,
       queue: harness.webhooksModule.queue,

@@ -6361,6 +6361,270 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/notifications": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List the current User's Notifications */
+        get: {
+            parameters: {
+                query?: {
+                    page?: number;
+                    pageSize?: number;
+                    group?: string;
+                    keyword?: string;
+                    unreadOnly?: "true" | "false";
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Paginated Notifications with the inbox-wide unread count */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ListNotificationsResponse"];
+                    };
+                };
+                /** @description Validation or domain rule error */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Unauthenticated */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Forbidden */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/notifications/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get a Notification without marking it as read */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description The recipient's Notification snapshot */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["NotificationDetail"];
+                    };
+                };
+                /** @description Unauthenticated */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Forbidden */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Resource not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/notifications/{id}/read": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Mark a Notification as read */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Remaining unread Notifications */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["MarkNotificationsReadResponse"];
+                    };
+                };
+                /** @description Unauthenticated */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Forbidden */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Resource not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/notifications/read-all": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Mark all Notifications as read, optionally within one topic group */
+        post: {
+            parameters: {
+                query?: {
+                    group?: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Remaining unread Notifications */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["MarkNotificationsReadResponse"];
+                    };
+                };
+                /** @description Validation or domain rule error */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Unauthenticated */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Forbidden */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/permissions": {
         parameters: {
             query?: never;
@@ -8404,7 +8668,7 @@ export interface paths {
         get: {
             parameters: {
                 query: {
-                    namespace: "authz" | "dict" | "config" | "rateLimit" | "metering" | "agent" | "webhook" | "idempotency" | "bull" | "storageInspection" | "jobLock" | "sseReplay" | "serverNodes" | "ssoState" | "mcpOAuthState";
+                    namespace: "authz" | "dict" | "config" | "rateLimit" | "metering" | "agent" | "notificationCooldown" | "idempotency" | "bull" | "storageInspection" | "jobLock" | "sseReplay" | "serverNodes" | "ssoState" | "mcpOAuthState";
                     cursor?: string;
                     pageSize?: number;
                     keyword?: string;
@@ -8625,7 +8889,7 @@ export interface paths {
                 query?: never;
                 header?: never;
                 path: {
-                    namespace: "authz" | "dict" | "config" | "rateLimit" | "metering" | "agent" | "webhook" | "idempotency" | "bull" | "storageInspection" | "jobLock" | "sseReplay" | "serverNodes" | "ssoState" | "mcpOAuthState";
+                    namespace: "authz" | "dict" | "config" | "rateLimit" | "metering" | "agent" | "notificationCooldown" | "idempotency" | "bull" | "storageInspection" | "jobLock" | "sseReplay" | "serverNodes" | "ssoState" | "mcpOAuthState";
                 };
                 cookie?: never;
             };
@@ -25025,6 +25289,32 @@ export interface components {
             deleted: true;
             id: number;
         };
+        ListNotificationsResponse: {
+            items: components["schemas"]["NotificationItem"][];
+            groups: string[];
+            total: number;
+            unreadCount: number;
+            page: number;
+            pageSize: number;
+        };
+        NotificationItem: {
+            id: string;
+            topicKey: string;
+            group: string | null;
+            eventType: string;
+            /** @enum {string} */
+            severity: "info" | "warning" | "error" | "critical";
+            title: string;
+            actionUrl: string | null;
+            readAt: string | null;
+            createdAt: string;
+        };
+        NotificationDetail: components["schemas"]["NotificationItem"] & {
+            body: string;
+        };
+        MarkNotificationsReadResponse: {
+            unreadCount: number;
+        };
         PermissionListResponse: {
             items: components["schemas"]["PermissionCatalogItem"][];
         };
@@ -25297,7 +25587,7 @@ export interface components {
         };
         CacheNamespaceDescriptor: {
             /** @enum {string} */
-            id: "authz" | "dict" | "config" | "rateLimit" | "metering" | "agent" | "webhook" | "idempotency" | "bull" | "storageInspection" | "jobLock" | "sseReplay" | "serverNodes" | "ssoState" | "mcpOAuthState";
+            id: "authz" | "dict" | "config" | "rateLimit" | "metering" | "agent" | "notificationCooldown" | "idempotency" | "bull" | "storageInspection" | "jobLock" | "sseReplay" | "serverNodes" | "ssoState" | "mcpOAuthState";
             label: string;
             prefix: string;
             description: string;
@@ -25306,7 +25596,7 @@ export interface components {
         };
         ListCacheKeysResponse: {
             /** @enum {string} */
-            namespace: "authz" | "dict" | "config" | "rateLimit" | "metering" | "agent" | "webhook" | "idempotency" | "bull" | "storageInspection" | "jobLock" | "sseReplay" | "serverNodes" | "ssoState" | "mcpOAuthState";
+            namespace: "authz" | "dict" | "config" | "rateLimit" | "metering" | "agent" | "notificationCooldown" | "idempotency" | "bull" | "storageInspection" | "jobLock" | "sseReplay" | "serverNodes" | "ssoState" | "mcpOAuthState";
             prefix: string;
             items: components["schemas"]["CacheKeyItem"][];
             nextCursor: string;
@@ -25316,7 +25606,7 @@ export interface components {
             key: string;
             displayKey: string;
             /** @enum {string} */
-            namespace: "authz" | "dict" | "config" | "rateLimit" | "metering" | "agent" | "webhook" | "idempotency" | "bull" | "storageInspection" | "jobLock" | "sseReplay" | "serverNodes" | "ssoState" | "mcpOAuthState";
+            namespace: "authz" | "dict" | "config" | "rateLimit" | "metering" | "agent" | "notificationCooldown" | "idempotency" | "bull" | "storageInspection" | "jobLock" | "sseReplay" | "serverNodes" | "ssoState" | "mcpOAuthState";
             type: string;
             ttlSeconds: number;
         };
@@ -25324,7 +25614,7 @@ export interface components {
             key: string;
             displayKey: string;
             /** @enum {string} */
-            namespace: "authz" | "dict" | "config" | "rateLimit" | "metering" | "agent" | "webhook" | "idempotency" | "bull" | "storageInspection" | "jobLock" | "sseReplay" | "serverNodes" | "ssoState" | "mcpOAuthState";
+            namespace: "authz" | "dict" | "config" | "rateLimit" | "metering" | "agent" | "notificationCooldown" | "idempotency" | "bull" | "storageInspection" | "jobLock" | "sseReplay" | "serverNodes" | "ssoState" | "mcpOAuthState";
             type: string;
             ttlSeconds: number;
             sizeBytes: number;
@@ -25336,11 +25626,11 @@ export interface components {
             deleted: boolean;
             displayKey: string;
             /** @enum {string} */
-            namespace: "authz" | "dict" | "config" | "rateLimit" | "metering" | "agent" | "webhook" | "idempotency" | "bull" | "storageInspection" | "jobLock" | "sseReplay" | "serverNodes" | "ssoState" | "mcpOAuthState";
+            namespace: "authz" | "dict" | "config" | "rateLimit" | "metering" | "agent" | "notificationCooldown" | "idempotency" | "bull" | "storageInspection" | "jobLock" | "sseReplay" | "serverNodes" | "ssoState" | "mcpOAuthState";
         };
         ClearCacheNamespaceResponse: {
             /** @enum {string} */
-            namespace: "authz" | "dict" | "config" | "rateLimit" | "metering" | "agent" | "webhook" | "idempotency" | "bull" | "storageInspection" | "jobLock" | "sseReplay" | "serverNodes" | "ssoState" | "mcpOAuthState";
+            namespace: "authz" | "dict" | "config" | "rateLimit" | "metering" | "agent" | "notificationCooldown" | "idempotency" | "bull" | "storageInspection" | "jobLock" | "sseReplay" | "serverNodes" | "ssoState" | "mcpOAuthState";
             prefix: string;
             clearedKeys: number;
         };
@@ -25506,7 +25796,7 @@ export interface components {
             };
         };
         /** @enum {string} */
-        QueueName: "scheduled-jobs" | "export-jobs" | "import-jobs" | "storage-inspections" | "file-scans" | "attachment-probes" | "attachment-transcriptions" | "mail" | "metering-ingest" | "knowledge-index" | "agent-automations" | "agent-approvals" | "agent-audit" | "agent-eval-dataset-runs" | "agent-evaluation" | "webhook-deliveries";
+        QueueName: "scheduled-jobs" | "export-jobs" | "import-jobs" | "storage-inspections" | "file-scans" | "attachment-probes" | "attachment-transcriptions" | "mail" | "metering-ingest" | "knowledge-index" | "agent-automations" | "agent-approvals" | "agent-audit" | "agent-eval-dataset-runs" | "agent-evaluation" | "notification-deliveries" | "webhook-deliveries";
         QueueOverview: {
             name: components["schemas"]["QueueName"];
             counts: {

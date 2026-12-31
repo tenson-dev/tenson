@@ -92,14 +92,16 @@ export default {
       published: { label: "お知らせ公開", description: "管理者がお知らせを公開しました。" },
     },
   },
+  notificationChannels: { email: "メール", inApp: "アプリ内通知" },
   webhookAlert: {
+    description: "送信 Webhook の配信失敗率が設定したしきい値を超えました。",
     title: "Webhook ヘルスアラート",
     body: "購読「{name}」で直近 {minutes} 分間に完了した {total} 件のうち {failed} 件がデッドレターになり、失敗率が {threshold}% を超えました。",
   },
   cacheNamespaces: {
-    webhook: {
-      label: "Webhook ヘルスアラート",
-      description: "購読ごとの通知間隔を制御するロックです。",
+    notificationCooldown: {
+      label: "通知のクールダウン",
+      description: "トピックと重複排除キーごとに重複通知を制限します。",
     },
     agent: { label: "会話", description: "保護された会話ロックと生成中の応答。" },
     metering: {

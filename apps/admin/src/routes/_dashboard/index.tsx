@@ -28,7 +28,7 @@ import { useAgentCapabilitiesQuery } from "../../components/agent/shared/capabil
 import { QueryErrorAlert } from "../../components/feedback/query-error-alert";
 import { getUserInitials } from "../../components/layout/user-menu";
 import { ActivityTrendCard } from "../../components/workbench/activity-trend-card";
-import { NoticeInboxCard } from "../../components/workbench/notice-inbox-card";
+import { UnreadSummaryCard } from "../../components/workbench/unread-summary-card";
 import { getAdminDocumentTitle } from "../../i18n/document-title";
 import { $api } from "../../lib/api/client";
 import { useAuthz, useHasPermission } from "../../lib/auth/authz";
@@ -391,7 +391,7 @@ function DashboardHomePage() {
             />
           ) : null}
 
-          <NoticeInboxCard />
+          <UnreadSummaryCard readOnly={impersonated} />
         </div>
 
         <div className="flex min-w-0 flex-col gap-5 xl:col-span-4">

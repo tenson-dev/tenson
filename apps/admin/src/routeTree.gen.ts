@@ -21,6 +21,7 @@ import { Route as Dashboard403RouteImport } from './routes/_dashboard/403'
 import { Route as DashboardAccountRouteImport } from './routes/_dashboard/account'
 import { Route as DashboardAgentRouteRouteImport } from './routes/_dashboard/agent/route'
 import { Route as DashboardComponentsRouteImport } from './routes/_dashboard/components'
+import { Route as DashboardNotificationsRouteImport } from './routes/_dashboard/notifications'
 import { Route as DashboardAgentAutomationsRouteImport } from './routes/_dashboard/agent/automations'
 import { Route as DashboardAgentChatRouteImport } from './routes/_dashboard/agent/chat'
 import { Route as DashboardAgentDefinitionsRouteImport } from './routes/_dashboard/agent/definitions'
@@ -108,6 +109,11 @@ const DashboardAgentRouteRoute = DashboardAgentRouteRouteImport.update({
 const DashboardComponentsRoute = DashboardComponentsRouteImport.update({
   id: '/components',
   path: '/components',
+  getParentRoute: () => DashboardRouteRoute,
+} as any)
+const DashboardNotificationsRoute = DashboardNotificationsRouteImport.update({
+  id: '/notifications',
+  path: '/notifications',
   getParentRoute: () => DashboardRouteRoute,
 } as any)
 const DashboardAgentAutomationsRoute =
@@ -279,6 +285,7 @@ export interface FileRoutesByFullPath {
   '/403': typeof Dashboard403Route
   '/account': typeof DashboardAccountRoute
   '/components': typeof DashboardComponentsRoute
+  '/notifications': typeof DashboardNotificationsRoute
   '/agent/automations': typeof DashboardAgentAutomationsRoute
   '/agent/chat': typeof DashboardAgentChatRoute
   '/agent/definitions': typeof DashboardAgentDefinitionsRoute
@@ -321,6 +328,7 @@ export interface FileRoutesByTo {
   '/403': typeof Dashboard403Route
   '/account': typeof DashboardAccountRoute
   '/components': typeof DashboardComponentsRoute
+  '/notifications': typeof DashboardNotificationsRoute
   '/agent/automations': typeof DashboardAgentAutomationsRoute
   '/agent/chat': typeof DashboardAgentChatRoute
   '/agent/definitions': typeof DashboardAgentDefinitionsRoute
@@ -365,6 +373,7 @@ export interface FileRoutesById {
   '/_dashboard/403': typeof Dashboard403Route
   '/_dashboard/account': typeof DashboardAccountRoute
   '/_dashboard/components': typeof DashboardComponentsRoute
+  '/_dashboard/notifications': typeof DashboardNotificationsRoute
   '/_dashboard/': typeof DashboardIndexRoute
   '/_dashboard/agent/automations': typeof DashboardAgentAutomationsRoute
   '/_dashboard/agent/chat': typeof DashboardAgentChatRoute
@@ -410,6 +419,7 @@ export interface FileRouteTypes {
     | '/403'
     | '/account'
     | '/components'
+    | '/notifications'
     | '/agent/automations'
     | '/agent/chat'
     | '/agent/definitions'
@@ -452,6 +462,7 @@ export interface FileRouteTypes {
     | '/403'
     | '/account'
     | '/components'
+    | '/notifications'
     | '/agent/automations'
     | '/agent/chat'
     | '/agent/definitions'
@@ -495,6 +506,7 @@ export interface FileRouteTypes {
     | '/_dashboard/403'
     | '/_dashboard/account'
     | '/_dashboard/components'
+    | '/_dashboard/notifications'
     | '/_dashboard/'
     | '/_dashboard/agent/automations'
     | '/_dashboard/agent/chat'
@@ -617,6 +629,13 @@ declare module '@tanstack/react-router' {
       path: '/components'
       fullPath: '/components'
       preLoaderRoute: typeof DashboardComponentsRouteImport
+      parentRoute: typeof DashboardRouteRoute
+    }
+    '/_dashboard/notifications': {
+      id: '/_dashboard/notifications'
+      path: '/notifications'
+      fullPath: '/notifications'
+      preLoaderRoute: typeof DashboardNotificationsRouteImport
       parentRoute: typeof DashboardRouteRoute
     }
     '/_dashboard/agent/automations': {
@@ -886,6 +905,7 @@ interface DashboardRouteRouteChildren {
   Dashboard403Route: typeof Dashboard403Route
   DashboardAccountRoute: typeof DashboardAccountRoute
   DashboardComponentsRoute: typeof DashboardComponentsRoute
+  DashboardNotificationsRoute: typeof DashboardNotificationsRoute
   DashboardIndexRoute: typeof DashboardIndexRoute
   DashboardExamplesAttachmentsRoute: typeof DashboardExamplesAttachmentsRoute
   DashboardLogsAuditRoute: typeof DashboardLogsAuditRoute
@@ -914,6 +934,7 @@ const DashboardRouteRouteChildren: DashboardRouteRouteChildren = {
   Dashboard403Route: Dashboard403Route,
   DashboardAccountRoute: DashboardAccountRoute,
   DashboardComponentsRoute: DashboardComponentsRoute,
+  DashboardNotificationsRoute: DashboardNotificationsRoute,
   DashboardIndexRoute: DashboardIndexRoute,
   DashboardExamplesAttachmentsRoute: DashboardExamplesAttachmentsRoute,
   DashboardLogsAuditRoute: DashboardLogsAuditRoute,

@@ -45,7 +45,7 @@ const NAMESPACE_ICONS: Record<CacheNamespaceId, IconSvgElement> = {
   mcpOAuthState: ShieldKeyIcon,
   metering: ShieldKeyIcon,
   agent: ShieldKeyIcon,
-  webhook: Activity01Icon,
+  notificationCooldown: Activity01Icon,
 };
 
 function NamespaceListSkeleton() {

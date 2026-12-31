@@ -70,6 +70,47 @@ describe("Spec 07-03 — Mail notification adapter & Scheduled Job failure alert
     expect(missingSmtp.degradedReason).toContain("SMTP_HOST");
   });
 
+  it("masks recipients in degraded, failed and exception logs even when the provider echoes an address", async () => {
+    const logs: unknown[] = [];
+    const delivery = {
+      to: ["alice+alert@example.com"],
+      subject: "Private summary",
+      text: "Private details",
+      sensitiveContent: true,
+    };
+    const rejected = "Rejected: ALICE+alert@example.com";
+    for (const provider of ["none", "resend", "smtp"] as const) {
+      const transport = createMailNotificationAdapter(
+        {
+          provider,
+          from: "mail@example.com",
+          resendApiKey: "test",
+          smtp: { host: "example.test", port: 587, secure: false },
+        },
+        {
+          logger: (entry) => logs.push(entry),
+          createResendClient: () => ({
+            emails: { send: async () => ({ data: null, error: { message: rejected } }) },
+          }),
+          createSmtpTransport: () => ({
+            sendMail: async () => {
+              throw new Error(rejected);
+            },
+          }),
+        },
+      );
+      const result = await transport.sendMail(delivery);
+      expect(result.reason).not.toMatch(/alice/i);
+    }
+    expect(logs).toMatchObject(
+      ["mail.degraded", "mail.send_failed", "mail.send_exception"].map((event) => ({
+        event,
+        to: ["a***@example.com"],
+      })),
+    );
+    expect(JSON.stringify(logs)).not.toMatch(/alice|Private/i);
+  });
+
   it("dispatches to Resend or SMTP transports when configured and isolates transport exceptions", async () => {
     const resendSend = vi.fn().mockResolvedValue({ data: { id: "re_123" }, error: null });
     const resendAdapter = createMailNotificationAdapter(
@@ -90,7 +131,7 @@ describe("Spec 07-03 — Mail notification adapter & Scheduled Job failure alert
       degraded: false,
       messageId: "re_123",
     });
-    expect(resendSend).toHaveBeenCalledTimes(1);
+    expect(resendSend.mock.calls[0]?.[0]).toMatchObject({ to: ["ops@example.com"] });
 
     const smtpSend = vi.fn().mockRejectedValue(new Error("SMTP auth failed password=smtp_pw_999"));
     const logSpy = vi.fn();

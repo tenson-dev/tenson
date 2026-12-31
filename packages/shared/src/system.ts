@@ -81,3 +81,6 @@ export const NOTICE_STATUS_VALUES = [
 ] as const;
 
 export type NoticeStatus = (typeof NOTICE_STATUS_VALUES)[number];
+
+export const NOTIFICATION_SEVERITIES = ["info", "warning", "error", "critical"] as const;
+export type NotificationSeverity = (typeof NOTIFICATION_SEVERITIES)[number];

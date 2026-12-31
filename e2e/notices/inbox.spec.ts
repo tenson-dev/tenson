@@ -59,22 +59,23 @@ test("接收人标记末页已读后可继续阅读，撤回会同步关闭详�
     const connected = page.waitForResponse((r) => r.url().endsWith("/api/events/stream") && r.ok());
     await page.goto("/");
     await connected;
-    const { card, expectUnread } = noticeInbox(page);
+    const { openNotices, expectUnread } = noticeInbox(page);
     const total = initial.unreadCount + count;
     await expectUnread(total);
-    await card.getByText("仅看未读", { exact: true }).click();
+    const notices = await openNotices();
+    await notices.getByText("仅看未读", { exact: true }).click();
     for (let index = 1; index <= Math.floor(total / 6); index++) {
-      await card.getByRole("button", { name: "下一页" }).click();
+      await notices.getByRole("button", { name: "下一页" }).click();
     }
-    await expect(card.getByRole("listitem")).toHaveCount(1);
-    await card.getByRole("button", { name: "标记已读" }).click();
-    await expect(card.getByRole("listitem")).toHaveCount(6);
+    await expect(notices.getByRole("listitem")).toHaveCount(1);
+    await notices.getByRole("button", { name: /^标记已读 / }).click();
+    await expect(notices.getByRole("listitem")).toHaveCount(6);
     await expectUnread(total - 1);
 
-    await card.getByText("全部公告", { exact: true }).click();
+    await notices.getByText("全部公告", { exact: true }).click();
     const title = ns.prefix + "_revoke";
     const noticeId = await publish(title);
-    const entry = card.getByText(title, { exact: true });
+    const entry = notices.getByText(title, { exact: true });
     await entry.click();
     const reader = page.getByRole("dialog", { name: title });
     await expect(reader).toBeVisible();

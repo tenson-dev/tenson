@@ -27,6 +27,7 @@ export const QUEUE_NAMES = {
   AGENT_AUDIT: "agent-audit",
   AGENT_EVAL_DATASET_RUNS: "agent-eval-dataset-runs",
   AGENT_EVALUATION: "agent-evaluation",
+  NOTIFICATION_DELIVERIES: "notification-deliveries",
   WEBHOOK_DELIVERIES: "webhook-deliveries",
 } as const;
 

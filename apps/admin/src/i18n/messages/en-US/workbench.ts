@@ -45,5 +45,4 @@ export default {
   systemActor: "System",
   quickAccessTitle: "Quick access",
   viewAll: "View all",
-  filterAriaLabel: "Filter notices",
 };

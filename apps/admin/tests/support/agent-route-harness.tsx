@@ -100,6 +100,7 @@ export async function renderAgentRoute(
     history: createMemoryHistory({ initialEntries: [path] }),
     context: {
       authz,
+      session: { userId: authz.userId, sessionId: "test", impersonatedBy: null },
       regional: { locale, timezone: "UTC", messages },
       publicSettings: publicSettingsDefaults,
     },
@@ -118,6 +119,7 @@ export async function renderAgentRoute(
       </IntlProvider>
     </QueryClientProvider>,
   );
+  return router;
 }
 
 function visibleControls() {

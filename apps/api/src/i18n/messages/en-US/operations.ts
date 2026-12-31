@@ -99,14 +99,16 @@ export default {
       published: { label: "Notice published", description: "An administrator published a Notice." },
     },
   },
+  notificationChannels: { email: "Email", inApp: "In-app notifications" },
   webhookAlert: {
+    description: "The Outbound Webhook delivery failure rate exceeded the configured threshold.",
     title: "Webhook health alerts",
     body: "In the last {minutes} minutes, {failed} of {total} completed deliveries for “{name}” became dead letters. The failure rate exceeded {threshold}%.",
   },
   cacheNamespaces: {
-    webhook: {
-      label: "Webhook health alerts",
-      description: "Per-subscription alert cooldown locks.",
+    notificationCooldown: {
+      label: "Notification cooldowns",
+      description: "Limit repeated notifications by topic and deduplication key.",
     },
     agent: {
       label: "Conversations",

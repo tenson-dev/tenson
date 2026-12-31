@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { defineDomainEvent } from "./index";
+import { type createDomainEventBus, defineDomainEvent } from "./index";
 
 const userId = z.strictObject({ id: z.string() });
 const user = userId.extend({ username: z.string(), name: z.string(), deptId: z.int().nullable() });
@@ -25,7 +25,26 @@ const publication = z.strictObject({
   rolledBackFromVersion: z.int().nullable(),
   actorId: z.string(),
 });
+export const webhookHealthDegraded = defineDomainEvent({
+  type: "webhook.health_degraded",
+  group: "webhook",
+  webhookSubscribable: false,
+  labelKey: "webhookAlert.title",
+  descriptionKey: "webhookAlert.description",
+  payloadSchema: z.strictObject({
+    subscriptionId: z.int(),
+    name: z.string(),
+    minutes: z.int(),
+    total: z.int(),
+    failed: z.int(),
+    threshold: z.number(),
+    cooldownSeconds: z.int().positive(),
+    occurredAt: z.date(),
+  }),
+});
+
 export const coreDomainEvents = [
+  webhookHealthDegraded,
   core("agent.definition.published", publication),
   core("agent.definition.rolled_back", publication),
   core("user.created", user),
@@ -40,3 +59,5 @@ export const coreDomainEvents = [
   core("department.deleted", numericId),
   core("notice.published", numericId.extend({ title: z.string(), publicationNumber: z.int() })),
 ] as const;
+
+export type CoreDomainEventBus = ReturnType<typeof createDomainEventBus<typeof coreDomainEvents>>;

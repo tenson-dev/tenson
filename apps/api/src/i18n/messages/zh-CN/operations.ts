@@ -72,12 +72,14 @@ export default {
     },
     notice: { published: { label: "通知已发布", description: "管理员发布了一条通知。" } },
   },
+  notificationChannels: { email: "邮件", inApp: "站内通知" },
   webhookAlert: {
+    description: "出站 Webhook 的投递失败率超过设置的阈值。",
     title: "Webhook 健康告警",
     body: "订阅「{name}」在最近 {minutes} 分钟内有 {total} 条投递结束，其中 {failed} 条进入死信，失败率超过 {threshold}%。",
   },
   cacheNamespaces: {
-    webhook: { label: "Webhook 健康告警", description: "每个订阅的告警冷却锁。" },
+    notificationCooldown: { label: "通知冷却", description: "按主题与去重键限制重复通知。" },
     agent: { label: "对话", description: "受保护的对话锁和生成中的回复。" },
     metering: { label: "用量配额", description: "受保护的用量计数与请求时间窗口。" },
     authz: {

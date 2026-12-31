@@ -643,7 +643,7 @@ it.each([
     expect(writes).toEqual([creation, { id: 42, grantId: 12 }]);
   },
 );
-it("combines pending approvals with unread notices and follows a marked briefing", async () => {
+it("prioritizes pending approvals in the Notification Center and follows an unread Notice", async () => {
   const actionUrl = "/agent/automations?automationId=42&runId=r42";
   let read = false;
   let approved = false;
@@ -683,6 +683,28 @@ it("combines pending approvals with unread notices and follows a marked briefing
         pageSize: 100,
       }),
     ),
+    api.get("/api/notifications", ({ response }) =>
+      response(200).json({
+        items: [
+          {
+            id: "event-1",
+            topicKey: "ops.webhook_health",
+            group: "ops",
+            eventType: "webhook.health_degraded",
+            severity: "warning",
+            title: "Webhook warning",
+            actionUrl: null,
+            createdAt: at,
+            readAt: null,
+          },
+        ],
+        unreadCount: 1,
+        total: 1,
+        page: 1,
+        pageSize: 1,
+        groups: ["ops"],
+      }),
+    ),
     api.get("/api/notices/inbox", ({ response }) =>
       response(200).json({
         items: [
@@ -718,12 +740,15 @@ it("combines pending approvals with unread notices and follows a marked briefing
     }),
   );
   show(<HeaderNoticeBell />);
-  await waitFor(() => expect(screen.getByTestId("notice-unread-badge").textContent).toBe("2"));
+  await waitFor(() => expect(screen.getByTestId("notice-unread-badge").textContent).toBe("3"));
   fireEvent.click(screen.getByTestId("notice-unread-badge"));
+  expect(await screen.findByRole("tab", { name: "Approvals", selected: true })).toBeDefined();
   fireEvent.click(await screen.findByText(/createNoticeDraft/));
   fireEvent.click(await screen.findByRole("button", { name: "Approve" }));
-  await waitFor(() => expect(screen.getByTestId("notice-unread-badge").textContent).toBe("1"));
+  await waitFor(() => expect(screen.getByTestId("notice-unread-badge").textContent).toBe("2"));
   fireEvent.click(screen.getByTestId("notice-unread-badge"));
+  expect(await screen.findByRole("tab", { name: "Notifications", selected: true })).toBeDefined();
+  fireEvent.click(screen.getByRole("tab", { name: "Notices" }));
   await screen.findByText("Linked briefing");
   expect(screen.queryByRole("heading", { name: en.agent.automations.pending })).toBeNull();
   expect(screen.queryByText(/createNoticeDraft/)).toBeNull();

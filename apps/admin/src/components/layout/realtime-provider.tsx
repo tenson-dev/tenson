@@ -5,6 +5,7 @@ import {
   formatSessionRevocationMessage,
   type ImportCompletedPayload,
   type ImportProgressPayload,
+  type NotificationCreatedPayload,
   type RealtimeEvent,
   REALTIME_EVENT_TYPES,
   type SessionRevokedPayload,
@@ -24,7 +25,12 @@ import { useEffect, useEffectEvent, useState } from "react";
 import { useTranslations } from "use-intl";
 
 import { triggerBrowserDownload } from "../../lib/api/file-transfer";
-import { AUTHZ_QUERY_KEY, INVALIDATE_SCOPES, invalidateQueryScope } from "../../lib/api/query-keys";
+import {
+  AUTHZ_QUERY_KEY,
+  INVALIDATE_SCOPES,
+  invalidateQueryScope,
+  restartQueryScope,
+} from "../../lib/api/query-keys";
 import { createRealtimeSubscription, type RealtimeConnectionState } from "../../lib/api/realtime";
 import { emitImportRealtimeEvent } from "../../lib/excel/import-realtime";
 import { syncNoticeInbox } from "../../lib/notices/inbox";
@@ -66,6 +72,10 @@ export function RealtimeProvider({ sessionId }: RealtimeProviderProps) {
       toast.info(t("notice.publishedToast", { title: event.payload.title }));
     }
   });
+  const onNotificationCreated = useEffectEvent((payload: NotificationCreatedPayload) => {
+    void restartQueryScope(queryClient, INVALIDATE_SCOPES.notifications);
+    if (!payload.silent) toast.info(t("notification.created", { title: payload.title }));
+  });
   const onExportCompleted = useEffectEvent((payload: ExportCompletedPayload) => {
     void invalidateQueryScope(queryClient, INVALIDATE_SCOPES.exports);
     toast.success(t("exports.completedNotification", { fileName: payload.fileName }), {
@@ -90,6 +100,7 @@ export function RealtimeProvider({ sessionId }: RealtimeProviderProps) {
   });
   const onReconnected = useEffectEvent(() => {
     void Promise.all([
+      restartQueryScope(queryClient, INVALIDATE_SCOPES.notifications),
       invalidateQueryScope(queryClient, INVALIDATE_SCOPES.notices),
       invalidateQueryScope(queryClient, INVALIDATE_SCOPES.exports),
       queryClient.invalidateQueries({ queryKey: AUTHZ_QUERY_KEY }),
@@ -120,6 +131,10 @@ export function RealtimeProvider({ sessionId }: RealtimeProviderProps) {
         },
         onApprovalChanged: () =>
           void invalidateQueryScope(queryClient, INVALIDATE_SCOPES.agentApprovals),
+        onNotificationCreated: (payload) => onNotificationCreated(payload),
+        // A group-wide read cannot be applied locally from the global count alone.
+        onNotificationRead: () =>
+          void restartQueryScope(queryClient, INVALIDATE_SCOPES.notifications),
         onNoticePublished: (payload) =>
           onNoticeChange({ type: REALTIME_EVENT_TYPES.NOTICE_PUBLISHED, payload }),
         onNoticeRevoked: (payload) =>

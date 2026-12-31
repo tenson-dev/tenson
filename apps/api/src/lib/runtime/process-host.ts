@@ -278,7 +278,7 @@ export async function startWorkerProcess(
   if (!canDecryptSecrets) {
     logger.warn(
       { scope: logPrefix },
-      `${logPrefix} Encrypted credential workers (webhooks, agent automations, dataset runs) disabled because FIELD_ENCRYPTION_KEY is not configured in production`,
+      `${logPrefix} Encrypted credential workers (notifications, webhooks, agent automations, dataset runs) disabled because FIELD_ENCRYPTION_KEY is not configured in production`,
     );
   }
 
@@ -310,6 +310,7 @@ export async function startWorkerProcess(
 
   await background.startWorkers(env, {
     logPrefix,
+    enableNotifications: canDecryptSecrets,
     enableWebhooks: canDecryptSecrets,
     enableEvaluations: false,
   });

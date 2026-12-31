@@ -1,8 +1,11 @@
 import { Notification02Icon, Tick02Icon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
+import { useRouter } from "@tanstack/react-router";
+import type { ApiComponents } from "@tenson/api-client";
 import { DICT_CODES } from "@tenson/shared";
 import { DictBadge } from "@tenson/ui/blocks/dict-badge";
 import { Button } from "@tenson/ui/components/button";
+import { FieldTitle } from "@tenson/ui/components/field";
 import {
   SegmentedControl,
   SegmentedControlIndicator,
@@ -10,27 +13,34 @@ import {
 } from "@tenson/ui/components/segmented-control";
 import { Skeleton } from "@tenson/ui/components/skeleton";
 import { cn } from "@tenson/ui/lib/utils";
-import { useState } from "react";
+import { useId, useRef, useState } from "react";
 import { useTranslations } from "use-intl";
 
 import { $api } from "../../lib/api/client";
+import { sanitizeRedirectTarget } from "../../lib/auth/redirect";
 import { usePageBounds } from "../../lib/hooks/use-page-bounds";
 import type { NoticePublication } from "../../lib/notices/inbox";
 import { QueryErrorAlert } from "../feedback/query-error-alert";
-import { NoticeInboxDetailDialog, useMarkNoticeRead } from "../notices/notice-inbox-reader";
-import { NoticeInboxAttribution, preloadNoticePreview } from "../notices/notice-preview-dialog";
 import { DictTag } from "../table/dict-tag";
+import { NoticeInboxDetailDialog, useMarkNoticeRead } from "./notice-inbox-reader";
+import { NoticeInboxAttribution, preloadNoticePreview } from "./notice-preview-dialog";
 
 const INBOX_PAGE_SIZE = 6;
 type NoticeFilter = "all" | "unread";
 
-export function NoticeInboxCard() {
+type NoticeItem = ApiComponents["schemas"]["NoticeInboxItem"];
+const noticeLabel = (item: NoticeItem) => `${item.title} (#${item.id})`;
+
+export function NoticeInbox({ onNavigate }: { onNavigate: () => void }) {
+  const router = useRouter();
+  const labelId = useId();
   const t = useTranslations("notice");
-  const tWorkbench = useTranslations("workbench");
   const [page, setPage] = useState(1);
   const [filter, setFilter] = useState<NoticeFilter>("all");
   const [publication, setPublication] = useState<NoticePublication | null>(null);
 
+  const trigger = useRef<HTMLElement>(null);
+  const activeFilter = useRef<HTMLButtonElement>(null);
   const unreadOnly = filter === "unread";
 
   const inboxQuery = $api.useQuery("get", "/api/notices/inbox", {
@@ -55,28 +65,23 @@ export function NoticeInboxCard() {
     setPage,
   );
 
-  return (
-    <section className="space-y-4 rounded-xl border bg-card p-5 shadow-xs">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-2.5">
-          <span
-            aria-hidden
-            className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-primary/8 text-primary"
-          >
-            <HugeiconsIcon className="size-4" icon={Notification02Icon} strokeWidth={2} />
-          </span>
-          <div className="flex flex-wrap items-center gap-2">
-            <h2 className="text-base font-semibold tracking-tight">{t("inbox")}</h2>
-            {inboxQuery.data ? (
-              <DictBadge variant={unreadCount > 0 ? "warning" : "secondary"}>
-                {unreadCount > 0 ? t("unreadCount", { count: unreadCount }) : t("allRead")}
-              </DictBadge>
-            ) : null}
-          </div>
-        </div>
+  async function openNotice(item: NoticeItem) {
+    if (!item.actionUrl) return setPublication(item);
+    const href = sanitizeRedirectTarget(item.actionUrl, "");
+    if (!href) return;
+    if (!item.isRead) await markRead(item);
+    onNavigate();
+    await router.navigate({ href });
+  }
 
+  return (
+    <div className="space-y-3 py-2">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <FieldTitle id={labelId} className="sr-only">
+          {t("filter")}
+        </FieldTitle>
         <SegmentedControl<NoticeFilter>
-          aria-label={tWorkbench("filterAriaLabel")}
+          aria-labelledby={labelId}
           onValueChange={(next) => {
             if (!next) return;
             setFilter(next);
@@ -86,9 +91,21 @@ export function NoticeInboxCard() {
           value={filter}
         >
           <SegmentedControlIndicator />
-          <SegmentedControlItem value="all">{t("all")}</SegmentedControlItem>
-          <SegmentedControlItem value="unread">{t("unreadOnly")}</SegmentedControlItem>
+          <SegmentedControlItem value="all" ref={unreadOnly ? undefined : activeFilter}>
+            {t("all")}
+          </SegmentedControlItem>
+          <SegmentedControlItem value="unread" ref={unreadOnly ? activeFilter : undefined}>
+            {t("unreadOnly")}
+          </SegmentedControlItem>
         </SegmentedControl>
+        {inboxQuery.data && (
+          <DictBadge
+            className={unreadCount ? "text-amber-800" : undefined}
+            variant={unreadCount ? "warning" : "secondary"}
+          >
+            {unreadCount ? t("unreadCount", { count: unreadCount }) : t("allRead")}
+          </DictBadge>
+        )}
       </div>
 
       {inboxQuery.isPending || correcting ? (
@@ -124,9 +141,15 @@ export function NoticeInboxCard() {
                 )}
                 key={item.id}
               >
-                <button
-                  className="min-w-0 flex-1 space-y-1 text-start"
-                  onClick={() => setPublication(item)}
+                <Button
+                  variant={null}
+                  size={null}
+                  aria-label={noticeLabel(item)}
+                  className="block min-w-0 flex-1 space-y-1 text-start"
+                  onClick={(event) => {
+                    trigger.current = event.currentTarget;
+                    void openNotice(item);
+                  }}
                   onFocus={preloadNoticePreview}
                   onPointerEnter={preloadNoticePreview}
                   type="button"
@@ -155,11 +178,12 @@ export function NoticeInboxCard() {
                   <p className="text-[11px] text-muted-foreground tabular-nums">
                     <NoticeInboxAttribution notice={item} />
                   </p>
-                </button>
+                </Button>
 
                 <div className="flex shrink-0 items-center gap-1.5 pt-0.5">
                   {!item.isRead ? (
                     <Button
+                      aria-label={`${t("markRead")} ${noticeLabel(item)}`}
                       disabled={markingRead}
                       onClick={() => void markRead(item)}
                       size="xs"
@@ -214,12 +238,14 @@ export function NoticeInboxCard() {
 
       {publication && (
         <NoticeInboxDetailDialog
+          // Revocation and reading in the unread view both remove the original trigger.
+          finalFocus={() => (trigger.current?.isConnected ? trigger.current : activeFilter.current)}
           markingRead={markingRead}
           publication={publication}
           onMarkRead={markRead}
           onClose={() => setPublication(null)}
         />
       )}
-    </section>
+    </div>
   );
 }

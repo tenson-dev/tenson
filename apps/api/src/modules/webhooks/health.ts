@@ -1,14 +1,8 @@
 import { type Database, schema } from "@tenson/db";
-import { PERMISSIONS } from "@tenson/shared";
 import { webhookAlertSettings } from "@tenson/shared/settings";
 import { and, gte, inArray, ne, sql } from "drizzle-orm";
-import type { Redis } from "ioredis";
 
-import { createApiTranslator, getSystemRegionalPreferences } from "../../lib/http/i18n";
-import { REDIS_KEY_PREFIXES } from "../../lib/redis/namespaces";
-import { findActiveHumanUserIdsWithPermission } from "../authz/bindings";
-import type { RealtimeEventHub } from "../events/hub";
-import { createNoticeService } from "../notices/service";
+import { type CoreDomainEventBus, webhookHealthDegraded } from "../domain-events/core";
 import { resolveStrictSettings, type SettingsReader } from "../settings/reader";
 
 export function healthStatus(
@@ -112,9 +106,8 @@ export async function alertIfUnhealthy(
   {
     db,
     settings,
-    redis,
-    eventHub,
-  }: { db: Database; settings: SettingsReader; redis: Redis; eventHub: RealtimeEventHub },
+    domainEventBus,
+  }: { db: Database; settings: SettingsReader; domainEventBus: CoreDomainEventBus },
   subscription: { id: number; name: string },
 ) {
   const {
@@ -127,26 +120,14 @@ export async function alertIfUnhealthy(
       "unhealthy"
   )
     return;
-  const recipients = await findActiveHumanUserIdsWithPermission(
-    db,
-    PERMISSIONS.SYSTEM_WEBHOOK_UPDATE,
-  );
-  if (!recipients.length) return;
-  const t = createApiTranslator((await getSystemRegionalPreferences(settings)).locale);
-  const key = `${REDIS_KEY_PREFIXES.webhook}alert-cooldown:${subscription.id}`;
-  if (!(await redis.set(key, "1", "EX", policy.cooldownMinutes * 60, "NX"))) return;
-  await createNoticeService(db, eventHub).publishToUsers(
-    null,
-    recipients,
-    t("webhookAlert.title"),
-    t("webhookAlert.body", {
-      name: subscription.name,
-      minutes: policy.windowMinutes,
-      total: row.total,
-      failed: row.failed,
-      threshold: policy.failureRateThreshold,
-    }),
-    undefined,
-    "/system/webhooks",
-  );
+  await domainEventBus.publish(webhookHealthDegraded.type, {
+    subscriptionId: subscription.id,
+    name: subscription.name,
+    minutes: policy.windowMinutes,
+    total: row.total,
+    failed: row.failed,
+    threshold: policy.failureRateThreshold,
+    cooldownSeconds: policy.cooldownMinutes * 60,
+    occurredAt: new Date(),
+  });
 }

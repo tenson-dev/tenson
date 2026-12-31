@@ -45,5 +45,4 @@ export default {
   systemActor: "系统",
   quickAccessTitle: "快捷入口",
   viewAll: "查看全部",
-  filterAriaLabel: "筛选站内通知",
 };

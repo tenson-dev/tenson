@@ -19,9 +19,9 @@ const custom = defineDomainEvent({
 });
 
 describe("Domain Events", () => {
-  it("registers 13 translated core events and reserves webhook.test", () => {
+  it("registers 14 translated core events and reserves webhook.test", () => {
     const registry = new DomainEventRegistry(coreDomainEvents);
-    expect(registry.list()).toHaveLength(13);
+    expect(registry.list()).toHaveLength(14);
     for (const locale of ["zh-CN", "en-US", "ja-JP"] as const) {
       const t = createApiTranslator(locale);
       for (const { labelKey, descriptionKey } of coreDomainEvents) {

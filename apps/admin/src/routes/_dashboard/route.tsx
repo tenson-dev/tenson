@@ -331,7 +331,10 @@ function DashboardShell() {
                       void router.navigate({ hash: "", search: true, replace: true });
                   }}
                 />
-                <HeaderNoticeBell approvalsEnabled={canUseCopilot} />
+                <HeaderNoticeBell
+                  readOnly={!!session.impersonatedBy}
+                  approvalsEnabled={canUseCopilot}
+                />
                 <UserMenu
                   departmentName={authz?.deptName ?? null}
                   email={session.email}

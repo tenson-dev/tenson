@@ -14,7 +14,7 @@ import {
   wrapManagedWorker,
 } from "../../lib/infra/bullmq";
 import { logger } from "../../lib/infra/observability";
-import type { RealtimeEventHub } from "../events/hub";
+import type { CoreDomainEventBus } from "../domain-events/core";
 import type { SettingsReader } from "../settings/reader";
 import { alertIfUnhealthy } from "./health";
 import type { WebhookDeliveriesQueueHandle, WebhookDeliveryQueuePayload } from "./queue";
@@ -40,7 +40,7 @@ export interface WebhookWorkerHandle extends ManagedWorkerHandle<WebhookDelivery
 export interface CreateWebhookWorkerDeps {
   readonly db: Database;
   readonly settings: SettingsReader;
-  readonly eventHub: RealtimeEventHub;
+  readonly domainEventBus: CoreDomainEventBus;
   readonly redis: Redis;
   readonly fieldCryptoKeyRing: FieldCryptoKeyRing;
   readonly queue: WebhookDeliveriesQueueHandle;

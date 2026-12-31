@@ -187,6 +187,10 @@ export const INVALIDATE_SCOPES = {
   systemSettings: [...configValues, ["get", "/api/settings"]],
   agentSettings: [...configValues, ...agentSettings],
   noticeLists,
+  notifications: [
+    ["get", "/api/notifications"],
+    ["get", "/api/notifications/{id}"],
+  ],
   notices: [...noticeLists, NOTICE_INBOX_DETAIL_QUERY_KEY],
   files,
   attachmentExamples: [["get", "/api/attachment-examples/{recordNo}"], ...files],

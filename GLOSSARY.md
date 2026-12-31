@@ -93,8 +93,24 @@ A typed, grouped, code-declared application option backed by a **System Config**
 _Avoid_: Site option, global preference, feature flag
 
 **Notice**:
-An internal announcement or notification published to back-office **Users**.
-_Avoid_: Bulletin, broadcast, post
+An administrator-authored internal broadcast announcement published to all back-office **Users** with a draft, publish, revoke, and republish lifecycle.
+_Avoid_: Bulletin, broadcast, post, system alert
+
+**Notification**:
+An immutable, event-driven message dispatched to an individual **User** across one or more channels according to its **Notification Topic** rules and **User** preferences.
+_Avoid_: Private notice, system notice, alert message
+
+**Notification Topic**:
+A code-declared subscription subject grouping related **Domain Events** that share default delivery channels, **User** preference toggles, quiet-hours behavior, and mandatory delivery rules.
+_Avoid_: Notification category, subscription type, alert group
+
+**Notification Delivery**:
+A tracked per-recipient, per-channel dispatch record for a **Notification** recording its lifecycle status and redacted diagnostic metadata without exposing raw message content to operational consoles.
+_Avoid_: Mail log, send record, push log
+
+**Notification Center**:
+The current **User**'s unified inbox combining live pending approval requests, personal **Notifications**, and broadcast **Notices**. Resolving a pending approval removes it from the live count without leaving a stale inbox entry.
+_Avoid_: Alert drawer, message center, notice bell
 
 **Audit Log**:
 An append-only record of a state-changing back-office action—capturing actor, optional **Impersonation** actor, **Session**, and redacted change details—protected from manual modification or deletion until automated retention purge.
@@ -268,13 +284,10 @@ A remote Model Context Protocol server (`http` Streamable HTTP or `sse`, never `
 _Avoid_: External plugin, raw tool endpoint
 
 **Agent Automation**:
-A private workflow owned by one **User**. A recurring or one-time trigger starts a separate conversation under the owner's current **Authorization Snapshot**, **Data Scope** and **AI Metering** quota. Read-only mode excludes writes. Confirmation mode requires approval for each ungranted write. Automatic writes still require approval for ungranted destructive actions. **Impersonation** cannot access automations. Only the owner can open briefings and follow up in the conversation.
+A private workflow owned by one **User**. A recurring or one-time trigger starts a separate conversation under the owner's current **Authorization Snapshot**, **Data Scope** and **AI Metering** quota. Read-only mode excludes writes. Confirmation mode requires approval for each ungranted write. Automatic writes still require approval for ungranted destructive actions. **Impersonation** cannot access automations. Only the owner can open briefings and follow up in the conversation; failures and automatic pauses always produce a **Notification**, while success delivery follows the owner's settings and is skipped for test runs.
 
 **Agent Automation Grant**:
 An ongoing approval from the owner of one **Agent Automation** for a previously approved tool. Revoking it restores the automation's approval policy. A grant confers no **Permission** and cannot override read-only mode or enable automation management.
-
-**Notification Center**:
-The current **User**'s pending, unexpired approval requests and historical **Notices**. Resolving a request removes it from the pending count. Failures and automatic pauses always produce a private **Notice**. Success delivery follows the owner's settings and is skipped for test runs.
 
 **Agent Run**:
 One server-side execution of an agent loop within a thread (`agent_runs`), linked to its immutable **Run Evidence**, any human-in-the-loop approval or form interrupts (`agent_interrupts`), and OpenTelemetry `traceId`. The operational console (`/agent/runs`) exposes run metadata, **Run Evidence**, and single-run redacted exports within **Data Scope** without revealing raw conversation transcripts or duplicating the compliance **Audit Log**.

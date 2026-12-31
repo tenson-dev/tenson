@@ -8,6 +8,7 @@ export default {
   empty: "暂无已发布的通知公告",
   unread: "未读",
   inbox: "通知公告中心",
+  filter: "筛选公告",
   all: "全部公告",
   unreadOnly: "仅看未读",
   loading: "正在加载最新通知公告...",

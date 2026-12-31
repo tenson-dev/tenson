@@ -8,6 +8,7 @@ export default {
   empty: "公開済みのお知らせはありません",
   unread: "未読",
   inbox: "お知らせ一覧",
+  filter: "お知らせを絞り込む",
   all: "すべて",
   unreadOnly: "未読のみ",
   loading: "お知らせを読み込み中...",
