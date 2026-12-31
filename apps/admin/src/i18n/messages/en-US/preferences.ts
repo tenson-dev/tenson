@@ -4,8 +4,9 @@ export default {
   timezone: "Time zone",
   title: "Preferences",
   description: "Customize display language and date-time timezone preferences.",
-  impersonationNotice: "During impersonation, profile and security settings are read-only.",
-  localOnlyNotice: "Preference changes apply to this browser.",
+  impersonationNotice:
+    "During impersonation, profile, security settings and notification preferences are read-only.",
+  localOnlyNotice: "Language and time zone changes apply only to this browser.",
   automaticTimezone: "{timezone} (automatic)",
   restoreAutomaticTimezone: "Restore automatic",
   save: "Save preferences",

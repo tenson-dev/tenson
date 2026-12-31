@@ -1,8 +1,15 @@
 import { createRoute } from "@hono/zod-openapi";
 
-import { createOpenAPIApp, errorResponses, jsonResponse } from "../../lib/http/openapi";
+import { getRequestPreferences } from "../../lib/http/i18n";
+import {
+  createOpenAPIApp,
+  errorResponses,
+  jsonResponse,
+  requiredJsonBody,
+} from "../../lib/http/openapi";
 import type { ApiRuntime } from "../../lib/runtime/api";
 import { requireAuthContext } from "../../middlewares/auth";
+import { createNotificationPreferences } from "./preferences";
 import {
   listNotificationsQuerySchema,
   listNotificationsResponseSchema,
@@ -10,6 +17,8 @@ import {
   markNotificationsReadResponseSchema,
   notificationDetailSchema,
   notificationIdParamSchema,
+  notificationPreferencesSchema,
+  updateNotificationPreferencesSchema,
 } from "./schema";
 import { createNotificationService } from "./service";
 
@@ -64,7 +73,32 @@ const markAllNotificationsReadRoute = createRoute({
   },
 });
 
+const getPreferencesRoute = createRoute({
+  method: "get",
+  path: "/api/me/notification-preferences",
+  tags: ["Notifications"],
+  summary: "Get the current User's notification preferences and available topics",
+  responses: {
+    200: jsonResponse("Notification preferences", notificationPreferencesSchema),
+    ...errorResponses(401, 403),
+  },
+});
+
+const updatePreferencesRoute = createRoute({
+  method: "patch",
+  path: "/api/me/notification-preferences",
+  tags: ["Notifications"],
+  summary: "Update the current User's notification preferences",
+  request: { body: requiredJsonBody(updateNotificationPreferencesSchema) },
+  responses: {
+    200: jsonResponse("Updated notification preferences", notificationPreferencesSchema),
+    ...errorResponses(400, 401, 403),
+  },
+});
+
 export const notificationsRouteContracts = [
+  updatePreferencesRoute,
+  getPreferencesRoute,
   listNotificationsRoute,
   getNotificationRoute,
   markNotificationReadRoute,
@@ -77,6 +111,29 @@ export function createNotificationsRoute(runtime: ApiRuntime) {
     runtime.db,
     runtime.notifications.topics,
     runtime.eventHub,
+  );
+
+  const preferences = createNotificationPreferences(runtime);
+  router.openapi({ ...getPreferencesRoute, middleware: runtime.protect() }, async (c) => {
+    return c.json(
+      await preferences.get(requireAuthContext(c).userId, getRequestPreferences(c).locale),
+      200,
+    );
+  });
+
+  router.openapi(
+    {
+      ...updatePreferencesRoute,
+      middleware: runtime.protect({
+        blockImpersonation: true,
+        audit: { action: "me:notification-preferences:update", omitRequestBody: true },
+      }),
+    },
+    async (c) => {
+      const { userId } = requireAuthContext(c);
+      await preferences.update(userId, c.req.valid("json"));
+      return c.json(await preferences.get(userId, getRequestPreferences(c).locale), 200);
+    },
   );
 
   router.openapi({ ...listNotificationsRoute, middleware: runtime.protect() }, async (c) => {

@@ -43,7 +43,11 @@ import type { JobHandlerRegistry } from "../../modules/jobs/registry";
 import type { ScheduledJobsWorkerHandle } from "../../modules/jobs/worker";
 import { createMetering } from "../../modules/metering/ingest";
 import { createStorageInspections } from "../../modules/monitor/diagnostics/inspections";
-import { createNotificationHub, type NotificationOptions } from "../../modules/notifications";
+import {
+  createNotificationHub,
+  defineNotificationTopic,
+  type NotificationOptions,
+} from "../../modules/notifications";
 import { createLoginLockout } from "../../modules/sessions/login-lockout";
 import { createSessionGovernanceService } from "../../modules/sessions/service";
 import { createSettingsReader, type SettingsReader } from "../../modules/settings/reader";
@@ -356,7 +360,18 @@ export function createBackgroundRuntime(deps: CreateBackgroundRuntimeDeps): Back
     mailer: () => mailer,
     options: {
       ...deps.notifications,
-      topics: [webhookHealthTopic, ...(deps.notifications?.topics ?? [])],
+      topics: [
+        webhookHealthTopic,
+        defineNotificationTopic({
+          key: "security.critical",
+          group: "security",
+          labelKey: "securityCritical.title",
+          descriptionKey: "securityCritical.description",
+          defaultChannels: ["in_app", "email"],
+          mandatory: true,
+        }),
+        ...(deps.notifications?.topics ?? []),
+      ],
       definitions: [webhookHealthNotification(deps.db), ...(deps.notifications?.definitions ?? [])],
     },
   });

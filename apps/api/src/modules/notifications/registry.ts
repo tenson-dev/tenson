@@ -10,6 +10,8 @@ export interface NotificationTopic {
   readonly labelKey: string;
   readonly descriptionKey: string;
   readonly defaultChannels: readonly string[];
+  readonly mandatory?: boolean;
+  readonly quietHoursPolicy?: "defer" | "suppress";
 }
 
 export function defineNotificationTopic<const T extends NotificationTopic>(topic: T): T {
@@ -47,6 +49,7 @@ export interface NotificationPayload extends Omit<NotificationMessage, "occurred
   topicKey: string;
   severity: NotificationSeverity;
   notificationId?: string;
+  silent?: boolean;
 }
 
 export interface NotificationChannelAdapter {
@@ -61,6 +64,7 @@ export interface NotificationChannelAdapter {
 }
 
 export interface NotificationOptions {
+  now?: () => Date;
   topics?: readonly NotificationTopic[];
   channels?: readonly NotificationChannelAdapter[];
   definitions?: readonly NotificationDefinition<DomainEventDefinition>[];

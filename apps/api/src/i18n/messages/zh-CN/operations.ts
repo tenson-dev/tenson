@@ -72,6 +72,7 @@ export default {
     },
     notice: { published: { label: "通知已发布", description: "管理员发布了一条通知。" } },
   },
+  securityCritical: { title: "重要安全通知", description: "涉及账户安全或合规要求的紧急事项。" },
   notificationChannels: { email: "邮件", inApp: "站内通知" },
   webhookAlert: {
     description: "出站 Webhook 的投递失败率超过设置的阈值。",

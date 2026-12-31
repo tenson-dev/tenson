@@ -10,10 +10,10 @@ export function inAppChannel(eventHub: RealtimeEventHub): NotificationChannelAda
     labelKey: "notificationChannels.inApp",
     available: () => true,
     destination: ({ id }) => ({ address: id, masked: "" }),
-    async send({ address, notificationId, topicKey, severity, title }) {
+    async send({ address, notificationId, topicKey, severity, title, silent = false }) {
       await eventHub.publishToUser(address, {
         type: REALTIME_EVENT_TYPES.NOTIFICATION_CREATED,
-        payload: { notificationId: notificationId!, topicKey, severity, title, silent: false },
+        payload: { notificationId: notificationId!, topicKey, severity, title, silent },
       });
       return { delivered: true };
     },

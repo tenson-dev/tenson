@@ -28,6 +28,8 @@ import type { RealtimeEventHub } from "../events/hub";
 import type { SettingsReader } from "../settings/reader";
 import { inAppChannel, emailChannel } from "./channels";
 import { assertNotificationAction, notificationBody, renderNotificationEmail } from "./email";
+import { defaultNotificationPreferences, topicChannel } from "./preferences";
+import { quietHoursDelay } from "./quiet-hours";
 import {
   NotificationRegistry,
   type NotificationOptions,
@@ -80,9 +82,17 @@ export function createNotificationHub(deps: {
       const topic = registry.topics.get(topicKey)!;
       const ids = await definition.recipients(data);
       const u = schema.sysUsers;
+      const p = schema.sysUserNotificationPreferences;
       const users = await db
-        .select({ id: u.id, email: u.email, locale: u.locale, timezone: u.timezone })
+        .select({
+          id: u.id,
+          email: u.email,
+          locale: u.locale,
+          timezone: u.timezone,
+          subscriptions: p,
+        })
         .from(u)
+        .leftJoin(p, eq(p.userId, u.id))
         .where(
           and(
             inArray(u.id, ids),
@@ -95,13 +105,16 @@ export function createNotificationHub(deps: {
       const dedupeKey = definition.dedupeKey?.(data);
       const [defaults, siteName, actionRecipients] = await Promise.all([
         getSystemRegionalPreferences(settings),
-        topic.defaultChannels.includes(email.key) ? settings.get(siteNameSetting) : undefined,
+        settings.get(siteNameSetting),
         definition.actionPermission
           ? findActiveHumanUserIdsWithPermission(db, definition.actionPermission).then(
               (ids) => new Set(ids),
             )
           : undefined,
       ]);
+      // 静音按派发瞬间的本地时钟判断。队列与恢复任务则共用绝对执行时间。
+      const dispatchedAt = new Date();
+      const now = options.now?.() ?? dispatchedAt;
       const cancellationKey = definition.cancellationKey?.(data);
       const snapshots: (typeof schema.sysNotifications.$inferInsert)[] = [];
       const signals: NotificationPayload[] = [];
@@ -120,7 +133,39 @@ export function createNotificationHub(deps: {
             actionRecipients && !actionRecipients.has(user.id) ? undefined : rendered.actionUrl,
         };
         const severity = definition.severity;
-        const notificationId = topic.defaultChannels.includes(inApp.key) ? randomUUID() : undefined;
+        const subscriptions = user.subscriptions ?? defaultNotificationPreferences;
+        const delay =
+          subscriptions.quietHoursEnabled && !topic.mandatory
+            ? quietHoursDelay(
+                now,
+                preferences.timezone,
+                subscriptions.quietHoursStart,
+                subscriptions.quietHoursEnd,
+              )
+            : 0;
+        const enabled = new Set<string>();
+        for (const channel of registry.channels.keys()) {
+          // 只追踪主题声明或用户明确配置的渠道，避免为无关的扩展渠道生成跳过记录。
+          if (
+            !topic.defaultChannels.includes(channel) &&
+            subscriptions.topicOverrides[topicKey]?.[channel] === undefined
+          )
+            continue;
+          if (topicChannel(topic, channel, subscriptions).effective) {
+            enabled.add(channel);
+          } else {
+            rows.push({
+              id: randomUUID(),
+              eventType: event.type,
+              topicKey,
+              channel,
+              recipientUserId: user.id,
+              dedupeKey,
+              status: "skipped_preference",
+            });
+          }
+        }
+        const notificationId = enabled.has(inApp.key) ? randomUUID() : undefined;
         const payload = { ...message, severity, notificationId, topicKey };
         if (notificationId) {
           snapshots.push({
@@ -132,7 +177,7 @@ export function createNotificationHub(deps: {
             eventType: event.type,
             dedupeKey,
           });
-          signals.push({ ...payload, address: user.id });
+          signals.push({ ...payload, address: user.id, silent: delay > 0 });
           rows.push({
             id: randomUUID(),
             notificationId,
@@ -147,25 +192,25 @@ export function createNotificationHub(deps: {
             deliveredAt: new Date(),
           });
         }
-        for (const channel of topic.defaultChannels) {
+        for (const channel of enabled) {
           if (channel === inApp.key) continue;
           const adapter = registry.channels.get(channel)!;
           const destination = adapter.destination(user);
           const id = randomUUID();
-          const status = !destination
-            ? "skipped_no_destination"
-            : adapter.available()
-              ? "pending"
-              : "skipped_degraded";
+          let status: typeof deliveries.$inferSelect.status;
+          if (delay && topic.quietHoursPolicy === "suppress") status = "skipped_quiet_hours";
+          else if (!destination) status = "skipped_no_destination";
+          else if (!adapter.available()) status = "skipped_degraded";
+          else status = delay ? "deferred" : "pending";
           let outbound: NotificationPayload | undefined;
-          if (status === "pending") {
+          if (status === "pending" || status === "deferred") {
             outbound = { ...payload, address: destination!.address };
             if (adapter === email) {
               const mail = renderNotificationEmail({
                 ...message,
                 ...preferences,
                 severity,
-                siteName: siteName!,
+                siteName,
                 appUrl: deps.appUrl!,
               });
               outbound = { ...outbound, title: mail.subject, body: mail.text, html: mail.html };
@@ -181,6 +226,7 @@ export function createNotificationHub(deps: {
             cancellationKey,
             dedupeKey,
             destinationMasked: destination?.masked,
+            nextAttemptAt: status === "deferred" ? new Date(dispatchedAt.getTime() + delay) : null,
             status,
             payloadEncrypted: outbound
               ? encryptField(JSON.stringify(outbound), fieldCryptoKeyRing, payloadContext(id))
@@ -188,6 +234,7 @@ export function createNotificationHub(deps: {
           });
         }
       }
+      if (!rows.length) continue;
       // PostgreSQL is the in-app delivery. Never announce a snapshot before it commits.
       const save = (tx: Pick<Database, "insert">) =>
         tx.insert(deliveries).values(rows).returning({

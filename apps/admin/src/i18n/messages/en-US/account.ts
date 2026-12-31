@@ -1,4 +1,27 @@
 export default {
+  notifications: {
+    title: "Notification preferences",
+    channels: "Notification channels",
+    description:
+      "Turn off a channel to pause optional notifications. Turning it back on restores individual topic settings.",
+    topic: "Notification topic",
+    master: "All optional notifications",
+    masterChannel: "All {channel}",
+    topicChannel: "{topic} · {channel}",
+    locked: "Required alerts are always delivered, even during quiet hours.",
+    quiet: "Daily quiet hours",
+    quietDescription:
+      "In-app notifications update the unread count without a popup. Other reminders are delayed or skipped according to the topic.",
+    start: "Start time",
+    end: "End time",
+    defaultTimezone: "Using the system time zone ({timezone})",
+    timezone: "Quiet hours time zone ({timezone})",
+    regional: "Set a time zone in Preferences",
+    loadFailed: "Could not load notification preferences",
+    save: "Save notification preferences",
+    saved: "Notification preferences saved",
+    saveFailed: "Could not save notification preferences",
+  },
   title: "Personal center",
   settings: "Personal settings",
   profile: "Profile",

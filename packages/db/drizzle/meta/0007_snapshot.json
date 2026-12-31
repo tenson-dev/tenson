@@ -1,5 +1,5 @@
 {
-  "id": "cb65a0d4-7758-486b-a274-22bd7a7b7c8a",
+  "id": "e252b1a8-1bf3-4b03-b565-939a594e1e8f",
   "prevId": "331c3a07-36ff-42b8-b67b-bdacd5f6768e",
   "version": "7",
   "dialect": "postgresql",
@@ -10121,6 +10121,76 @@
             "id"
           ],
           "onDelete": "restrict",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.sys_user_notification_preferences": {
+      "name": "sys_user_notification_preferences",
+      "schema": "",
+      "columns": {
+        "user_id": {
+          "name": "user_id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "channel_overrides": {
+          "name": "channel_overrides",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "topic_overrides": {
+          "name": "topic_overrides",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "quiet_hours_enabled": {
+          "name": "quiet_hours_enabled",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "quiet_hours_start": {
+          "name": "quiet_hours_start",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "quiet_hours_end": {
+          "name": "quiet_hours_end",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "sys_user_notification_preferences_user_id_sys_users_id_fk": {
+          "name": "sys_user_notification_preferences_user_id_sys_users_id_fk",
+          "tableFrom": "sys_user_notification_preferences",
+          "tableTo": "sys_users",
+          "columnsFrom": [
+            "user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
           "onUpdate": "no action"
         }
       },

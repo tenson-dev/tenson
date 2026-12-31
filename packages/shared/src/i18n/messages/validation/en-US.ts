@@ -36,6 +36,7 @@ export default {
   scaffoldShortTextMax: "Enter at most 200 characters.",
   scaffoldLongTextMax: "Enter at most 2000 characters.",
   preferencesRequired: "Provide at least one preference.",
+  quietHoursTime: "Enter a time in 24-hour HH:mm format.",
   invalidTimeZone: "Select a valid IANA time zone.",
   quotaCostMetric: "Choose a metric that supports monthly cost limits.",
   quotaScopeId:

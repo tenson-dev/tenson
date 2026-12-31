@@ -1,4 +1,27 @@
 export default {
+  notifications: {
+    title: "通知設定",
+    channels: "通知チャネル",
+    description:
+      "チャネルをオフにすると任意の通知が一時停止します。オンに戻すとトピックごとの設定が復元されます。",
+    topic: "通知トピック",
+    master: "チャネルの一括設定",
+    masterChannel: "すべての{channel}",
+    topicChannel: "{topic} · {channel}",
+    locked: "必須の通知はミュート中も届きます。",
+    quiet: "毎日のミュート",
+    quietDescription:
+      "ミュート中のアプリ内通知は未読数のみ更新します。メールなどの通知はトピックに応じて遅延または省略されます。",
+    start: "開始時刻",
+    end: "終了時刻",
+    defaultTimezone: "システムの既定のタイムゾーン（{timezone}）を使用中",
+    timezone: "ミュートのタイムゾーン（{timezone}）",
+    regional: "環境設定でタイムゾーンを指定",
+    loadFailed: "通知設定を読み込めませんでした",
+    save: "通知設定を保存",
+    saved: "通知設定を保存しました",
+    saveFailed: "通知設定を保存できませんでした",
+  },
   title: "プロフィールと設定",
   settings: "個人設定",
   profile: "プロフィール",
