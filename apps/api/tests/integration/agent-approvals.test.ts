@@ -263,7 +263,14 @@ it("audits an accepted decision as 202 even if cancelling a deferred reminder fa
     "alter table sys_notification_deliveries add constraint reject_cancel check (status <> 'cancelled') not valid",
   );
   try {
-    adapter.setResponses([{ text: "Rejected" }]);
+    // 决定已入队，即使取消提醒失败，后台恢复仍需在下一用例重设适配器前取走自己的回复。
+    const resumedThread = Promise.withResolvers<string | undefined>();
+    adapter.setResponses([
+      ({ request }) => {
+        resumedThread.resolve(request.threadId);
+        return { text: "Rejected" };
+      },
+    ]);
     expect((await admin.json(decide, "POST", { decision: "reject" })).status).toBe(500);
     const logs = schema.sysAuditLogs;
     const [audit] = await h.db.select().from(logs).where(eq(logs.path, decide));
@@ -271,6 +278,7 @@ it("audits an accepted decision as 202 even if cancelling a deferred reminder fa
       statusCode: 202,
       payload: { meta: { interruptId: id, runId: "committed", decision: "rejected" } },
     });
+    expect(await resumedThread.promise).toBe("thread-committed");
   } finally {
     await h.pool.query("alter table sys_notification_deliveries drop constraint reject_cancel");
     await h.notifications.cancelPending("approval:" + id);
@@ -301,6 +309,7 @@ it("cancels a pending reminder on direct resume in the original chat", async () 
     await resumed.text();
     expect(await pendingEmail(id)).toMatchObject({ status: "cancelled", payloadEncrypted: null });
     expect(await queue.getJob(email.id)).toBeUndefined();
+    expect(mail.filter((message) => message.text.includes(id))).toHaveLength(0);
   } finally {
     await queue.resume();
   }
