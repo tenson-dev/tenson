@@ -125,3 +125,8 @@ export {
   agentKnowledgeChunks,
 } from "./knowledge";
 export { sysStorageInspections, storageObjectCategories } from "./storage-inspections";
+export {
+  sysNotifications,
+  sysNotificationDeliveries,
+  sysUserNotificationPreferences,
+} from "./notifications";

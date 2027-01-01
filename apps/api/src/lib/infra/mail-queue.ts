@@ -15,12 +15,10 @@ import {
   type QueueRegistry,
   wrapManagedWorker,
 } from "./bullmq";
-import type { MailMessage, MailNotificationAdapter, MailSendResult } from "./mail";
+import type { MailNotificationAdapter } from "./mail";
 import { logger } from "./observability";
 
-type MailDelivery =
-  | { kind: "password-reset"; request: PasswordResetDelivery }
-  | { kind: "job-alert"; message: Omit<MailMessage, "to">; logId: number };
+type MailDelivery = { kind: "password-reset"; request: PasswordResetDelivery };
 
 const attempts = 5;
 
@@ -45,31 +43,21 @@ export function createMailQueue(deps: {
         .getQueue()
         .add("password-reset", { kind: "password-reset", request }, { jobId: request.id });
     },
-    async addAlert(message: Omit<MailMessage, "to">, logId: number) {
-      await deliveries
-        .getQueue()
-        .add("job-alert", { kind: "job-alert", message, logId }, { jobId: `job-alert-${logId}` });
-    },
-    startWorker(mail: MailNotificationAdapter, recipients: readonly string[]) {
+    startWorker(mail: MailNotificationAdapter) {
       deliveries.getQueue();
       const worker = new Worker<MailDelivery>(
         QUEUE_NAMES.MAIL,
         async (job) => {
           const { data } = job;
-          let result: MailSendResult | undefined;
-          if (data.kind === "password-reset") {
-            if (!authSecret || !appUrl) {
-              throw new UnrecoverableError(
-                "Password reset delivery requires AUTH_SECRET and APP_URL",
-              );
-            }
-            result = await deliverPasswordReset(
-              { db, secret: authSecret, appUrl, settings, mail },
-              data.request,
+          if (!authSecret || !appUrl) {
+            throw new UnrecoverableError(
+              "Password reset delivery requires AUTH_SECRET and APP_URL",
             );
-          } else {
-            result = await mail.sendMail({ ...data.message, to: recipients });
           }
+          const result = await deliverPasswordReset(
+            { db, secret: authSecret, appUrl, settings, mail },
+            data.request,
+          );
           if (!result) return { status: "expired-or-superseded" };
           if (!result.delivered) {
             if (result.degraded)

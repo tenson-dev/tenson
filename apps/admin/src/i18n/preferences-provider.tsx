@@ -13,7 +13,7 @@ import {
 import { IntlProvider } from "use-intl";
 
 import { useApiAction } from "../lib/api/api-action";
-import { invalidateLocalizedQueries } from "../lib/api/query-keys";
+import { INVALIDATE_SCOPES, invalidateLocalizedQueries } from "../lib/api/query-keys";
 import { bindBrowserRegionalPreferences } from "./browser-regional-preferences";
 import { loadAdminMessages } from "./messages";
 import {
@@ -63,6 +63,8 @@ export function AdminPreferencesProvider({
           fallbackError: errorMessage,
           networkError: errorMessage,
           successMessage,
+          invalidateKeys:
+            patch.timezone !== undefined ? INVALIDATE_SCOPES.notificationPreferences : undefined,
         }),
       async invalidateLocale() {
         await Promise.allSettled([router.invalidate(), invalidateLocalizedQueries(queryClient)]);

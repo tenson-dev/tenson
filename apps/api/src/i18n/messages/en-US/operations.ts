@@ -99,14 +99,39 @@ export default {
       published: { label: "Notice published", description: "An administrator published a Notice." },
     },
   },
+  securityCritical: {
+    title: "Critical security notifications",
+    description: "Urgent updates about account security or compliance.",
+  },
+  notificationDeliveryErrors: {
+    transportRejected: "Notification transport did not accept the message",
+    outcomeUnknown: "Notification Delivery outcome unknown after interruption",
+    preparationFailed: "Failed to prepare the notification for delivery.",
+  },
+  notificationChannels: { email: "Email", inApp: "In-app notifications" },
+  jobFailureAlert: {
+    title: "Scheduled Job failures",
+    description: "Notify me when a Scheduled Job fails with no further retries.",
+  },
+  exportResult: {
+    failedLabel: "Export failed",
+    failedTitle: "Export failed: “{fileName}”",
+    failedBody: "See My exports for details about the failure.",
+    title: "Export results",
+    description: "Notify me when an export completes or fails.",
+    completedLabel: "Export completed",
+    completedTitle: "Export “{fileName}” is ready",
+    completedBody: "Download the file from My exports before it expires.",
+  },
   webhookAlert: {
+    description: "The Outbound Webhook delivery failure rate exceeded the configured threshold.",
     title: "Webhook health alerts",
     body: "In the last {minutes} minutes, {failed} of {total} completed deliveries for “{name}” became dead letters. The failure rate exceeded {threshold}%.",
   },
   cacheNamespaces: {
-    webhook: {
-      label: "Webhook health alerts",
-      description: "Per-subscription alert cooldown locks.",
+    notificationCooldown: {
+      label: "Notification cooldowns",
+      description: "Limit repeated notifications by topic and deduplication key.",
     },
     agent: {
       label: "Conversations",
@@ -164,19 +189,39 @@ export default {
         "Protected, read-only bounded event replay buffers for Last-Event-ID reconnection.",
     },
   },
+  automationResult: {
+    failed: "Automation failed",
+    paused: "Automation paused automatically",
+    failedTitle: "{name} failed",
+    pausedTitle: "{name} was paused automatically",
+    title: "Agent automations",
+    description:
+      "Briefings follow each automation’s delivery settings. Failures and automatic pauses always appear in your inbox.",
+    completed: "Automation completed",
+  },
+  approvalOutcome: {
+    title: "Approval results",
+    description: "Notify me when a request is approved, rejected or expires.",
+    approved: "Request approved",
+    rejected: "Request rejected",
+    expired: "Request expired",
+    body: "Review the decision in your approval history.",
+  },
+  approvalPending: {
+    title: "Pending approvals",
+    description: "Notify me when an action needs my approval.",
+  },
   automations: {
     agentEmailUnavailable: "Email is not configured. Summary not sent.",
     agentEmailFailed: "Email delivery failed",
 
     agentQuota: "Your AI quota has been exhausted",
     approvalTitle: "Approval needed for {tool}",
-    approvalBody:
-      "An agent requested approval to run {tool}. Review by {time} in the approval inbox: {link}",
+    approvalBody: "An agent requested approval to run {tool}. Review by {time}.",
     accessLost: "Automation paused because the User or agent no longer has access.",
     failureLimit: "Automation paused after five consecutive failures.",
     agentFailed: "Agent run failed",
     agentCompleted: "Agent run completed",
-    agentNoticeFailed: "Notice delivery failed",
   },
   jobLogs: {
     expiredApprovals: "Expired approvals cancelled: {count}",
@@ -196,6 +241,8 @@ export default {
       audit: "Audit Logs",
       login: "Login Logs",
       job: "Job Logs",
+      notification: "Personal Notifications",
+      delivery: "Notification Deliveries",
       unknownRetention: "Retention period undetermined",
       pending: "Pending",
       processing: "In progress",
@@ -252,7 +299,7 @@ export default {
     cleanupExpiredLogs: {
       name: "Clean up expired logs",
       description:
-        "Deletes expired Audit Logs, Login Logs, and completed Job Logs in batches according to their retention periods.",
+        "Deletes expired Audit Logs, Login Logs, personal Notifications, and terminal Job Logs and Notification Deliveries in batches.",
       payloadHint:
         "Set dryRun to true to preview the cleanup. Optional fields are auditRetentionDays, loginRetentionDays, jobRetentionDays, batchSize, and maxDeletePerTable.",
     },

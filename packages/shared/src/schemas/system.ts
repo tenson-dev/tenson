@@ -3,6 +3,11 @@ import { z } from "zod";
 import type { EntityTranslationLocale } from "../i18n";
 import { type ValidationKey, validationMessage } from "../validation";
 
+export const quietHoursTimeSchema = z.iso.time({
+  precision: -1,
+  error: validationMessage("validation.quietHoursTime"),
+});
+
 // 表单按输入原文计数，API 在去掉首尾空格后才校验长度。
 const remarkLength = z.maxLength(500, validationMessage("validation.remarkMax"));
 export const remarkFieldSchema = z.string().check(remarkLength);

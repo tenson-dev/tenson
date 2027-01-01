@@ -4,8 +4,9 @@ export default {
   timezone: "タイムゾーン",
   title: "表示設定",
   description: "表示言語と日時のタイムゾーンを設定します。",
-  impersonationNotice: "代理ログイン中はプロフィールとセキュリティ設定の閲覧のみ可能です。",
-  localOnlyNotice: "表示設定の変更はこのブラウザーに適用されます。",
+  impersonationNotice:
+    "代理ログイン中はプロフィール、セキュリティ設定、通知設定が読み取り専用です。",
+  localOnlyNotice: "言語とタイムゾーンの変更はこのブラウザーにのみ適用されます。",
   automaticTimezone: "{timezone}（自動）",
   restoreAutomaticTimezone: "自動に戻す",
   save: "表示設定を保存",

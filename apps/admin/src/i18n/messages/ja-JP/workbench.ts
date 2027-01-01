@@ -45,5 +45,4 @@ export default {
   systemActor: "システム",
   quickAccessTitle: "クイックアクセス",
   viewAll: "すべて表示",
-  filterAriaLabel: "お知らせを絞り込む",
 };

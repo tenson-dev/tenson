@@ -1,4 +1,5 @@
 export default {
+  invalidNotificationPreference: "この通知トピックまたはチャネルは変更できません。",
   queueRetryDenied: "このキューは担当モジュールが管理しているため、ここでは再試行できません。",
   queuePauseDenied: "このキューは一時停止または再開できません。",
   storageInspectionBusy: "ストレージ検査が進行中です。",
@@ -216,6 +217,8 @@ export default {
   automationNameExists: "同じ名前の自動化がすでにあります",
   agentRunNotFound: "エージェント実行記録が見つかりません。",
   webhookInvalidEvent: "無効な Webhook イベント種別です。",
+  notificationReplayLimit: "再送対象を {limit} 件以内に絞り込んでください。",
+  notificationReplayUnavailable: "この配信は現在再送できません。",
   webhookReplayLimit: "再送対象を 500 件以内に絞り込んでください。",
   webhookNotFound: "Webhook 購読が見つかりません。",
   webhookDeliveryNotFound: "Webhook 配信ログが見つかりません。",

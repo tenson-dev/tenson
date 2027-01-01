@@ -109,6 +109,24 @@ export function parseEmailRecipients(raw: string): string[] {
     .filter((entry) => emailRecipientSchema.safeParse(entry).success);
 }
 
+export function maskMailAddress(address: string): string {
+  return `${address[0]}***${address.slice(address.lastIndexOf("@"))}`;
+}
+
+function redactMailText(text: string): string {
+  return redactSensitiveText(text).replace(
+    /[a-z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-z0-9.-]+/gi,
+    maskMailAddress,
+  );
+}
+
+function mailLogHeaders(message: MailMessage) {
+  return {
+    to: message.to.map(maskMailAddress),
+    subject: message.sensitiveContent ? REDACTED_VALUE : redactMailText(message.subject),
+  };
+}
+
 function defaultMailLogger(entry: StructuredNotificationLogEntry): void {
   const { level, ...fields } = entry;
   if (level === "warn") {
@@ -132,9 +150,8 @@ function emitDegradedMailLog(params: {
     event,
     provider,
     reason,
-    to: [...message.to],
-    subject: redactSensitiveText(message.subject),
-    text: message.sensitiveContent ? REDACTED_VALUE : redactSensitiveText(message.text),
+    ...mailLogHeaders(message),
+    text: message.sensitiveContent ? REDACTED_VALUE : redactMailText(message.text),
   });
   return {
     delivered: false,
@@ -197,15 +214,16 @@ function createTransportMailAdapter(params: {
           (ms) => new Error(`邮件发送超时（超过 ${ms} ms）`),
         );
         if (!outcome.ok) {
-          const safeReason = redactSensitiveText(outcome.reason);
+          const safeReason = message.sensitiveContent
+            ? REDACTED_VALUE
+            : redactMailText(outcome.reason);
           logger({
             ...message.context,
             level: "error",
             event: "mail.send_failed",
             provider,
             reason: safeReason,
-            to: [...message.to],
-            subject: redactSensitiveText(message.subject),
+            ...mailLogHeaders(message),
           });
           return { delivered: false, provider, degraded: false, reason: safeReason };
         }
@@ -216,17 +234,16 @@ function createTransportMailAdapter(params: {
           ...(outcome.messageId ? { messageId: outcome.messageId } : {}),
         };
       } catch (error) {
-        const safeReason = redactSensitiveText(
-          error instanceof Error ? error.message : String(error),
-        );
+        const safeReason = message.sensitiveContent
+          ? REDACTED_VALUE
+          : redactMailText(error instanceof Error ? error.message : String(error));
         logger({
           ...message.context,
           level: "error",
           event: "mail.send_exception",
           provider,
           reason: safeReason,
-          to: [...message.to],
-          subject: redactSensitiveText(message.subject),
+          ...mailLogHeaders(message),
         });
         return { delivered: false, provider, degraded: false, reason: safeReason };
       }

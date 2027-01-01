@@ -154,7 +154,7 @@ describe("Spec 06-03 — Non-blocking Redis Cache Monitor (SCAN, UNLINK, redacti
       "jobLock",
       "metering",
       "agent",
-      "webhook",
+      "notificationCooldown",
       "ssoState",
       "mcpOAuthState",
       "sseReplay",

@@ -470,22 +470,37 @@ test.describe.serial("Core E2E Regression Suite", () => {
       expect(asyncPayload.job.id).toBeGreaterThan(0);
 
       const notifications = page.getByRole("region", { name: "通知" });
-      await expect(
-        notifications.getByText(`导出任务「${asyncPayload.job.fileName}」已完成`),
-      ).toBeVisible({ timeout: 20_000 });
-      const [fromNotification] = await Promise.all([
-        page.waitForEvent("download"),
-        notifications.getByRole("button", { name: "下载", exact: true }).click(),
-      ]);
-      expect(fromNotification.suggestedFilename()).toBe(asyncPayload.job.fileName);
+      const title = `导出任务「${asyncPayload.job.fileName}」已完成`;
+      await expect(notifications.getByText("新通知：" + title, { exact: true })).toBeVisible({
+        timeout: 20_000,
+      });
+      await expect(notifications.getByText(title)).toHaveCount(1);
+      await expect(notifications.getByRole("button", { name: "下载", exact: true })).toHaveCount(0);
 
-      await page.getByRole("button", { name: /我的导出记录/ }).click();
+      await page.getByRole("button", { name: /^通知中心/ }).click();
+      const center = page.getByRole("dialog", { name: "通知中心", exact: true });
+      await center.getByRole("tab", { name: "通知", exact: true }).click();
+      const read = page.waitForResponse(
+        (res) =>
+          /\/api\/notifications\/[^/]+\/read$/.test(res.url()) && res.request().method() === "POST",
+      );
+      await center.getByRole("button", { name: title }).click();
+      expect((await read).ok()).toBe(true);
+      await expect(page).toHaveURL((url) => url.hash === "#exports");
       const exportSheet = page.getByRole("dialog", { name: "我的导出记录" });
       await expect(exportSheet).toBeVisible();
 
       const jobCard = exportSheet.getByTestId(`export-job-${asyncPayload.job.id}`);
       await expect(jobCard).toContainText("已完成");
+      const [fromNotification] = await Promise.all([
+        page.waitForEvent("download"),
+        jobCard.getByRole("button", { name: "受控下载" }).click(),
+      ]);
+      expect(fromNotification.suggestedFilename()).toBe(asyncPayload.job.fileName);
 
+      await page.keyboard.press("Escape");
+      await expect(exportSheet).toBeHidden();
+      await page.getByRole("button", { name: /我的导出记录/ }).click();
       const [fromCenter, downloadUrlRes] = await Promise.all([
         page.waitForEvent("download"),
         page.waitForResponse(

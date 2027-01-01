@@ -15,7 +15,7 @@ export default {
   exportRetentionDaysRange: "导出文件保留天数必须是 1 至 365 之间的整数。",
   exportMaxRowsRange: "单次导出最大行数必须是大于或等于 0 的整数。",
   storageMaxBytesRange: "受控文件存储容量上限必须是大于或等于 0 的整数。",
-  logRetentionDaysRange: "日志保留天数必须是 0 至 3650 之间的整数。",
+  retentionDaysRange: "保留天数必须是 0 至 3650 之间的整数。",
   logColdArchivePrefixFormat: "归档前缀仅允许字母、数字、/、_、-，且不能以斜杠开头或包含 ..。",
   passwordMinLengthRange: "请输入 8 至 64 之间的整数",
   mfaRequiredRolesFormat:
@@ -33,6 +33,8 @@ export default {
   scaffoldShortTextMax: "内容不能超过 200 个字符",
   scaffoldLongTextMax: "内容不能超过 2000 个字符",
   preferencesRequired: "至少提供一项偏好设置",
+  dateRangeOrder: "结束日期不能早于开始日期。",
+  quietHoursTime: "请输入 24 小时制时间，格式为 HH:mm。",
   invalidTimeZone: "请选择有效的 IANA 时区",
   quotaCostMetric: "请选择支持月度费用上限的计量指标",
   quotaScopeId: "全局配额请填写 *，部门配额请填写正整数，用户或智能体配额请填写对应的 ID",

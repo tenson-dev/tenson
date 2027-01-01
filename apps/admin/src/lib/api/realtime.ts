@@ -9,6 +9,8 @@ import {
   type ImportProgressPayload,
   type NoticePublishedPayload,
   type NoticeRevokedPayload,
+  type NotificationCreatedPayload,
+  type NotificationReadPayload,
   parseRealtimeEvent,
   REALTIME_EVENT_TYPES,
   type RealtimeConnectedPayload,
@@ -26,6 +28,8 @@ export interface RealtimeEventHandlers {
   onReconnected?: (payload: RealtimeConnectedPayload) => void;
   onSessionRevoked?: (payload: SessionRevokedPayload) => void;
   onApprovalChanged?: () => void;
+  onNotificationCreated?: (payload: NotificationCreatedPayload) => void;
+  onNotificationRead?: (payload: NotificationReadPayload) => void;
   onNoticePublished?: (payload: NoticePublishedPayload) => void;
   onNoticeRevoked?: (payload: NoticeRevokedPayload) => void;
   onExportCompleted?: (payload: ExportCompletedPayload) => void;
@@ -49,6 +53,12 @@ export function dispatchRealtimeEvent(event: RealtimeEvent, handlers: RealtimeEv
       return;
     case REALTIME_EVENT_TYPES.APPROVAL_CHANGED:
       handlers.onApprovalChanged?.();
+      return;
+    case REALTIME_EVENT_TYPES.NOTIFICATION_CREATED:
+      handlers.onNotificationCreated?.(event.payload);
+      return;
+    case REALTIME_EVENT_TYPES.NOTIFICATION_READ:
+      handlers.onNotificationRead?.(event.payload);
       return;
     case REALTIME_EVENT_TYPES.NOTICE_PUBLISHED:
       handlers.onNoticePublished?.(event.payload);

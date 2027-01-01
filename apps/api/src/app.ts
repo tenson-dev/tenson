@@ -155,6 +155,7 @@ export function createAppWithRuntime(deps: AppDeps): ApiAppInstance {
     rateLimit: deps.rateLimit,
     enableDemoModules: deps.enableDemoModules,
     domainEvents: deps.domainEvents,
+    notifications: deps.notifications,
     webhooks: deps.webhooks,
     ollamaBaseUrl: deps.ollamaBaseUrl,
     modelAllowedHosts: deps.modelAllowedHosts,

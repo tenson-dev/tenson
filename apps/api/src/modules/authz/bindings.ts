@@ -236,7 +236,7 @@ export async function writeRoleBindings(
 
 export async function findActiveHumanUserIdsWithPermission(
   db: DbSelectable,
-  permission: PermissionCode,
+  ...permissionsToCheck: [PermissionCode, ...PermissionCode[]]
 ) {
   const {
     sysUsers: users,
@@ -265,7 +265,7 @@ export async function findActiveHumanUserIdsWithPermission(
               .select({ roleId: grants.roleId })
               .from(grants)
               .innerJoin(permissions, eq(grants.permissionId, permissions.id))
-              .where(eq(permissions.code, permission)),
+              .where(inArray(permissions.code, permissionsToCheck)),
           ),
         ),
       ),

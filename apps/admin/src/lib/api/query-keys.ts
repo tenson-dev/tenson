@@ -187,6 +187,10 @@ export const INVALIDATE_SCOPES = {
   systemSettings: [...configValues, ["get", "/api/settings"]],
   agentSettings: [...configValues, ...agentSettings],
   noticeLists,
+  notifications: [
+    ["get", "/api/notifications"],
+    ["get", "/api/notifications/{id}"],
+  ],
   notices: [...noticeLists, NOTICE_INBOX_DETAIL_QUERY_KEY],
   files,
   attachmentExamples: [["get", "/api/attachment-examples/{recordNo}"], ...files],
@@ -205,10 +209,12 @@ export const INVALIDATE_SCOPES = {
     ["get", "/api/monitor/queues"],
     ["get", "/api/monitor/queues/{queueName}/jobs"],
   ],
+  notificationDeliveries: [["get", "/api/monitor/notifications/deliveries"]],
   jobLogs: [["get", "/api/monitor/job-logs"]],
   online: [["get", "/api/monitor/online"]],
   // Dictionary lookups keep the labels for all Locales and project them in the consumer.
   locale: [
+    ["get", "/api/me/notification-preferences"],
     ["get", "/api/agent/automations/cron-preview"],
     ["get", "/api/agents/evaluations/overview"],
     ["get", "/api/agents/evaluations/low-scores"],
@@ -217,10 +223,12 @@ export const INVALIDATE_SCOPES = {
     ...files,
     ["get", "/api/dictionaries"],
     ["get", "/api/monitor/jobs"],
+    ["get", "/api/monitor/notifications/deliveries"],
     ["get", "/api/monitor/jobs/handlers"],
     ["get", "/api/monitor/jobs/cron-preview"],
     ["get", "/api/monitor/cache/overview"],
   ],
+  notificationPreferences: [["get", "/api/me/notification-preferences"]],
   meProfile: [
     ["get", "/api/me"],
     ["get", "/api/users"],

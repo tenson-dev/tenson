@@ -24,6 +24,7 @@ import { logger } from "../../../lib/infra/observability";
 import { REDIS_KEY_PREFIXES } from "../../../lib/redis/namespaces";
 import type { ApiRuntime } from "../../../lib/runtime/api";
 import { requireAuthContext, requireAuthzContext } from "../../../middlewares/auth";
+import { approvalCancellationKey } from "../approvals/batch";
 import { createAttachmentOperations } from "../attachments/runtime";
 import { chatConfig, publishedAgents, resolveAgent, visibleTo } from "../definitions/access";
 import { knowledgeTools, knowledgeHistory } from "../knowledge/tool";
@@ -70,6 +71,7 @@ export type AgentServices = Pick<
   | "eventHub"
   | "evaluations"
   | "domainEventBus"
+  | "notifications"
 > &
   Partial<Pick<ApiRuntime, "sessionGovernance">>;
 
@@ -123,6 +125,9 @@ export function createDefinitionRuntime(
       policy: runPolicy?.runtime,
       approvalTimeoutMinutes: automationPolicy?.approvalTimeoutMinutes,
       onApproval: readOnly ? undefined : async (id, delay) => runtime.approvals?.notify(id, delay),
+      async onApprovalDecision(ids) {
+        await runtime.notifications.cancelPending(...ids.map(approvalCancellationKey));
+      },
       db: runtime.db,
       redis: runtime.redis,
       prefix: REDIS_KEY_PREFIXES.agent,

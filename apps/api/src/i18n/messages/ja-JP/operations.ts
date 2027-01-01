@@ -92,14 +92,40 @@ export default {
       published: { label: "お知らせ公開", description: "管理者がお知らせを公開しました。" },
     },
   },
+  securityCritical: {
+    title: "重要なセキュリティ通知",
+    description: "アカウントの安全性やコンプライアンスに関わる緊急のお知らせです。",
+  },
+  notificationDeliveryErrors: {
+    transportRejected: "通知チャネルがメッセージを受け付けませんでした。",
+    outcomeUnknown: "送信が中断され、配信結果は不明です。",
+    preparationFailed: "通知の送信準備に失敗しました。",
+  },
+  notificationChannels: { email: "メール", inApp: "アプリ内通知" },
+  jobFailureAlert: {
+    title: "スケジュールジョブの失敗",
+    description: "スケジュールジョブの失敗が確定したときに通知します。",
+  },
+  exportResult: {
+    failedLabel: "エクスポート失敗",
+    failedTitle: "「{fileName}」のエクスポートに失敗しました",
+    failedBody: "「自分のエクスポート履歴」で失敗の原因を確認してください。",
+    title: "エクスポート結果",
+    description: "エクスポートが完了または失敗したときに通知します。",
+    completedLabel: "エクスポート完了",
+    completedTitle: "「{fileName}」のエクスポートが完了しました",
+    completedBody:
+      "有効期限が切れる前に「自分のエクスポート履歴」からファイルをダウンロードしてください。",
+  },
   webhookAlert: {
+    description: "送信 Webhook の配信失敗率が設定したしきい値を超えました。",
     title: "Webhook ヘルスアラート",
     body: "購読「{name}」で直近 {minutes} 分間に完了した {total} 件のうち {failed} 件がデッドレターになり、失敗率が {threshold}% を超えました。",
   },
   cacheNamespaces: {
-    webhook: {
-      label: "Webhook ヘルスアラート",
-      description: "購読ごとの通知間隔を制御するロックです。",
+    notificationCooldown: {
+      label: "通知のクールダウン",
+      description: "トピックと重複排除キーごとに重複通知を制限します。",
     },
     agent: { label: "会話", description: "保護された会話ロックと生成中の応答。" },
     metering: {
@@ -152,6 +178,28 @@ export default {
         "Last-Event-ID 再接続用の有界イベントバッファです。読み取り専用で保護され、機密情報はマスクされます。",
     },
   },
+  automationResult: {
+    failed: "自動化の実行失敗",
+    paused: "自動化の自動停止",
+    failedTitle: "「{name}」の実行に失敗しました",
+    pausedTitle: "「{name}」が自動停止しました",
+    title: "エージェントの自動化",
+    description:
+      "完了報告は各ルールの配信設定に従います。失敗と自動停止は常にアプリ内で通知します。",
+    completed: "自動化が完了しました",
+  },
+  approvalOutcome: {
+    title: "承認結果",
+    description: "申請が承認、却下、または期限切れになったときに通知します。",
+    approved: "承認されました",
+    rejected: "却下されました",
+    expired: "承認期限が切れました",
+    body: "承認履歴で結果を確認できます。",
+  },
+  approvalPending: {
+    title: "承認待ちの通知",
+    description: "承認が必要な操作があるときに通知します。",
+  },
   automations: {
     agentEmailUnavailable: "メールが未設定のため、要約を送信できませんでした",
     agentEmailFailed: "メール配信に失敗しました",
@@ -159,12 +207,11 @@ export default {
     agentQuota: "AI の利用上限に達しました",
     approvalTitle: "承認待ち · {tool}",
     approvalBody:
-      "エージェントが「{tool}」の実行承認を求めています。{time} までに承認受信箱で確認してください：{link}",
+      "エージェントが「{tool}」の実行承認を求めています。{time} までに確認してください。",
     accessLost: "ユーザーの権限またはエージェントが無効のため、自動化を一時停止しました。",
     failureLimit: "5 回連続で失敗したため、自動化を一時停止しました。",
     agentFailed: "エージェントの実行に失敗しました",
     agentCompleted: "実行が完了しました",
-    agentNoticeFailed: "通知を配信できませんでした",
   },
   jobLogs: {
     expiredApprovals: "期限切れの申請を {count} 件取り消しました。",
@@ -184,6 +231,8 @@ export default {
       audit: "監査ログ",
       login: "ログインログ",
       job: "ジョブログ",
+      notification: "個人通知",
+      delivery: "通知配信記録",
       unknownRetention: "保持期間未確定",
       pending: "未処理",
       processing: "処理中",
@@ -240,7 +289,7 @@ export default {
     cleanupExpiredLogs: {
       name: "期限切れログのクリーンアップ",
       description:
-        "保持期間を過ぎた操作監査ログ、ログインログ、終了済みジョブログをバッチで削除します。",
+        "保持期間を過ぎた監査ログ、ログインログ、個人通知と、終了済みのジョブログおよび通知配信記録をバッチで削除します。",
       payloadHint:
         "dryRun を true にすると試行できます。auditRetentionDays、loginRetentionDays、jobRetentionDays、batchSize、maxDeletePerTable は省略できます。",
     },

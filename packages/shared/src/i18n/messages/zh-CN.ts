@@ -120,6 +120,8 @@ export default {
     [PERMISSIONS.MONITOR_DIAGNOSTICS_VIEW]: "系统诊断",
     [PERMISSIONS.MONITOR_DIAGNOSTICS_EXPORT]: "导出诊断快照",
     [PERMISSIONS.MONITOR_DIAGNOSTICS_INSPECT]: "触发对象存储巡检",
+    [PERMISSIONS.MONITOR_NOTIFICATION_LIST]: "通知投递",
+    [PERMISSIONS.MONITOR_NOTIFICATION_REPLAY]: "重放通知死信",
     [PERMISSIONS.MONITOR_QUEUE_LIST]: "队列监控",
     [PERMISSIONS.MONITOR_QUEUE_OPERATE]: "重试任务与暂停或恢复队列",
   } satisfies Record<PermissionCode, string>,
@@ -132,6 +134,7 @@ export default {
     "system:config:": "系统参数",
     "system:setting:": "系统设置",
     "system:notice:": "通知公告",
+    "system:notification:": "个人通知",
     "system:file:": "文件存储",
     "system:webhook:": "Webhook 订阅",
     "agent:": "AI 智能体",
@@ -142,6 +145,7 @@ export default {
     "monitor:cache:": "缓存监控",
     "monitor:job:": "定时任务",
     "monitor:diagnostics:": "系统诊断",
+    "monitor:notification:": "通知投递",
     "monitor:queue:": "队列监控",
   } satisfies Record<AuditActionModuleValue, string>,
   cronPresets: Object.fromEntries(
@@ -267,6 +271,14 @@ export default {
       jobRetentionDays: {
         label: "任务日志保留天数",
         description: "请输入 0 至 3650 之间的整数。0 表示永久保留任务日志。",
+      },
+      notificationRetentionDays: {
+        label: "个人通知保留天数",
+        description: "从创建之日起保留 0 至 3650 天。0 表示永久保留。此设置不影响公告。",
+      },
+      notificationDeliveryRetentionDays: {
+        label: "通知投递记录保留天数",
+        description: "从创建之日起保留 0 至 3650 天。只清理已结束的投递记录。0 表示永久保留。",
       },
       agentRunsRetentionDays: {
         label: "智能体运行记录保留天数",

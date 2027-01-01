@@ -11,6 +11,7 @@ describe("Queue operations catalog", () => {
     expect(Object.keys(catalog).sort()).toEqual(Object.values(QUEUE_NAMES).sort());
     const managed = new Set([
       "webhook-deliveries",
+      "notification-deliveries",
       "export-jobs",
       "import-jobs",
       "file-scans",
@@ -84,6 +85,7 @@ describe("Failed job retries", () => {
         "file-scans",
         "storage-inspections",
         "webhook-deliveries",
+        "notification-deliveries",
         "agent-approvals",
         "import-jobs",
         "export-jobs",

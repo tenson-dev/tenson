@@ -1,7 +1,7 @@
 import { fakeText } from "@tenson/agent/testing";
 import { schema } from "@tenson/db";
 import { DATA_SCOPES, PERMISSIONS } from "@tenson/shared";
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { afterAll, beforeAll, expect, it } from "vitest";
 
 import { parseWorkerEnv } from "../../src/env";
@@ -18,6 +18,7 @@ import {
 
 const adapter = fakeText();
 const mail: MailMessage[] = [];
+const team: unknown[] = [];
 let h: ApiTestHarness;
 let admin: TestSession;
 const path = "/api/agents/approvals";
@@ -25,6 +26,21 @@ const chat = "/api/agents/copilot/chat";
 beforeAll(async () => {
   h = await createApiTestHarness({
     seed: true,
+    notifications: {
+      now: () => new Date("2026-01-01T15:00:00Z"),
+      channels: [
+        {
+          key: "team",
+          labelKey: "sample.team",
+          available: () => true,
+          destination: ({ id }) => ({ address: id, masked: "team" }),
+          async send(message) {
+            team.push(message);
+            return { delivered: true };
+          },
+        },
+      ],
+    },
     agent: { adapter, sampleRate: 0 },
     mail: {
       provider: "smtp",
@@ -119,39 +135,192 @@ it("validates edits and resumes one write when two approval requests race", asyn
   expect((await submit()).status).toBe(409);
 });
 
-it("delivers a private, redacted reminder when a durable chat disconnects", async () => {
-  adapter.setResponses([
-    { toolCalls: [{ id: "offline", name: "createNoticeDraft", input: draft }] },
-  ]);
+async function offlineApproval(runId: string) {
+  const stream = await admin.openSseStream();
+  await stream.nextRealtimeEvent("connected");
+  adapter.setResponses([{ toolCalls: [{ id: runId, name: "createNoticeDraft", input: draft }] }]);
   const controller = new AbortController();
   const response = await admin.request(chat, {
     method: "POST",
     signal: controller.signal,
     headers: { "X-Agent-Delivery": "durable", "Content-Type": "application/json" },
-    body: JSON.stringify(agentTurn("offline-thread", "offline")),
+    body: JSON.stringify(agentTurn("thread-" + runId, runId)),
   });
   controller.abort();
   await response.text().catch(() => undefined);
-  await waitForCondition(() => mail.length === 1);
+  try {
+    expect((await stream.nextRealtimeEvent("agent.approval.changed")).payload).toEqual({});
+  } finally {
+    await stream.close();
+  }
+  const { items } = (await (await admin.request("/api/agent/approvals/pending-mine")).json()) as {
+    items: { runId: string; interruptId: string; toolName: string }[];
+  };
+  const pending = items.find((item) => item.runId === runId)!;
+  expect(pending.toolName).toBe("createNoticeDraft");
+  return pending.interruptId;
+}
+
+it("delivers a private, redacted reminder when a durable chat disconnects", async () => {
+  const id = await offlineApproval("offline");
+  await waitForCondition(async () => (await pendingEmail(id)).status === "delivered");
+  expect(mail).toHaveLength(1);
   expect(mail[0]).toMatchObject({
     subject: expect.stringContaining("createNoticeDraft"),
     text: expect.stringContaining("/agent/runs?view=approvals"),
     sensitiveContent: true,
   });
   expect(mail[0]!.text).not.toContain("private-value");
-  const pendingMine = (await (await admin.request("/api/agent/approvals/pending-mine")).json()) as {
-    items: { toolName: string }[];
-  };
-  expect(pendingMine.items.some((item) => item.toolName === "createNoticeDraft")).toBe(true);
-  const inboxText = await (await admin.request("/api/notices/inbox")).text();
-  expect(inboxText).not.toContain("createNoticeDraft");
+  expect(await (await admin.request("/api/notifications?group=approval")).json()).toMatchObject({
+    total: 0,
+  });
+  const d = schema.sysNotificationDeliveries;
+  const deliveries = await h.db
+    .select({
+      channel: d.channel,
+      status: d.status,
+      notificationId: d.notificationId,
+      payload: d.payloadEncrypted,
+    })
+    .from(d)
+    .where(eq(d.topicKey, "approval.pending"))
+    .orderBy(d.channel);
+  expect(deliveries).toEqual([
+    { channel: "email", status: "delivered", notificationId: null, payload: null },
+    { channel: "in_app", status: "delivered", notificationId: null, payload: null },
+  ]);
   expect(await (await admin.request("/api/agent/runs/offline")).json()).toMatchObject({
     interrupts: [{ notifiedAt: expect.any(String) }],
   });
 });
 
+it("retries the original approval reminder when its first delivery insert rolls back", async () => {
+  // PostgreSQL 序列不随事务回滚，仅让第一次投递写入失败。
+  await h.pool.query(`create sequence reminder_attempt;
+    alter table sys_notification_deliveries add constraint reject_first_reminder
+    check (event_type <> 'approval.pending' or nextval('reminder_attempt') > 1) not valid`);
+  try {
+    const id = await offlineApproval("retry-reminder");
+    await waitForCondition(async () => (await pendingEmail(id)).status === "delivered");
+    expect(mail.filter((message) => message.text.includes(id))).toHaveLength(1);
+    expect(await (await admin.request("/api/agent/runs/retry-reminder")).json()).toMatchObject({
+      interrupts: [{ notifiedAt: expect.any(String) }],
+    });
+  } finally {
+    await h.pool
+      .query(`alter table sys_notification_deliveries drop constraint reject_first_reminder;
+      drop sequence reminder_attempt`);
+  }
+});
+
+const preferencePath = "/api/me/notification-preferences";
+async function pendingEmail(interruptId: string) {
+  const d = schema.sysNotificationDeliveries;
+  const [row] = await h.db
+    .select()
+    .from(d)
+    .where(eq(d.cancellationKey, "approval:" + interruptId));
+  return row!;
+}
+
+it("cancels a deferred reminder when a User decides during quiet hours", async () => {
+  expect((await admin.json(preferencePath, "PATCH", { quietHoursEnabled: true })).status).toBe(200);
+  try {
+    const id = await offlineApproval("quiet");
+    const email = await pendingEmail(id);
+    expect(email).toMatchObject({
+      status: "deferred",
+      notificationId: null,
+      payloadEncrypted: expect.any(String),
+    });
+    const queue = h.notifications.queue.getQueue();
+    expect((await queue.getJob(email.id))?.data).toEqual({ deliveryId: email.id });
+    adapter.setResponses([{ text: "Rejected" }]);
+    expect(
+      (await admin.json(path + "/" + id + "/decide", "POST", { decision: "reject" })).status,
+    ).toBe(202);
+    expect(await pendingEmail(id)).toMatchObject({
+      status: "cancelled",
+      payloadEncrypted: null,
+      nextAttemptAt: null,
+    });
+    expect(await queue.getJob(email.id)).toBeUndefined();
+    await waitForCondition(
+      async () =>
+        ((await (await admin.request("/api/agent/runs/quiet")).json()) as { status: string })
+          .status === "completed",
+    );
+  } finally {
+    await admin.json(preferencePath, "PATCH", { quietHoursEnabled: false });
+  }
+});
+
+it("audits an accepted decision as 202 even if cancelling a deferred reminder fails", async () => {
+  await admin.json(preferencePath, "PATCH", { quietHoursEnabled: true });
+  const id = await offlineApproval("committed");
+  const decide = path + "/" + id + "/decide";
+  await h.pool.query(
+    "alter table sys_notification_deliveries add constraint reject_cancel check (status <> 'cancelled') not valid",
+  );
+  try {
+    // 决定已入队，即使取消提醒失败，后台恢复仍需在下一用例重设适配器前取走自己的回复。
+    const resumedThread = Promise.withResolvers<string | undefined>();
+    adapter.setResponses([
+      ({ request }) => {
+        resumedThread.resolve(request.threadId);
+        return { text: "Rejected" };
+      },
+    ]);
+    expect((await admin.json(decide, "POST", { decision: "reject" })).status).toBe(500);
+    const logs = schema.sysAuditLogs;
+    const [audit] = await h.db.select().from(logs).where(eq(logs.path, decide));
+    expect(audit).toMatchObject({
+      statusCode: 202,
+      payload: { meta: { interruptId: id, runId: "committed", decision: "rejected" } },
+    });
+    expect(await resumedThread.promise).toBe("thread-committed");
+  } finally {
+    await h.pool.query("alter table sys_notification_deliveries drop constraint reject_cancel");
+    await h.notifications.cancelPending("approval:" + id);
+    await admin.json(preferencePath, "PATCH", { quietHoursEnabled: false });
+  }
+});
+
+it("cancels a pending reminder on direct resume in the original chat", async () => {
+  const queue = h.notifications.queue.getQueue();
+  await queue.pause();
+  try {
+    const id = await offlineApproval("interactive");
+    const email = await pendingEmail(id);
+    expect(email.status).toBe("pending");
+    adapter.setResponses([{ text: "Rejected" }]);
+    const resumed = await admin.json(
+      chat,
+      "POST",
+      {
+        ...agentTurn("thread-interactive", "interactive-result"),
+        resume: [
+          { interruptId: id, status: "resolved", payload: { approved: false, payload: {} } },
+        ],
+      },
+      { "Idempotency-Key": "reject-interactive" },
+    );
+    expect(resumed.status).toBe(200);
+    await resumed.text();
+    expect(await pendingEmail(id)).toMatchObject({ status: "cancelled", payloadEncrypted: null });
+    expect(await queue.getJob(email.id)).toBeUndefined();
+    expect(mail.filter((message) => message.text.includes(id))).toHaveLength(0);
+  } finally {
+    await queue.resume();
+  }
+});
+
 it("blocks expired decisions immediately and audits the scheduled cancellation", async () => {
-  const id = await propose("expiry");
+  await admin.json(preferencePath, "PATCH", { quietHoursEnabled: true });
+  const id = await offlineApproval("expiry");
+  await admin.json(preferencePath, "PATCH", { quietHoursEnabled: false });
+  const email = await pendingEmail(id);
+  expect(email.status).toBe("deferred");
   await h.db
     .update(schema.agentInterrupts)
     .set({ expiresAt: new Date(Date.now() - 1000) })
@@ -194,6 +363,33 @@ it("blocks expired decisions immediately and audits the scheduled cancellation",
   expect(await (await admin.request("/api/logs/audit?interruptId=" + id)).json()).toMatchObject({
     items: [{ action: "agent:approval:expire" }],
   });
+  const queue = h.notifications.queue.getQueue();
+  await waitForCondition(async () => !(await queue.getJob(email.id)));
+  expect(await pendingEmail(id)).toMatchObject({
+    status: "cancelled",
+    payloadEncrypted: null,
+    nextAttemptAt: null,
+  });
+});
+
+it("does not send a stale reminder when the deadline passes before scheduled cleanup", async () => {
+  const queue = h.notifications.queue.getQueue();
+  await queue.pause();
+  const before = mail.length;
+  let id: string;
+  try {
+    id = await offlineApproval("deadline");
+    expect((await pendingEmail(id)).status).toBe("pending");
+    await h.db
+      .update(schema.agentInterrupts)
+      .set({ expiresAt: new Date(Date.now() - 1000) })
+      .where(eq(schema.agentInterrupts.interruptId, id));
+  } finally {
+    await queue.resume();
+  }
+  await waitForCondition(async () => (await pendingEmail(id)).payloadEncrypted === null);
+  expect((await pendingEmail(id)).status).toBe("cancelled");
+  expect(mail).toHaveLength(before);
 });
 
 it("isolates interactive approvals, blocks impersonation and rechecks live Permission on rejection", async () => {
@@ -301,7 +497,7 @@ it.each(["expire", "resume"])("keeps a partial batch pending until %s", async (o
       .update(schema.agentInterrupts)
       .set({ expiresAt: new Date(Date.now() - 1000) })
       .where(eq(schema.agentInterrupts.runId, runId));
-    await expireApprovals(h.db, new AbortController().signal);
+    await expireApprovals(h.db, new AbortController().signal, h.notifications);
   } else {
     await decide("second", "reject");
     await waitForCondition(async () => (await run()).pendingInterruptCount === 0);
@@ -333,4 +529,71 @@ it.each(["expire", "resume"])("keeps a partial batch pending until %s", async (o
           items: [{ title: runId + " first" }],
         },
   );
+});
+
+it("sends a live approval to an opted-in custom channel without sending disabled email", async () => {
+  expect(
+    (
+      await admin.json(preferencePath, "PATCH", {
+        channelOverrides: { email: false },
+        topicOverrides: { "approval.pending": { team: true, email: true } },
+      })
+    ).status,
+  ).toBe(200);
+  try {
+    const id = await offlineApproval("custom");
+    const d = schema.sysNotificationDeliveries;
+    const read = () =>
+      h.db
+        .select()
+        .from(d)
+        .where(and(eq(d.cancellationKey, "approval:" + id), eq(d.channel, "team")));
+    await expect.poll(read).toMatchObject([
+      {
+        status: "delivered",
+        notificationId: null,
+        payloadEncrypted: null,
+      },
+    ]);
+    expect(team).toMatchObject([
+      {
+        topicKey: "approval.pending",
+        address: h.seeded!.superAdminUserId,
+        actionUrl: "/agent/runs?view=approvals&interruptId=" + encodeURIComponent(id),
+      },
+    ]);
+    expect(JSON.stringify(team)).not.toMatch(/private-value|notificationId/);
+    expect(mail.some((message) => message.text.includes(id))).toBe(false);
+    expect(await (await admin.request("/api/notifications?group=approval")).json()).toMatchObject({
+      total: 0,
+    });
+  } finally {
+    await admin.json(preferencePath, "PATCH", {
+      channelOverrides: { email: true },
+      topicOverrides: { "approval.pending": { team: false } },
+    });
+  }
+});
+
+it("keeps a private approval outcome in history when its producer publishes the result", async () => {
+  await admin.json("/api/me/preferences", "PATCH", { locale: "ja-JP" });
+  await h.domainEventBus.publish("approval.outcome", {
+    userId: h.seeded!.superAdminUserId,
+    interruptId: "reviewed",
+    decision: "approved",
+  });
+  expect(await (await admin.request("/api/notifications?group=approval")).json()).toMatchObject({
+    total: 1,
+    items: [
+      {
+        topicKey: "approval.outcome",
+        eventType: "approval.outcome",
+        readAt: null,
+        title: "承認されました",
+      },
+    ],
+  });
+  const events = await (await admin.request("/api/webhooks/events")).text();
+  expect(events).not.toContain("approval.pending");
+  expect(events).not.toContain("approval.outcome");
 });

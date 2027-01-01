@@ -5,7 +5,6 @@ import {
   DEFAULT_JOB_GROUP,
   JOB_LOG_STATUSES,
   JOB_TRIGGER_TYPES,
-  type JobTriggerType,
   redactSensitiveText,
   SCHEDULED_JOB_STATUSES,
 } from "@tenson/shared";
@@ -13,6 +12,7 @@ import { defaultLocaleSetting } from "@tenson/shared/settings";
 import { UnrecoverableError, Worker } from "bullmq";
 import { and, eq } from "drizzle-orm";
 import type { Redis } from "ioredis";
+import type { z } from "zod";
 
 import { truncateText, withTimeout } from "../../lib/async-utils";
 import { extractPgErrorCode } from "../../lib/errors";
@@ -27,10 +27,11 @@ import {
 import { captureApiException, logger } from "../../lib/infra/observability";
 import { RENEW_LOCK_LUA, RELEASE_LOCK_LUA } from "../../lib/redis/lock";
 import { REDIS_KEY_PREFIXES } from "../../lib/redis/namespaces";
+import type { jobFailed } from "../domain-events/core";
 import type { SettingsReader } from "../settings/reader";
 import type { FileStorageService, ObjectStorageClient } from "../storage";
 import type { ScheduledJobQueuePayload } from "./queue";
-import type { JobHandlerRegistry } from "./registry";
+import type { JobHandlerContext, JobHandlerRegistry } from "./registry";
 
 const MAX_RESULT_SUMMARY_CHARS = 4_000;
 const MAX_ERROR_STACK_CHARS = 16_000;
@@ -45,19 +46,7 @@ export function sanitizeJobLogText(raw: string, maxChars: number): string {
   return truncateText(redactSensitiveText(raw), maxChars).text;
 }
 
-export interface JobFinalFailureEvent {
-  readonly jobId: number;
-  readonly jobName: string;
-  readonly jobGroup: string;
-  readonly handlerKey: string;
-  readonly triggerType: JobTriggerType;
-  readonly logId: number;
-  readonly attemptsMade: number;
-  readonly maxAttempts: number;
-  readonly failedAt: string;
-  readonly errorMessage: string;
-  readonly errorStack: string;
-}
+export type JobFinalFailureEvent = z.output<typeof jobFailed.payloadSchema>;
 
 export type JobFinalFailureCallback = (event: JobFinalFailureEvent) => Promise<void> | void;
 
@@ -68,6 +57,7 @@ export interface CreateScheduledJobsWorkerOptions {
   objectStorage: ObjectStorageClient;
   fileStorage: FileStorageService;
   settings: SettingsReader;
+  notifications: JobHandlerContext["notifications"];
   queueName?: string;
   prefix?: string;
   concurrency?: number;
@@ -202,6 +192,7 @@ export function createScheduledJobsWorker(
                 objectStorage,
                 fileStorage,
                 settings,
+                notifications: options.notifications,
                 registerTimeoutSummary(formatProgress) {
                   formatTimeoutSummary = formatProgress;
                 },

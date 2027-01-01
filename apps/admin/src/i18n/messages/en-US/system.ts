@@ -33,7 +33,7 @@ export default {
         "Customize visual identity, primary color, and corner radius across sign-in and dashboard.",
       security: "Manage password complexity, rotation rules, and multi-factor authentication.",
       retention:
-        "Set retention periods for logs, export artifacts, and agent history, plus cold archive options.",
+        "Set retention periods for logs, export artifacts, Notifications, Notification Deliveries, and agent history. Configure cold storage for logs.",
       limits: "Control per-export row caps and total managed file storage limits.",
       agent: "Manage global chat availability and session-level model override policy.",
       memory:

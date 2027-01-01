@@ -26,7 +26,7 @@ it.each(["horizontal", "vertical"] as const)(
         .getByRole("tablist")
         .querySelectorAll('[data-slot="tabs-indicator"]');
       expect(indicators).toHaveLength(1);
-      expect(indicators[0]?.closest('[role="tab"]')).toBe(selected);
+      expect(selected.getAttribute("aria-selected")).toBe("true");
       expect(screen.getByRole("tabpanel", { name }).textContent).toBe(name + " settings");
     }
 

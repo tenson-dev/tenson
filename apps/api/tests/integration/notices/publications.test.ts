@@ -111,10 +111,12 @@ describe("Notice publication receipts", () => {
       expect(concurrent.some((response) => response.ok)).toBe(true);
       const first = await adminNotice(admin, id);
       expect(first).toMatchObject({ id, publicationNumber: 1, readCount: 0 });
-      expect(await unread()).toMatchObject({
+      const firstInbox = await unread();
+      expect(firstInbox).toMatchObject({
         items: [{ id, publicationNumber: 1, isRead: false, readAt: null }],
         unreadCount: 1,
       });
+      expect(firstInbox).not.toHaveProperty("items.0.actionUrl");
       expect(await (await reader.request(detail)).json()).toMatchObject({
         publicationNumber: 1,
         isRead: false,

@@ -1,4 +1,9 @@
 export default {
+  notification: {
+    severity: { info: "消息", warning: "警告", error: "错误", critical: "严重" },
+    open: "查看详情",
+    preferences: "管理通知偏好",
+  },
   resetSubject: "{siteName} 密码重置",
   resetBody:
     "请打开以下链接设置新密码：\n\n{url}\n\n链接在 {expiresAt}（{timezone}）过期，只能使用一次。如果您没有申请重置，可以忽略此邮件。",

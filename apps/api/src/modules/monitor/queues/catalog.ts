@@ -74,5 +74,10 @@ export const QUEUE_OPERATIONS_CATALOG = {
     summary("id"),
   ),
   [QUEUE_NAMES.AGENT_EVALUATION]: policy("db_managed", "/agent/runs?view=quality", summary("kind")),
+  [QUEUE_NAMES.NOTIFICATION_DELIVERIES]: policy(
+    "db_managed",
+    "/monitor/notifications",
+    summary("deliveryId"),
+  ),
   [QUEUE_NAMES.WEBHOOK_DELIVERIES]: policy("db_managed", "/system/webhooks", summary("deliveryId")),
 } satisfies Record<QueueName, ReturnType<typeof policy>>;

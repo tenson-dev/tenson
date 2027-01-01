@@ -21,6 +21,7 @@ import { Route as Dashboard403RouteImport } from './routes/_dashboard/403'
 import { Route as DashboardAccountRouteImport } from './routes/_dashboard/account'
 import { Route as DashboardAgentRouteRouteImport } from './routes/_dashboard/agent/route'
 import { Route as DashboardComponentsRouteImport } from './routes/_dashboard/components'
+import { Route as DashboardNotificationsRouteImport } from './routes/_dashboard/notifications'
 import { Route as DashboardAgentAutomationsRouteImport } from './routes/_dashboard/agent/automations'
 import { Route as DashboardAgentChatRouteImport } from './routes/_dashboard/agent/chat'
 import { Route as DashboardAgentDefinitionsRouteImport } from './routes/_dashboard/agent/definitions'
@@ -38,6 +39,7 @@ import { Route as DashboardMonitorCacheRouteImport } from './routes/_dashboard/m
 import { Route as DashboardMonitorDiagnosticsRouteImport } from './routes/_dashboard/monitor/diagnostics'
 import { Route as DashboardMonitorJobLogsRouteImport } from './routes/_dashboard/monitor/job-logs'
 import { Route as DashboardMonitorJobsRouteImport } from './routes/_dashboard/monitor/jobs'
+import { Route as DashboardMonitorNotificationsRouteImport } from './routes/_dashboard/monitor/notifications'
 import { Route as DashboardMonitorOnlineRouteImport } from './routes/_dashboard/monitor/online'
 import { Route as DashboardMonitorQueuesRouteImport } from './routes/_dashboard/monitor/queues'
 import { Route as DashboardMonitorServerRouteImport } from './routes/_dashboard/monitor/server'
@@ -108,6 +110,11 @@ const DashboardAgentRouteRoute = DashboardAgentRouteRouteImport.update({
 const DashboardComponentsRoute = DashboardComponentsRouteImport.update({
   id: '/components',
   path: '/components',
+  getParentRoute: () => DashboardRouteRoute,
+} as any)
+const DashboardNotificationsRoute = DashboardNotificationsRouteImport.update({
+  id: '/notifications',
+  path: '/notifications',
   getParentRoute: () => DashboardRouteRoute,
 } as any)
 const DashboardAgentAutomationsRoute =
@@ -199,6 +206,12 @@ const DashboardMonitorJobsRoute = DashboardMonitorJobsRouteImport.update({
   path: '/monitor/jobs',
   getParentRoute: () => DashboardRouteRoute,
 } as any)
+const DashboardMonitorNotificationsRoute =
+  DashboardMonitorNotificationsRouteImport.update({
+    id: '/monitor/notifications',
+    path: '/monitor/notifications',
+    getParentRoute: () => DashboardRouteRoute,
+  } as any)
 const DashboardMonitorOnlineRoute = DashboardMonitorOnlineRouteImport.update({
   id: '/monitor/online',
   path: '/monitor/online',
@@ -279,6 +292,7 @@ export interface FileRoutesByFullPath {
   '/403': typeof Dashboard403Route
   '/account': typeof DashboardAccountRoute
   '/components': typeof DashboardComponentsRoute
+  '/notifications': typeof DashboardNotificationsRoute
   '/agent/automations': typeof DashboardAgentAutomationsRoute
   '/agent/chat': typeof DashboardAgentChatRoute
   '/agent/definitions': typeof DashboardAgentDefinitionsRoute
@@ -296,6 +310,7 @@ export interface FileRoutesByFullPath {
   '/monitor/diagnostics': typeof DashboardMonitorDiagnosticsRoute
   '/monitor/job-logs': typeof DashboardMonitorJobLogsRoute
   '/monitor/jobs': typeof DashboardMonitorJobsRoute
+  '/monitor/notifications': typeof DashboardMonitorNotificationsRoute
   '/monitor/online': typeof DashboardMonitorOnlineRoute
   '/monitor/queues': typeof DashboardMonitorQueuesRoute
   '/monitor/server': typeof DashboardMonitorServerRoute
@@ -321,6 +336,7 @@ export interface FileRoutesByTo {
   '/403': typeof Dashboard403Route
   '/account': typeof DashboardAccountRoute
   '/components': typeof DashboardComponentsRoute
+  '/notifications': typeof DashboardNotificationsRoute
   '/agent/automations': typeof DashboardAgentAutomationsRoute
   '/agent/chat': typeof DashboardAgentChatRoute
   '/agent/definitions': typeof DashboardAgentDefinitionsRoute
@@ -338,6 +354,7 @@ export interface FileRoutesByTo {
   '/monitor/diagnostics': typeof DashboardMonitorDiagnosticsRoute
   '/monitor/job-logs': typeof DashboardMonitorJobLogsRoute
   '/monitor/jobs': typeof DashboardMonitorJobsRoute
+  '/monitor/notifications': typeof DashboardMonitorNotificationsRoute
   '/monitor/online': typeof DashboardMonitorOnlineRoute
   '/monitor/queues': typeof DashboardMonitorQueuesRoute
   '/monitor/server': typeof DashboardMonitorServerRoute
@@ -365,6 +382,7 @@ export interface FileRoutesById {
   '/_dashboard/403': typeof Dashboard403Route
   '/_dashboard/account': typeof DashboardAccountRoute
   '/_dashboard/components': typeof DashboardComponentsRoute
+  '/_dashboard/notifications': typeof DashboardNotificationsRoute
   '/_dashboard/': typeof DashboardIndexRoute
   '/_dashboard/agent/automations': typeof DashboardAgentAutomationsRoute
   '/_dashboard/agent/chat': typeof DashboardAgentChatRoute
@@ -383,6 +401,7 @@ export interface FileRoutesById {
   '/_dashboard/monitor/diagnostics': typeof DashboardMonitorDiagnosticsRoute
   '/_dashboard/monitor/job-logs': typeof DashboardMonitorJobLogsRoute
   '/_dashboard/monitor/jobs': typeof DashboardMonitorJobsRoute
+  '/_dashboard/monitor/notifications': typeof DashboardMonitorNotificationsRoute
   '/_dashboard/monitor/online': typeof DashboardMonitorOnlineRoute
   '/_dashboard/monitor/queues': typeof DashboardMonitorQueuesRoute
   '/_dashboard/monitor/server': typeof DashboardMonitorServerRoute
@@ -410,6 +429,7 @@ export interface FileRouteTypes {
     | '/403'
     | '/account'
     | '/components'
+    | '/notifications'
     | '/agent/automations'
     | '/agent/chat'
     | '/agent/definitions'
@@ -427,6 +447,7 @@ export interface FileRouteTypes {
     | '/monitor/diagnostics'
     | '/monitor/job-logs'
     | '/monitor/jobs'
+    | '/monitor/notifications'
     | '/monitor/online'
     | '/monitor/queues'
     | '/monitor/server'
@@ -452,6 +473,7 @@ export interface FileRouteTypes {
     | '/403'
     | '/account'
     | '/components'
+    | '/notifications'
     | '/agent/automations'
     | '/agent/chat'
     | '/agent/definitions'
@@ -469,6 +491,7 @@ export interface FileRouteTypes {
     | '/monitor/diagnostics'
     | '/monitor/job-logs'
     | '/monitor/jobs'
+    | '/monitor/notifications'
     | '/monitor/online'
     | '/monitor/queues'
     | '/monitor/server'
@@ -495,6 +518,7 @@ export interface FileRouteTypes {
     | '/_dashboard/403'
     | '/_dashboard/account'
     | '/_dashboard/components'
+    | '/_dashboard/notifications'
     | '/_dashboard/'
     | '/_dashboard/agent/automations'
     | '/_dashboard/agent/chat'
@@ -513,6 +537,7 @@ export interface FileRouteTypes {
     | '/_dashboard/monitor/diagnostics'
     | '/_dashboard/monitor/job-logs'
     | '/_dashboard/monitor/jobs'
+    | '/_dashboard/monitor/notifications'
     | '/_dashboard/monitor/online'
     | '/_dashboard/monitor/queues'
     | '/_dashboard/monitor/server'
@@ -617,6 +642,13 @@ declare module '@tanstack/react-router' {
       path: '/components'
       fullPath: '/components'
       preLoaderRoute: typeof DashboardComponentsRouteImport
+      parentRoute: typeof DashboardRouteRoute
+    }
+    '/_dashboard/notifications': {
+      id: '/_dashboard/notifications'
+      path: '/notifications'
+      fullPath: '/notifications'
+      preLoaderRoute: typeof DashboardNotificationsRouteImport
       parentRoute: typeof DashboardRouteRoute
     }
     '/_dashboard/agent/automations': {
@@ -736,6 +768,13 @@ declare module '@tanstack/react-router' {
       path: '/monitor/jobs'
       fullPath: '/monitor/jobs'
       preLoaderRoute: typeof DashboardMonitorJobsRouteImport
+      parentRoute: typeof DashboardRouteRoute
+    }
+    '/_dashboard/monitor/notifications': {
+      id: '/_dashboard/monitor/notifications'
+      path: '/monitor/notifications'
+      fullPath: '/monitor/notifications'
+      preLoaderRoute: typeof DashboardMonitorNotificationsRouteImport
       parentRoute: typeof DashboardRouteRoute
     }
     '/_dashboard/monitor/online': {
@@ -886,6 +925,7 @@ interface DashboardRouteRouteChildren {
   Dashboard403Route: typeof Dashboard403Route
   DashboardAccountRoute: typeof DashboardAccountRoute
   DashboardComponentsRoute: typeof DashboardComponentsRoute
+  DashboardNotificationsRoute: typeof DashboardNotificationsRoute
   DashboardIndexRoute: typeof DashboardIndexRoute
   DashboardExamplesAttachmentsRoute: typeof DashboardExamplesAttachmentsRoute
   DashboardLogsAuditRoute: typeof DashboardLogsAuditRoute
@@ -894,6 +934,7 @@ interface DashboardRouteRouteChildren {
   DashboardMonitorDiagnosticsRoute: typeof DashboardMonitorDiagnosticsRoute
   DashboardMonitorJobLogsRoute: typeof DashboardMonitorJobLogsRoute
   DashboardMonitorJobsRoute: typeof DashboardMonitorJobsRoute
+  DashboardMonitorNotificationsRoute: typeof DashboardMonitorNotificationsRoute
   DashboardMonitorOnlineRoute: typeof DashboardMonitorOnlineRoute
   DashboardMonitorQueuesRoute: typeof DashboardMonitorQueuesRoute
   DashboardMonitorServerRoute: typeof DashboardMonitorServerRoute
@@ -914,6 +955,7 @@ const DashboardRouteRouteChildren: DashboardRouteRouteChildren = {
   Dashboard403Route: Dashboard403Route,
   DashboardAccountRoute: DashboardAccountRoute,
   DashboardComponentsRoute: DashboardComponentsRoute,
+  DashboardNotificationsRoute: DashboardNotificationsRoute,
   DashboardIndexRoute: DashboardIndexRoute,
   DashboardExamplesAttachmentsRoute: DashboardExamplesAttachmentsRoute,
   DashboardLogsAuditRoute: DashboardLogsAuditRoute,
@@ -922,6 +964,7 @@ const DashboardRouteRouteChildren: DashboardRouteRouteChildren = {
   DashboardMonitorDiagnosticsRoute: DashboardMonitorDiagnosticsRoute,
   DashboardMonitorJobLogsRoute: DashboardMonitorJobLogsRoute,
   DashboardMonitorJobsRoute: DashboardMonitorJobsRoute,
+  DashboardMonitorNotificationsRoute: DashboardMonitorNotificationsRoute,
   DashboardMonitorOnlineRoute: DashboardMonitorOnlineRoute,
   DashboardMonitorQueuesRoute: DashboardMonitorQueuesRoute,
   DashboardMonitorServerRoute: DashboardMonitorServerRoute,

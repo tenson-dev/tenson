@@ -641,6 +641,12 @@ async function executeLockedTurn(turn: LockedTurn) {
       return;
     }
     await commitRunReservation(turn, plan, tools.batch);
+    // Only a committed chat resume decides these approvals. Inbox decisions already committed before dispatch.
+    if (turn.args.source.kind === "http" && tools.batch?.approvalIds.length) {
+      await options
+        .onApprovalDecision?.(tools.batch.approvalIds)
+        .catch(options.onStoreError ?? options.onError);
+    }
     await streamReservedTurn(turn, plan, tools, metering.middleware);
   } finally {
     materials?.clear();

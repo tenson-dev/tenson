@@ -270,7 +270,7 @@ export async function startWorkerProcess(
   const knowledge = await knowledgeConfig(env, stores);
   const objectStorage = env.storage ? createS3ObjectStorageClient(env.storage) : undefined;
   const fieldCryptoKeyRing = resolveFieldCryptoKeyRing(env.fieldCryptoKeyRing, {
-    // Without S3, Export Jobs are disabled so the Worker never uses the development key ring.
+    // 无 S3 时导出、导入消费者不启动。通知是否能出站只认实际配置的密钥。
     allowDevFallback: !env.storage,
   });
 
@@ -278,11 +278,12 @@ export async function startWorkerProcess(
   if (!canDecryptSecrets) {
     logger.warn(
       { scope: logPrefix },
-      `${logPrefix} Encrypted credential workers (webhooks, agent automations, dataset runs) disabled because FIELD_ENCRYPTION_KEY is not configured in production`,
+      `${logPrefix} Encrypted credential workers (notifications, webhooks, agent automations, dataset runs) disabled because FIELD_ENCRYPTION_KEY is not configured in production`,
     );
   }
 
   const background = createBackgroundRuntime({
+    enableOutboundNotifications: canDecryptSecrets,
     agent: canDecryptSecrets
       ? {
           ...createAgentModelSource(

@@ -325,7 +325,9 @@ test("模拟登录沿用操作者的偏好，请求使用同一语言和时区�
 
   try {
     await firstFrame(page, "/account", "en-US", "Personal center", "America/New_York");
-    await expect(page.getByText("Preference changes apply to this browser.")).toBeVisible();
+    await expect(
+      page.getByText("Language and time zone changes apply only to this browser."),
+    ).toBeVisible();
     const devices = page.waitForResponse(
       (response) => new URL(response.url()).pathname === "/api/me/sessions",
     );

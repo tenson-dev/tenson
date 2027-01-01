@@ -257,6 +257,9 @@ export async function guardResume({
       ),
     ),
     decidedAt,
+    approvalIds: records
+      .filter(({ binding }) => binding.kind === "tool-approval")
+      .map(({ interruptId }) => interruptId),
     outcomes: claims.flatMap(({ interruptId, decision, editedArgs }) =>
       decision === "approved" || decision === "rejected"
         ? [

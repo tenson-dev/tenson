@@ -7,12 +7,14 @@ import {
   JOB_LOG_STATUSES,
   LOG_CLEANUP_BATCH_SIZE,
   LOG_CLEANUP_MAX_DELETE_PER_TABLE,
+  TERMINAL_NOTIFICATION_DELIVERY_STATUSES,
 } from "@tenson/shared";
 import type { Locale } from "@tenson/shared/i18n";
 import {
   logColdArchiveEnabledSetting,
   logColdArchivePrefixSetting,
   logRetentionDaysSettings,
+  notificationRetentionDaysSettings,
 } from "@tenson/shared/settings";
 import { and, asc, inArray, lte } from "drizzle-orm";
 import { z } from "zod";
@@ -44,7 +46,7 @@ export const cleanupExpiredLogsPayloadSchema = z.strictObject({
     .optional(),
 });
 
-const LOG_TABLES = [
+const CLEANUP_TABLES = [
   {
     kind: "audit" as const,
     label: "jobLogs.logCleanup.audit",
@@ -68,8 +70,32 @@ const LOG_TABLES = [
     label: "jobLogs.logCleanup.job",
     table: schema.sysJobLogs,
     timestamp: schema.sysJobLogs.startedAt,
+    terminalStatus: inArray(schema.sysJobLogs.status, [
+      JOB_LOG_STATUSES.SUCCESS,
+      JOB_LOG_STATUSES.FAILED,
+    ]),
     setting: logRetentionDaysSettings.job,
     override: "jobRetentionDays",
+    archivable: false,
+  },
+  {
+    kind: "notification",
+    label: "jobLogs.logCleanup.notification",
+    table: schema.sysNotifications,
+    timestamp: schema.sysNotifications.createdAt,
+    setting: notificationRetentionDaysSettings.inbox,
+    archivable: false,
+  },
+  {
+    kind: "delivery",
+    label: "jobLogs.logCleanup.delivery",
+    table: schema.sysNotificationDeliveries,
+    timestamp: schema.sysNotificationDeliveries.createdAt,
+    // failed 仍在等待重试。只有已结束的投递才按创建时间计算清理资格。
+    terminalStatus: inArray(schema.sysNotificationDeliveries.status, [
+      ...TERMINAL_NOTIFICATION_DELIVERY_STATUSES,
+    ]),
+    setting: notificationRetentionDaysSettings.delivery,
     archivable: false,
   },
 ] as const;
@@ -189,7 +215,7 @@ export async function executeExpiredLogsCleanup({
     archivePrefix = prefixResolved.value;
   }
 
-  const tables = LOG_TABLES.map((target) => ({
+  const tables = CLEANUP_TABLES.map((target) => ({
     ...target,
     policy: t("jobLogs.logCleanup.unknownRetention"),
     outcome: t("jobLogs.logCleanup.pending"),
@@ -227,9 +253,9 @@ export async function executeExpiredLogsCleanup({
   for (const progress of tables) {
     signal.throwIfAborted();
     progress.outcome = t("jobLogs.logCleanup.processing");
-    const { kind, table, timestamp, setting, override, archivable } = progress;
+    const { kind, table, timestamp, setting, archivable } = progress;
     try {
-      const overrideDays = payload[override];
+      const overrideDays = "override" in progress ? payload[progress.override] : undefined;
       const retention =
         overrideDays === undefined
           ? await settings.resolve(setting)
@@ -251,11 +277,10 @@ export async function executeExpiredLogsCleanup({
         continue;
       }
 
-      const expired = lte(timestamp, new Date(now - retention.value * MS_PER_DAY));
-      const eligible =
-        table === schema.sysJobLogs
-          ? and(expired, inArray(table.status, [JOB_LOG_STATUSES.SUCCESS, JOB_LOG_STATUSES.FAILED]))
-          : expired;
+      const eligible = and(
+        lte(timestamp, new Date(now - retention.value * MS_PER_DAY)),
+        "terminalStatus" in progress ? progress.terminalStatus : undefined,
+      );
 
       if (dryRun) {
         progress.scanned = await db.$count(table, eligible);

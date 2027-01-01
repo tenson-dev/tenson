@@ -1,10 +1,10 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "@tanstack/react-router";
 import {
-  type ExportCompletedPayload,
   formatSessionRevocationMessage,
   type ImportCompletedPayload,
   type ImportProgressPayload,
+  type NotificationCreatedPayload,
   type RealtimeEvent,
   REALTIME_EVENT_TYPES,
   type SessionRevokedPayload,
@@ -23,8 +23,12 @@ import { toast } from "@tenson/ui/components/toast";
 import { useEffect, useEffectEvent, useState } from "react";
 import { useTranslations } from "use-intl";
 
-import { triggerBrowserDownload } from "../../lib/api/file-transfer";
-import { AUTHZ_QUERY_KEY, INVALIDATE_SCOPES, invalidateQueryScope } from "../../lib/api/query-keys";
+import {
+  AUTHZ_QUERY_KEY,
+  INVALIDATE_SCOPES,
+  invalidateQueryScope,
+  restartQueryScope,
+} from "../../lib/api/query-keys";
 import { createRealtimeSubscription, type RealtimeConnectionState } from "../../lib/api/realtime";
 import { emitImportRealtimeEvent } from "../../lib/excel/import-realtime";
 import { syncNoticeInbox } from "../../lib/notices/inbox";
@@ -43,7 +47,7 @@ export interface RealtimeProviderProps {
 /**
  * Mounts a single authenticated SSE subscription for the active dashboard layout.
  * Handles `session.revoked` forced-logout dialogs, `notice.published` and Notice withdrawal updates,
- * `export.completed` download notifications, async import progress/completion events,
+ * Notification toasts, Export Job refreshes and async import progress/completion events,
  * browser offline indicators, and post-reconnect reconciliation of notices, exports, and permissions.
  */
 export function RealtimeProvider({ sessionId }: RealtimeProviderProps) {
@@ -66,16 +70,9 @@ export function RealtimeProvider({ sessionId }: RealtimeProviderProps) {
       toast.info(t("notice.publishedToast", { title: event.payload.title }));
     }
   });
-  const onExportCompleted = useEffectEvent((payload: ExportCompletedPayload) => {
-    void invalidateQueryScope(queryClient, INVALIDATE_SCOPES.exports);
-    toast.success(t("exports.completedNotification", { fileName: payload.fileName }), {
-      action: {
-        label: t("transfer.download"),
-        onAction: () => {
-          triggerBrowserDownload(payload.downloadUrl);
-        },
-      },
-    });
+  const onNotificationCreated = useEffectEvent((payload: NotificationCreatedPayload) => {
+    void restartQueryScope(queryClient, INVALIDATE_SCOPES.notifications);
+    if (!payload.silent) toast.info(t("notification.created", { title: payload.title }));
   });
   const onImportProgress = useEffectEvent((payload: ImportProgressPayload) => {
     emitImportRealtimeEvent({ type: "progress", payload });
@@ -90,6 +87,7 @@ export function RealtimeProvider({ sessionId }: RealtimeProviderProps) {
   });
   const onReconnected = useEffectEvent(() => {
     void Promise.all([
+      restartQueryScope(queryClient, INVALIDATE_SCOPES.notifications),
       invalidateQueryScope(queryClient, INVALIDATE_SCOPES.notices),
       invalidateQueryScope(queryClient, INVALIDATE_SCOPES.exports),
       queryClient.invalidateQueries({ queryKey: AUTHZ_QUERY_KEY }),
@@ -120,11 +118,16 @@ export function RealtimeProvider({ sessionId }: RealtimeProviderProps) {
         },
         onApprovalChanged: () =>
           void invalidateQueryScope(queryClient, INVALIDATE_SCOPES.agentApprovals),
+        onNotificationCreated: (payload) => onNotificationCreated(payload),
+        // A group-wide read cannot be applied locally from the global count alone.
+        onNotificationRead: () =>
+          void restartQueryScope(queryClient, INVALIDATE_SCOPES.notifications),
         onNoticePublished: (payload) =>
           onNoticeChange({ type: REALTIME_EVENT_TYPES.NOTICE_PUBLISHED, payload }),
         onNoticeRevoked: (payload) =>
           onNoticeChange({ type: REALTIME_EVENT_TYPES.NOTICE_REVOKED, payload }),
-        onExportCompleted: (payload) => onExportCompleted(payload),
+        // Only notification.created knows whether the recipient requested quiet hours.
+        onExportCompleted: () => void invalidateQueryScope(queryClient, INVALIDATE_SCOPES.exports),
         onImportProgress: (payload) => onImportProgress(payload),
         onImportCompleted: (payload) => onImportCompleted(payload),
       },

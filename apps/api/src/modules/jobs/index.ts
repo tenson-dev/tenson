@@ -12,7 +12,11 @@ import {
   type ScheduledJobQueuePayload,
   type ScheduledJobsQueueHandle,
 } from "./queue";
-import { createBuiltinJobHandlerRegistry, type JobHandlerRegistry } from "./registry";
+import {
+  createBuiltinJobHandlerRegistry,
+  type JobHandlerContext,
+  type JobHandlerRegistry,
+} from "./registry";
 import {
   createScheduledJobService,
   type ReconcileSchedulersResult,
@@ -60,6 +64,7 @@ export function createJobsModule(deps: {
   objectStorage: ObjectStorageClient;
   fileStorage: FileStorageService;
   settings: SettingsReader;
+  notifications: JobHandlerContext["notifications"];
   queueRegistry: QueueRegistry;
   jobHandlerRegistry?: JobHandlerRegistry;
 }): JobsModule {
@@ -114,6 +119,7 @@ export function createJobsModule(deps: {
           concurrency: options?.concurrency,
           lockTtlMs: options?.lockTtlMs,
           settings: deps.settings,
+          notifications: deps.notifications,
           onFinalFailure: options?.onFinalFailure,
         }),
       );

@@ -14,7 +14,6 @@ import {
   type QueueRegistry,
   wrapManagedWorker,
 } from "../../../lib/infra/bullmq";
-import type { MailNotificationAdapter } from "../../../lib/infra/mail";
 import { logger } from "../../../lib/infra/observability";
 import { runAutomationTurn, type AutomationOptionsLoader } from "../automations/execution";
 import { createDefinitionRuntime, type AgentConfig, type AgentServices } from "../chat/runtime";
@@ -34,7 +33,6 @@ async function resume(
   config: AgentConfig,
   { id, key, sessionId }: ResumeJob,
   signal: AbortSignal,
-  mailer: MailNotificationAdapter | undefined,
 ) {
   const { db } = runtime;
   const [row] = await db.transaction((tx) =>
@@ -89,8 +87,6 @@ async function resume(
     return runAutomationTurn({
       runtime,
       rule,
-      mailer,
-      signal: stop,
       locale: preferences.locale,
       run,
       resume: { context: row.automation, parentRunId: row.interrupt.runId, release },
@@ -110,7 +106,6 @@ export function createApprovalQueue(
   redis: Redis,
   queueRegistry: QueueRegistry,
   config: AgentConfig,
-  mailer: () => MailNotificationAdapter | undefined,
   services: () => AgentServices,
 ) {
   const queueName = QUEUE_NAMES.AGENT_APPROVALS;
@@ -140,14 +135,8 @@ export function createApprovalQueue(
         async ({ data }, _, signal) => {
           const stop = AbortSignal.any([AbortSignal.timeout(300000), ...(signal ? [signal] : [])]);
           if ("key" in data)
-            await resume(
-              services(),
-              config,
-              data,
-              signal ?? new AbortController().signal,
-              mailer(),
-            );
-          else await notifyApproval(services(), config, data, mailer(), stop);
+            await resume(services(), config, data, signal ?? new AbortController().signal);
+          else await notifyApproval(services(), config, data, stop);
         },
         { prefix: queue.prefix, connection: createBullMQConnectionOptions(redis) },
       );

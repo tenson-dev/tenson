@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect } from "react";
+import { useState } from "react";
 import { useTranslations } from "use-intl";
 
 import { useApiAction } from "../../lib/api/api-action";
@@ -36,7 +36,9 @@ export function useMarkNoticeRead() {
 
 export interface NoticeInboxDetailDialogProps {
   publication: NoticePublication;
+  readOnly: boolean;
   onClose: () => void;
+  finalFocus?: () => HTMLElement | null;
   /** Optional external mark-read handler when a parent shares pending state across inline row buttons. */
   onMarkRead?: (notice: NoticePublication) => Promise<void>;
   markingRead?: boolean;
@@ -48,7 +50,9 @@ export interface NoticeInboxDetailDialogProps {
  */
 export function NoticeInboxDetailDialog({
   publication,
+  readOnly,
   onClose,
+  finalFocus,
   onMarkRead,
   markingRead,
 }: NoticeInboxDetailDialogProps) {
@@ -56,11 +60,7 @@ export function NoticeInboxDetailDialog({
 
   const detailQuery = useQuery(noticeInboxDetailOptions(publication));
 
-  useEffect(() => {
-    if (detailQuery.data === null) onClose();
-  }, [detailQuery.data, onClose]);
-
-  if (detailQuery.data === null) return null;
+  const [open, setOpen] = useState(true);
 
   const handleMarkRead = () => {
     if (detailQuery.data) {
@@ -74,12 +74,14 @@ export function NoticeInboxDetailDialog({
       loading={detailQuery.isPending}
       markingRead={markingRead ?? internalMarkRead.pending}
       notice={detailQuery.data ?? null}
-      onMarkRead={handleMarkRead}
-      onOpenChange={(open) => {
-        if (!open) onClose();
+      onMarkRead={readOnly ? undefined : handleMarkRead}
+      finalFocus={finalFocus}
+      onOpenChange={setOpen}
+      onOpenChangeComplete={(visible) => {
+        if (!visible) onClose();
       }}
       onRetry={() => void detailQuery.refetch()}
-      open
+      open={open && detailQuery.data !== null}
     />
   );
 }

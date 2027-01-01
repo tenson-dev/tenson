@@ -5,7 +5,7 @@ import { eq, inArray } from "drizzle-orm";
 import { afterAll, beforeAll, expect, it } from "vitest";
 
 import { parseWorkerEnv } from "../../src/env";
-import type { MailNotificationAdapter } from "../../src/lib/infra/mail";
+import type { MailMessage, MailNotificationAdapter } from "../../src/lib/infra/mail";
 import { agentTurn } from "../support/agent-turn";
 import {
   waitForCondition,
@@ -16,15 +16,17 @@ import {
 } from "../support/harness";
 
 const adapter = fakeText();
-const emails: string[] = [];
+const emails: MailMessage[] = [];
 let acceptMail = true;
+let rejectedSubject: string | undefined;
 const mail: MailNotificationAdapter = {
   provider: "smtp",
   get degraded() {
     return !acceptMail;
   },
   async sendMail(message) {
-    emails.push(...message.to);
+    if (message.subject === rejectedSubject) throw new Error(message.text);
+    emails.push(message);
     return { delivered: true, degraded: false, provider: "smtp" };
   },
 };
@@ -69,6 +71,7 @@ beforeAll(async () => {
     modelAllowedHosts: [modelHost],
     rateLimit: { mutation: { max: 120, windowMs: 60000 } },
     mail,
+    notifications: { now: () => new Date("2026-01-01T15:59:58Z") },
     agent: { adapter },
   });
   admin = await h.signIn("admin", "Admin123!");
@@ -509,6 +512,7 @@ it("charges the owner and enforces its AI request quota before inference", async
 });
 
 it("starts independent threads with local and ISO context, skips all delivery on a test run and records subsequent delivery", async () => {
+  const digest = () => emails.filter((message) => message.subject === "Daily digest");
   const prompts: string[] = [];
   const answer = ({ request }: { request: { systemPrompts?: unknown } }) => {
     prompts.push(JSON.stringify(request.systemPrompts));
@@ -520,7 +524,7 @@ it("starts independent threads with local and ISO context, skips all delivery on
       enabled: true,
       title: "Private report",
     },
-    email: { enabled: true },
+    email: { enabled: true, subject: "Daily digest" },
   };
   const id = await create("Daily", { delivery });
   const runPath = path(id) + "/run";
@@ -534,8 +538,10 @@ it("starts independent threads with local and ISO context, skips all delivery on
     skipDelivery: true,
   });
   expect(first.deliveryResults.every((x) => x.status === "skipped")).toBe(true);
-  expect(await (await admin.request("/api/notices/inbox")).text()).not.toContain("Private report");
-  expect(emails).toHaveLength(0);
+  expect(await (await admin.request("/api/notifications?group=agent")).text()).not.toContain(
+    "Private report",
+  );
+  expect(digest()).toHaveLength(0);
   expect(prompts[0]).toContain(rule.timezone);
   expect(prompts[0]).toContain("localTime");
   expect(prompts[0]).toContain("triggeredAt");
@@ -562,7 +568,15 @@ it("starts independent threads with local and ISO context, skips all delivery on
     const options = (await (await admin.request(base + "/options")).json()) as {
       userEmail: string;
     };
-    expect(emails).toEqual([options.userEmail]);
+    expect(digest()).toMatchObject([
+      {
+        to: [options.userEmail],
+        subject: "Daily digest",
+        text: expect.stringContaining("Daily report ready"),
+        html: expect.stringContaining("/agent/automations?automationId=" + id),
+        sensitiveContent: true,
+      },
+    ]);
     const feed = await (await admin.request(path(id) + "/runs?pageSize=1")).json();
     expect(feed).toMatchObject({
       total: 2,
@@ -585,16 +599,58 @@ it("starts independent threads with local and ISO context, skips all delivery on
       expect(res.status).toBe(200);
       expect(await res.text()).not.toMatch(/Daily report ready|"summary"/);
     }
-    expect(await (await admin.request("/api/notices/inbox")).text()).toContain("Private report");
-    expect(await (await operator.request("/api/notices/inbox")).text()).not.toContain(
+    const inbox = "/api/notifications?group=agent&keyword=Private%20report";
+    expect(await (await admin.request(inbox)).json()).toMatchObject({
+      total: 1,
+      items: [
+        {
+          title: "Private report",
+          topicKey: "agent.automation",
+          eventType: "agent.automation.completed",
+          actionUrl: "/agent/automations?automationId=" + id + "&runId=" + second.runId,
+        },
+      ],
+    });
+    expect(await (await admin.request("/api/notices/inbox")).text()).not.toContain(
       "Private report",
     );
+    expect(await (await operator.request(inbox)).text()).not.toContain("Private report");
     expect((await admin.request(runs + "/" + second.runId + "?automationId=999999")).status).toBe(
       404,
     );
   } finally {
     acceptMail = true;
   }
+});
+
+it("reports the failed run without counting it against a renamed automation", async () => {
+  const gate = Promise.withResolvers<void>();
+  adapter.setResponses([
+    async () => {
+      await gate.promise;
+      throw new Error("Unavailable");
+    },
+  ]);
+  const id = await create("Before rename", { status: "enabled" });
+  const running = tick(id, "failed");
+  try {
+    await waitForCondition(async () => (await history(id))[0]?.status === "running");
+    expect((await admin.json(path(id), "PATCH", { name: "After rename" })).status).toBe(200);
+  } finally {
+    gate.resolve();
+  }
+  await running;
+  expect(await (await admin.request(path(id))).json()).toMatchObject({
+    name: "After rename",
+    status: "enabled",
+    consecutiveFailures: 0,
+  });
+  expect(
+    await (await admin.request("/api/notifications?group=agent&keyword=Before%20rename")).json(),
+  ).toMatchObject({
+    items: [{ eventType: "agent.automation.failed" }],
+  });
+  await admin.json(path(id), "DELETE");
 });
 
 it("rejects concurrent manual requests while the first is running", async () => {
@@ -814,6 +870,16 @@ it("resumes confirmed writes with delivery and limits grants to the owner's appr
   const interrupted = await finished(id);
   expect(interrupted.status).toBe("interrupted");
   expect((await admin.json(path(id) + "/run", "POST")).status).toBe(409);
+  await waitForCondition(() =>
+    emails.some((message) =>
+      message.text.includes(
+        "/agent/automations?automationId=" + id + "&runId=" + interrupted.runId,
+      ),
+    ),
+  );
+  expect(await (await admin.request("/api/notifications?group=approval")).json()).toMatchObject({
+    total: 0,
+  });
   const item = await approve(interrupted.runId);
   expect(Date.parse(item.expiresAt) - Date.parse(item.requestedAt)).toBe(900000);
   const resumed = await finished(id, 1, interrupted.runId);
@@ -849,7 +915,7 @@ it("resumes confirmed writes with delivery and limits grants to the owner's appr
     durationMs: expect.any(Number),
     deliveryResults: [],
   });
-  expect(await (await admin.request("/api/notices/inbox")).text()).toContain(
+  expect(await (await admin.request("/api/notifications?group=agent")).text()).toContain(
     "automationId=" + id + "&runId=" + resumed.runId,
   );
   expect((await operator.request(grants)).status).toBe(404);
@@ -944,7 +1010,216 @@ it("auto-writes without exposing automation mutations to the model", async () =>
   });
   await admin.json(path(id), "DELETE");
 });
+const preferencePath = "/api/me/notification-preferences";
+it("intersects rule delivery with global channel preferences without topic opt-out blocking briefings", async () => {
+  expect(await (await admin.request("/api/webhooks/events")).text()).not.toContain(
+    "agent.automation.",
+  );
+  const id = await create("Email only", {
+    status: "enabled",
+    delivery: { notice: { enabled: false }, email: { enabled: true, subject: "Owner digest" } },
+  });
+  try {
+    adapter.setResponses([{ text: "Global opt-out" }, { text: "Topic opt-out ignored" }]);
+    expect(
+      (
+        await admin.json(preferencePath, "PATCH", {
+          channelOverrides: { email: false, in_app: true },
+          topicOverrides: { "agent.automation": { in_app: true, email: true } },
+        })
+      ).status,
+    ).toBe(200);
+    await tick(id, "completed");
+    expect((await history(id))[0]).toMatchObject({
+      status: "completed",
+      deliveryResults: [{ channel: "email", status: "skipped" }],
+    });
+    expect(emails.some((message) => message.subject === "Owner digest")).toBe(false);
+
+    expect(
+      (
+        await admin.json(preferencePath, "PATCH", {
+          channelOverrides: { email: true, in_app: true },
+          topicOverrides: { "agent.automation": { in_app: true, email: false } },
+        })
+      ).status,
+    ).toBe(200);
+    await tick(id, "completed");
+    await waitForCondition(() => emails.some((message) => message.subject === "Owner digest"));
+    await waitForCondition(async () => {
+      const [latest] = await history(id);
+      return Boolean(latest?.deliveryResults?.some((entry) => entry.status === "sent"));
+    });
+    expect((await history(id))[0]).toMatchObject({
+      status: "completed",
+      deliveryResults: [{ channel: "email", status: "sent" }],
+    });
+    expect(
+      await (await admin.request("/api/notifications?group=agent&keyword=Email%20only")).json(),
+    ).toMatchObject({ total: 0 });
+  } finally {
+    await admin.json(preferencePath, "PATCH", {
+      channelOverrides: { email: true },
+      topicOverrides: { "agent.automation": { email: true } },
+    });
+    await admin.json(path(id), "DELETE");
+  }
+});
+it.each([
+  { status: "delivered", receipt: "sent", attempts: 1 },
+  { status: "cancelled", receipt: "skipped", attempts: 0 },
+])("keeps the briefing silent in quiet hours ($status)", async ({ status, receipt, attempts }) => {
+  const users = schema.sysUsers;
+  const owner = eq(users.id, h.seeded!.superAdminUserId);
+  const [before] = await h.db.select({ email: users.email }).from(users).where(owner);
+  const subject = "Midnight digest " + status;
+  const id = await create("Midnight", {
+    status: "enabled",
+    delivery: {
+      notice: { enabled: true, title: "Quiet report" },
+      email: { enabled: true, subject },
+    },
+  });
+  const queue = h.notifications.queue.getQueue();
+  const stream = await admin.openSseStream();
+  await stream.nextRealtimeEvent("connected");
+  await queue.pause();
+  try {
+    expect(
+      (
+        await admin.json(preferencePath, "PATCH", {
+          quietHoursEnabled: true,
+          quietHoursStart: "22:00",
+          quietHoursEnd: "00:00",
+        })
+      ).status,
+    ).toBe(200);
+    adapter.setResponses([{ text: "Nightly report ready" }]);
+    await tick(id, "completed");
+    const { payload } = await stream.nextRealtimeEvent("notification.created");
+    expect(payload).toMatchObject({
+      topicKey: "agent.automation",
+      title: "Quiet report",
+      silent: true,
+    });
+    const d = schema.sysNotificationDeliveries;
+    const read = () =>
+      h.db.select().from(d).where(eq(d.notificationId, payload.notificationId)).orderBy(d.channel);
+    const deliveries = await read();
+    expect(deliveries).toMatchObject([
+      {
+        channel: "email",
+        status: "deferred",
+        payloadEncrypted: expect.any(String),
+        nextAttemptAt: expect.any(Date),
+      },
+      { channel: "in_app", status: "delivered", payloadEncrypted: null },
+    ]);
+    const job = await queue.getJob(deliveries[0]!.id);
+    expect(job?.data).toEqual({ deliveryId: deliveries[0]!.id });
+    expect((await history(id))[0]?.deliveryResults).toEqual([
+      { channel: "notice", status: "sent" },
+    ]);
+    const digest = () => emails.filter((message) => message.subject === subject);
+    expect(digest()).toHaveLength(0);
+    if (status === "cancelled") {
+      await h.db.update(users).set({ email: "changed@example.test" }).where(owner);
+    }
+    await queue.resume();
+    await expect
+      .poll(async () => (await read())[0], { timeout: 8000 })
+      .toMatchObject({
+        status,
+        payloadEncrypted: null,
+        attempts,
+      });
+    await expect.poll(() => queue.getJobState(deliveries[0]!.id)).toBe("completed");
+    expect((await queue.getJob(deliveries[0]!.id))?.attemptsMade).toBe(1);
+    expect(digest()).toHaveLength(attempts);
+    expect((await history(id))[0]?.deliveryResults).toEqual([
+      { channel: "notice", status: "sent" },
+      { channel: "email", status: receipt },
+    ]);
+  } finally {
+    if (status === "cancelled") {
+      await h.db.update(users).set({ email: before!.email }).where(owner);
+    }
+    await queue.resume();
+    await stream.close();
+    await admin.json(preferencePath, "PATCH", {
+      quietHoursEnabled: false,
+      quietHoursEnd: "08:00",
+    });
+    await admin.json(path(id), "DELETE");
+  }
+});
+it("updates only the failed channel on replay without rerunning the automation", async () => {
+  const subject = "Retry digest";
+  const id = await create("Retry", {
+    status: "enabled",
+    delivery: { notice: { enabled: true }, email: { enabled: true, subject } },
+  });
+  try {
+    rejectedSubject = subject;
+    adapter.setResponses([{ text: "A confidential report" }]);
+    await tick(id, "completed");
+    const d = schema.sysNotificationDeliveries;
+    const read = () => h.db.select().from(d).where(eq(d.status, "dead_letter"));
+    await expect.poll(read, { timeout: 15000, interval: 250 }).toMatchObject([
+      {
+        topicKey: "agent.automation",
+        channel: "email",
+        attempts: 3,
+        payloadEncrypted: expect.any(String),
+      },
+    ]);
+    const run = (await history(id))[0]!;
+    expect(run.deliveryResults).toMatchObject([
+      { channel: "notice", status: "sent" },
+      { channel: "email", status: "failed", error: expect.any(String) },
+    ]);
+    const [failed] = await read();
+    expect(JSON.stringify(failed)).not.toContain("A confidential report");
+    rejectedSubject = undefined;
+    const replay = await admin.json(
+      "/api/monitor/notifications/deliveries/" + failed!.id + "/replay",
+      "POST",
+    );
+    expect(replay.status).toBe(200);
+    const child = (await replay.json()) as { id: string };
+    await expect
+      .poll(() => history(id))
+      .toMatchObject([
+        {
+          runId: run.runId,
+          deliveryResults: [
+            { channel: "notice", status: "sent" },
+            { channel: "email", status: "sent" },
+          ],
+        },
+      ]);
+    const receipts = await h.db
+      .select()
+      .from(d)
+      .where(inArray(d.id, [failed!.id, child.id]));
+    expect(receipts.map((row) => row.payloadEncrypted)).toEqual([null, null]);
+    expect(emails.filter((message) => message.subject === subject)).toHaveLength(1);
+  } finally {
+    rejectedSubject = undefined;
+    await admin.json(path(id), "DELETE");
+  }
+});
 it("pauses after five failures and clears the reason when explicitly re-enabled", async () => {
+  await admin.json("/api/me/preferences", "PATCH", { locale: "en-US" });
+  expect(
+    (
+      await admin.json(preferencePath, "PATCH", {
+        channelOverrides: { in_app: false, email: false },
+        topicOverrides: { "agent.automation": { in_app: false, email: false } },
+        quietHoursEnabled: true,
+      })
+    ).status,
+  ).toBe(200);
   const id = await create("Failures", { status: "enabled" });
   adapter.setResponses(
     Array.from({ length: 5 }, () => () => {
@@ -957,9 +1232,40 @@ it("pauses after five failures and clears the reason when explicitly re-enabled"
     consecutiveFailures: 5,
     pausedReason: expect.any(String),
   });
-  expect(await (await admin.request("/api/notices/inbox")).text()).toContain(
-    "/agent/automations?automationId=" + id,
-  );
+  const alerts = (await (
+    await admin.request("/api/notifications?group=agent&keyword=Failures")
+  ).json()) as {
+    items: { id: string; eventType: string; severity: string }[];
+  };
+  expect(
+    alerts.items.filter(
+      (item) => item.eventType === "agent.automation.failed" && item.severity === "error",
+    ),
+  ).toHaveLength(5);
+  const paused = alerts.items.filter((item) => item.eventType === "agent.automation.paused");
+  expect(paused).toMatchObject([
+    { actionUrl: "/agent/automations?automationId=" + id, severity: "warning" },
+  ]);
+  expect(await (await admin.request("/api/notifications/" + paused[0]!.id)).json()).toMatchObject({
+    body: expect.stringContaining("Automation paused"),
+  });
+  const delivery = schema.sysNotificationDeliveries;
+  const byChannel = await h.db
+    .select({ channel: delivery.channel, status: delivery.status })
+    .from(delivery)
+    .where(inArray(delivery.eventType, ["agent.automation.failed", "agent.automation.paused"]));
+  expect(
+    byChannel.filter(
+      ({ channel, status }) => channel === "email" && status === "skipped_preference",
+    ),
+  ).toHaveLength(6);
+  expect(emails.filter((message) => message.subject.includes("Failures"))).toHaveLength(0);
+  await admin.json(preferencePath, "PATCH", {
+    channelOverrides: { in_app: true, email: true },
+    topicOverrides: { "agent.automation": { in_app: true, email: true } },
+    quietHoursEnabled: false,
+  });
+  await admin.json("/api/me/preferences", "PATCH", { locale: "zh-CN" });
   expect(
     await (await admin.json(path(id) + "/status", "PATCH", { status: "enabled" })).json(),
   ).toMatchObject({ consecutiveFailures: 0, pausedReason: null });

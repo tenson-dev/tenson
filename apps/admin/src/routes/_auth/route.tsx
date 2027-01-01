@@ -1,6 +1,6 @@
 import { ComputerIcon, Moon02Icon, Sun03Icon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
-import { createFileRoute, Outlet, redirect, useLocation } from "@tanstack/react-router";
+import { createFileRoute, Outlet, redirect, useChildMatches } from "@tanstack/react-router";
 import { buttonVariants } from "@tenson/ui/components/button";
 import {
   DropdownMenu,
@@ -31,7 +31,11 @@ const COLOR_SCHEME_ICONS = {
   system: ComputerIcon,
 } as const satisfies Record<ColorSchemeValue, typeof Sun03Icon>;
 
-const FRAMED_AUTH_PATHS = new Set(["/login", "/forgot-password", "/reset-password"]);
+const FRAMED_AUTH_ROUTE_IDS = new Set([
+  "/_auth/login",
+  "/_auth/forgot-password",
+  "/_auth/reset-password",
+]);
 
 function AuthThemeMenuControl({ colorScheme }: { colorScheme: ColorScheme }) {
   const t = useTranslations("shell");
@@ -92,9 +96,13 @@ export const Route = createFileRoute("/_auth")({
 
 function AuthLayout() {
   const { publicSettings } = Route.useRouteContext();
-  const pathname = useLocation({ select: (location) => location.pathname });
-  const onLoginPage = pathname === "/login";
-  const isFramedCard = FRAMED_AUTH_PATHS.has(pathname);
+  // Read the currently rendered child match rather than pending location.pathname so navigating
+  // away from /_auth does not briefly swap the card shell before the layout unmounts.
+  const childRouteId = useChildMatches({
+    select: (matches) => matches[0]?.routeId as string | undefined,
+  });
+  const onLoginPage = childRouteId === "/_auth/login";
+  const isFramedCard = childRouteId !== undefined && FRAMED_AUTH_ROUTE_IDS.has(childRouteId);
 
   return (
     <div className="relative isolate flex min-h-svh flex-col bg-muted/35 dark:bg-background">

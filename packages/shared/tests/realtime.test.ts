@@ -180,3 +180,32 @@ describe("Spec 06-01 — Monitor Permission catalog & SSE realtime event contrac
     ).toBeNull();
   });
 });
+
+it("forwards a silent Notification through Pub/Sub and SSE without private message content", () => {
+  const type = "notification.created";
+  const payload = {
+    notificationId: "n1",
+    topicKey: "ops.webhook_health",
+    severity: "warning",
+    title: "Webhook health degraded",
+    silent: true,
+  };
+  const envelope = parseRealtimeEnvelope(JSON.stringify({ type, payload }));
+  expect(envelope).toEqual({ type, payload });
+  expect(parseRealtimeEvent(type, JSON.stringify(payload))).toEqual({ type, payload });
+  expect(parseRealtimeEvent(type, JSON.stringify({ ...payload, body: "private" }))).toBeNull();
+});
+
+it("distinguishes reading a single Notification from marking all as read across tabs", () => {
+  const type = "notification.read";
+  for (const payload of [
+    { notificationId: "n1", all: false, unreadCount: 3 },
+    { notificationId: null, all: true, unreadCount: 1 },
+  ]) {
+    expect(parseRealtimeEnvelope(JSON.stringify({ type, payload }))).toEqual({ type, payload });
+    expect(parseRealtimeEvent(type, JSON.stringify(payload))).toEqual({ type, payload });
+  }
+  expect(
+    parseRealtimeEvent(type, JSON.stringify({ notificationId: null, all: false, unreadCount: 1 })),
+  ).toBeNull();
+});

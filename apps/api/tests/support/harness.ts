@@ -205,6 +205,7 @@ export interface ApiTestHarnessOptions extends Pick<
   /** Optional slow-SQL threshold (ms) enabling production slow-SQL logging on the harness pool. */
   slowQueryThresholdMs?: number;
   domainEvents?: AppDeps["domainEvents"];
+  notifications?: AppDeps["notifications"];
   webhooks?: AppDeps["webhooks"];
 }
 
@@ -230,6 +231,7 @@ export interface ApiTestHarness {
   exportsModule: ExportsModule;
   importsModule: ImportsModule;
   domainEventBus: BackgroundRuntime["domainEventBus"];
+  notifications: BackgroundRuntime["notifications"];
   storageInspections: BackgroundRuntime["storageInspections"];
   settings: BackgroundRuntime["settings"];
   webhooksModule: WebhooksModule;
@@ -430,12 +432,13 @@ export async function createApiTestHarness(
       rateLimit: options.rateLimit,
       enableDemoModules: options.enableDemoModules,
       domainEvents: options.domainEvents,
+      notifications: options.notifications,
       webhooks: options.webhooks,
       logger: options.logger,
     });
     closeRuntime = appInstance.close;
     const { app, runtime } = appInstance;
-    if (options.mail) await runtime.mailQueue.startWorker(options.mail, []).waitUntilReady();
+    if (options.mail) await runtime.mailQueue.startWorker(options.mail).waitUntilReady();
 
     const seeded = shouldSeed
       ? await seedSystem({
@@ -492,6 +495,7 @@ export async function createApiTestHarness(
       exportsModule: runtime.exportsModule,
       importsModule: runtime.importsModule,
       domainEventBus: runtime.domainEventBus,
+      notifications: runtime.notifications,
       storageInspections: runtime.storageInspections,
       settings: runtime.settings,
       webhooksModule: runtime.webhooksModule,

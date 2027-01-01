@@ -129,6 +129,8 @@ export function NoticePreviewDialog({
   error = false,
   onRetry,
   onOpenChange,
+  onOpenChangeComplete,
+  finalFocus,
   onMarkRead,
   markingRead = false,
 }: {
@@ -138,6 +140,8 @@ export function NoticePreviewDialog({
   error?: boolean;
   onRetry?: () => void;
   onOpenChange: (open: boolean) => void;
+  onOpenChangeComplete?: (open: boolean) => void;
+  finalFocus?: () => HTMLElement | null;
   onMarkRead?: () => void;
   markingRead?: boolean;
 }) {
@@ -150,9 +154,10 @@ export function NoticePreviewDialog({
         if (!next && markingRead) return;
         onOpenChange(next);
       }}
+      onOpenChangeComplete={onOpenChangeComplete}
       open={open}
     >
-      <DialogContent className="flex max-h-dvh flex-col sm:max-w-3xl">
+      <DialogContent className="flex max-h-dvh flex-col sm:max-w-3xl" finalFocus={finalFocus}>
         <DialogHeader className="pr-8">
           <div className="flex flex-wrap items-center gap-2">
             {notice ? <DictTag code={DICT_CODES.NOTICE_TYPE} value={notice.noticeType} /> : null}

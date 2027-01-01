@@ -2,8 +2,7 @@ import type { Database, FieldCryptoKeyRing } from "@tenson/db";
 import type { Redis } from "ioredis";
 
 import { createManagedWorkerPool, type QueueRegistry } from "../../lib/infra/bullmq";
-import type { DomainEventRegistry } from "../domain-events";
-import type { RealtimeEventHub } from "../events/hub";
+import type { CoreDomainEventBus } from "../domain-events/core";
 import type { SettingsReader } from "../settings/reader";
 import {
   createWebhookDeliveriesQueueHandle,
@@ -43,9 +42,8 @@ export interface WebhooksModule {
 
 export function createWebhooksModule(deps: {
   readonly db: Database;
-  readonly registry: DomainEventRegistry;
   readonly settings: SettingsReader;
-  readonly eventHub: RealtimeEventHub;
+  readonly domainEventBus: CoreDomainEventBus;
   readonly redis: Redis;
   readonly fieldCryptoKeyRing: FieldCryptoKeyRing;
   readonly queueRegistry: QueueRegistry;
@@ -58,7 +56,7 @@ export function createWebhooksModule(deps: {
   });
   const service = createWebhooksService({
     settings: deps.settings,
-    registry: deps.registry,
+    registry: deps.domainEventBus.registry,
     db: deps.db,
     fieldCryptoKeyRing: deps.fieldCryptoKeyRing,
     queue,
@@ -74,7 +72,7 @@ export function createWebhooksModule(deps: {
       queue.getQueue();
       const rawHandle = createWebhookDeliveriesWorker({
         settings: deps.settings,
-        eventHub: deps.eventHub,
+        domainEventBus: deps.domainEventBus,
         db: deps.db,
         redis: deps.redis,
         fieldCryptoKeyRing: deps.fieldCryptoKeyRing,

@@ -327,6 +327,169 @@ describe("Log Retention Auto-Cleanup Scheduled Job", () => {
     ).toBe(2);
   });
 
+  it("rejects invalid Notification and Notification Delivery retention periods", async () => {
+    for (const key of [
+      "sys.notification.retentionDays",
+      "sys.notification.deliveryRetentionDays",
+    ]) {
+      for (const days of [-1, 0.5, 3_651]) {
+        const response = await admin.json("/api/settings/retention", "PATCH", { [key]: days });
+        expect(response.status).toBe(400);
+      }
+    }
+  });
+
+  it("previews and removes expired personal Notifications in batches without archiving or touching Notices", async () => {
+    const { db } = harness;
+    const userId = harness.seeded!.superAdminUserId;
+    const [notice] = await db
+      .insert(schema.sysNotices)
+      .values({
+        title: "News",
+        status: "published",
+        publicationNumber: 1,
+        createdAt: daysAgo(120),
+        publishedAt: daysAgo(120),
+      })
+      .returning();
+    await db.insert(schema.sysNoticeReads).values({
+      noticeId: notice!.id,
+      publicationNumber: 1,
+      userId,
+      readAt: daysAgo(119),
+    });
+    const notification = {
+      userId,
+      topicKey: "task.export",
+      eventType: "export.completed",
+      severity: "info",
+      title: "Export ready",
+      body: "Private report",
+    } as const;
+    await db.insert(schema.sysNotifications).values([
+      ...Array.from({ length: 101 }, (_, i) => ({
+        ...notification,
+        id: "old-" + i,
+        createdAt: daysAgo(91),
+        readAt: i === 0 ? daysAgo(1) : null,
+      })),
+      { ...notification, id: "recent", createdAt: daysAgo(89) },
+    ]);
+
+    // 未配置归档存储时，通知清理仍应独立完成。
+    const payload = {
+      coldArchive: true,
+      auditRetentionDays: 0,
+      loginRetentionDays: 0,
+      batchSize: 100,
+    };
+    await updateJob({ payload: { ...payload, dryRun: true } });
+    await startWorker();
+    const preview = await runCleanup();
+    expect(preview.resultSummary).toContain(
+      "个人通知：保留期 90 天（来源=default），扫描 101 条，删除 0 条",
+    );
+    expect(await db.$count(schema.sysNotifications)).toBe(102);
+
+    await updateJob({ payload });
+    const completed = await runCleanup();
+    expect(completed.status).toBe(JOB_LOG_STATUSES.SUCCESS);
+    expect(completed.resultSummary).toContain(
+      "个人通知：保留期 90 天（来源=default），扫描 101 条，删除 101 条",
+    );
+    expect(await (await admin.request("/api/notifications")).json()).toMatchObject({
+      total: 1,
+      unreadCount: 1,
+      items: [{ id: "recent" }],
+    });
+    expect(await (await admin.request("/api/notices/inbox")).json()).toMatchObject({
+      total: 1,
+      unreadCount: 0,
+      items: [{ id: notice!.id, isRead: true }],
+    });
+  });
+
+  it("keeps Notification Deliveries indefinitely at zero and purges only expired terminal records up to the per-table limit", async () => {
+    const { db } = harness;
+    const { sysNotifications: inbox, sysNotificationDeliveries: deliveries } = schema;
+    const userId = harness.seeded!.superAdminUserId;
+    const event = { topicKey: "task.export", eventType: "export.completed" };
+    await db.insert(inbox).values({
+      ...event,
+      id: "retained",
+      userId,
+      severity: "info",
+      title: "Export ready",
+      body: "Private report",
+      createdAt: daysAgo(120),
+    });
+    const old = {
+      ...event,
+      notificationId: "retained",
+      recipientUserId: userId,
+      channel: "email",
+      createdAt: daysAgo(31),
+    };
+    const terminal = [
+      "delivered",
+      "dead_letter",
+      "cancelled",
+      "skipped_preference",
+      "skipped_quiet_hours",
+      "skipped_degraded",
+      "skipped_no_destination",
+    ] as const;
+    const active = ["deferred", "delivering", "failed", "pending"] as const;
+    await db.insert(deliveries).values([
+      ...Array.from({ length: 1_001 }, (_, i) => ({
+        ...old,
+        id: "old-" + i,
+        status: terminal[i % terminal.length]!,
+      })),
+      ...active.map((status) => ({ ...old, id: status, status })),
+      { ...old, id: "recent", status: "dead_letter", createdAt: daysAgo(6) },
+    ]);
+    const keep = await admin.json("/api/settings/retention", "PATCH", {
+      "sys.notification.retentionDays": 0,
+      "sys.notification.deliveryRetentionDays": 0,
+    });
+    expect(keep.status).toBe(200);
+    await updateJob({
+      payload: {
+        coldArchive: true,
+        auditRetentionDays: 0,
+        loginRetentionDays: 0,
+        batchSize: 100,
+        maxDeletePerTable: 1_000,
+      },
+    });
+    await startWorker();
+    const kept = await runCleanup();
+    expect(kept.status).toBe(JOB_LOG_STATUSES.SUCCESS);
+    expect(await db.$count(deliveries)).toBe(1_006);
+
+    const change = await admin.json("/api/settings/retention", "PATCH", {
+      "sys.notification.deliveryRetentionDays": 7,
+    });
+    expect(change.status).toBe(200);
+    const first = await runCleanup();
+    expect(first.status).toBe(JOB_LOG_STATUSES.SUCCESS);
+    expect(first.resultSummary).toContain(
+      "通知投递记录：保留期 7 天（来源=config），扫描 1000 条，删除 1000 条",
+    );
+    expect(await db.$count(deliveries)).toBe(6);
+    const second = await runCleanup();
+    expect(second.status).toBe(JOB_LOG_STATUSES.SUCCESS);
+    expect(await db.select({ id: deliveries.id }).from(deliveries).orderBy(deliveries.id)).toEqual([
+      { id: "deferred" },
+      { id: "delivering" },
+      { id: "failed" },
+      { id: "pending" },
+      { id: "recent" },
+    ]);
+    expect(await db.$count(inbox)).toBe(1);
+  });
+
   it("honors permanent retention, explicit payload precedence, and defaults for missing configurations", async () => {
     const { db } = harness;
     const { audit, login } = logRetentionDaysSettings;
@@ -401,7 +564,7 @@ describe("Log Retention Auto-Cleanup Scheduled Job", () => {
     expect(await countFixtureAuditLogs()).toBe(0);
   });
 
-  it("skips invalid live configuration and alerts after cleaning the other two tables", async () => {
+  it("skips invalid live configuration and alerts after cleaning the other logs", async () => {
     const { db } = harness;
     const { key, defaultValue } = logRetentionDaysSettings.audit;
     const saved = await admin.json("/api/settings/retention", "PATCH", { [key]: defaultValue });

@@ -4,7 +4,9 @@ import { eq } from "drizzle-orm";
 import { afterEach, describe, expect, it } from "vitest";
 import { z } from "zod";
 
+import type { MailMessage } from "../../../src/lib/infra/mail";
 import { defineDomainEvent } from "../../../src/modules/domain-events";
+import { listNotificationsResponseSchema } from "../../../src/modules/notifications/schema";
 import {
   type ApiTestHarness,
   createApiTestHarness,
@@ -73,7 +75,12 @@ describe("Domain Event subscriptions and Outbound Webhook operations", () => {
       });
     }
     const id = await subscribe(admin, [sample.type]);
-    for (const event of ["sample.retired", "sample.internal", "webhook.test"]) {
+    for (const event of [
+      "sample.retired",
+      "sample.internal",
+      "webhook.test",
+      "webhook.health_degraded",
+    ]) {
       expect(
         (await admin.json("/api/webhooks", "POST", { url, name: "Bad", events: [event] })).status,
       ).toBe(400);
@@ -236,9 +243,19 @@ describe("Domain Event subscriptions and Outbound Webhook operations", () => {
     expect((await admin.json(batch, "POST", { filters })).status).toBe(400);
   });
 
-  it("counts only terminal non-test deliveries and pushes a throttled private Notice to active operators", async () => {
+  it("counts only terminal non-test deliveries and sends a localized, throttled Notification to active operators", async () => {
     let status = 503;
+    const sent: MailMessage[] = [];
     h = await createApiTestHarness({
+      mail: {
+        provider: "smtp",
+        degraded: false,
+        async sendMail(message, signal) {
+          signal?.throwIfAborted();
+          sent.push(message);
+          return { delivered: true, provider: "smtp", degraded: false, messageId: "accepted" };
+        },
+      },
       seed: true,
       webhooks: {
         urlValidation: { allowPrivateTargets: true },
@@ -267,7 +284,18 @@ describe("Domain Event subscriptions and Outbound Webhook operations", () => {
       expect(res.status).toBe(201);
       return ((await res.json()) as { id: string }).id;
     }
-    const operator = await provision("alert_operator");
+    await provision("alert_operator");
+    const operator = await h.signIn("alert_operator", "Password123!");
+    expect(
+      (
+        await operator.json("/api/me/preferences", "PATCH", {
+          locale: "en-US",
+          timezone: "America/New_York",
+        })
+      ).status,
+    ).toBe(200);
+    const archived = await provision("alert_archived");
+    expect((await admin.json(`/api/users/${archived}`, "DELETE")).status).toBe(200);
     const banned = await provision("alert_banned");
     await provision("alert_bot", true);
     await provision("alert_reader", false, []);
@@ -283,7 +311,9 @@ describe("Domain Event subscriptions and Outbound Webhook operations", () => {
       ).status,
     ).toBe(200);
     const id = await subscribe(admin);
-    const key = `{webhook}:alert-cooldown:${id}`;
+    await h.notifications.startWorker().waitUntilReady();
+    const reader = await h.signIn("alert_reader", "Password123!");
+    const inbox = async (user: TestSession) => (await user.request("/api/notifications")).json();
     const worker = h.webhooksModule.startWorker({ concurrency: 1 });
     await worker.waitUntilReady();
     const stream = await admin.openSseStream();
@@ -320,13 +350,25 @@ describe("Domain Event subscriptions and Outbound Webhook operations", () => {
       status = 200;
       await sendTest();
       expect(await list()).toMatchObject({ consecutiveFailures: 1, healthStatus: "degraded" });
-      expect(await h.redis.exists(key)).toBe(0);
+      expect(await inbox(admin)).toMatchObject({ total: 0 });
       status = 503;
       await publish();
-      await stream.nextRealtimeEvent(REALTIME_EVENT_TYPES.NOTICE_PUBLISHED);
-      const ttl = await h.redis.ttl(key);
-      expect(ttl).toBeGreaterThan(0);
-      expect(ttl).toBeLessThanOrEqual(180);
+      const { payload } = await stream.nextRealtimeEvent(REALTIME_EVENT_TYPES.NOTIFICATION_CREATED);
+      expect(payload).toEqual({
+        notificationId: expect.any(String),
+        topicKey: "ops.webhook_health",
+        severity: "warning",
+        silent: false,
+        title: "Webhook 健康告警",
+      });
+      const detail = await admin.request(`/api/notifications/${payload.notificationId}`);
+      expect(await detail.json()).toMatchObject({
+        actionUrl: "/system/webhooks",
+        body: expect.stringContaining("Asia/Shanghai"),
+        title: "Webhook 健康告警",
+        group: "ops",
+        eventType: "webhook.health_degraded",
+      });
       await publish();
       await waitForCondition(async () => (await count("dead_letter")) === 4);
       expect(await list()).toMatchObject({
@@ -350,15 +392,47 @@ describe("Domain Event subscriptions and Outbound Webhook operations", () => {
         .set({ updatedAt: new Date(Date.now() - 25 * 60 * 60 * 1000) })
         .where(eq(deliveries.status, "dead_letter"));
       expect(await list()).toMatchObject({ healthStatus: "healthy", deadLetterCount24h: 0 });
-      const alerts = await h.db
-        .select()
-        .from(schema.sysNotices)
-        .where(eq(schema.sysNotices.actionUrl, "/system/webhooks"));
-      expect(alerts).toHaveLength(1);
-      expect(alerts[0]).toMatchObject({ createdBy: null, publishedBy: null });
-      expect(new Set(alerts[0]!.recipientUserIds)).toEqual(
-        new Set([h.seeded!.superAdminUserId, operator]),
-      );
+      expect(await inbox(admin)).toMatchObject({ total: 1, unreadCount: 1 });
+      const localized = listNotificationsResponseSchema.parse(await inbox(operator));
+      expect(localized).toMatchObject({
+        total: 1,
+        items: [{ title: "Webhook health alerts", actionUrl: null }],
+      });
+      expect(
+        (
+          await operator.json("/api/me/preferences", "PATCH", {
+            locale: "ja-JP",
+            timezone: "Asia/Tokyo",
+          })
+        ).status,
+      ).toBe(200);
+      expect(
+        await (await operator.request(`/api/notifications/${localized.items[0]!.id}`)).json(),
+      ).toMatchObject({
+        title: "Webhook health alerts",
+        actionUrl: null,
+        body: expect.stringContaining("America/New_York"),
+      });
+      expect(await inbox(reader)).toMatchObject({ total: 0 });
+      await waitForCondition(() => sent.length >= 2);
+      expect(sent.flatMap((mail) => mail.to).sort()).toEqual([
+        "admin@example.com",
+        "alert_operator@example.test",
+      ]);
+      for (const [address, title, zone] of [
+        ["admin@example.com", "Webhook 健康告警", "Asia/Shanghai"],
+        ["alert_operator@example.test", "Webhook health alerts", "America/New_York"],
+      ] as const) {
+        const mail = sent.find((item) => item.to[0] === address)!;
+        expect(mail.subject).toContain(title);
+        for (const part of [mail.html, mail.text]) {
+          expect(part).toContain(zone);
+          expect(part?.includes("http://localhost:3000/system/webhooks")).toBe(
+            address === "admin@example.com",
+          );
+        }
+      }
+      expect(await (await admin.request("/api/notices/inbox")).json()).toMatchObject({ total: 0 });
     } finally {
       await stream.close();
       await worker.close();

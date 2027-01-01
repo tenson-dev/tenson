@@ -534,7 +534,7 @@ export function SettingsGroupForm({
   return (
     <form.AppForm>
       <form.Form className="max-w-3xl" blocked={!canUpdate || pending} protectUnsaved>
-        <div className="overflow-hidden rounded-xl border bg-card shadow-2xs">
+        <div className="@container overflow-hidden rounded-xl border bg-card shadow-2xs">
           <div className="flex flex-wrap items-start justify-between gap-3 border-b px-5 py-4 sm:px-6">
             <div className="min-w-0 space-y-1">
               <h2 className="text-base font-semibold tracking-tight text-foreground">

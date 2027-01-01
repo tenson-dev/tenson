@@ -18,6 +18,8 @@ const MONITOR_PERMISSIONS = {
   MONITOR_DIAGNOSTICS_INSPECT: "monitor:diagnostics:inspect",
   MONITOR_QUEUE_LIST: "monitor:queue:list",
   MONITOR_QUEUE_OPERATE: "monitor:queue:operate",
+  MONITOR_NOTIFICATION_LIST: "monitor:notification:list",
+  MONITOR_NOTIFICATION_REPLAY: "monitor:notification:replay",
 } as const;
 
 export const monitorPermissionModule = definePermissionModule({
@@ -144,6 +146,24 @@ export const monitorPermissionModule = definePermissionModule({
       sortOrder: 61,
     },
     {
+      code: MONITOR_PERMISSIONS.MONITOR_NOTIFICATION_LIST,
+      parentCode: MONITOR_PERMISSIONS.MONITOR,
+      type: PERMISSION_TYPES.MENU,
+      routeKey: "/monitor/notifications",
+      icon: "bell",
+      sortOrder: 62,
+      menuKeywordKey: "kwNotificationDeliveries",
+    },
+    {
+      code: MONITOR_PERMISSIONS.MONITOR_NOTIFICATION_REPLAY,
+      // A menu grants its descendants. Leave replay opt-in even when the list is selected.
+      parentCode: MONITOR_PERMISSIONS.MONITOR,
+      type: PERMISSION_TYPES.ACTION,
+      routeKey: null,
+      icon: null,
+      sortOrder: 63,
+    },
+    {
       code: MONITOR_PERMISSIONS.MONITOR_DIAGNOSTICS_VIEW,
       parentCode: MONITOR_PERMISSIONS.MONITOR,
       type: PERMISSION_TYPES.MENU,
@@ -173,6 +193,7 @@ export const monitorPermissionModule = definePermissionModule({
     { value: "monitor:cache:" },
     { value: "monitor:job:" },
     { value: "monitor:queue:" },
+    { value: "monitor:notification:" },
     { value: "monitor:diagnostics:" },
   ],
 });

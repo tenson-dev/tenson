@@ -13,9 +13,9 @@ const VARIANT_CLASSES: Record<DictBadgeVariant, string> = {
   default: "bg-primary/10 text-primary",
   secondary: "bg-muted text-muted-foreground",
   success: "bg-emerald-500/15 text-emerald-700 dark:text-emerald-400",
-  warning: "bg-amber-500/15 text-amber-700 dark:text-amber-400",
+  warning: "bg-amber-500/15 text-amber-800 dark:text-amber-400",
   destructive: "bg-red-500/15 text-red-700 dark:text-red-400",
-  info: "bg-sky-500/15 text-sky-700 dark:text-sky-400",
+  info: "bg-sky-500/15 text-sky-800 dark:text-sky-400",
 };
 
 export interface DictBadgeProps extends React.HTMLAttributes<HTMLSpanElement> {

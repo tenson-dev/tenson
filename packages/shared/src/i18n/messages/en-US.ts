@@ -119,6 +119,8 @@ export default {
     [PERMISSIONS.MONITOR_DIAGNOSTICS_VIEW]: "System diagnostics",
     [PERMISSIONS.MONITOR_DIAGNOSTICS_EXPORT]: "Export diagnostic snapshot",
     [PERMISSIONS.MONITOR_DIAGNOSTICS_INSPECT]: "Start storage inspection",
+    [PERMISSIONS.MONITOR_NOTIFICATION_LIST]: "Notification deliveries",
+    [PERMISSIONS.MONITOR_NOTIFICATION_REPLAY]: "Replay dead-letter notifications",
     [PERMISSIONS.MONITOR_QUEUE_LIST]: "Queue monitor",
     [PERMISSIONS.MONITOR_QUEUE_OPERATE]: "Retry jobs and pause or resume queues",
   } satisfies Record<PermissionCode, string>,
@@ -131,6 +133,7 @@ export default {
     "system:config:": "System parameters",
     "system:setting:": "System settings",
     "system:notice:": "Notices",
+    "system:notification:": "Personal notifications",
     "example:attachment:": "Attachment examples",
     "system:file:": "File storage",
     "system:webhook:": "Webhooks",
@@ -141,6 +144,7 @@ export default {
     "monitor:cache:": "Cache monitoring",
     "monitor:job:": "Scheduled jobs",
     "monitor:diagnostics:": "System diagnostics",
+    "monitor:notification:": "Notification deliveries",
     "monitor:queue:": "Queue monitor",
   } satisfies Record<AuditActionModuleValue, string>,
   cronPresets: {
@@ -282,6 +286,16 @@ export default {
       jobRetentionDays: {
         label: "Job Log retention days",
         description: "Enter a whole number from 0 to 3650. Use 0 to keep Job Logs indefinitely.",
+      },
+      notificationRetentionDays: {
+        label: "Personal Notification retention days",
+        description:
+          "Keep Notifications for 0 to 3650 days from creation. Use 0 to keep them indefinitely. This setting does not affect Notices.",
+      },
+      notificationDeliveryRetentionDays: {
+        label: "Notification Delivery retention days",
+        description:
+          "Keep records for 0 to 3650 days from creation. Only deliveries in a terminal state are removed. Use 0 to keep them indefinitely.",
       },
       agentRunsRetentionDays: {
         label: "Agent Run retention days",

@@ -119,6 +119,8 @@ export default {
     [PERMISSIONS.MONITOR_DIAGNOSTICS_VIEW]: "システム診断",
     [PERMISSIONS.MONITOR_DIAGNOSTICS_EXPORT]: "診断スナップショットのエクスポート",
     [PERMISSIONS.MONITOR_DIAGNOSTICS_INSPECT]: "ストレージ検査の開始",
+    [PERMISSIONS.MONITOR_NOTIFICATION_LIST]: "通知配信",
+    [PERMISSIONS.MONITOR_NOTIFICATION_REPLAY]: "デッドレター通知の再送",
     [PERMISSIONS.MONITOR_QUEUE_LIST]: "キュー監視",
     [PERMISSIONS.MONITOR_QUEUE_OPERATE]: "ジョブの再試行とキューの一時停止・再開",
   } satisfies Record<PermissionCode, string>,
@@ -131,6 +133,7 @@ export default {
     "system:config:": "システムパラメーター",
     "system:setting:": "システム設定",
     "system:notice:": "お知らせ",
+    "system:notification:": "個人通知",
     "example:attachment:": "添付ファイルのサンプル",
     "system:file:": "ファイルストレージ",
     "system:webhook:": "Webhook",
@@ -141,6 +144,7 @@ export default {
     "monitor:cache:": "キャッシュ監視",
     "monitor:job:": "定期ジョブ",
     "monitor:diagnostics:": "システム診断",
+    "monitor:notification:": "通知配信",
     "monitor:queue:": "キュー監視",
   } satisfies Record<AuditActionModuleValue, string>,
   cronPresets: {
@@ -286,6 +290,16 @@ export default {
         label: "ジョブログの保持日数",
         description:
           "0～3650 の整数を入力してください。0 を指定するとジョブログを無期限に保持します。",
+      },
+      notificationRetentionDays: {
+        label: "個人通知の保持日数",
+        description:
+          "作成日からの保持日数を 0～3650 の整数で指定します。0 で無期限に保持します。お知らせは対象外です。",
+      },
+      notificationDeliveryRetentionDays: {
+        label: "通知配信記録の保持日数",
+        description:
+          "作成日からの保持日数を 0～3650 の整数で指定します。終了した配信の記録だけを削除します。0 で無期限に保持します。",
       },
       agentRunsRetentionDays: {
         label: "エージェント実行履歴の保持日数",

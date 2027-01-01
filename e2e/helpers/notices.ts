@@ -1,9 +1,7 @@
 import { type APIRequestContext, expect, type Page } from "@playwright/test";
 
 export function noticeInbox(page: Page) {
-  const card = page
-    .locator("section")
-    .filter({ has: page.getByText("通知公告中心", { exact: true }) });
+  const card = page.locator("section").filter({ has: page.getByText("未读摘要", { exact: true }) });
   const badge = page.getByTestId("notice-unread-badge");
   const expectUnread = async (count: number) => {
     await expect(
@@ -12,7 +10,13 @@ export function noticeInbox(page: Page) {
     if (count === 0) await expect(badge).toHaveCount(0);
     else await expect(badge).toHaveText(count > 99 ? "99+" : String(count));
   };
-  return { card, expectUnread };
+  async function openNotices() {
+    await page.getByRole("button", { name: /^通知中心/ }).click();
+    const sheet = page.getByRole("dialog", { name: "通知中心", exact: true });
+    await sheet.getByRole("tab", { name: "公告", exact: true }).click();
+    return sheet.getByRole("tabpanel", { name: "公告", exact: true });
+  }
+  return { card, expectUnread, openNotices };
 }
 
 export async function deleteTestNotice(request: APIRequestContext, id: number) {

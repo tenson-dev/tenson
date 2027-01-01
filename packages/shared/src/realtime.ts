@@ -1,5 +1,6 @@
 import { z } from "zod";
 
+import { NOTIFICATION_SEVERITIES } from "./notifications";
 import { NOTICE_TYPE_VALUES } from "./system";
 
 export const REALTIME_EVENT_TYPES = {
@@ -8,6 +9,8 @@ export const REALTIME_EVENT_TYPES = {
   APPROVAL_CHANGED: "agent.approval.changed",
   NOTICE_PUBLISHED: "notice.published",
   NOTICE_REVOKED: "notice.revoked",
+  NOTIFICATION_CREATED: "notification.created",
+  NOTIFICATION_READ: "notification.read",
   EXPORT_COMPLETED: "export.completed",
   IMPORT_PROGRESS: "import.progress",
   IMPORT_COMPLETED: "import.completed",
@@ -22,6 +25,8 @@ export const REALTIME_EVENT_TYPE_VALUES = [
   REALTIME_EVENT_TYPES.APPROVAL_CHANGED,
   REALTIME_EVENT_TYPES.NOTICE_PUBLISHED,
   REALTIME_EVENT_TYPES.NOTICE_REVOKED,
+  REALTIME_EVENT_TYPES.NOTIFICATION_CREATED,
+  REALTIME_EVENT_TYPES.NOTIFICATION_READ,
   REALTIME_EVENT_TYPES.EXPORT_COMPLETED,
   REALTIME_EVENT_TYPES.IMPORT_PROGRESS,
   REALTIME_EVENT_TYPES.IMPORT_COMPLETED,
@@ -110,6 +115,27 @@ export const noticeRevokedPayloadSchema = noticePublishedPayloadSchema.pick({
   publicationNumber: true,
 });
 
+export const notificationCreatedPayloadSchema = z.strictObject({
+  notificationId: nonEmptyStringSchema,
+  topicKey: nonEmptyStringSchema,
+  severity: z.enum(NOTIFICATION_SEVERITIES),
+  title: nonEmptyStringSchema,
+  silent: z.boolean(),
+});
+
+export const notificationReadPayloadSchema = z.discriminatedUnion("all", [
+  z.strictObject({
+    notificationId: nonEmptyStringSchema,
+    all: z.literal(false),
+    unreadCount: z.number().int().nonnegative(),
+  }),
+  z.strictObject({
+    notificationId: z.null(),
+    all: z.literal(true),
+    unreadCount: z.number().int().nonnegative(),
+  }),
+]);
+
 export const exportCompletedPayloadSchema = z.object({
   jobId: nonEmptyStringSchema,
   fileName: nonEmptyStringSchema,
@@ -167,6 +193,14 @@ const commonRealtimeEventSchemas = [
     payload: noticeRevokedPayloadSchema,
   }),
   z.object({
+    type: z.literal(REALTIME_EVENT_TYPES.NOTIFICATION_CREATED),
+    payload: notificationCreatedPayloadSchema,
+  }),
+  z.object({
+    type: z.literal(REALTIME_EVENT_TYPES.NOTIFICATION_READ),
+    payload: notificationReadPayloadSchema,
+  }),
+  z.object({
     type: z.literal(REALTIME_EVENT_TYPES.EXPORT_COMPLETED),
     payload: exportCompletedPayloadSchema,
   }),
@@ -204,6 +238,8 @@ export type RealtimeConnectedPayload = z.infer<typeof realtimeConnectedPayloadSc
 export type SessionRevokedPayload = z.infer<typeof sessionRevokedPayloadSchema>;
 export type NoticePublishedPayload = z.infer<typeof noticePublishedPayloadSchema>;
 export type NoticeRevokedPayload = z.infer<typeof noticeRevokedPayloadSchema>;
+export type NotificationCreatedPayload = z.infer<typeof notificationCreatedPayloadSchema>;
+export type NotificationReadPayload = z.infer<typeof notificationReadPayloadSchema>;
 export type ExportCompletedPayload = z.infer<typeof exportCompletedPayloadSchema>;
 export type ImportProgressPayload = z.infer<typeof importProgressPayloadSchema>;
 export type ImportCompletedPayload = z.infer<typeof importCompletedPayloadSchema>;

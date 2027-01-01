@@ -17,7 +17,7 @@ export default {
   exportRetentionDaysRange: "Export file retention must be a whole number from 1 to 365 days.",
   exportMaxRowsRange: "Maximum rows per export must be a whole number of 0 or greater.",
   storageMaxBytesRange: "Managed file storage limit must be a whole number of 0 or greater.",
-  logRetentionDaysRange: "Log retention must be a whole number from 0 to 3650 days.",
+  retentionDaysRange: "Enter a whole number from 0 to 3650 days.",
   logColdArchivePrefixFormat:
     "Archive prefix may contain only letters, digits, /, _, and - without leading slashes or '..'.",
   passwordMinLengthRange: "Enter a whole number from 8 to 64",
@@ -36,6 +36,8 @@ export default {
   scaffoldShortTextMax: "Enter at most 200 characters.",
   scaffoldLongTextMax: "Enter at most 2000 characters.",
   preferencesRequired: "Provide at least one preference.",
+  dateRangeOrder: "The end date must not precede the start date.",
+  quietHoursTime: "Enter a time in 24-hour HH:mm format.",
   invalidTimeZone: "Select a valid IANA time zone.",
   quotaCostMetric: "Choose a metric that supports monthly cost limits.",
   quotaScopeId:

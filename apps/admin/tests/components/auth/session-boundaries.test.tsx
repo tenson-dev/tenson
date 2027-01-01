@@ -173,6 +173,17 @@ vi.mock("@microsoft/fetch-event-source", () => ({
 
 async function showDashboard() {
   server.use(
+    api.get("/api/notifications", ({ response }) =>
+      response(200).json({
+        items: [],
+        total: 0,
+        unreadCount: 0,
+        scopedUnreadCount: 0,
+        page: 1,
+        pageSize: 1,
+        groups: ["ops"],
+      }),
+    ),
     api.get("/api/notices/inbox", ({ response }) =>
       response(200).json({ items: [], total: 0, unreadCount: 0, page: 1, pageSize: 1 }),
     ),

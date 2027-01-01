@@ -61,6 +61,10 @@ import {
   diagnosticsRouteContracts,
 } from "./modules/monitor/diagnostics/route";
 import {
+  createNotificationMonitorRoute,
+  notificationMonitorRouteContracts,
+} from "./modules/monitor/notifications/route";
+import {
   createOnlineMonitorRoute,
   onlineMonitorRouteContracts,
 } from "./modules/monitor/online/route";
@@ -73,6 +77,10 @@ import {
   serverMonitorRouteContracts,
 } from "./modules/monitor/server/route";
 import { createNoticesRoute, noticesRouteContracts } from "./modules/notices/route";
+import {
+  createNotificationsRoute,
+  notificationsRouteContracts,
+} from "./modules/notifications/route";
 import { createRolesRoute, rolesRouteContracts } from "./modules/roles/route";
 import {
   createCredentialAuthRoute,
@@ -128,10 +136,12 @@ const routeGroups = [
   { contracts: configsRouteContracts, bind: createConfigsRoute },
   { contracts: settingsRouteContracts, bind: createSettingsRoute },
   { contracts: noticesRouteContracts, bind: createNoticesRoute },
+  { contracts: notificationsRouteContracts, bind: createNotificationsRoute },
   { contracts: rolesRouteContracts, bind: createRolesRoute },
   { contracts: usersRouteContracts, bind: createUsersRoute },
   { contracts: sessionsRouteContracts, bind: createSessionsRoute },
   { contracts: logsRouteContracts, bind: createLogsRoute },
+  { contracts: notificationMonitorRouteContracts, bind: createNotificationMonitorRoute },
   { contracts: onlineMonitorRouteContracts, bind: createOnlineMonitorRoute },
   { contracts: cacheMonitorRouteContracts, bind: createCacheMonitorRoute },
   { contracts: diagnosticsRouteContracts, bind: createDiagnosticsRoute },

@@ -75,9 +75,10 @@ export function createDomainEventBus<const D extends readonly DomainEventDefinit
         [...subscribers].map(async ([subscriber, handle]) => {
           try {
             await handle(definition, parsed.data);
-          } catch (err) {
+          } catch {
+            // Subscriber errors can contain the original event payload in SQL parameters or a stack.
             logger.error(
-              { scope: "domain-events", type, subscriber, err },
+              { scope: "domain-events", type, subscriber },
               "Domain Event subscriber failed",
             );
           }

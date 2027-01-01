@@ -202,7 +202,7 @@ test.describe("个人中心与账号安全", () => {
     await expect(await page.request.post(`/api/users/${target.id}/impersonate`)).toBeOK();
 
     await page.goto("/account");
-    const readOnly = page.getByText("模拟登录期间只能查看个人资料与安全设置。");
+    const readOnly = page.getByText("模拟登录期间，个人资料、安全设置和通知偏好为只读。");
     await expect(readOnly).toBeVisible();
     await expect(page.getByRole("textbox", { name: "姓名", exact: true })).toBeDisabled();
     await expect(page.getByRole("textbox", { name: "手机号", exact: true })).toBeDisabled();
@@ -211,6 +211,11 @@ test.describe("个人中心与账号安全", () => {
     await selectAccountSection(page, "账户安全");
     await expect(page.getByLabel(/^当前密码/u)).toBeDisabled();
     await expect(page.getByRole("switch", { name: "同时退出其他设备" })).toBeDisabled();
+
+    await selectAccountSection(page, "通知偏好");
+    await expect(page.getByRole("switch", { name: "全部邮件" })).toBeDisabled();
+    await expect(page.getByRole("switch", { name: "每日静音" })).toBeDisabled();
+    await expect(page.getByRole("button", { name: "保存通知偏好" })).toHaveCount(0);
 
     await selectAccountSection(page, "登录设备");
     await expect(page.getByRole("button", { name: /退出设备/u })).toBeDisabled();
