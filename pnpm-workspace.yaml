@@ -21,7 +21,7 @@ catalog:
   saxes: 5.0.1
   openid-client: ^6.8.1
   ioredis: ^6.2.0
-  rate-limiter-flexible: ^11.9.0
+  rate-limiter-flexible: ^11.10.0
   react: ^19.3.1
   react-dom: ^19.3.1
   "@opentelemetry/api": ^1.10.0
@@ -38,29 +38,29 @@ catalog:
   "@tanstack/ai-skills": ^1.0.9
   "@tanstack/react-ai-devtools": 1.0.2
   "@tanstack/pacer-lite": ^0.3.0
-  "@tanstack/react-query": ^5.108.10
+  "@tanstack/react-query": ^5.109.0
   "@tanstack/react-router": 1.172.1
   "@tanstack/react-start": 1.170.3
   "@tanstack/react-table": ^9.3.8
-  "@tanstack/react-virtual": ^3.15.4
+  "@tanstack/react-virtual": ^3.15.5
   "@ui-sdk/core": 0.1.0-beta.26
   "@ui-sdk/react": 0.1.0-beta.26
-  "@hugeicons/core-free-icons": ^4.5.1
+  "@hugeicons/core-free-icons": ^4.5.2
   "@hugeicons/react": ^1.1.11
   "@tailwindcss/vite": ^4.3.5
   tailwindcss: ^4.3.5
   vite: ^8.4.6
   "@vitejs/plugin-react": ^6.4.0
-  "@aws-sdk/client-s3": ^3.1197.0
-  "@aws-sdk/lib-storage": ^3.1197.0
-  "@aws-sdk/s3-request-presigner": ^3.1197.0
+  "@aws-sdk/client-s3": ^3.1198.0
+  "@aws-sdk/lib-storage": ^3.1198.0
+  "@aws-sdk/s3-request-presigner": ^3.1198.0
   "@opentelemetry/exporter-metrics-otlp-http": ^0.303.0
   "@opentelemetry/exporter-prometheus": ^0.303.0
   "@opentelemetry/sdk-metrics": ^2.12.2
   "@opentelemetry/sdk-trace-base": ^2.12.0
-  "@testcontainers/postgresql": ^12.2.3
-  "@testcontainers/redis": ^12.2.3
-  testcontainers: ^12.2.3
+  "@testcontainers/postgresql": ^12.2.4
+  "@testcontainers/redis": ^12.2.4
+  testcontainers: ^12.2.4
   "@testing-library/dom": ^10.4.2
   "@testing-library/react": ^16.3.3
   "@testing-library/user-event": ^14.6.15
