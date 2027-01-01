@@ -121,7 +121,9 @@ test("每日静音期间实时收到导出通知，切换通知分区、筛选�
     await page.getByRole("button", { name: "阅读状态", exact: true }).click();
     const unread = page.waitForResponse((r) => {
       const url = new URL(r.url());
-      return url.pathname === "/api/notifications" && url.searchParams.get("unreadOnly") === "true";
+      return (
+        url.pathname === "/api/notifications" && url.searchParams.get("readStatus") === "unread"
+      );
     });
     await page.getByRole("menuitemradio", { name: "未读" }).click();
     expect((await unread).ok()).toBe(true);
