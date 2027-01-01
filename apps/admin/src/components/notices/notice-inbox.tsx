@@ -87,10 +87,7 @@ export function NoticeInbox({ readOnly }: { readOnly: boolean }) {
           </SegmentedControlItem>
         </SegmentedControl>
         {inboxQuery.data && (
-          <DictBadge
-            className={unreadCount ? "text-amber-800" : undefined}
-            variant={unreadCount ? "warning" : "secondary"}
-          >
+          <DictBadge variant={unreadCount ? "warning" : "secondary"}>
             {unreadCount ? t("unreadCount", { count: unreadCount }) : t("allRead")}
           </DictBadge>
         )}
@@ -124,7 +121,7 @@ export function NoticeInbox({ readOnly }: { readOnly: boolean }) {
             {items.map((item) => (
               <li
                 className={cn(
-                  "flex flex-wrap items-start justify-between gap-3 px-4 py-3 transition-colors hover:bg-muted/40",
+                  "flex flex-wrap items-start justify-between gap-3 px-4 py-3 transition-colors hover:bg-muted/40 motion-reduce:transition-none",
                   !item.isRead && "bg-primary/[0.02]",
                 )}
                 key={item.id}
@@ -133,7 +130,7 @@ export function NoticeInbox({ readOnly }: { readOnly: boolean }) {
                   variant={null}
                   size={null}
                   aria-label={noticeLabel(item)}
-                  className="block min-w-0 flex-1 space-y-1 text-start"
+                  className="block min-w-0 flex-1 space-y-1 overflow-hidden text-start"
                   onClick={(event) => {
                     trigger.current = event.currentTarget;
                     setPublication(item);
@@ -161,7 +158,7 @@ export function NoticeInbox({ readOnly }: { readOnly: boolean }) {
                     </span>
                   </div>
                   {item.excerpt ? (
-                    <p className="line-clamp-1 text-xs text-muted-foreground">{item.excerpt}</p>
+                    <p className="truncate text-xs text-muted-foreground">{item.excerpt}</p>
                   ) : null}
                   <p className="text-[11px] text-muted-foreground tabular-nums">
                     <NoticeInboxAttribution notice={item} />

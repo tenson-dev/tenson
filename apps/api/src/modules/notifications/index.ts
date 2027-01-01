@@ -8,7 +8,12 @@ export {
 import { createHash, randomUUID } from "node:crypto";
 
 import { type Database, encryptField, type FieldCryptoKeyRing, schema } from "@tenson/db";
-import { REALTIME_EVENT_TYPES, type RealtimeEnvelope } from "@tenson/shared";
+import {
+  NOTIFICATION_DELIVERY_ERROR_CODES,
+  REALTIME_EVENT_TYPES,
+  type RealtimeEnvelope,
+} from "@tenson/shared";
+import type { RegionalPreferences } from "@tenson/shared/i18n";
 import { siteNameSetting } from "@tenson/shared/settings";
 import { and, eq, inArray, sql } from "drizzle-orm";
 import type { Redis } from "ioredis";
@@ -28,7 +33,7 @@ import type { DomainEventDefinition, DomainEventRegistry } from "../domain-event
 import type { RealtimeEventHub } from "../events/hub";
 import type { SettingsReader } from "../settings/reader";
 import { inAppChannel, emailChannel } from "./channels";
-import { renderNotification, renderNotificationEmail } from "./email";
+import { renderNotification } from "./email";
 import { defaultNotificationPreferences, topicChannel } from "./preferences";
 import { quietHoursDelay } from "./quiet-hours";
 import {
@@ -36,6 +41,7 @@ import {
   type NotificationOptions,
   type NotificationPayload,
   type NotificationReceipt,
+  type NotificationTopic,
 } from "./registry";
 import {
   type NotificationJob,
@@ -93,6 +99,299 @@ export function createNotificationHub(deps: {
     },
   );
 
+  type DeliveryInsert = typeof deliveries.$inferInsert;
+  type SnapshotInsert = typeof schema.sysNotifications.$inferInsert;
+  type Definition = NonNullable<ReturnType<typeof registry.definitions.get>>[number];
+  type DispatchUser = {
+    id: string;
+    email: string;
+    locale: RegionalPreferences["locale"] | null;
+    timezone: string | null;
+    subscriptions: typeof schema.sysUserNotificationPreferences.$inferSelect | null;
+  };
+
+  function planExternalDeliveries(params: {
+    eventType: string;
+    definition: Definition;
+    data: unknown;
+    external: string[];
+    defaults: RegionalPreferences;
+    siteName: string;
+    cancellationKey?: string;
+    dedupeKey?: string;
+  }): DeliveryInsert[] {
+    const {
+      eventType,
+      definition,
+      data,
+      external,
+      defaults,
+      siteName,
+      cancellationKey,
+      dedupeKey,
+    } = params;
+    // External recipients have neither an Account Center nor access to private actions.
+    const { topicKey, severity } = definition;
+    const rendered = definition.render(data, defaults, { canAct: false });
+    const { message } = renderNotification({
+      ...rendered,
+      ...defaults,
+      actionUrl: undefined,
+      severity,
+      siteName,
+    });
+    const canSend = Boolean(fieldCryptoKeyRing && email.available("external"));
+    const formatted = canSend
+      ? email.format?.(
+          {
+            ...rendered,
+            ...defaults,
+            actionUrl: undefined,
+            renderedBody: message.body,
+            severity,
+            siteName,
+          },
+          { external: true },
+        )
+      : undefined;
+    return external.map((address) => {
+      const id = randomUUID();
+      const payload: NotificationPayload | null = formatted
+        ? { ...message, ...formatted, address, topicKey, severity }
+        : null;
+      return {
+        id,
+        eventType,
+        topicKey,
+        channel: email.key,
+        cancellationKey,
+        dedupeKey,
+        destinationMasked: maskMailAddress(address),
+        status: payload ? "pending" : "skipped_degraded",
+        payloadEncrypted: payload
+          ? encryptField(JSON.stringify(payload), fieldCryptoKeyRing!, payloadContext(id))
+          : null,
+      };
+    });
+  }
+
+  function planUserDelivery(params: {
+    eventType: string;
+    definition: Definition;
+    topic: NotificationTopic;
+    data: unknown;
+    user: DispatchUser;
+    defaults: RegionalPreferences;
+    siteName: string;
+    actionRecipients?: Set<string>;
+    dispatchedAt: Date;
+    now: Date;
+    cancellationKey?: string;
+    dedupeKey?: string;
+    intent?: readonly string[];
+    receipts: Map<string, NotificationReceipt>;
+    snapshots: SnapshotInsert[];
+    signals: Array<() => Promise<unknown>>;
+    rows: DeliveryInsert[];
+  }) {
+    const {
+      eventType,
+      definition,
+      topic,
+      data,
+      user,
+      defaults,
+      siteName,
+      actionRecipients,
+      dispatchedAt,
+      now,
+      cancellationKey,
+      dedupeKey,
+      intent,
+      receipts,
+      snapshots,
+      signals,
+      rows,
+    } = params;
+    const { topicKey, severity } = definition;
+    const preferences = {
+      locale: user.locale ?? defaults.locale,
+      timezone: user.timezone ?? defaults.timezone,
+    };
+    const receipt = definition.receipt && {
+      reference: definition.receipt.reference(data),
+      locale: preferences.locale,
+    };
+    if (receipt) receipts.set(user.id, receipt);
+    const canAct = !actionRecipients || actionRecipients.has(user.id);
+    const rendered = definition.render(data, preferences, { canAct });
+    const actionUrl = canAct ? rendered.actionUrl : undefined;
+    const { message } = renderNotification({
+      ...rendered,
+      ...preferences,
+      actionUrl,
+      severity,
+      siteName,
+      appUrl: deps.appUrl,
+    });
+    const subscriptions = user.subscriptions ?? defaultNotificationPreferences;
+    const delay =
+      subscriptions.quietHoursEnabled && !topic.mandatory
+        ? quietHoursDelay(
+            now,
+            preferences.timezone,
+            subscriptions.quietHoursStart,
+            subscriptions.quietHoursEnd,
+          )
+        : 0;
+    const enabled = new Set<string>();
+    for (const channel of registry.channels.keys()) {
+      if (intent && !intent.includes(channel)) continue;
+      // 只追踪主题声明或用户明确配置的渠道，避免为无关的扩展渠道生成跳过记录。
+      if (
+        !intent &&
+        !topic.defaultChannels.includes(channel) &&
+        subscriptions.topicOverrides[topicKey]?.[channel] === undefined
+      )
+        continue;
+      // 声明了规则级 channelIntent（如自动化成功简报）时，仅与全局总开关和静音时段求交，不受主题级覆盖二次拦截。
+      const channelEnabled =
+        definition.requiredChannels?.includes(channel) ||
+        (intent
+          ? Boolean(topic.mandatory) || (subscriptions.channelOverrides[channel] ?? true)
+          : topicChannel(topic, channel, subscriptions).effective);
+      if (channelEnabled) {
+        enabled.add(channel);
+      } else {
+        rows.push({
+          id: randomUUID(),
+          eventType,
+          topicKey,
+          channel,
+          recipientUserId: user.id,
+          dedupeKey,
+          status: "skipped_preference",
+        });
+      }
+    }
+    const liveSignal =
+      definition.inAppMode === "live_signal" ? definition.liveSignalEvent : undefined;
+    const notificationId = enabled.has(inApp.key) && !liveSignal ? randomUUID() : undefined;
+    const payload = { ...message, severity, notificationId, topicKey };
+    if (notificationId) {
+      snapshots.push({
+        ...message,
+        severity,
+        id: notificationId,
+        userId: user.id,
+        topicKey,
+        eventType,
+        dedupeKey,
+      });
+    }
+    if (enabled.has(inApp.key)) {
+      // A live task owns its current state. Refresh it without adding a second, stale inbox item.
+      const id = randomUUID();
+      if (liveSignal) {
+        // 实时信号没有收件箱快照，Redis 接受发布才算送达。
+        signals.push(async () => {
+          const accepted = await deps.eventHub.publishToUser(user.id, liveSignal);
+          const finishedAt = new Date();
+          await db
+            .update(deliveries)
+            .set({
+              status: accepted ? "delivered" : "dead_letter",
+              deliveredAt: accepted ? finishedAt : null,
+              errorSummary: accepted ? null : NOTIFICATION_DELIVERY_ERROR_CODES.TRANSPORT_REJECTED,
+              updatedAt: finishedAt,
+            })
+            .where(eq(deliveries.id, id));
+        });
+      } else {
+        signals.push(() => inApp.send({ ...payload, address: user.id, silent: delay > 0 }));
+      }
+      rows.push({
+        id,
+        notificationId,
+        eventType,
+        topicKey,
+        channel: inApp.key,
+        recipientUserId: user.id,
+        dedupeKey,
+        status: liveSignal ? "delivering" : "delivered",
+        attempts: 1,
+        maxAttempts: 1,
+        deliveredAt: liveSignal ? null : new Date(),
+      });
+    }
+    const formatContext = {
+      ...rendered,
+      ...preferences,
+      actionUrl,
+      renderedBody: message.body,
+      severity,
+      siteName,
+    };
+    for (const channel of enabled) {
+      if (channel === inApp.key) continue;
+      const adapter = registry.channels.get(channel)!;
+      const destination = adapter.destination(user);
+      const id = randomUUID();
+      let status: typeof deliveries.$inferSelect.status;
+      if (delay && topic.quietHoursPolicy === "suppress") status = "skipped_quiet_hours";
+      else if (!destination) status = "skipped_no_destination";
+      else if (!fieldCryptoKeyRing || !adapter.available("user")) status = "skipped_degraded";
+      else status = delay ? "deferred" : "pending";
+      const outbound: NotificationPayload | undefined =
+        status === "pending" || status === "deferred"
+          ? {
+              ...payload,
+              ...adapter.format?.(formatContext),
+              address: destination!.address,
+            }
+          : undefined;
+      rows.push({
+        id,
+        notificationId,
+        eventType,
+        topicKey,
+        channel,
+        recipientUserId: user.id,
+        cancellationKey,
+        dedupeKey,
+        destinationMasked: destination?.masked,
+        nextAttemptAt: status === "deferred" ? new Date(dispatchedAt.getTime() + delay) : null,
+        status,
+        payloadEncrypted: outbound
+          ? encryptField(
+              JSON.stringify({ ...outbound, receipt }),
+              fieldCryptoKeyRing!,
+              payloadContext(id),
+            )
+          : null,
+      });
+    }
+  }
+
+  async function acquireCooldown(
+    definition: Definition,
+    data: unknown,
+    dedupeKey: string | undefined,
+  ) {
+    if (dedupeKey === undefined) return { acquired: true as const };
+    const ttl =
+      typeof definition.cooldownSeconds === "function"
+        ? definition.cooldownSeconds(data)
+        : definition.cooldownSeconds!;
+    // One cooldown covers the whole audience and every channel. Keep domain keys out of Redis.
+    const suffix = createHash("sha256")
+      .update(JSON.stringify([definition.topicKey, dedupeKey]))
+      .digest("hex");
+    const lock = { key: REDIS_KEY_PREFIXES.notificationCooldown + suffix, owner: randomUUID() };
+    const acquired = Boolean(await redis.set(lock.key, lock.owner, "EX", ttl, "NX"));
+    return acquired ? { acquired: true as const, lock } : { acquired: false as const };
+  }
+
   async function dispatch(event: DomainEventDefinition, data: unknown) {
     for (const definition of registry.definitions.get(event.type) ?? []) {
       const { topicKey } = definition;
@@ -119,7 +418,7 @@ export function createNotificationHub(deps: {
         settings.get(siteNameSetting),
         definition.actionPermission
           ? findActiveHumanUserIdsWithPermission(db, definition.actionPermission).then(
-              (ids) => new Set(ids),
+              (allowed) => new Set(allowed),
             )
           : undefined,
       ]);
@@ -129,188 +428,40 @@ export function createNotificationHub(deps: {
       const cancellationKey = definition.cancellationKey?.(data);
       const intent = definition.channelIntent?.(data);
       const receipts = new Map<string, NotificationReceipt>();
-      const snapshots: (typeof schema.sysNotifications.$inferInsert)[] = [];
+      const snapshots: SnapshotInsert[] = [];
       const signals: Array<() => Promise<unknown>> = [];
-      const rows: (typeof deliveries.$inferInsert)[] = [];
-      if (external.length) {
-        // External recipients have neither an Account Center nor access to private actions.
-        const severity = definition.severity;
-        const message = definition.render(data, defaults, { canAct: false });
-        const mail =
-          fieldCryptoKeyRing && deps.mailer()?.degraded === false
-            ? renderNotificationEmail({ ...message, ...defaults, severity, siteName })
-            : null;
-        for (const address of external) {
-          const id = randomUUID();
-          const payload: NotificationPayload | null = mail && {
-            address,
-            title: mail.subject,
-            body: mail.text,
-            html: mail.html,
-            topicKey,
-            severity,
-          };
-          rows.push({
-            id,
+      const rows: DeliveryInsert[] = external.length
+        ? planExternalDeliveries({
             eventType: event.type,
-            topicKey,
-            channel: email.key,
+            definition,
+            data,
+            external,
+            defaults,
+            siteName,
             cancellationKey,
             dedupeKey,
-            destinationMasked: maskMailAddress(address),
-            status: payload ? "pending" : "skipped_degraded",
-            payloadEncrypted: payload
-              ? encryptField(JSON.stringify(payload), fieldCryptoKeyRing!, payloadContext(id))
-              : null,
-          });
-        }
-      }
+          })
+        : [];
       for (const user of users) {
-        const preferences = {
-          locale: user.locale ?? defaults.locale,
-          timezone: user.timezone ?? defaults.timezone,
-        };
-        const receipt = definition.receipt && {
-          reference: definition.receipt.reference(data),
-          locale: preferences.locale,
-        };
-        if (receipt) receipts.set(user.id, receipt);
-        const canAct = !actionRecipients || actionRecipients.has(user.id);
-        const rendered = definition.render(data, preferences, { canAct });
-        const severity = definition.severity;
-        const { message, email: formatEmail } = renderNotification({
-          ...rendered,
-          ...preferences,
-          actionUrl: canAct ? rendered.actionUrl : undefined,
-          severity,
+        planUserDelivery({
+          eventType: event.type,
+          definition,
+          topic,
+          data,
+          user,
+          defaults,
           siteName,
-          appUrl: deps.appUrl,
+          actionRecipients,
+          dispatchedAt,
+          now,
+          cancellationKey,
+          dedupeKey,
+          intent,
+          receipts,
+          snapshots,
+          signals,
+          rows,
         });
-        const subscriptions = user.subscriptions ?? defaultNotificationPreferences;
-        const delay =
-          subscriptions.quietHoursEnabled && !topic.mandatory
-            ? quietHoursDelay(
-                now,
-                preferences.timezone,
-                subscriptions.quietHoursStart,
-                subscriptions.quietHoursEnd,
-              )
-            : 0;
-        const enabled = new Set<string>();
-        for (const channel of registry.channels.keys()) {
-          if (intent && !intent.includes(channel)) continue;
-          // 只追踪主题声明或用户明确配置的渠道，避免为无关的扩展渠道生成跳过记录。
-          if (
-            !topic.defaultChannels.includes(channel) &&
-            subscriptions.topicOverrides[topicKey]?.[channel] === undefined
-          )
-            continue;
-          if (
-            definition.requiredChannels?.includes(channel) ||
-            topicChannel(topic, channel, subscriptions).effective
-          ) {
-            enabled.add(channel);
-          } else {
-            rows.push({
-              id: randomUUID(),
-              eventType: event.type,
-              topicKey,
-              channel,
-              recipientUserId: user.id,
-              dedupeKey,
-              status: "skipped_preference",
-            });
-          }
-        }
-        const liveSignal =
-          definition.inAppMode === "live_signal" ? definition.liveSignalEvent : undefined;
-        const notificationId = enabled.has(inApp.key) && !liveSignal ? randomUUID() : undefined;
-        const payload = { ...message, severity, notificationId, topicKey };
-        if (notificationId) {
-          snapshots.push({
-            ...message,
-            severity,
-            id: notificationId,
-            userId: user.id,
-            topicKey,
-            eventType: event.type,
-            dedupeKey,
-          });
-        }
-        if (enabled.has(inApp.key)) {
-          // A live task owns its current state. Refresh it without adding a second, stale inbox item.
-          const id = randomUUID();
-          if (liveSignal) {
-            // 实时信号没有收件箱快照，Redis 接受发布才算送达。
-            signals.push(async () => {
-              const accepted = await deps.eventHub.publishToUser(user.id, liveSignal);
-              const now = new Date();
-              await db
-                .update(deliveries)
-                .set({
-                  status: accepted ? "delivered" : "dead_letter",
-                  deliveredAt: accepted ? now : null,
-                  errorSummary: accepted ? null : "transport_rejected",
-                  updatedAt: now,
-                })
-                .where(eq(deliveries.id, id));
-            });
-          } else {
-            signals.push(() => inApp.send({ ...payload, address: user.id, silent: delay > 0 }));
-          }
-          rows.push({
-            id,
-            notificationId,
-            eventType: event.type,
-            topicKey,
-            channel: inApp.key,
-            recipientUserId: user.id,
-            dedupeKey,
-            status: liveSignal ? "delivering" : "delivered",
-            attempts: 1,
-            maxAttempts: 1,
-            deliveredAt: liveSignal ? null : new Date(),
-          });
-        }
-        for (const channel of enabled) {
-          if (channel === inApp.key) continue;
-          const adapter = registry.channels.get(channel)!;
-          const destination = adapter.destination(user);
-          const id = randomUUID();
-          let status: typeof deliveries.$inferSelect.status;
-          if (delay && topic.quietHoursPolicy === "suppress") status = "skipped_quiet_hours";
-          else if (!destination) status = "skipped_no_destination";
-          else if (!fieldCryptoKeyRing || !adapter.available()) status = "skipped_degraded";
-          else status = delay ? "deferred" : "pending";
-          let outbound: NotificationPayload | undefined;
-          if (status === "pending" || status === "deferred") {
-            outbound = { ...payload, address: destination!.address };
-            if (adapter === email) {
-              const mail = formatEmail();
-              outbound = { ...outbound, title: mail.subject, body: mail.text, html: mail.html };
-            }
-          }
-          rows.push({
-            id,
-            notificationId,
-            eventType: event.type,
-            topicKey,
-            channel,
-            recipientUserId: user.id,
-            cancellationKey,
-            dedupeKey,
-            destinationMasked: destination?.masked,
-            nextAttemptAt: status === "deferred" ? new Date(dispatchedAt.getTime() + delay) : null,
-            status,
-            payloadEncrypted: outbound
-              ? encryptField(
-                  JSON.stringify({ ...outbound, receipt }),
-                  fieldCryptoKeyRing!,
-                  payloadContext(id),
-                )
-              : null,
-          });
-        }
       }
       if (!rows.length) continue;
       // PostgreSQL is the in-app delivery. Never announce a snapshot before it commits.
@@ -337,19 +488,8 @@ export function createNotificationHub(deps: {
         }
         return saved;
       };
-      let cooldown: { key: string; owner: string } | undefined;
-      if (dedupeKey !== undefined) {
-        const ttl =
-          typeof definition.cooldownSeconds === "function"
-            ? definition.cooldownSeconds(data)
-            : definition.cooldownSeconds!;
-        // One cooldown covers the whole audience and every channel. Keep domain keys out of Redis.
-        const suffix = createHash("sha256")
-          .update(JSON.stringify([topicKey, dedupeKey]))
-          .digest("hex");
-        cooldown = { key: REDIS_KEY_PREFIXES.notificationCooldown + suffix, owner: randomUUID() };
-        if (!(await redis.set(cooldown.key, cooldown.owner, "EX", ttl, "NX"))) continue;
-      }
+      const cooldown = await acquireCooldown(definition, data, dedupeKey);
+      if (!cooldown.acquired) continue;
       const saved = await (
         snapshots.length || definition.receipt
           ? db.transaction(async (tx) => {
@@ -359,7 +499,8 @@ export function createNotificationHub(deps: {
           : save(db)
       ).catch(async (error: unknown) => {
         // A rolled-back dispatch must not silence the next event or clear a newer cooldown.
-        if (cooldown) await redis.eval(RELEASE_LOCK_LUA, 1, cooldown.key, cooldown.owner);
+        if (cooldown.lock)
+          await redis.eval(RELEASE_LOCK_LUA, 1, cooldown.lock.key, cooldown.lock.owner);
         throw error;
       });
       await Promise.all([

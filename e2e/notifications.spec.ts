@@ -10,7 +10,7 @@ async function configureQuietHours(page: Page) {
   );
   await Promise.all([connected(), page.goto("/account?tab=notifications")]);
   const { timezone } = (await (await preferences).json()) as { timezone: string };
-  // 静音按账号的时区判断，跨午夜时结束时间可以早于开始时间。
+  // 静音按用户的时区判断，跨午夜时结束时间可以早于开始时间。
   const clock = new Intl.DateTimeFormat("en-GB", {
     timeZone: timezone,
     hourCycle: "h23",

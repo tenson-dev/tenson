@@ -1011,7 +1011,7 @@ it("auto-writes without exposing automation mutations to the model", async () =>
   await admin.json(path(id), "DELETE");
 });
 const preferencePath = "/api/me/notification-preferences";
-it("intersects rule delivery with global and per-topic channel preferences", async () => {
+it("intersects rule delivery with global channel preferences without topic opt-out blocking briefings", async () => {
   expect(await (await admin.request("/api/webhooks/events")).text()).not.toContain(
     "agent.automation.",
   );
@@ -1020,26 +1020,43 @@ it("intersects rule delivery with global and per-topic channel preferences", asy
     delivery: { notice: { enabled: false }, email: { enabled: true, subject: "Owner digest" } },
   });
   try {
-    adapter.setResponses([{ text: "Global opt-out" }, { text: "Topic opt-out" }]);
-    for (const enabled of [false, true]) {
-      expect(
-        (
-          await admin.json(preferencePath, "PATCH", {
-            channelOverrides: { email: enabled, in_app: true },
-            topicOverrides: { "agent.automation": { in_app: true, email: !enabled } },
-          })
-        ).status,
-      ).toBe(200);
-      await tick(id, "completed");
-      expect((await history(id))[0]).toMatchObject({
-        status: "completed",
-        deliveryResults: [{ channel: "email", status: "skipped" }],
-      });
-    }
+    adapter.setResponses([{ text: "Global opt-out" }, { text: "Topic opt-out ignored" }]);
+    expect(
+      (
+        await admin.json(preferencePath, "PATCH", {
+          channelOverrides: { email: false, in_app: true },
+          topicOverrides: { "agent.automation": { in_app: true, email: true } },
+        })
+      ).status,
+    ).toBe(200);
+    await tick(id, "completed");
+    expect((await history(id))[0]).toMatchObject({
+      status: "completed",
+      deliveryResults: [{ channel: "email", status: "skipped" }],
+    });
+    expect(emails.some((message) => message.subject === "Owner digest")).toBe(false);
+
+    expect(
+      (
+        await admin.json(preferencePath, "PATCH", {
+          channelOverrides: { email: true, in_app: true },
+          topicOverrides: { "agent.automation": { in_app: true, email: false } },
+        })
+      ).status,
+    ).toBe(200);
+    await tick(id, "completed");
+    await waitForCondition(() => emails.some((message) => message.subject === "Owner digest"));
+    await waitForCondition(async () => {
+      const [latest] = await history(id);
+      return Boolean(latest?.deliveryResults?.some((entry) => entry.status === "sent"));
+    });
+    expect((await history(id))[0]).toMatchObject({
+      status: "completed",
+      deliveryResults: [{ channel: "email", status: "sent" }],
+    });
     expect(
       await (await admin.request("/api/notifications?group=agent&keyword=Email%20only")).json(),
     ).toMatchObject({ total: 0 });
-    expect(emails.some((message) => message.subject === "Owner digest")).toBe(false);
   } finally {
     await admin.json(preferencePath, "PATCH", {
       channelOverrides: { email: true },

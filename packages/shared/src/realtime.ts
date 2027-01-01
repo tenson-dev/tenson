@@ -1,6 +1,7 @@
 import { z } from "zod";
 
-import { NOTICE_TYPE_VALUES, NOTIFICATION_SEVERITIES } from "./system";
+import { NOTIFICATION_SEVERITIES } from "./notifications";
+import { NOTICE_TYPE_VALUES } from "./system";
 
 export const REALTIME_EVENT_TYPES = {
   CONNECTED: "connected",

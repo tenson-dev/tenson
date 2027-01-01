@@ -178,6 +178,7 @@ async function showDashboard() {
         items: [],
         total: 0,
         unreadCount: 0,
+        scopedUnreadCount: 0,
         page: 1,
         pageSize: 1,
         groups: ["ops"],

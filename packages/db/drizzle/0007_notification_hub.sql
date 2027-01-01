@@ -89,6 +89,7 @@ SELECT gen_random_uuid()::text, recipient.user_id, n.topic_key,
   n.action_url, r.read_at, COALESCE(n.published_at, n.created_at)
 FROM targeted AS n
 CROSS JOIN LATERAL (SELECT DISTINCT unnest(n.recipient_user_ids) AS user_id) AS recipient
+INNER JOIN sys_users AS u ON u.id = recipient.user_id
 LEFT JOIN sys_notice_reads AS r
   ON r.notice_id = n.id AND r.publication_number = n.publication_number AND r.user_id = recipient.user_id;
 --> statement-breakpoint

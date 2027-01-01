@@ -14,6 +14,7 @@ import {
   listNotificationsQuerySchema,
   listNotificationsResponseSchema,
   markAllNotificationsReadQuerySchema,
+  markAllNotificationsReadResponseSchema,
   markNotificationsReadResponseSchema,
   notificationDetailSchema,
   notificationIdParamSchema,
@@ -68,7 +69,10 @@ const markAllNotificationsReadRoute = createRoute({
   summary: "Mark all Notifications as read, optionally within one topic group",
   request: { query: markAllNotificationsReadQuerySchema },
   responses: {
-    200: jsonResponse("Remaining unread Notifications", markNotificationsReadResponseSchema),
+    200: jsonResponse(
+      "Marked and remaining unread Notifications",
+      markAllNotificationsReadResponseSchema,
+    ),
     ...errorResponses(400, 401, 403),
   },
 });
@@ -80,7 +84,7 @@ const getPreferencesRoute = createRoute({
   summary: "Get the current User's notification preferences and available topics",
   responses: {
     200: jsonResponse("Notification preferences", notificationPreferencesSchema),
-    ...errorResponses(401, 403),
+    ...errorResponses(401, 403, 404),
   },
 });
 

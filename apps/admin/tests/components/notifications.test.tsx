@@ -74,6 +74,7 @@ beforeEach(() => {
         items: [notification],
         total: 1,
         unreadCount: 1,
+        scopedUnreadCount: 1,
         page: 1,
         pageSize: 1,
         groups: ["ops"],
@@ -117,6 +118,7 @@ it("opens an unlinked Notification as plain text and marks it read from the deta
         items: [{ ...notification, readAt }],
         total: 1,
         unreadCount: readAt ? 0 : 1,
+        scopedUnreadCount: readAt ? 0 : 1,
         page: 1,
         pageSize: 10,
         groups: ["ops"],
@@ -148,6 +150,7 @@ it("marks a linked Notification read before navigating to its destination", asyn
         items: [{ ...notification, actionUrl, readAt: read ? createdAt : null }],
         total: 1,
         unreadCount: read ? 0 : 1,
+        scopedUnreadCount: read ? 0 : 1,
         page: 1,
         pageSize: 10,
         groups: ["ops"],
@@ -176,11 +179,15 @@ it("marks only the selected Notification Topic group read in the unread drawer",
   server.use(
     api.get("/api/notifications", ({ response, request }) => {
       const params = new URL(request.url).searchParams;
-      const hidden = read && params.get("unreadOnly") === "true" && params.get("group") === "ops";
+      const group = params.get("group");
+      const hidden =
+        (read && params.get("unreadOnly") === "true" && group === "ops") || group === "agent";
+      const scopedUnreadCount = group === "agent" ? 0 : read ? 0 : 1;
       return response(200).json({
         items: hidden ? [] : [{ ...notification, readAt: read ? createdAt : null }],
         total: hidden ? 0 : 1,
         unreadCount: read ? 0 : 1,
+        scopedUnreadCount,
         page: 1,
         pageSize: 10,
         groups: ["ops", "agent", "approval"],
@@ -188,7 +195,7 @@ it("marks only the selected Notification Topic group read in the unread drawer",
     }),
     api.post("/api/notifications/read-all", ({ response }) => {
       read = true;
-      return response(200).json({ unreadCount: 0 });
+      return response(200).json({ markedCount: 1, unreadCount: 0 });
     }),
   );
   const { sheet } = await openBell();
@@ -207,6 +214,22 @@ it("marks only the selected Notification Topic group read in the unread drawer",
       ],
     },
   ]);
+  await performAgentAction({
+    ref: expectNamedControls(["主题分组"], sheet)("主题分组"),
+    action: "setOpen",
+    args: [true],
+  });
+  await performAgentAction({
+    ref: expectNamedControls(["主题分组"], sheet)("主题分组"),
+    action: "setValue",
+    args: ["智能体"],
+  });
+  await within(sheet).findByText("暂无未读通知");
+  expect(
+    within(sheet)
+      .getByRole("button", { name: "将智能体通知全部标为已读" })
+      .hasAttribute("disabled"),
+  ).toBe(true);
   await performAgentAction({
     ref: expectNamedControls(["主题分组"], sheet)("主题分组"),
     action: "setOpen",
@@ -241,6 +264,7 @@ it("searches Notification history across pages by keyword, unread state and grou
         items: [{ ...notification, title: page === 2 ? "Webhook 恢复失败" : notification.title }],
         total: 21,
         unreadCount: 21,
+        scopedUnreadCount: 21,
         page,
         pageSize: 20,
         groups: ["ops"],
@@ -255,7 +279,7 @@ it("searches Notification history across pages by keyword, unread state and grou
   await waitFor(() => expect(queries.at(-1)?.get("keyword")).toBe("Webhook"));
   await screen.findByText(notification.title);
   await chooseAgentFilter("阅读状态", "未读", "unread");
-  await waitFor(() => expect(queries.at(-1)?.get("unreadOnly")).toBe("true"));
+  await waitFor(() => expect(queries.at(-1)?.get("readStatus")).toBe("unread"));
   await screen.findByText(notification.title);
   await chooseAgentFilter("主题分组", "运维", "ops");
   await waitFor(() => expect(queries.at(-1)?.get("group")).toBe("ops"));
@@ -267,7 +291,7 @@ it("searches Notification history across pages by keyword, unread state and grou
     page: "2",
     pageSize: "20",
     keyword: "Webhook",
-    unreadOnly: "true",
+    readStatus: "unread",
     group: "ops",
   });
 });
@@ -280,6 +304,7 @@ it("updates the open drawer and badge after another tab marks a Notification rea
         items: [{ ...notification, readAt }],
         total: 1,
         unreadCount: readAt ? 0 : 1,
+        scopedUnreadCount: readAt ? 0 : 1,
         page: 1,
         pageSize: 10,
         groups: ["ops"],
@@ -349,6 +374,7 @@ it("refreshes silent Notifications without a toast and announces the next non-si
         items,
         total: items.length,
         unreadCount: items.length,
+        scopedUnreadCount: items.length,
         page: 1,
         pageSize: 10,
         groups: ["ops"],
@@ -395,6 +421,7 @@ it("shows only unread Notification and Notice summaries in the workbench and ope
         items: [notification],
         total: 1,
         unreadCount: 1,
+        scopedUnreadCount: 1,
         page: 1,
         pageSize: 3,
         groups: ["ops"],
@@ -548,6 +575,7 @@ it("navigates linked Notifications without sending a read receipt during Imperso
         groups: ["ops"],
         total: 1,
         unreadCount: 1,
+        scopedUnreadCount: 1,
         page: 1,
         pageSize: 1,
       }),

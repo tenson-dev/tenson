@@ -65,6 +65,10 @@ export function renderNotificationEmail(input: RenderInput) {
   return renderNotification(input).email();
 }
 
+export function formatNotificationEmail(input: RenderInput & { renderedBody: string }) {
+  return formatEmail(input, input.renderedBody);
+}
+
 function formatEmail(input: RenderInput, body: string) {
   const { siteName, appUrl, severity, actionUrl, locale } = input;
   const t = createApiTranslator(locale);

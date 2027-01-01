@@ -1,4 +1,4 @@
-import { NOTIFICATION_SEVERITIES } from "@tenson/shared";
+import { NOTIFICATION_DELIVERY_STATUSES, NOTIFICATION_SEVERITIES } from "@tenson/shared";
 import { sql } from "drizzle-orm";
 import {
   type AnyPgColumn,
@@ -43,20 +43,6 @@ export const sysNotifications = pgTable(
   ],
 );
 
-const deliveryStatuses = [
-  "pending",
-  "deferred",
-  "delivering",
-  "delivered",
-  "failed",
-  "dead_letter",
-  "cancelled",
-  "skipped_preference",
-  "skipped_quiet_hours",
-  "skipped_degraded",
-  "skipped_no_destination",
-] as const;
-
 export const sysNotificationDeliveries = pgTable(
   "sys_notification_deliveries",
   {
@@ -71,7 +57,7 @@ export const sysNotificationDeliveries = pgTable(
       onDelete: "set null",
     }),
     destinationMasked: text("destination_masked"),
-    status: text("status", { enum: deliveryStatuses }).notNull().default("pending"),
+    status: text("status", { enum: NOTIFICATION_DELIVERY_STATUSES }).notNull().default("pending"),
     attempts: integer("attempts").notNull().default(0),
     maxAttempts: integer("max_attempts").notNull().default(3),
     nextAttemptAt: timestamp("next_attempt_at", { withTimezone: true }),

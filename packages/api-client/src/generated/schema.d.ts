@@ -6405,6 +6405,15 @@ export interface paths {
                         "application/json": components["schemas"]["ErrorResponse"];
                     };
                 };
+                /** @description Resource not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
             };
         };
         put?: never;
@@ -6491,6 +6500,7 @@ export interface paths {
                     group?: string;
                     keyword?: string;
                     unreadOnly?: "true" | "false";
+                    readStatus?: "unread" | "read";
                 };
                 header?: never;
                 path?: never;
@@ -6695,13 +6705,13 @@ export interface paths {
             };
             requestBody?: never;
             responses: {
-                /** @description Remaining unread Notifications */
+                /** @description Marked and remaining unread Notifications */
                 200: {
                     headers: {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["MarkNotificationsReadResponse"];
+                        "application/json": components["schemas"]["MarkAllNotificationsReadResponse"];
                     };
                 };
                 /** @description Validation or domain rule error */
@@ -25712,6 +25722,7 @@ export interface components {
             groups: string[];
             total: number;
             unreadCount: number;
+            scopedUnreadCount: number;
             page: number;
             pageSize: number;
         };
@@ -25732,6 +25743,9 @@ export interface components {
         };
         MarkNotificationsReadResponse: {
             unreadCount: number;
+        };
+        MarkAllNotificationsReadResponse: components["schemas"]["MarkNotificationsReadResponse"] & {
+            markedCount: number;
         };
         PermissionListResponse: {
             items: components["schemas"]["PermissionCatalogItem"][];

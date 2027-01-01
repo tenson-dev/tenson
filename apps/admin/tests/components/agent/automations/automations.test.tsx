@@ -700,6 +700,7 @@ it("prioritizes approvals and marks a personal briefing read before opening its 
           },
         ],
         unreadCount: read ? 0 : 1,
+        scopedUnreadCount: read ? 0 : 1,
         total: 1,
         page: 1,
         pageSize: 1,

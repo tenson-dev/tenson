@@ -11,7 +11,6 @@ import {
   SheetTitle,
 } from "@tenson/ui/components/sheet";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@tenson/ui/components/tabs";
-import { cn } from "@tenson/ui/lib/utils";
 import { useState } from "react";
 import { useTranslations } from "use-intl";
 
@@ -20,7 +19,6 @@ import { PersonalApprovalSheet, usePendingApprovals } from "../agent/approvals/a
 import { QueryErrorAlert } from "../feedback/query-error-alert";
 import { NoticeInbox } from "../notices/notice-inbox";
 import { NotificationInbox } from "../notifications/notification-inbox";
-import { notificationPanelClass } from "../notifications/notification-reader";
 
 export function HeaderNotificationCenter({
   approvalsEnabled = true,
@@ -55,7 +53,7 @@ export function HeaderNotificationCenter({
     <>
       <Button
         aria-label={unreadCount > 0 ? center("pending", { count: unreadCount }) : center("title")}
-        className="relative focus-visible:ring-foreground"
+        className="relative"
         onClick={() => {
           setTab(null);
           setSheetOpen(true);
@@ -77,10 +75,7 @@ export function HeaderNotificationCenter({
 
       <Sheet onOpenChange={setSheetOpen} open={sheetOpen}>
         <SheetContent
-          className={cn(
-            notificationPanelClass,
-            "data-[side=right]:w-full data-[side=right]:sm:max-w-md",
-          )}
+          className="data-[side=right]:w-full data-[side=right]:sm:max-w-md"
           side="right"
         >
           <SheetHeader>
@@ -91,7 +86,11 @@ export function HeaderNotificationCenter({
             value={tab ?? (approvals?.total ? "approvals" : "notifications")}
             onValueChange={setTab}
           >
-            <TabsList className="mx-4 w-auto shrink-0" aria-label={center("tabs")} variant="line">
+            <TabsList
+              className="mx-4 w-auto shrink-0 border-b"
+              aria-label={center("tabs")}
+              variant="line"
+            >
               {approvalsEnabled && (
                 <TabsTrigger className="px-1" value="approvals">
                   {center("approvals")}
@@ -129,7 +128,7 @@ export function HeaderNotificationCenter({
                           aria-label={`${automation("review")} ${label} · ${item.agentId} #${index + 1}`}
                           key={item.interruptId}
                           type="button"
-                          className="flex w-full cursor-pointer items-center justify-between gap-2 rounded-lg border border-amber-500/30 bg-amber-500/5 p-3 text-start text-sm transition-colors hover:bg-amber-500/10"
+                          className="flex w-full cursor-pointer items-center justify-between gap-2 rounded-lg border border-amber-500/30 bg-amber-500/5 p-3 text-start text-sm transition-colors hover:bg-amber-500/10 motion-reduce:transition-none"
                           onClick={() => {
                             setSheetOpen(false);
                             if (item.automationId) setReviewId(item.interruptId);

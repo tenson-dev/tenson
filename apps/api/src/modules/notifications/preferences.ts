@@ -91,8 +91,9 @@ export function createNotificationPreferences({
         .select({ timezone: users.timezone, preferences })
         .from(users)
         .leftJoin(preferences, eq(preferences.userId, users.id))
-        .where(eq(users.id, userId));
-      const { timezone, preferences: saved } = user!;
+        .where(and(eq(users.id, userId), isNull(users.deletedAt)));
+      if (!user) throw DomainError.notFound("errors.userNotFound");
+      const { timezone, preferences: saved } = user;
       const values = saved ?? defaultNotificationPreferences;
       const t = createApiTranslator(locale);
       const translate = (key: string) => t(key as Parameters<typeof t>[0]);

@@ -1,4 +1,8 @@
 import { type Database, decryptField, type FieldCryptoKeyRing, schema } from "@tenson/db";
+import {
+  NOTIFICATION_DELIVERY_ERROR_CODES,
+  QUEUED_NOTIFICATION_DELIVERY_STATUSES,
+} from "@tenson/shared";
 import { type Queue, UnrecoverableError, Worker } from "bullmq";
 import { and, asc, eq, inArray, isNotNull, isNull, lte, or, type SQL, sql } from "drizzle-orm";
 import type { Redis } from "ioredis";
@@ -44,9 +48,8 @@ async function ownsDestination(
     .from(users)
     .where(and(eq(users.id, userId), activeRecipient));
   if (!user) return false;
-  // 邮箱归属不区分大小写，投递仍使用派发时的原地址。
-  return adapter.key === "email"
-    ? user.email.toLowerCase() === address.toLowerCase()
+  return adapter.ownsDestination
+    ? adapter.ownsDestination(user, address)
     : adapter.destination(user)?.address === address;
 }
 
@@ -59,10 +62,12 @@ export const queuedDeliveryColumns = {
 };
 type QueuedDelivery = Pick<typeof d.$inferSelect, keyof typeof queuedDeliveryColumns>;
 
+const queuedStatuses = new Set<string>(QUEUED_NOTIFICATION_DELIVERY_STATUSES);
+
 export async function enqueueNotifications(queue: Queue<NotificationJob>, rows: QueuedDelivery[]) {
   // A stable job ID lets dispatch and recovery race without scheduling a second send.
   const jobs = rows
-    .filter(({ status }) => status === "pending" || status === "failed" || status === "deferred")
+    .filter(({ status }) => queuedStatuses.has(status))
     .map((row) => ({
       name: "deliver",
       data: { deliveryId: row.id },
@@ -89,7 +94,7 @@ export function startNotificationWorker({
   queue: Queue<NotificationJob>;
 }) {
   const queueName = QUEUE_NAMES.NOTIFICATION_DELIVERIES;
-  const uncertain = "outcome_unknown";
+  const uncertain = NOTIFICATION_DELIVERY_ERROR_CODES.OUTCOME_UNKNOWN;
   // A provider may already have accepted the message. Only an explicit replay can send it again.
   function closeInterrupted(condition: SQL) {
     return db
@@ -108,7 +113,9 @@ export function startNotificationWorker({
           updatedAt: new Date(),
           nextAttemptAt: null,
         })
-        .where(and(eq(d.id, deliveryId), inArray(d.status, ["pending", "deferred", "failed"])))
+        .where(
+          and(eq(d.id, deliveryId), inArray(d.status, [...QUEUED_NOTIFICATION_DELIVERY_STATUSES])),
+        )
         .returning();
       if (!delivery) {
         // BullMQ can retry the same job after the provider receipt failed to persist.
@@ -122,14 +129,17 @@ export function startNotificationWorker({
       let receipt: NotificationReceipt | undefined;
       let payload: NotificationPayload;
       let cancelled: boolean;
-      const adapter = registry.channels.get(delivery.channel)!;
+      let adapter: NotificationChannelAdapter;
       try {
+        const resolvedAdapter = registry.channels.get(delivery.channel);
+        if (!resolvedAdapter) throw new Error(`Unknown notification channel: ${delivery.channel}`);
+        adapter = resolvedAdapter;
         const { receipt: source, ...message } = JSON.parse(
           decryptField(delivery.payloadEncrypted!, fieldCryptoKeyRing, payloadContext(deliveryId)),
         ) as NotificationPayload & { receipt?: NotificationReceipt };
         payload = message;
         receipt = source;
-        // 延迟和重放都可能晚于来源过期、账号停用或原地址转让。
+        // 延迟和重放都可能晚于来源过期、用户停用或原地址转让。
         cancelled = Boolean(
           (delivery.cancellationKey &&
             binding?.isCurrent &&
@@ -144,13 +154,13 @@ export function startNotificationWorker({
           .set({
             status: "dead_letter",
             attempts: delivery.attempts - 1,
-            errorSummary: "preparation_failed",
+            errorSummary: NOTIFICATION_DELIVERY_ERROR_CODES.PREPARATION_FAILED,
             updatedAt: new Date(),
           })
           .where(eq(d.id, deliveryId));
         return;
       }
-      const errorSummary = "transport_rejected";
+      const errorSummary = NOTIFICATION_DELIVERY_ERROR_CODES.TRANSPORT_REJECTED;
       let outcome: Partial<typeof d.$inferInsert> & Pick<typeof d.$inferSelect, "status">;
       if (cancelled) {
         // 取消未尝试发送，仍须随投递终态向来源写回该渠道的结果。
@@ -245,9 +255,13 @@ export function startNotificationWorker({
         )
         .orderBy(asc(d.updatedAt))
         .limit(100);
-      for (const { id } of claims) {
-        if ((await queue.getJobState(id)) === "unknown") await closeInterrupted(eq(d.id, id));
-      }
+      const claimStates = await Promise.all(
+        claims.map(async ({ id }) => ({ id, state: await queue.getJobState(id) })),
+      );
+      const interruptedIds = claimStates
+        .filter(({ state }) => state === "unknown")
+        .map(({ id }) => id);
+      if (interruptedIds.length) await closeInterrupted(inArray(d.id, interruptedIds));
       const due = await db
         .select(queuedDeliveryColumns)
         .from(d)

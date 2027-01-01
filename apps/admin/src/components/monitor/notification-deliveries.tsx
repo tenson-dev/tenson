@@ -1,5 +1,9 @@
 import type { ApiComponents } from "@tenson/api-client";
-import { PERMISSIONS, MAX_NOTIFICATION_REPLAY_BATCH } from "@tenson/shared";
+import {
+  MAX_NOTIFICATION_REPLAY_BATCH,
+  NOTIFICATION_DELIVERY_STATUSES,
+  PERMISSIONS,
+} from "@tenson/shared";
 import {
   useDataTable,
   createActionsColumn,
@@ -43,7 +47,7 @@ const variants: Record<Delivery["status"], DictBadgeVariant> = {
   skipped_degraded: "warning",
   skipped_no_destination: "warning",
 };
-const statuses = Object.keys(variants) as Delivery["status"][];
+const statuses = NOTIFICATION_DELIVERY_STATUSES;
 export const deliverySearch = defineTableSearch({
   columnFilters: ["status", "channel", "topicKey", "eventType"],
   filters: {
@@ -194,14 +198,7 @@ export function NotificationDeliveries({ query, tableState, updateSearch }: Deli
         row: {
           original: { status },
         },
-      }) => (
-        <DictBadge
-          className="data-[variant=warning]:text-amber-800 dark:data-[variant=warning]:text-amber-400"
-          variant={variants[status]}
-        >
-          {t(`states.${status}`)}
-        </DictBadge>
-      ),
+      }) => <DictBadge variant={variants[status]}>{t(`states.${status}`)}</DictBadge>,
     },
     {
       accessorKey: "channel",
@@ -288,7 +285,6 @@ export function NotificationDeliveries({ query, tableState, updateSearch }: Deli
   ];
   return (
     <AdminPage
-      className="[--muted-foreground:color-mix(in_oklab,var(--foreground)_68%,var(--background))] **:focus-visible:ring-foreground/70"
       title={t("title")}
       description={t("description")}
       actions={<RefreshButton refreshing={list.isFetching} onRefresh={() => list.refetch()} />}

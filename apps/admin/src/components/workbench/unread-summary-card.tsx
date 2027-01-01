@@ -3,7 +3,6 @@ import { HugeiconsIcon } from "@hugeicons/react";
 import { DictBadge } from "@tenson/ui/blocks/dict-badge";
 import { Button } from "@tenson/ui/components/button";
 import { Skeleton } from "@tenson/ui/components/skeleton";
-import { cn } from "@tenson/ui/lib/utils";
 import { useState } from "react";
 import { useTranslations } from "use-intl";
 
@@ -12,7 +11,7 @@ import type { NoticePublication } from "../../lib/notices/inbox";
 import { QueryErrorAlert } from "../feedback/query-error-alert";
 import { NoticeInboxDetailDialog } from "../notices/notice-inbox-reader";
 import { NoticeInboxAttribution, preloadNoticePreview } from "../notices/notice-preview-dialog";
-import { NotificationList, notificationPanelClass } from "../notifications/notification-reader";
+import { NotificationList } from "../notifications/notification-reader";
 
 export function UnreadSummaryCard({ readOnly = false }: { readOnly?: boolean }) {
   const t = useTranslations("notification");
@@ -24,19 +23,14 @@ export function UnreadSummaryCard({ readOnly = false }: { readOnly?: boolean }) 
   const count = (notifications.data?.unreadCount ?? 0) + (notices.data?.unreadCount ?? 0);
 
   return (
-    <section
-      className={cn(notificationPanelClass, "space-y-4 rounded-xl border bg-card p-5 shadow-xs")}
-    >
+    <section className="space-y-4 rounded-xl border bg-card p-5 shadow-xs">
       <div className="flex flex-wrap items-center gap-2">
         <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-primary/8 text-primary">
           <HugeiconsIcon aria-hidden className="size-4" icon={Notification02Icon} strokeWidth={2} />
         </span>
         <h2 className="text-base font-semibold tracking-tight">{t("summary")}</h2>
         {notifications.data && notices.data && (
-          <DictBadge
-            className={count ? "text-amber-800" : undefined}
-            variant={count ? "warning" : "secondary"}
-          >
+          <DictBadge variant={count ? "warning" : "secondary"}>
             {count ? notice("unreadCount", { count }) : notice("allRead")}
           </DictBadge>
         )}

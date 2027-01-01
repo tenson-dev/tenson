@@ -13,6 +13,7 @@ import {
   SelectItem,
 } from "@tenson/ui/components/select";
 import { Skeleton } from "@tenson/ui/components/skeleton";
+import { toast } from "@tenson/ui/components/toast";
 import { useId, useState } from "react";
 import { useTranslations } from "use-intl";
 
@@ -47,7 +48,9 @@ export function MarkAllRead({ group, disabled }: { group?: string; disabled: boo
           (api) => api.POST("/api/notifications/read-all", { params: { query: { group } } }),
           {
             fallbackError: status("readFailed"),
-            successMessage: status("markedRead"),
+            onSuccess: (result) => {
+              if (result?.markedCount) toast.success(status("markedRead"));
+            },
             invalidateKeys: INVALIDATE_SCOPES.notifications,
           },
         )
@@ -109,17 +112,13 @@ export function NotificationInbox({
           </SelectTrigger>
           <SelectContent>
             {groups.map(({ value, label }) => (
-              <SelectItem
-                key={value}
-                value={value}
-                className="focus-visible:ring-2 focus-visible:ring-foreground focus-visible:ring-inset"
-              >
+              <SelectItem key={value} value={value}>
                 {label}
               </SelectItem>
             ))}
           </SelectContent>
         </Select>
-        {!readOnly && <MarkAllRead group={group} disabled={!inbox.data?.unreadCount} />}
+        {!readOnly && <MarkAllRead group={group} disabled={!inbox.data?.scopedUnreadCount} />}
       </div>
       {inbox.isError ? (
         <QueryErrorAlert message={t("loadFailed")} onRetry={() => void inbox.refetch()} />

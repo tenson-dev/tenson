@@ -192,7 +192,7 @@ describe("@tenson/db standalone production migration CLI", () => {
           ('News', 'published', 2, NULL, NULL,
            '{"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"Everyone"}]}]}',
            '2026-05-01T00:00:00Z'),
-          ('Health', 'published', 1, '{alice,bob}', '/system/webhooks',
+          ('Health', 'published', 1, '{alice,bob,removed-user}', '/system/webhooks',
            '{"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"Unhealthy"}]}]}',
            '2026-05-02T00:00:00Z'),
           ('Briefing', 'published', 1, '{alice}', '/agent/automations?automationId=3&runId=7',

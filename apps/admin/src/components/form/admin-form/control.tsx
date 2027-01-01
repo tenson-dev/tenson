@@ -108,7 +108,7 @@ export function Control({
       aria-labelledby={group ? labelId : undefined}
       className={cn(
         isSplit
-          ? "grid gap-3 sm:grid-cols-[minmax(0,1fr)_17rem] sm:items-start sm:gap-x-8"
+          ? "grid gap-3 @lg:grid-cols-[minmax(0,1fr)_17rem] @lg:items-start @lg:gap-x-8"
           : "gap-1.5",
         horizontal && (descriptionNode || metaContent) ? "items-start gap-4" : undefined,
         fieldClassName,

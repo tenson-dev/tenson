@@ -22,9 +22,6 @@ import { sanitizeRedirectTarget } from "../../lib/auth/redirect";
 import { useAdminDateTime } from "../../lib/i18n/date";
 import { QueryErrorAlert } from "../feedback/query-error-alert";
 
-export const notificationPanelClass =
-  "[--muted-foreground:color-mix(in_oklab,var(--foreground)_65%,var(--background))] [--ring:var(--foreground)] [&_:focus-visible]:ring-foreground [&_[role=alert]]:text-red-700 dark:[&_[role=alert]]:text-red-400";
-
 export type NotificationItem = ApiComponents["schemas"]["NotificationItem"];
 export const notificationLabel = (item: NotificationItem) => `${item.title} (#${item.id})`;
 
@@ -43,11 +40,7 @@ export function NotificationSeverityBadge({
   return (
     <DictBadge
       variant={variants[severity]}
-      className={cn(
-        severity === "critical" && "font-bold ring-1 ring-current",
-        severity === "warning" && "text-amber-800",
-        severity === "info" && "text-sky-800",
-      )}
+      className={cn(severity === "critical" && "font-bold ring-1 ring-current")}
     >
       {t(severity)}
     </DictBadge>
@@ -107,7 +100,7 @@ function NotificationDetailDialog({
         if (!open) onClose();
       }}
     >
-      <DialogContent className={cn(notificationPanelClass, "flex max-h-dvh flex-col")}>
+      <DialogContent className="flex max-h-dvh flex-col">
         <DialogHeader className="pr-8">
           <DialogTitle className="wrap-anywhere">{item?.title ?? t("details")}</DialogTitle>
           {item && (

@@ -85,11 +85,22 @@ export interface NotificationPayload extends Omit<
   silent?: boolean;
 }
 
+export interface NotificationFormatContext extends NotificationMessage, RegionalPreferences {
+  renderedBody: string;
+  severity: NotificationSeverity;
+  siteName: string;
+}
+
 export interface NotificationChannelAdapter {
   key: string;
   labelKey: string;
-  available(): boolean;
+  available(scope?: "user" | "external"): boolean;
   destination(user: { id: string; email: string }): { address: string; masked: string } | null;
+  ownsDestination?(user: { id: string; email: string }, address: string): boolean;
+  format?(
+    context: NotificationFormatContext,
+    options?: { external?: boolean },
+  ): Partial<Pick<NotificationPayload, "title" | "body" | "html">>;
   send(
     message: NotificationPayload,
     signal: AbortSignal,

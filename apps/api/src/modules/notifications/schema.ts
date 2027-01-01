@@ -10,6 +10,7 @@ export const listNotificationsQuerySchema = z.object({
   group: z.string().trim().min(1).optional(),
   keyword: z.string().optional(),
   unreadOnly: z.enum(["true", "false"]).optional(),
+  readStatus: z.enum(["unread", "read"]).optional(),
 });
 
 export const notificationItemSchema = z
@@ -38,6 +39,7 @@ export const listNotificationsResponseSchema = z
     groups: z.array(z.string()),
     total: z.number().int(),
     unreadCount: z.number().int(),
+    scopedUnreadCount: z.number().int(),
     page: z.number().int(),
     pageSize: z.number().int(),
   })
@@ -52,6 +54,12 @@ export const markNotificationsReadResponseSchema = z
     unreadCount: z.number().int(),
   })
   .openapi("MarkNotificationsReadResponse");
+
+export const markAllNotificationsReadResponseSchema = markNotificationsReadResponseSchema
+  .extend({
+    markedCount: z.number().int(),
+  })
+  .openapi("MarkAllNotificationsReadResponse");
 
 const channelPreference = z.object({ key: z.string(), enabled: z.boolean() });
 const topicPreference = z.object({

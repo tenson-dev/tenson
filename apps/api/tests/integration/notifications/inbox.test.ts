@@ -1,5 +1,6 @@
 import { schema } from "@tenson/db";
 import { getAuditActionModules } from "@tenson/shared";
+import { desc, eq } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 
 import { listAuditLogsResponseSchema } from "../../../src/modules/logs/schema";
@@ -81,6 +82,7 @@ describe("Personal Notification inbox", () => {
       pageSize: 1,
       total: 2,
       unreadCount: 2,
+      scopedUnreadCount: 2,
       groups: expect.arrayContaining(["ops", "sample"]),
       items: [
         {
@@ -124,8 +126,20 @@ describe("Personal Notification inbox", () => {
     ).toMatchObject({
       total: 3,
       unreadCount: 4,
+      scopedUnreadCount: 2,
     });
-    expect(await (await reader.request(path + "?group=sample")).json()).toMatchObject({ total: 3 });
+    expect(await (await reader.request(path + "?group=sample")).json()).toMatchObject({
+      total: 3,
+      scopedUnreadCount: 2,
+    });
+    expect(
+      await (await reader.request(path + "?group=sample&readStatus=read")).json(),
+    ).toMatchObject({
+      total: 1,
+      items: [{ id: "sample3", group: "sample" }],
+      unreadCount: 4,
+      scopedUnreadCount: 2,
+    });
   });
 
   it("returns a private snapshot only to its recipient without marking it as read", async () => {
@@ -188,7 +202,7 @@ describe("Personal Notification inbox", () => {
       await otherTab.nextRealtimeEvent("connected");
       const response = await reader.json(path + "/read-all?group=sample", "POST");
       expect(response.status).toBe(200);
-      expect(await response.json()).toEqual({ unreadCount: 2 });
+      expect(await response.json()).toEqual({ markedCount: 1, unreadCount: 2 });
       expect((await otherTab.nextRealtimeEvent("notification.read")).payload).toEqual({
         notificationId: null,
         all: true,
@@ -196,10 +210,22 @@ describe("Personal Notification inbox", () => {
       });
       expect(
         await (await reader.request(path + "?group=sample&unreadOnly=true")).json(),
-      ).toMatchObject({ items: [] });
+      ).toMatchObject({ items: [], unreadCount: 2, scopedUnreadCount: 0 });
       const audit = await readAudit("system:notification:read-all", path + "/read-all");
       expect(audit).toHaveProperty("payload", { meta: { group: "sample", markedCount: 1 } });
+      expect(await (await reader.json(path + "/read-all?group=sample", "POST")).json()).toEqual({
+        markedCount: 0,
+        unreadCount: 2,
+      });
+      const [noopAudit] = await h.db
+        .select({ payload: schema.sysAuditLogs.payload })
+        .from(schema.sysAuditLogs)
+        .where(eq(schema.sysAuditLogs.action, "system:notification:read-all"))
+        .orderBy(desc(schema.sysAuditLogs.id))
+        .limit(1);
+      expect(noopAudit?.payload).toBeNull();
       expect(await (await reader.json(path + "/read-all", "POST")).json()).toEqual({
+        markedCount: 2,
         unreadCount: 0,
       });
       expect((await otherTab.nextRealtimeEvent("notification.read")).payload).toEqual({

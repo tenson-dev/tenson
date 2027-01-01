@@ -11,7 +11,11 @@ import {
   schema,
   USER_DATA_SCOPE_COLS,
 } from "@tenson/db";
-import { type AuthzSnapshot, MAX_NOTIFICATION_REPLAY_BATCH } from "@tenson/shared";
+import {
+  type AuthzSnapshot,
+  MAX_NOTIFICATION_REPLAY_BATCH,
+  NOTIFICATION_DELIVERY_ERROR_CODES,
+} from "@tenson/shared";
 import type { Locale } from "@tenson/shared/i18n";
 import {
   and,
@@ -44,9 +48,9 @@ const d = schema.sysNotificationDeliveries;
 
 function localizedError(t: ReturnType<typeof createApiTranslator>) {
   return sql<string | null>`case ${d.errorSummary}
-    when 'transport_rejected' then ${t("notificationDeliveryErrors.transportRejected")}
-    when 'outcome_unknown' then ${t("notificationDeliveryErrors.outcomeUnknown")}
-    when 'preparation_failed' then ${t("notificationDeliveryErrors.preparationFailed")}
+    when ${NOTIFICATION_DELIVERY_ERROR_CODES.TRANSPORT_REJECTED} then ${t("notificationDeliveryErrors.transportRejected")}
+    when ${NOTIFICATION_DELIVERY_ERROR_CODES.OUTCOME_UNKNOWN} then ${t("notificationDeliveryErrors.outcomeUnknown")}
+    when ${NOTIFICATION_DELIVERY_ERROR_CODES.PREPARATION_FAILED} then ${t("notificationDeliveryErrors.preparationFailed")}
   end`;
 }
 

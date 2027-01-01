@@ -18,7 +18,6 @@ import {
   TableHeader,
   TableRow,
 } from "@tenson/ui/components/table";
-import { cn } from "@tenson/ui/lib/utils";
 import { useTranslations } from "use-intl";
 
 import { useApiAction } from "../../lib/api/api-action";
@@ -27,7 +26,6 @@ import { INVALIDATE_SCOPES } from "../../lib/api/query-keys";
 import { QueryErrorAlert } from "../feedback/query-error-alert";
 import { changedFields, useAdminForm } from "../form/admin-form";
 import { useGroupLabel } from "../notifications/notification-inbox";
-import { notificationPanelClass } from "../notifications/notification-reader";
 
 type Preferences = ApiComponents["schemas"]["NotificationPreferences"];
 type Props = { readOnly: boolean; openRegionalPreferences: () => void };
@@ -92,14 +90,7 @@ function NotificationPreferencesForm({
 
   return (
     <form.AppForm>
-      <form.Form
-        className={cn(
-          notificationPanelClass,
-          "space-y-5 [&_[role=switch][data-unchecked]]:border-muted-foreground [&_input]:border-muted-foreground",
-        )}
-        blocked={disabled}
-        protectUnsaved
-      >
+      <form.Form className="space-y-5" blocked={disabled} protectUnsaved>
         <Card>
           <CardHeader>
             <CardTitle>{t("channels")}</CardTitle>

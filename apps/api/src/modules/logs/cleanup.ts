@@ -7,6 +7,7 @@ import {
   JOB_LOG_STATUSES,
   LOG_CLEANUP_BATCH_SIZE,
   LOG_CLEANUP_MAX_DELETE_PER_TABLE,
+  TERMINAL_NOTIFICATION_DELIVERY_STATUSES,
 } from "@tenson/shared";
 import type { Locale } from "@tenson/shared/i18n";
 import {
@@ -92,13 +93,7 @@ const CLEANUP_TABLES = [
     timestamp: schema.sysNotificationDeliveries.createdAt,
     // failed 仍在等待重试。只有已结束的投递才按创建时间计算清理资格。
     terminalStatus: inArray(schema.sysNotificationDeliveries.status, [
-      "delivered",
-      "dead_letter",
-      "cancelled",
-      "skipped_preference",
-      "skipped_quiet_hours",
-      "skipped_degraded",
-      "skipped_no_destination",
+      ...TERMINAL_NOTIFICATION_DELIVERY_STATUSES,
     ]),
     setting: notificationRetentionDaysSettings.delivery,
     archivable: false,

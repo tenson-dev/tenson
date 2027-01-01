@@ -1,6 +1,6 @@
 import { type Database, matchesKeyword, schema } from "@tenson/db";
 import { REALTIME_EVENT_TYPES } from "@tenson/shared";
-import { and, desc, eq, inArray, isNull, notInArray } from "drizzle-orm";
+import { and, desc, eq, inArray, isNotNull, isNull, notInArray } from "drizzle-orm";
 import type { z } from "zod";
 
 import { DomainError } from "../../lib/errors";
@@ -53,20 +53,37 @@ export function createNotificationService(
   return {
     async list(
       session: CurrentSessionDto,
-      { page, pageSize, keyword, group, unreadOnly }: z.output<typeof listNotificationsQuerySchema>,
+      {
+        page,
+        pageSize,
+        keyword,
+        group,
+        unreadOnly,
+        readStatus,
+      }: z.output<typeof listNotificationsQuerySchema>,
     ) {
       const owner = visibleTo(session);
+      const readFilter =
+        readStatus === "read"
+          ? isNotNull(readAt)
+          : readStatus === "unread" || unreadOnly === "true"
+            ? isNull(readAt)
+            : undefined;
       const filter = and(
         owner,
         inGroup(group),
         matchesKeyword(keyword, title, notifications.body),
-        unreadOnly === "true" ? isNull(readAt) : undefined,
+        readFilter,
       );
       // 入箱与标读可同时发生，分页结果和铃铛未读数要来自同一快照。
       return db.transaction(
         async (tx) => {
           const total = await tx.$count(notifications, filter);
           const unreadCount = await tx.$count(notifications, and(owner, isNull(readAt)));
+          const scopedUnreadCount =
+            group === undefined
+              ? unreadCount
+              : await tx.$count(notifications, and(owner, inGroup(group), isNull(readAt)));
           const rows = await tx
             .select(summary)
             .from(notifications)
@@ -75,7 +92,15 @@ export function createNotificationService(
             .limit(pageSize)
             .offset((page - 1) * pageSize);
           const items = rows.map(toItem);
-          return { items, groups: [...groupedTopics.keys()], total, unreadCount, page, pageSize };
+          return {
+            items,
+            groups: [...groupedTopics.keys()],
+            total,
+            unreadCount,
+            scopedUnreadCount,
+            page,
+            pageSize,
+          };
         },
         { isolationLevel: "repeatable read", accessMode: "read only" },
       );
@@ -127,16 +152,19 @@ export function createNotificationService(
           .update(notifications)
           .set({ readAt: new Date() })
           .where(and(unread, inGroup(group)));
-        return { markedCount: rowCount, unreadCount: await tx.$count(notifications, unread) };
+        return {
+          markedCount: rowCount ?? 0,
+          unreadCount: await tx.$count(notifications, unread),
+        };
       });
-      await recordCommittedAuditDiff({ meta: { group, markedCount } });
       if (markedCount) {
+        await recordCommittedAuditDiff({ meta: { group, markedCount } });
         await eventHub.publishToUser(userId, {
           type: REALTIME_EVENT_TYPES.NOTIFICATION_READ,
           payload: { notificationId: null, all: true, unreadCount },
         });
       }
-      return { unreadCount };
+      return { markedCount, unreadCount };
     },
   };
 }

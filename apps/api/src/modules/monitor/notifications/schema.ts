@@ -1,10 +1,13 @@
 import { z } from "@hono/zod-openapi";
-import { schema } from "@tenson/db";
-import { MAX_NOTIFICATION_REPLAY_BATCH, validationMessage } from "@tenson/shared";
+import {
+  MAX_NOTIFICATION_REPLAY_BATCH,
+  NOTIFICATION_DELIVERY_STATUSES,
+  validationMessage,
+} from "@tenson/shared";
 
 import { paginationQueryFields } from "../../../lib/http/list-query";
 
-const status = z.enum(schema.sysNotificationDeliveries.status.enumValues);
+const status = z.enum(NOTIFICATION_DELIVERY_STATUSES);
 const key = z.string().trim().min(1);
 const filters = {
   channel: key.optional(),
