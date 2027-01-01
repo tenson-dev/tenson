@@ -14,8 +14,8 @@ it("checks the current task branch using the same external-fork event logic as t
   expect(currentBranchError()).toBeUndefined();
 });
 
-it("accepts the two long-lived branches and task branches named by work type", () => {
-  for (const branch of ["main", "develop", "feat/edit", "refactor/user-list", "release/1.2.0"]) {
+it("accepts main and task branches named by work type", () => {
+  for (const branch of ["main", "feat/edit", "refactor/user-list", "release/1.2.0"]) {
     expect(branchNameError(branch)).toBeUndefined();
   }
 });

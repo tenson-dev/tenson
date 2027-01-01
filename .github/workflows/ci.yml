@@ -2,9 +2,9 @@ name: CI
 
 on:
   push:
-    branches: [main, develop]
+    branches: [main]
   pull_request:
-    branches: [main, develop]
+    branches: [main]
     types: [opened, reopened, synchronize, ready_for_review]
 
 permissions:
@@ -102,7 +102,7 @@ jobs:
 
   unit-and-integration-tests:
     needs: [detect-changes]
-    if: github.event.pull_request.draft != true && github.ref != 'refs/heads/develop' && needs.detect-changes.outputs.app_tests == 'true'
+    if: github.event.pull_request.draft != true && needs.detect-changes.outputs.app_tests == 'true'
     name: Workspace Build, Unit & Testcontainers Integration Tests
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -144,7 +144,7 @@ jobs:
 
   e2e:
     needs: [detect-changes]
-    if: github.event.pull_request.draft != true && github.ref != 'refs/heads/develop' && needs.detect-changes.outputs.e2e == 'true'
+    if: github.event.pull_request.draft != true && needs.detect-changes.outputs.e2e == 'true'
     name: Playwright Same-Origin E2E Regression
     runs-on: ubuntu-latest
     timeout-minutes: 40
@@ -253,7 +253,7 @@ jobs:
 
   docker-images:
     needs: [detect-changes]
-    if: github.event.pull_request.draft != true && github.ref != 'refs/heads/develop' && needs.detect-changes.outputs.docker == 'true'
+    if: github.event.pull_request.draft != true && needs.detect-changes.outputs.docker == 'true'
     name: Multi-Stage Docker Builds & Trivy Scan
     runs-on: ubuntu-latest
     timeout-minutes: 25

@@ -3,9 +3,9 @@ name: tenson-release
 description: >-
   End-to-end release engineering workflow for Tenson. Use whenever the user asks whether the
   repository is ready to release, wants to cut or tag a new SemVer release (vX.Y.Z or prerelease),
-  bump versions and CHANGELOG, run pre-release quality/integration/Gitleaks gates, sync develop to
-  main and verify public CI/Security/GHCR/Cloudflare Pages, or refresh release showcase
-  screenshots, demo GIFs, and GitHub Social Preview assets.
+  bump versions and CHANGELOG, run pre-release quality/integration/Gitleaks gates, verify public
+  CI/Security/GHCR on main, or refresh release showcase screenshots, demo GIFs, and GitHub Social
+  Preview assets.
 ---
 
 # Tenson Release Workflow
@@ -19,7 +19,7 @@ Execute a Tenson release in six ordered stages. Each stage ends on an observable
 
 Inspect the repository before touching version numbers:
 
-1. Compare `main..develop` commit count and working-tree cleanliness (`git status --short`).
+1. Compare commits since the previous `v*.*.*` tag on `main` (`git log "$(git describe --tags --abbrev=0)"..main --oneline`) and working-tree cleanliness (`git status --short`).
 2. Check for release blockers:
    - Production security headers vs. live browser features (e.g., `Permissions-Policy` in `apps/admin/server.mjs` and `docker/caddy/Caddyfile.prod` must keep `microphone=(self)` for voice dictation while `apps/api/src/app.ts` keeps `microphone=()`).
    - Unpinned container image tags in `docker-compose.prod.yml` (keep `pgvector/pgvector:1.0.0-pg17` or an explicitly pinned successor).
@@ -58,12 +58,12 @@ Run the full pre-release gate suite on the host (on macOS with OrbStack, export 
 
 **Done when**: All six local gates pass with exit code `0` and Gitleaks reports `no leaks found`.
 
-## Stage 4 — Sync `develop → main` & Verify Public CI / Security
+## Stage 4 — Land Release Prep on `main` & Verify Public CI / Security
 
-1. Commit release prep on `develop`, fast-forward merge `develop` into `main` (`git merge --ff-only develop`), and push `origin develop main`.
+1. Land the release-prep commit on `main` (via Squash PR or direct push under Admin bypass) and push `origin main`.
 2. Watch `.github/workflows/ci.yml` (Quality Gates + Plop Scaffold, Build/Unit/Integration, Playwright E2E, Multi-Stage Docker + Trivy) and `.github/workflows/security.yml` (Audit, Gitleaks, CodeQL) on `main`.
    - If Dependabot PR runs saturate runners, cancel queued `dependabot/*` runs so `main` proceeds immediately.
-   - Fix any CI-only test flake (e.g., DNS-dependent hostnames in `modelAllowedHosts` or tight polling hitting Redis 300/min rate limits), re-sync `develop → main`, and re-watch until 100% green.
+   - Fix any CI-only test flake (e.g., DNS-dependent hostnames in `modelAllowedHosts` or tight polling hitting Redis 300/min rate limits), push to `main`, and re-watch until 100% green.
 
 **Done when**: Both `ci.yml` and `security.yml` complete with `conclusion: success` on the exact `main` commit SHA to be tagged.
 

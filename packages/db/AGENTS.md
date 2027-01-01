@@ -25,4 +25,4 @@
 ## 完成标准
 
 - **纯工具/计算逻辑改动**：运行对应单测（`pnpm --filter @tenson/db test:unit <path>`）与 `pnpm --filter @tenson/db typecheck`，无需启动 Docker 跑全量集成测试。
-- **修改 `src/schema/*`、迁移脚本或提交前验证**：执行 `pnpm db:generate` 与 `pnpm db:check`（发 PR 前可运行 `node tooling/check-migrations.ts --base origin/develop` 自查），并用 `pnpm --filter @tenson/db test` 验证迁移和数据层行为。
+- **修改 `src/schema/*`、迁移脚本或提交前验证**：执行 `pnpm db:generate` 与 `pnpm db:check`（发 PR 前可运行 `node tooling/check-migrations.ts --base origin/main` 自查），并用 `pnpm --filter @tenson/db test` 验证迁移和数据层行为。

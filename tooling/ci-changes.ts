@@ -120,11 +120,6 @@ export function classifyCiChanges(input: ClassifyCiChangesInput): CiChangeScope 
     return { ...ALL_ENABLED };
   }
 
-  // Direct develop pushes skip heavy jobs in ci.yml; only quality-gates runs there.
-  if (input.eventName === "push" && input.ref === "refs/heads/develop") {
-    return { scaffold: false, appTests: false, e2e: false, docker: false };
-  }
-
   const normalizedFiles = input.files.map(normalizePath).filter(Boolean);
   // Fail-open when no diff list is available on a PR so checks are never silently skipped.
   if (normalizedFiles.length === 0) {

@@ -115,7 +115,7 @@ export function currentBranch(env: NodeJS.ProcessEnv = process.env) {
 }
 
 export function branchNameError(branch: string, options: BranchCheckOptions = {}) {
-  if (branch === "main" || branch === "develop") return;
+  if (branch === "main") return;
 
   if (options.allowDependabot && !branch.includes("..") && DEPENDABOT_BRANCH_RE.test(branch)) {
     return;

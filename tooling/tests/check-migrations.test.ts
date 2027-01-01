@@ -66,7 +66,7 @@ function initGitRepo(dir: string) {
       stdio: ["ignore", "pipe", "pipe"],
     }).trim();
 
-  git(["init", "-b", "develop"]);
+  git(["init", "-b", "main"]);
   git(["config", "user.name", "Test User"]);
   git(["config", "user.email", "test@example.com"]);
   return git;
@@ -266,7 +266,7 @@ describe("Database migration PR & directory guard", () => {
         eventWithoutLabel,
         JSON.stringify({
           pull_request: {
-            base: { sha: baseSha, ref: "develop" },
+            base: { sha: baseSha, ref: "main" },
             head: { sha: git(["rev-parse", "HEAD"]) },
             labels: [{ name: "area:db" }],
           },
@@ -294,7 +294,7 @@ describe("Database migration PR & directory guard", () => {
         eventWithLabel,
         JSON.stringify({
           pull_request: {
-            base: { sha: baseSha, ref: "develop" },
+            base: { sha: baseSha, ref: "main" },
             head: { sha: git(["rev-parse", "HEAD"]) },
             labels: [{ name: ALLOW_MULTIPLE_MIGRATIONS_LABEL }],
           },

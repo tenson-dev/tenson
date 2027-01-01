@@ -1,8 +1,8 @@
 ## 全局不变量
 
 - **分层边界（通用底座 vs 业务扩展）** `packages/*`、通用运行时与核心系统模块始终保持业务无关，仅承载基础设施、权限/治理能力与声明式扩展点。下游基于 Tenson 二次开发时，可在独立业务目录（如 `pnpm gen:module`）与声明式扩展入口自由开发垂直业务、业务工具或外部渠道适配，勿侵入通用层；维护上游 Tenson 底座时，核心仓库不收录垂直行业业务或特定渠道硬绑定（详见 `docs/adr/0028-business-agnostic-foundation-boundary.md`）。
-- **分支命名** 除 `main`、`develop` 外，创建和重命名分支均使用 `<类型>/<简短描述>`。类型见 `tooling/check-branch.ts`，移除工具自动添加的 Agent 前缀。
-- **提交与 PR 标题** 本地 Commit（Lefthook `commit-msg`）与 PR 标题（`.github/workflows/pr-title.yml`）统一遵守 Conventional Commits 1.0.0（规则见 `tooling/check-commit.ts` 与 `docs/adr/0037-squash-merge-conventional-commits-and-changelog.md`）；仓库仅允许 Squash Merge（`PR_TITLE` + 空白正文）并在合并后自动删除来源分支，发版同步 `develop → main` 继续使用本地 `--ff-only`，禁止从 `develop` 向 `main` 发起 Squash PR。
+- **分支命名** 除 `main` 外，创建和重命名分支均使用 `<类型>/<简短描述>`。类型见 `tooling/check-branch.ts`，移除工具自动添加的 Agent 前缀。
+- **提交与 PR 标题** 本地 Commit（Lefthook `commit-msg`）与 PR 标题（`.github/workflows/pr-title.yml`）统一遵守 Conventional Commits 1.0.0（规则见 `tooling/check-commit.ts` 与 `docs/adr/0037-squash-merge-conventional-commits-and-changelog.md`）；仓库采用单主干 `main` + Tag（`v*.*.*`）发版，PR 仅允许 Squash Merge（`PR_TITLE` + 空白正文）并在合并后自动删除来源分支。
 - **数据库迁移 PR 规范** 单个 PR 默认至多新增 1 个 Drizzle 迁移脚本，严禁修改或删除目标分支已有的历史迁移与快照（由 `.github/workflows/pr-migrations.yml` 与 `tooling/check-migrations.ts` 校验，仅 PostgreSQL 事务边界例外可通过 `allow-multiple-migrations` 标签放行；详见 `packages/db/AGENTS.md`）。
 - **领域词汇**：所有命名、注释、接口与测试术语严格遵循 `GLOSSARY.md`（使用 **User**、**Session**、**Department**、**Data Scope**、**Authorization Snapshot** 等规范词，避免同义词漂移）。
 - **标准库与既有生态优先**：新增工具函数或通用能力前，优先使用 Node/Web/ES2024 标准库（`Map.groupBy`、`URL.parse`、`Object.hasOwn`、`AbortSignal.timeout`、`Promise.withResolvers`）及 `pnpm-workspace.yaml` 已选型生态依赖，避免同类库并存或手写协议/安全解析器。

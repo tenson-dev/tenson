@@ -26,21 +26,6 @@ describe("Path-based CI change classification", () => {
     });
   });
 
-  it("skips heavy jobs on direct push to develop", () => {
-    expect(
-      classifyCiChanges({
-        files: ["apps/api/src/index.ts"],
-        eventName: "push",
-        ref: "refs/heads/develop",
-      }),
-    ).toEqual({
-      scaffold: false,
-      appTests: false,
-      e2e: false,
-      docker: false,
-    });
-  });
-
   it("skips scaffold, app tests, E2E, and Docker for docs, community, and root tooling/architecture changes", () => {
     expect(
       classifyCiChanges({
